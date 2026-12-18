@@ -31,6 +31,7 @@
     bomb: {
       blurb: 'One live bomb. Tag a friend or wind up a throw. Get clear before the fuse runs out.',
       how: ['If you have the bomb, run at someone and tap <b>Pass</b> (or click) when you are close.',
+        'Hold <b>Throw</b>, drag left or right to aim, then release. A longer hold throws farther. On desktop, hold and release the mouse button away from a pass target.',
         'The bomb carrier runs a little faster. You cannot pass it straight back to whoever just gave it to you. When the bomb blows, its holder is out and a new bomb appears.',
         'Everyone else: keep your distance and use the crates and the stage to dodge.'],
     },
@@ -115,7 +116,7 @@
     IN.keys[e.code] = false;
     if (e.code === 'Tab') { G.board = false; renderBoard(); }
   });
-  addEventListener('blur', () => { IN.keys = {}; IN.fire = IN.crouch = false; $('#tb-duck').classList.remove('on'); });
+  addEventListener('blur', resetControls);
   // Ctrl is crouch, and a browser closes the tab on Ctrl+W before a page can stop it: ask first while a game is on
   addEventListener('beforeunload', (e) => { if (G.screen === 'room' && inPlay() && !G.solo) { e.preventDefault(); e.returnValue = ''; } });
   const locked = () => document.pointerLockElement === canvas;
@@ -143,6 +144,13 @@
 
   // touch: left side moves, right side looks, buttons act
   const touchEl = $('#touch'), joyEl = $('#joy'), knob = $('#knob');
+  function resetControls() {
+    G.charge = 0;
+    Object.assign(IN, { keys: {}, edge: {}, fire: false, run: false, sprint: false, crouch: false,
+      jhold: false, actionId: null, joy: null, look: null, lx: 0, ly: 0, jx: 0, jy: 0, wheel: 0, pick: undefined });
+    joyEl.classList.add('hide');
+    touchEl.querySelectorAll('.tb.on').forEach(b => b.classList.remove('on'));
+  }
   function setTouch() {
     if (IN.touch) return;
     IN.touch = true;
@@ -170,7 +178,9 @@
         IN.jx = dx / max; IN.jy = dy / max;
         knob.style.transform = `translate(${dx}px,${dy}px)`;
       } else if (IN.look && t.identifier === IN.look.id) {
-        IN.lx += (t.clientX - IN.look.x) * 2.2; IN.ly += (t.clientY - IN.look.y) * 2.2;
+        // About 240 CSS pixels for a half-turn at normal speed. Keep pitch steadier.
+        IN.lx += (t.clientX - IN.look.x) * 5.5;
+        IN.ly += (t.clientY - IN.look.y) * 3.4;
         IN.look.x = t.clientX; IN.look.y = t.clientY;
       }
     }
@@ -188,7 +198,15 @@
     const k = b.dataset.t;
     b.addEventListener('touchstart', (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (k === 'a') { IN.fire = true; press('a'); }
+      if (k === 'a') {
+        if (IN.actionId != null) return;
+        const t = e.changedTouches[0];
+        IN.actionId = t.identifier;
+        IN.fire = true;
+        press(b.classList.contains('bomb-throw') ? 'throwBomb' : 'a');
+        // Moves bubble to the same look handler as a swipe on the playfield.
+        if (!IN.look) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY };
+      }
       else if (k === 'c' && b.dataset.hold) { IN.sprint = true; b.classList.add('on'); }
       else if (k === 'duck') { IN.crouch = true; b.classList.add('on'); }
       else if (k === 's') { IN.run = true; b.classList.add('on'); }
@@ -196,7 +214,13 @@
     }, { passive: false });
     for (const event of ['touchend','touchcancel']) b.addEventListener(event, (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (k === 'a') IN.fire = false;
+      if (k === 'a') {
+        if (!Array.from(e.changedTouches).some(t => t.identifier === IN.actionId)) return;
+        if (IN.look && IN.look.id === IN.actionId) IN.look = null;
+        IN.actionId = null;
+        IN.fire = false;
+        if (event === 'touchcancel') { G.charge = 0; delete IN.edge.throwBomb; }
+      }
       if (k === 'c' && b.dataset.hold) { IN.sprint = false; b.classList.remove('on'); }
       if (k === 'duck') { IN.crouch = false; b.classList.remove('on'); }
       if (k === 's') { IN.run = false; b.classList.remove('on'); }
@@ -257,10 +281,7 @@
   function openChat() {
     if (G.screen !== 'room' || G.chatOpen) return;
     G.chatOpen = true;
-    Object.assign(IN, { keys: {}, edge: {}, fire: false, run: false, sprint: false, crouch: false,
-      jhold: false, joy: null, look: null, lx: 0, ly: 0, jx: 0, jy: 0, wheel: 0, pick: undefined });
-    joyEl.classList.add('hide');
-    touchEl.querySelectorAll('.tb.on').forEach(b => b.classList.remove('on'));
+    resetControls();
     if (document.pointerLockElement) document.exitPointerLock();
     chat.classList.add('open');
     showScreens();
@@ -375,7 +396,7 @@
       try { H.tick(G.hs, ros, dt); } catch (e) { console.error(e); }
       G.st = H.pub(G.hs); G.stAt = Date.now();
     }
-    publish();
+    publish(G.host && G.st && G.st.ph !== lastPh);
     onState();
   }
   setInterval(netStep, 50);
@@ -423,9 +444,16 @@
     if (mode !== lastMode || mapName !== lastMap) { lastMode = mode; lastMap = mapName; bombLightFor(mode); E.loadMap(mapName); clearViews(); applyNight(); G.camSnap = true; }
     if (s.ph !== lastPh) {
       lastPh = s.ph;
+      if (s.ph === 'lobby') {
+        G.myRd = -1;
+        G.board = G.menu = false;
+        resetControls();
+        finMenu(false);
+        renderMenu();
+        $('#lobby').scrollTop = 0;
+      }
       showScreens();
-      if (s.ph === 'lobby') { G.myRd = -1; renderLobby(true); }
-      if (s.ph === 'over') renderBoard();
+      renderBoard();
     }
     if (s.ph === 'lobby') renderLobby();
     // events
@@ -605,12 +633,12 @@
       }
     } else if (k === 'b') {
       feed('The bomb is on ' + plName(e[2]));
-      if (e[2] === pid) { say('You have the bomb!', 'Tag someone to pass it'); SND.play('pass'); }
+      if (e[2] === pid) { say('You have the bomb!', IN.touch ? 'Hold Throw, drag to aim, release to throw' : 'Tag someone to pass it'); SND.play('pass'); }
     } else if (k === 'p') {
       feed(plName(e[2]) + ' passed the bomb to ' + plName(e[3]));
       const p = posOf(e[3]);
       if (e[3] === pid || e[2] === pid) SND.play('pass'); else snd3('pass', up(p, 1.2), 1, 'bp');
-      if (e[3] === pid) say('You have the bomb!', 'Tag someone to pass it');
+      if (e[3] === pid) say('You have the bomb!', IN.touch ? 'Hold Throw, drag to aim, release to throw' : 'Tag someone to pass it');
     } else if (k === 'x') {
       const [, , id, x, y, z, caught] = e;
       const gy = y || 0, list = Array.isArray(caught) ? caught : [];
@@ -711,7 +739,6 @@
     }
     else if (k === 'l') feed(plName(e[2]) + ' left');
     else if (k === 'w') roundEnd(e[2]);
-    else if (k === 'o') { renderBoard(); }
   }
 
   const FIN_NAMES = { free: 'Freerun', knife: 'Knife', pistol: 'Pistol', brawl: 'Brawl' };
@@ -785,6 +812,9 @@
     return [.35, G.me.crouch ? 1.2 : 1.8];
   }
 
+  function bombTarget() {
+    return nearestAhead(1.9, 1.25, v => v.pl && v.pl.al === 1);
+  }
   function updateLocal(dt) {
     const s = G.st, m = G.me, me = meP();
     // look
@@ -792,7 +822,7 @@
     m.yaw -= IN.lx * sens; m.pitch -= IN.ly * sens;
     IN.lx = IN.ly = 0;
     m.pitch = Math.max(-1.45, Math.min(1.45, m.pitch));
-    if (!me || me.al !== 1 || !inPlay()) { m.crouch = false; m.hvx = m.hvz = 0; m.sit = 0; m.seat = null; return; }
+    if (!me || me.al !== 1 || !inPlay()) { G.charge = 0; m.crouch = false; m.hvx = m.hvz = 0; m.sit = 0; m.seat = null; return; }
     const t = me.t, mode = s.mode;
     // view punch when you lose health
     if (G.hpSeen !== undefined && G.hpRd === s.rd && me.hp < G.hpSeen) { const d = G.hpSeen - me.hp; G.punch = Math.min(.14, (G.punch || 0) + .01 + d * .005); G.punchR = (Math.random() < .5 ? -1 : 1) * Math.min(.06, .006 + d * .003); }
@@ -880,10 +910,13 @@
       if (IN.edge.c) { m.rlock = !m.rlock; SND.play('ui_tick', .6); toast(m.rlock ? 'Rotation locked' : 'Rotation unlocked'); }
     } else if (mode === 'bomb') {
       const mine = s.bh === pid && s.ph === 'play';
-      if (IN.edge.a && mine && !s.bs && m.useCd <= 0) {
-        const tg = nearestAhead(1.9, 1.25, (v) => v.pl && v.pl.al === 1);
-        if (tg) { m.useCd = .45; m.swing = 1; pushAct(['t', tg]); G.charge = 0; }
-        else { G.charge = .001; G.chargeT = performance.now(); }
+      // Touch keeps Pass and Throw separate. Desktop click still picks by range.
+      const pass = IN.touch && IN.edge.b;
+      if ((IN.edge.a || IN.edge.throwBomb || pass) && mine && !s.bs && !G.charge && m.useCd <= 0) {
+        const tg = !IN.edge.throwBomb && bombTarget();
+        if (tg) { m.useCd = .45; m.swing = 1; pushAct(['t', tg]); }
+        else if (IN.edge.throwBomb || IN.edge.a) { G.charge = .001; G.chargeT = performance.now(); }
+        else toastNo('Face a nearby player to pass');
       }
       // hold to charge a flat throw, let go to throw it
       if (G.charge > 0) {
@@ -1882,7 +1915,7 @@
     if (!s || G.screen !== 'room') return;
     const mode = s.mode, info = MODE_INFO[mode], cfg = (s.cfg && s.cfg[mode]) || {};
     const players = Object.keys(s.pl || {}).map(id => ({ id, nm: clean(s.pl[id].nm) || 'Player', cl: s.pl[id].cl | 0, bot: !!(s.bots && s.bots[id]) }));
-    const key = JSON.stringify([mode, cfg, players, G.host, G.hostPid, G.code, IN.touch, s.mp, s.map]);
+    const key = JSON.stringify([mode, cfg, players, G.host, G.hostPid, G.code, IN.touch, s.mp, s.map, s.results]);
     if (!force && key === lobbyKey) return;
     lobbyKey = key;
     const host = G.host;
@@ -1899,17 +1932,24 @@
     sets = `<label class="field">First map · rotates every round ${host ? `<select data-map="1">${['?', ...maps].map(k => `<option value="${k}" ${pick === k ? 'selected' : ''}>${esc(mapName(k))}</option>`).join('')}</select>` : `<b>${esc(mapName(pick))}</b>`}</label>` + sets;
     const n = players.length;
     const hostName = plName(G.hostPid);
+    const results = s.results && Array.isArray(s.results.rows) ? s.results : null;
+    const expanded = $('#last-scores')?.open;
+    const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < H.MODES[mode].min ? 'disabled' : ''}>${n < H.MODES[mode].min ? 'Need ' + H.MODES[mode].min + ' or more players (add a bot)' : (results?.mode === mode ? 'Play again · ' : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const controls = IN.touch ? 'Left thumb moves, right thumb looks, hold Crouch to duck.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
       <div class="ticket"><div><div class="small" style="color:var(--ink)">${G.solo ? 'Practice room' : 'Room code'}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
         <div class="row">${G.solo ? '' : '<button class="btn alt" data-a="copy">Copy code</button>'}<button class="btn alt" data-a="leave">Leave</button></div></div>
-      <div class="card"><div class="tabs">${Object.keys(H.MODES).map(k => `<button class="tab ${k === mode ? 'on' : ''}" data-a="mode" data-m="${k}" ${host ? '' : 'disabled'}>${esc(H.MODES[k].name)}</button>`).join('')}</div>
+      ${results ? finalScores(results, expanded) : ''}
+      <div class="card">
+        ${results ? `<h3 class="logo" style="font-size:20px;margin:0 0 10px">${host ? 'Choose the next game' : 'Next game · ' + esc(H.MODES[mode].name)}</h3>` : ''}
+        <div class="tabs">${Object.keys(H.MODES).map(k => `<button class="tab ${k === mode ? 'on' : ''}" data-a="mode" data-m="${k}" ${host ? '' : 'disabled'}>${esc(H.MODES[k].name)}</button>`).join('')}</div>
+        ${results ? `<div style="margin-top:10px">${startButton}</div>` : ''}
         <p class="how" style="margin:12px 0 4px">${esc(info.blurb)}</p>
         <div class="sets" style="margin-top:10px">${sets}</div>${mode === 'ph' ? samplePicker() : ''}</div>
       <div class="card"><div class="row" style="justify-content:space-between"><h3 class="logo" style="font-size:20px">Players (${n})</h3>
         ${host ? '<div class="row"><button class="btn alt" data-a="bot-" aria-label="Remove a bot">− Bot</button><button class="btn alt" data-a="bot+" aria-label="Add a bot">+ Bot</button></div>' : ''}</div>
         <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}</div>`).join('')}</div>
-        ${host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < H.MODES[mode].min ? 'disabled' : ''}>${n < H.MODES[mode].min ? 'Need ' + H.MODES[mode].min + ' or more players (add a bot)' : 'Start ' + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`}
+        ${results ? '' : startButton}
       </div>
       <div class="card how"><b>How to play</b><ul>${info.how.map(h => `<li>${h}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${controls}</p></div>`;
   }
@@ -2040,11 +2080,17 @@
       if (mode === 'gw' && me.t === 'h' && !m.sit) { const S = nearSeat(); if (S) hint = (IN.touch ? 'Sit' : 'X: sit') + ' here'; }
       if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
         if (s.bs === 2) hint = IN.touch ? 'Walk to the bomb, or hold Recall' : 'Walk to the bomb, or hold R';
-        else if (!s.bs) { const tg = nearestAhead(1.9, 1.25, (v) => v.pl && v.pl.al === 1); hint = tg ? 'Pass to ' + plName(tg) : G.charge > 0 ? 'Let go to throw' : IN.touch ? 'Hold Throw to charge, let go to throw' : 'Hold click to charge a throw'; }
+        else if (!s.bs) {
+          const tg = bombTarget();
+          if (G.charge > 0) hint = 'Release to throw · ' + Math.round(G.charge * 100) + '%';
+          else if (tg) hint = 'Pass to ' + plName(tg);
+          else hint = IN.touch ? 'Hold Throw · Drag to aim · Release' : 'Hold click to charge a throw';
+        }
       }
       if (mode === 'dr' && me.t === 'd' && s.ph === 'play') { if (nearTrap() >= 0) hint = IN.touch ? 'Tap Trap' : 'Press E to set off the trap'; }
       if (mode === 'mur' && me.t === 'm' && s.ph === 'play') {
         const bv = nearBody();
+        if (IN.touch && !s.kf) hint = 'Aim, then tap Throw knife';
         if (bv) hint = (IN.touch ? 'Disguise as ' : 'E: disguise as ') + codeOf(bv);
         else if (s.kf) { const kf = s.kf; if (Array.isArray(kf) && kf[0] === 2 && Math.hypot(kf[1] - m.x, kf[3] - m.z) < 6) hint = 'Walk over your knife'; }
       }
@@ -2084,8 +2130,11 @@
     const alive = me && me.al === 1;
     if (!alive) { a = 'Next'; b = 'Prev'; }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
-    else if (mode === 'bomb') { if (s.bh === pid) { if (!s.bs) a = nearestAhead(1.9, 1.25, (v) => v.pl && v.pl.al === 1) ? 'Pass' : 'Throw'; else { c = 'Recall'; hold = true; } } }
-    else if (mode === 'mur') { if (me.t === 'm') { a = 'Stab'; b = s.kf ? '' : 'Throw'; c = nearBody() ? 'Disguise' : ''; } else if (me.gn) a = 'Shoot'; }
+    else if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
+      if (!s.bs) { a = G.charge > 0 ? 'Release' : 'Hold Throw'; b = 'Pass'; }
+      else { c = 'Recall'; hold = true; }
+    }
+    else if (mode === 'mur') { if (me.t === 'm') { a = 'Stab'; b = s.kf ? '' : 'Throw knife'; c = nearBody() ? 'Disguise' : ''; } else if (me.gn) a = 'Shoot'; }
     else if (mode === 'dr') {
       const fn = s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn : null;
       if (fn) { a = fn.m === 'pistol' ? 'Shoot' : fn.m === 'knife' ? 'Stab' : 'Punch'; if (fn.m === 'pistol') c = 'Reload'; }
@@ -2093,6 +2142,12 @@
     }
     else if (mode === 'gw') { if (me.t === 's') a = 'Shoot'; else { const i = G.abSel | 0; a = AB_NAMES[i]; b = G.me.sit ? 'Stand' : 'Sit'; c = 'Next'; } }
     else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = 'Sense'; } else { a = 'Use'; b = 'Light'; } }
+    const throwing = mode === 'bomb' && !!a && alive;
+    A.classList.toggle('bomb-throw', throwing);
+    A.classList.toggle('charging', throwing && G.charge > 0);
+    if (throwing) A.style.setProperty('--power', Math.round((G.charge || 0) * 100) + '%');
+    B.classList.toggle('unavailable', throwing && (G.charge > 0 || !bombTarget()));
+    B.classList.toggle('knife-throw', b === 'Throw knife');
     A.textContent = a || '·'; A.classList.toggle('hide', !a);
     B.textContent = b; B.classList.toggle('hide', !b);
     C.textContent = c; C.classList.toggle('hide', !c);
@@ -2107,21 +2162,28 @@
   }
   function renderBoard() {
     const s = G.st, el = $('#board');
-    const show = s && G.screen === 'room' && s.ph !== 'lobby' && (G.board || s.ph === 'over');
+    const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
     const role = s.mode === 'gw' ? { h: 'Hider', s: 'Seeker', '': 'Watching' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const roleOf = (r) => s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => ({ id, ...s.pl[id] })).sort((a, b) => (b.sc | 0) - (a.sc | 0));
-    const over = s.ph === 'over';
+    el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 class="logo" style="font-size:26px">Scores</h2><button class="btn alt" data-a="board">Close</button></div>
+      ${scoreTable(rows, s.mode, roleOf)}</div>`;
+  }
+  function finalScores({ mode, rows }, expanded) {
     const top = rows.length ? rows[0].sc | 0 : 0, champs = rows.filter(r => (r.sc | 0) === top).map(r => r.id === pid ? 'You' : clean(r.nm) || 'Player');
-    const champ = over && rows.length ? `<p style="margin:6px 0 0;font-weight:800">${champs.length > 2 ? 'A tie at the top' : esc(champs.join(' and ')) + (champs.length > 1 || champs[0] === 'You' ? ' win' : ' wins')} with ${top} ${top === 1 ? 'point' : 'points'}</p>` : '';
-    el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 class="logo" style="font-size:26px">${over ? 'Final scores' : 'Scores'}</h2>${over ? '' : '<button class="btn alt" data-a="board">Close</button>'}</div>${champ}
-      <table style="margin-top:10px"><thead><tr><th>Player</th><th>${s.mode === 'bomb' || over ? '' : 'Role'}</th><th style="text-align:right">Score</th></tr></thead><tbody>
-      ${rows.map(r => `<tr class="${r.al === 1 || over ? '' : 'dead'}"><td><span class="dot" style="display:inline-block;vertical-align:-3px;background:${hex(COLORS[r.cl | 0] || 0xffffff)}"></span> ${esc(clean(r.nm) || 'Player')}${r.id === pid ? ' (you)' : ''}</td><td>${over ? '' : esc(roleOf(r))}</td><td class="n">${r.sc | 0}</td></tr>`).join('')}
-      </tbody></table>
-      ${over ? (G.host ? '<div class="row" style="margin-top:14px"><button class="btn" data-a="again">Play again</button><button class="btn alt" data-a="tolobby">Back to the room</button></div>' : `<p class="small" style="margin:12px 0 0">Waiting for ${esc(plName(G.hostPid))} to start again.</p>`) : ''}
-      ${over ? '<div class="row" style="margin-top:10px"><button class="btn alt" data-a="leave">Leave</button></div>' : ''}</div>`;
+    const champ = rows.length ? `<p style="margin:6px 0 0;font-weight:800">${champs.length > 2 ? 'A tie at the top' : esc(champs.join(' and ')) + (champs.length > 1 || champs[0] === 'You' ? ' win' : ' wins')} with ${top} ${top === 1 ? 'point' : 'points'}</p>` : '';
+    return `<div class="card">${champ}
+      <details id="last-scores" ${expanded ? 'open' : ''}>
+        <summary>Final scores · ${esc(H.MODES[mode]?.name || 'Last game')}</summary>
+        ${scoreTable(rows, mode)}
+      </details></div>`;
+  }
+  function scoreTable(rows, mode, roleOf) {
+    return `<table style="margin-top:10px"><thead><tr><th>Player</th><th>${!roleOf || mode === 'bomb' ? '' : 'Role'}</th><th style="text-align:right">Score</th></tr></thead><tbody>
+      ${rows.map(r => `<tr class="${r.al === 1 || !roleOf ? '' : 'dead'}"><td><span class="dot" style="display:inline-block;vertical-align:-3px;background:${hex(COLORS[r.cl | 0] || 0xffffff)}"></span> ${esc(clean(r.nm) || 'Player')}${r.id === pid ? ' (you)' : ''}</td><td>${roleOf ? esc(roleOf(r)) : ''}</td><td class="n">${r.sc | 0}</td></tr>`).join('')}
+      </tbody></table>`;
   }
   function renderMenu() {
     const el = $('#menu');
@@ -2129,7 +2191,7 @@
     if (!G.menu) return;
     el.innerHTML = `<div class="card"><h2 class="logo" style="font-size:26px">Menu</h2>
       <div style="display:grid;gap:10px;margin-top:12px">
-      <label class="field">Look speed <select data-a="sens">${[[.5, 'Slow'], [.75, 'Steady'], [1, 'Normal'], [1.4, 'Fast'], [2, 'Very fast']].map(([v, l]) => `<option value="${v}" ${G.sens === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field">${IN.touch ? 'Swipe speed' : 'Look speed'} <select data-a="sens">${[[.5, 'Slow'], [.75, 'Steady'], [1, 'Normal'], [1.4, 'Fast'], [2, 'Very fast']].map(([v, l]) => `<option value="${v}" ${G.sens === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field">Graphics <select data-a="gfx"><option value="high" ${E.high ? 'selected' : ''}>Best (shadows)</option><option value="low" ${E.high ? '' : 'selected'}>Faster</option></select></label>
       <div class="field" style="color:var(--acc)">Sound</div>
       ${[['master', 'Master'], ['sfx', 'Effects'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
@@ -2184,11 +2246,10 @@
     }
     else if (a === 'leave') leave();
     else if (a === 'copy') { try { navigator.clipboard.writeText(G.code).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = G.code; }); } catch (x) { b.textContent = G.code; } }
-    else if (a === 'mode' && G.host) { H.setMode(G.hs, b.dataset.m); netStep(); renderLobby(true); }
+    else if (a === 'mode' && G.host && G.hs.ph === 'lobby' && G.hs.mode !== b.dataset.m) { H.setMode(G.hs, b.dataset.m); netStep(); renderLobby(true); }
     else if (a === 'bot+' && G.host) { if (Object.keys(G.hs.pl).length < 12) H.addBot(G.hs); netStep(); }
     else if (a === 'bot-' && G.host) { H.removeBot(G.hs); netStep(); }
-    else if (a === 'start' && G.host) { H.start(G.hs, G.ros); netStep(); }
-    else if (a === 'again' && G.host) { H.start(G.hs, G.ros); netStep(); }
+    else if (a === 'start' && G.host && G.hs.ph === 'lobby') { H.start(G.hs, G.ros); netStep(); }
     else if (a === 'tolobby' && G.host) { H.toLobby(G.hs); G.menu = false; renderMenu(); netStep(); }
     else if (a === 'board') { G.board = !G.board; renderBoard(); }
     else if (a === 'chat') openChat();
@@ -2202,7 +2263,7 @@
     if (!b || b.tagName === 'SELECT' || b.disabled) return;
     const a = b.dataset && b.dataset.a;
     SND.init();
-    SND.play(a === 'host' || a === 'solo' || a === 'join' || a === 'joinr' || a === 'start' || a === 'again' ? 'ui_confirm' : 'ui_tick', .8);
+    SND.play(a === 'host' || a === 'solo' || a === 'join' || a === 'joinr' || a === 'start' ? 'ui_confirm' : 'ui_tick', .8);
   }, true);
   let hoverEl = null, hoverAt = 0;
   document.addEventListener('mouseover', (e) => {

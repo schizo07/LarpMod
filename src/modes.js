@@ -116,6 +116,7 @@
   H.start = function (hs, ros) {
     fix(hs);
     const maps = mapsFor(hs.mode);
+    delete hs.results;
     hs.rotation = shuffle(maps);
     if (maps.includes(hs.mp)) {
       hs.rotation.splice(hs.rotation.indexOf(hs.mp), 1);
@@ -129,7 +130,7 @@
     startRound(hs, ros);
   };
   H.toLobby = function (hs) {
-    hs.rotation = [];
+    hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
     hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.sm = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;
     if (hs._) { hs._.npc = []; hs._.ta = {}; hs._.known = {}; hs._.kn = null; }
@@ -1691,9 +1692,15 @@
     if (hs.ph === 'pre' || hs.ph === 'play') mode.tick(hs, ros, dt);
     if (hs.ph === 'play') mode.check(hs, ros, dt);
     if (hs.ph === 'pre' || hs.ph === 'play' || hs.ph === 'end') mode.bots(hs, ros, dt);
-    if (hs.ph === 'end' && hs.rem <= 0) {
-      if (hs.rd >= mode.rounds(hs)) { hs.ph = 'over'; hs.rem = 0; ev(hs, ['o']); }
-      else startRound(hs, ros);
+    // A newly elected host can inherit 'over' from an older client.
+    if (hs.ph === 'over' || (hs.ph === 'end' && hs.rem <= 0)) {
+      if (hs.ph === 'end' && hs.rd < mode.rounds(hs)) startRound(hs, ros);
+      else {
+        // Keep the standings independent of later joins, departures and mode changes.
+        hs.results = { mode: hs.mode, rows: Object.entries(hs.pl).map(([id, p]) =>
+          ({ id, nm: p.nm, cl: p.cl, sc: p.sc | 0 })).sort((a, b) => b.sc - a.sc) };
+        H.toLobby(hs);
+      }
     }
   };
 })();
