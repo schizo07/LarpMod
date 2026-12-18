@@ -1,0 +1,30 @@
+# Local configuration and private keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Node dependencies and local test output
+node_modules/
+coverage/
+.nyc_output/
+*.log
+*.pid
+
+# Editor and operating system files
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local deployment and build caches
+.cache/
+_site/
+.jekyll-cache/
+.vercel/
+.netlify/
