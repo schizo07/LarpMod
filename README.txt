@@ -1,0 +1,45 @@
+LarpMod: hosting it yourself
+============================
+
+What you need: Node.js 16 or newer (https://nodejs.org). No other installs.
+
+1. Unzip the LarpMod files into a folder.
+2. Open a terminal in that folder and run:
+
+       node server.js
+
+   It prints an address, http://localhost:8080 by default.
+   For another port:   PORT=3000 node server.js   (Windows PowerShell: $env:PORT=3000; node server.js)
+
+3. Open that address in your browser. The home screen should say
+   "Online / Share your room code with friends on this server."
+
+Playing with friends
+- Same Wi-Fi: friends open http://YOUR-PC-IP:8080 (find your IP with ipconfig on Windows).
+  Windows may ask to allow Node.js through the firewall; allow it on private networks.
+- Over the internet: run server.js on a host that runs Node (a VPS, Render, Railway, Fly.io and similar),
+  or forward port 8080 on your router. If the site uses https, the game connects with wss automatically.
+- Behind nginx or another proxy, pass WebSocket upgrades for the /ws path.
+- If the game page and the server live at different addresses, add ?server=wss://your-server-address
+  to the game's link.
+
+GitHub Pages and multiplayer
+- Publish the repository root with index.html, src/ and audio/ together.
+  In GitHub Settings > Pages, choose Deploy from a branch, select the
+  branch containing the game and choose / (root).
+- GitHub Pages serves the game files. To connect different devices, run
+  node server.js on a separate host with HTTPS and WebSocket support.
+  The server reads PORT from the environment and handles upgrades at /ws.
+- Replace the example addresses below and share the full link with everyone.
+  https://USERNAME.github.io/LarpMod/?server=wss://YOUR-SERVER.example
+  Check for "Online / Share your room code with friends on this server."
+  Then host a room and
+  share its code. Without a reachable server, chat and multiplayer only
+  connect tabs in the same browser on the same site.
+
+Notes
+- The 3D library loads from cdnjs.cloudflare.com, so players need internet access.
+- Opening index.html straight from the folder (file://) won't load the sounds. Always use the server.
+- Up to 64 players can connect at once (MAX_PEERS=100 node server.js to change it).
+
+Audio uses Kenney and SoundBible clips. The browser must support Ogg Vorbis in Web Audio. See SOUND_CREDITS.md for credits and licenses.

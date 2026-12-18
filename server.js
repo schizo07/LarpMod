@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+// LarpMod server: serves the game files and links players together, so a copy you host yourself
+// works online with friends. No packages needed, just Node.js 16 or newer.
+//
+//   node server.js            -> http://localhost:8080
+//   PORT=3000 node server.js  -> another port
+//
+// Players open the address in a browser. Everyone on the same server sees the same room list.
+// Each open page shares one small "presence" object; the server passes changes on to everyone else.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = +process.env.PORT || +process.argv[2] || 8080;
+const ROOT = __dirname;
+const MAX_PEERS = +process.env.MAX_PEERS || 64;
+const MAX_MSG = 64 * 1024;       // largest message a page may send
+const MAX_PRESENCE = 16 * 1024;  // largest presence a page may keep
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+};
+
+// ---------- static files ----------
+const server = http.createServer((req, res) => {
+  let p;
+  try { p = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]); } catch (e) { res.writeHead(400); return res.end(); }
+  if (p.endsWith('/')) p += 'index.html';
+  const file = path.normalize(path.join(ROOT, p));
+  const ext = path.extname(file).toLowerCase();
+  if (!file.startsWith(ROOT + path.sep) || !TYPES[ext] || path.basename(file).startsWith('.')) { res.writeHead(404); return res.end('Not found'); }
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[ext], 'Content-Length': st.size, 'Cache-Control': ext === '.wav' || ext === '.ogg' ? 'public, max-age=86400' : 'no-cache' });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(file).pipe(res);
+  });
+});
+
+// ---------- tiny WebSocket (RFC 6455) ----------
+const peers = new Map(); // id -> { sock, presence, at }
+let nextId = 1;
+
+function frame(str) {
+  const data = Buffer.from(str, 'utf8'), n = data.length;
+  let head;
+  if (n < 126) head = Buffer.from([0x81, n]);
+  else if (n < 65536) { head = Buffer.alloc(4); head[0] = 0x81; head[1] = 126; head.writeUInt16BE(n, 2); }
+  else { head = Buffer.alloc(10); head[0] = 0x81; head[1] = 127; head.writeBigUInt64BE(BigInt(n), 2); }
+  return Buffer.concat([head, data]);
+}
+function sendTo(peer, obj) { const s = peer.sock; if (!s.destroyed && s.writable) s.write(frame(JSON.stringify(obj))); }
+function broadcast(fromId, obj) { const f = frame(JSON.stringify(obj)); for (const [id, p] of peers) if (id !== fromId && !p.sock.destroyed) p.sock.write(f); }
+
+function control(sock, op, payload) {
+  const b = payload || Buffer.alloc(0);
+  sock.write(Buffer.concat([Buffer.from([0x80 | op, b.length]), b]));
+}
+
+server.on('upgrade', (req, sock) => {
+  if ((req.url || '').split('?')[0] !== '/ws' || (req.headers.upgrade || '').toLowerCase() !== 'websocket' || !req.headers['sec-websocket-key']) { sock.destroy(); return; }
+  if (peers.size >= MAX_PEERS) { sock.end('HTTP/1.1 503 Server Full\r\n\r\n'); return; }
+  const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  sock.setNoDelay(true);
+
+  const id = 'p' + (nextId++).toString(36) + crypto.randomBytes(3).toString('hex');
+  const me = { sock, presence: {}, at: Date.now(), alive: true };
+  peers.set(id, me);
+  sendTo(me, { t: 'hi', id, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: p.presence, at: p.at })) });
+
+  let buf = Buffer.alloc(0), parts = [], partsLen = 0;
+  const bye = () => { if (!peers.has(id)) return; peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { sock.destroy(); } catch (e) { } };
+
+  function onText(str) {
+    let m; try { m = JSON.parse(str); } catch (e) { return; }
+    if (!m || m.t !== 'd' || typeof m.p !== 'object' || m.p === null) return;
+    const next = Object.assign({}, me.presence);
+    for (const k of Object.keys(m.p)) { if (m.p[k] === null) delete next[k]; else next[k] = m.p[k]; }
+    if (JSON.stringify(next).length > MAX_PRESENCE) return;
+    me.presence = next; me.at = Date.now();
+    broadcast(id, { t: 'd', peer: id, p: m.p, at: me.at });
+  }
+
+  sock.on('data', (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    if (buf.length > MAX_MSG * 2) return bye();
+    while (buf.length >= 2) {
+      const fin = buf[0] & 0x80, op = buf[0] & 0x0f, masked = buf[1] & 0x80;
+      let len = buf[1] & 0x7f, off = 2;
+      if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+      else if (len === 127) { if (buf.length < 10) return; const big = buf.readBigUInt64BE(2); if (big > BigInt(MAX_MSG)) return bye(); len = Number(big); off = 10; }
+      if (len > MAX_MSG || !masked) return bye();
+      if (buf.length < off + 4 + len) return;
+      const mask = buf.slice(off, off + 4), data = Buffer.from(buf.slice(off + 4, off + 4 + len));
+      for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+      buf = buf.slice(off + 4 + len);
+      me.alive = true;
+      if (op === 0x8) { control(sock, 0x8); return bye(); }
+      if (op === 0x9) { control(sock, 0xA, data.slice(0, 125)); continue; }
+      if (op === 0xA) continue;
+      if (op === 0x1 || op === 0x0) {
+        parts.push(data); partsLen += data.length;
+        if (partsLen > MAX_MSG) return bye();
+        if (fin) { const s = Buffer.concat(parts).toString('utf8'); parts = []; partsLen = 0; onText(s); }
+      }
+    }
+  });
+  sock.on('close', bye);
+  sock.on('error', bye);
+});
+
+// drop pages that stopped answering
+setInterval(() => {
+  for (const [id, p] of peers) {
+    if (!p.alive) { peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { p.sock.destroy(); } catch (e) { } continue; }
+    p.alive = false;
+    try { control(p.sock, 0x9); } catch (e) { }
+  }
+}, 15000);
+
+server.listen(PORT, () => {
+  console.log('LarpMod is running. Open http://localhost:' + PORT + ' in a browser.');
+  console.log('Friends on your network or the internet use this computer\'s address and port ' + PORT + '.');
+});

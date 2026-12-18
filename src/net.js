@@ -1,0 +1,140 @@
+// LarpMod sync layer.
+// Every open copy of the page publishes one small "presence" object about itself (name, room code,
+// position, last few actions). The host's copy also publishes the game state. Everyone reads everyone's.
+// On claude.ai this uses the page's `room` capability. Opened anywhere else (or in tests), tabs in the
+// same browser talk over a BroadcastChannel instead.
+(function () {
+  'use strict';
+  const LM = window.LM = window.LM || {};
+  const now = () => Date.now();
+
+  function wrapClaude(r) {
+    return {
+      kind: 'online',
+      peers() { try { return r.peers(); } catch (e) { return []; } },
+      onPeers(fn) { try { return r.onPeers(fn, () => { }); } catch (e) { return () => { }; } },
+      presence(p) { try { return r.presence(p).catch(() => { }); } catch (e) { return Promise.resolve(); } },
+      connected() { try { return r.connected(); } catch (e) { return false; } },
+    };
+  }
+
+  function localRoom(channel) {
+    const key = 'loc' + Math.random().toString(36).slice(2, 10);
+    const all = new Map();
+    const fns = new Set();
+    let mine = {}, cache = null;
+    const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(channel) : null;
+    const emit = () => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps }); } catch (e) { console.error(e); } } };
+    const send = () => { if (bc) bc.postMessage({ peer: key, presence: mine }); };
+    if (bc) bc.onmessage = (e) => {
+      const d = e.data || {};
+      if (d.hello) { send(); return; }
+      if (d.bye) { all.delete(d.peer); emit(); return; }
+      if (typeof d.peer === 'string' && d.peer !== key) {
+        const prev = all.get(d.peer), j = JSON.stringify(d.presence || {});
+        if (!prev || prev.j !== j) all.set(d.peer, { j, presence: Object.freeze(JSON.parse(j)), at: now(), seen: now() });
+        else prev.seen = now();
+        emit();
+      }
+    };
+    setInterval(() => {
+      send();
+      let ch = false;
+      for (const [k, v] of all) if (now() - v.seen > 6000) { all.delete(k); ch = true; }
+      if (ch) emit();
+    }, 1500);
+    addEventListener('pagehide', () => { if (bc) bc.postMessage({ bye: 1, peer: key }); });
+    if (bc) bc.postMessage({ hello: 1 });
+    const api = {
+      kind: 'local',
+      peers() {
+        if (cache) return cache;
+        const out = [{ peer: key, isMe: true, sameTab: true, kind: 'viewer', presence: mine, updatedAt: now() }];
+        for (const [k, v] of all) out.push({ peer: k, isMe: false, sameTab: false, kind: 'viewer', presence: v.presence, updatedAt: v.at });
+        return (cache = out);
+      },
+      onPeers(fn) { fns.add(fn); setTimeout(() => fn({ peers: api.peers() })); return () => fns.delete(fn); },
+      presence(p) {
+        const m = Object.assign({}, mine);
+        for (const k in p) { if (p[k] === null || p[k] === undefined) delete m[k]; else m[k] = p[k]; }
+        mine = JSON.parse(JSON.stringify(m)); cache = null; send(); return Promise.resolve();
+      },
+      connected: () => true,
+    };
+    return api;
+  }
+
+  // A LarpMod server you run yourself (node server.js) links pages over a WebSocket at /ws.
+  function wsRoom(url) {
+    return new Promise((resolve) => {
+      let ws, done = false, myId = '', mine = {}, cache = null, open = false;
+      const all = new Map(), fns = new Set();
+      const emit = () => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps }); } catch (e) { console.error(e); } } };
+      const finish = (v) => { if (!done) { done = true; resolve(v); } };
+      const api = {
+        kind: 'server',
+        peers() {
+          if (cache) return cache;
+          const out = [{ peer: myId || 'me', isMe: true, sameTab: true, kind: 'viewer', presence: mine, updatedAt: now() }];
+          for (const [k, v] of all) out.push({ peer: k, isMe: false, sameTab: false, kind: 'viewer', presence: v.presence, updatedAt: v.at });
+          return (cache = out);
+        },
+        onPeers(fn) { fns.add(fn); setTimeout(() => fn({ peers: api.peers() })); return () => fns.delete(fn); },
+        presence(p) {
+          const m = Object.assign({}, mine), d = {};
+          for (const k in p) { if (p[k] === null || p[k] === undefined) { delete m[k]; d[k] = null; } else { m[k] = p[k]; d[k] = p[k]; } }
+          mine = JSON.parse(JSON.stringify(m)); cache = null;
+          if (open) { try { ws.send(JSON.stringify({ t: 'd', p: d })); } catch (e) { } }
+          return Promise.resolve();
+        },
+        connected: () => open,
+      };
+      const dial = () => {
+        try { ws = new WebSocket(url); } catch (e) { finish(null); return; }
+        ws.onopen = () => { open = true; };
+        ws.onmessage = (e) => {
+          let m; try { m = JSON.parse(e.data); } catch (er) { return; }
+          if (m.t === 'hi') {
+            myId = m.id; all.clear();
+            for (const q of m.all || []) all.set(q.peer, { presence: Object.freeze(q.presence || {}), at: q.at });
+            if (Object.keys(mine).length) ws.send(JSON.stringify({ t: 'd', p: mine }));
+            finish(api); emit();
+          } else if (m.t === 'd' && m.peer) {
+            const prev = all.get(m.peer), pr = Object.assign({}, prev ? prev.presence : {});
+            for (const k in m.p || {}) { if (m.p[k] === null) delete pr[k]; else pr[k] = m.p[k]; }
+            all.set(m.peer, { presence: Object.freeze(pr), at: m.at || now() }); emit();
+          } else if (m.t === 'bye') { all.delete(m.peer); emit(); }
+        };
+        ws.onclose = () => {
+          const was = open; open = false;
+          if (!done) { finish(null); return; }
+          if (was) { all.clear(); emit(); }
+          setTimeout(dial, 2000);
+        };
+        ws.onerror = () => { };
+      };
+      dial();
+      setTimeout(() => finish(null), 4000);
+    });
+  }
+
+  async function connect() {
+    const use = window.claude && window.claude.use;
+    if (typeof use === 'function') {
+      let r = null;
+      try { r = await Promise.race([Promise.resolve(use('room')), new Promise(res => setTimeout(() => res(null), 30000))]); } catch (e) { r = null; }
+      return r ? wrapClaude(r) : null;
+    }
+    // Hosted yourself: use a LarpMod server if one answers (same address, or ?server=wss://host:port).
+    try {
+      const q = new URLSearchParams(location.search).get('server');
+      let url = '';
+      if (q && /^wss?:\/\//.test(q)) url = q.replace(/\/?$/, '').replace(/\/ws$/, '') + '/ws';
+      else if (/^https?:$/.test(location.protocol)) url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+      if (url && typeof WebSocket === 'function') { const r = await wsRoom(url); if (r) return r; }
+    } catch (e) { }
+    return localRoom('larpmod-test');
+  }
+
+  LM.net = { connect, localRoom, wsRoom };
+})();

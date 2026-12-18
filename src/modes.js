@@ -1,0 +1,1699 @@
+// LarpMod rules. Only the host's copy of the page runs this: it reads everyone's moves, decides
+// what happens and publishes the result. It also drives the bots.
+(function () {
+  'use strict';
+  const LM = window.LM;
+  const E = LM.E;
+  const H = LM.H = {};
+
+  const MODES = {
+    ph: { name: 'Prop Hunt', map: 'house', min: 2 },
+    bomb: { name: 'Bomb Tag', map: 'roof', min: 2 },
+    slash: { name: 'Slasher', map: 'camp', min: 2 },
+    mur: { name: 'Murder', map: 'manor', min: 3 },
+    dr: { name: 'Deathrun', map: 'lava', min: 2 },
+    gw: { name: 'Guess Who', map: 'plaza', min: 2 },
+  };
+  for (const k in MODES) if (LM.MAP_MODES && LM.MAP_MODES[k]) MODES[k].map = LM.MAP_MODES[k][0];
+  const mapsFor = (mode) => (LM.MAP_MODES && LM.MAP_MODES[mode]) || [MODES[mode].map];
+  H.mapsFor = mapsFor;
+  H.MODES = MODES;
+  const CFG = { ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 300 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 4, time: 240, blind: 30 } };
+  const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;
+
+  H.newState = function (mode) {
+    return { v: 1, mode: mode || 'ph', ph: 'lobby', rd: 0, rem: 0, pl: {}, bots: {}, ev: [], evn: 0, win: '', cfg: clone(CFG), order: [], bh: '', bt: 0, fz: [], gate: 0, need: 0, map: MODES[mode || 'ph'].map, mp: '?', rotation: [], bs: 0, bp: 0, gd: [], lt: [], np: [], sm: [], ta: {}, tu: [], bd: [], kf: 0, fn: 0, nf: 0, dn: 0, _: null };
+  };
+  // the private part of the state, which is not published (rebuilt when a new host takes over)
+  function fix(hs) {
+    if (!hs._) hs._ = { ai: {}, seen: {}, tt: {}, gap: 1, kc: 0, bc: 0 };
+    if (!hs.cfg) hs.cfg = clone(CFG);
+    for (const k in CFG) if (!hs.cfg[k]) hs.cfg[k] = clone(CFG[k]);
+    if (!hs.pl) hs.pl = {};
+    if (!hs.ev) hs.ev = [];
+    if (!MODES[hs.mode]) hs.mode = 'ph';
+    if (!hs.map || !LM.MAPS[hs.map]) hs.map = MODES[hs.mode].map;
+    if (!hs.mp) hs.mp = hs.map;
+    if (!Array.isArray(hs.gd)) hs.gd = [];
+    if (!Array.isArray(hs.lt)) hs.lt = [];
+    if (!Array.isArray(hs.np)) hs.np = [];
+    if (!Array.isArray(hs.tu)) hs.tu = [];
+    if (!Array.isArray(hs.bd)) hs.bd = [];
+    if (!Array.isArray(hs.sm)) hs.sm = [];
+    if (!hs.ta || typeof hs.ta !== 'object') hs.ta = {};
+    // Guess Who crowd, rebuilt from the published list when a new host takes over
+    if (!hs._.npc) hs._.npc = hs.np.filter(Array.isArray).map(a => ({ i: a[0], x: a[1], y: a[2], z: a[3], yaw: a[4], sk: a[5], vy: 0, ai: {}, dec: a[0] >= 1000 ? 2 : 0 }));
+    for (const k of ['gcd', 'tc', 'sw', 'swr', 'sd', 'tl', 'ab', 'spt', 'spc', 'sy']) if (!hs._[k]) hs._[k] = {};
+    if (!hs._.ta) { hs._.ta = {}; for (const k in hs.ta) hs._.ta[k] = +hs.ta[k] || 0; }
+    if (!hs._.known) hs._.known = {};
+    // bots arrive as arrays when adopted from a published state
+    for (const id in hs.bots || {}) {
+      const b = hs.bots[id];
+      if (Array.isArray(b)) hs.bots[id] = { nm: b[0], cl: b[1], x: b[2], y: b[3], z: b[4], yaw: b[5], m: b[6], r: b[7], vy: 0, po: b[8] | 0, fb: b[9] === undefined ? 100 : +b[9] };
+    }
+    return hs;
+  }
+  H.fix = fix;
+
+  H.pub = function (hs) {
+    const out = {};
+    for (const k in hs) if (k !== '_' && k !== 'bots') out[k] = hs[k];
+    out.rem = Math.round(hs.rem * 10) / 10;
+    out.bt = Math.round(hs.bt * 10) / 10;
+    const r2 = v => Math.round(v * 100) / 100;
+    out.bots = {};
+    for (const id in hs.bots) { const b = hs.bots[id]; out.bots[id] = [b.nm, b.cl, r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), b.m || '', r2(b.r || 0), b.po | 0, b.fb === undefined ? 100 : Math.round(b.fb)]; }
+    const r1 = v => Math.round(v * 10) / 10;
+    out.np = hs.mode === 'gw' && hs._ && hs._.npc ? hs._.npc.map(n => [n.i, r1(n.x), r1(n.y), r1(n.z), r1(n.yaw), n.sk, n.mv ? 1 : 0, n.po | 0]) : [];
+    out.sm = hs.mode === 'gw' && Array.isArray(hs.sm) ? hs.sm.map(a => [r1(a[0]), r1(a[1]), r1(a[2]), r1(a[3])]) : [];
+    out.bp = hs.bs && Array.isArray(hs.bp) ? hs.bp.map(r2) : 0;
+    if (hs.mode !== 'gw') { delete out.np; delete out.sm; }
+    if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
+    if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
+    if (hs.mode !== 'bomb') { delete out.bs; delete out.bp; delete out.nf; delete out.dn; }
+    if (hs.mode !== 'slash') { delete out.fz; delete out.gate; delete out.need; }
+    return out;
+  };
+
+  function ev(hs, arr) {
+    hs.evn = (hs.evn || 0) + 1;
+    hs.ev.push([hs.evn].concat(arr));
+    while (hs.ev.length > 14) hs.ev.shift();
+  }
+
+  H.addBot = function (hs) {
+    const used = new Set(Object.values(hs.bots).map(b => b.nm));
+    const nm = 'Bot ' + (BOT_NAMES.find(n => !used.has('Bot ' + n)) || ('#' + (Object.keys(hs.bots).length + 1)));
+    const id = 'b' + Math.random().toString(36).slice(2, 7);
+    hs.bots[id] = { nm, cl: Math.floor(Math.random() * 10), x: 0, y: 0, z: 0, yaw: 0, m: '', r: 0, vy: 0 };
+  };
+  H.removeBot = function (hs) {
+    const ids = Object.keys(hs.bots);
+    if (!ids.length) return;
+    const id = ids[ids.length - 1];
+    delete hs.bots[id]; delete hs.pl[id];
+    hs.order = hs.order.filter(x => x !== id);
+  };
+
+  const BLAST = 4.5; // bomb blast radius in metres
+  function where(hs, ros, id) {
+    const b = hs.bots[id];
+    if (b) return [b.x, b.y, b.z, b.yaw];
+    const r = ros.get(id);
+    if (r && Array.isArray(r.p)) return r.p;
+    return null;
+  }
+  const isBot = (hs, id) => !!hs.bots[id];
+
+  function participants(hs, ros) {
+    return [...ros.keys()].concat(Object.keys(hs.bots));
+  }
+
+  H.start = function (hs, ros) {
+    fix(hs);
+    const maps = mapsFor(hs.mode);
+    hs.rotation = shuffle(maps);
+    if (maps.includes(hs.mp)) {
+      hs.rotation.splice(hs.rotation.indexOf(hs.mp), 1);
+      hs.rotation.unshift(hs.mp);
+    }
+    hs.order = shuffle(participants(hs, ros));
+    hs.rd = 0; hs.dn = 0;
+    const was = hs.pl || {};
+    hs.pl = {};
+    for (const id of hs.order) { hs.pl[id] = { sc: 0 }; if (was[id] && was[id].cl !== undefined) hs.pl[id].cl = was[id].cl; }
+    startRound(hs, ros);
+  };
+  H.toLobby = function (hs) {
+    hs.rotation = [];
+    hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
+    hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.sm = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;
+    if (hs._) { hs._.npc = []; hs._.ta = {}; hs._.known = {}; hs._.kn = null; }
+    for (const id in hs.pl) { hs.pl[id].t = ''; hs.pl[id].al = 0; }
+  };
+  H.setMode = function (hs, mode) { if (MODES[mode]) { hs.mode = mode; hs.mp = '?'; hs.map = mapsFor(mode)[0]; H.toLobby(hs); } };
+  // Hosts select an opener. Every mode rotates through its own map pool.
+  H.setMap = function (hs, name) {
+    if (name === '?') { hs.mp = '?'; return; }
+    if (mapsFor(hs.mode).includes(name)) hs.mp = hs.map = name;
+  };
+
+  function startRound(hs, ros) {
+    const ids = participants(hs, ros);
+    for (const id of ids) if (!hs.order.includes(id)) hs.order.push(id);
+    hs.order = hs.order.filter(id => ids.includes(id));
+    hs.rd++; hs.win = ''; hs.bh = ''; hs.bt = 0; hs.fz = []; hs.gate = 0;
+    hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.sm = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;
+    hs._.kn = null;
+    for (const k of ['tc', 'sw', 'swr', 'sd', 'tl', 'ab', 'spt', 'spc', 'sy']) hs._[k] = {};
+    for (const id in hs.bots) { hs.bots[id].po = 0; hs.bots[id].fb = 100; }
+    hs._.gap = 1; hs._.kc = 0; hs._.bc = 0; hs._.ai = {}; hs._.tt = {}; hs._.npc = []; hs._.ta = {}; hs._.known = {}; hs._.gcd = {}; hs._.lootT = 4;
+    // Publish the remaining order with the match so a new host keeps it.
+    // Refill before results, keeping the last map out of the next opening slot.
+    const list = mapsFor(hs.mode);
+    function refill() {
+      const queue = shuffle(list);
+      if (queue.length > 1 && queue[0] === hs.map) {
+        const i = 1 + Math.floor(Math.random() * (queue.length - 1));
+        [queue[0], queue[i]] = [queue[i], queue[0]];
+      }
+      return queue;
+    }
+    if (!Array.isArray(hs.rotation) || !hs.rotation.length || !hs.rotation.every(n => list.includes(n))) hs.rotation = refill();
+    hs.map = hs.rotation.shift();
+    if (!hs.rotation.length) hs.rotation = refill();
+    E.loadMap(hs.map);
+    for (const id in hs.pl) if (!ids.includes(id)) delete hs.pl[id];
+    for (const id of ids) {
+      const p = hs.pl[id] = hs.pl[id] || { sc: 0 };
+      const r = ros.get(id), b = hs.bots[id];
+      p.nm = r ? r.name : b.nm; if (p.cl === undefined) p.cl = r ? r.cl : b.cl;
+      p.al = 1; p.hp = 100; p.m = ''; p.on = 1;
+      delete p.cn; delete p.gn; delete p.lo; delete p.nb; delete p.sk; delete p.rc; delete p.sl; delete p.br; delete p.st;
+    }
+    M[hs.mode].assign(hs, ids, ros);
+    hs.ph = 'pre';
+    hs.rem = M[hs.mode].pre(hs);
+    ev(hs, ['r', hs.rd]);
+  }
+
+  function end(hs, win) {
+    hs.ph = 'end'; hs.rem = 7; hs.win = win;
+    ev(hs, ['w', win]);
+  }
+
+  function spawnAll(hs, ids, spawns, jitter) {
+    const sp = shuffle(spawns);
+    ids.forEach((id, i) => {
+      const s = sp[i % sp.length];
+      const a = i >= sp.length ? (i * 2.4) : 0;
+      const x = s[0] + Math.cos(a) * (i >= sp.length ? .9 : 0) + (jitter ? rand(-.3, .3) : 0), z = s[1] + Math.sin(a) * (i >= sp.length ? .9 : 0);
+      const yaw = rand(-Math.PI, Math.PI), y = +(s[2] || 0);
+      hs.pl[id].sp = [Math.round(x * 100) / 100, Math.round(z * 100) / 100, Math.round(yaw * 100) / 100];
+      if (y) hs.pl[id].sp.push(Math.round(y * 100) / 100);
+      const b = hs.bots[id];
+      if (b) { b.x = x; b.z = z; b.y = y; b.vy = 0; b.yaw = yaw; b.m = ''; b.r = 0; }
+    });
+  }
+
+  // ---------- Prop Hunt ----------
+  const PH = {
+    pre: hs => hs.cfg.ph.blind,
+    play: hs => hs.cfg.ph.time,
+    rounds: hs => hs.cfg.ph.rounds,
+    assign(hs, ids) {
+      const n = ids.length, k = Math.max(1, Math.round(n * .4));
+      const start = ((hs.rd - 1) * k) % n;
+      const hunters = new Set();
+      for (let i = 0; i < k; i++) hunters.add(hs.order[(start + i) % n]);
+      const W = E.world();
+      for (const id of ids) {
+        const p = hs.pl[id];
+        p.t = hunters.has(id) ? 'h' : 'p';
+        if (p.t === 'p') { p.m = 'smallbox'; p.hp = E.propHp('smallbox'); }
+      }
+      spawnAll(hs, ids, W.spawns, true);
+      // prop bots pick something from the house and a quiet spot
+      const types = [...new Set(W.def.props.map(p => p[0]))].filter(t => E.propInfo(t).h < 2.1);
+      for (const id of ids) {
+        const b = hs.bots[id];
+        if (!b || hs.pl[id].t !== 'p') continue;
+        const t = types[Math.floor(Math.random() * types.length)];
+        const info = E.propInfo(t);
+        const s = E.freeSpot(Math.random, info.rad + .1);
+        b.x = s[0]; b.z = s[1]; b.y = s[2] || 0; b.vy = 0; b.m = t; b.r = Math.floor(Math.random() * 4) * Math.PI / 2;
+        hs.pl[id].m = t; hs.pl[id].hp = info.hp;
+        hs._.ai[id] = { taunt: rand(20, 60) };
+      }
+    },
+    act(hs, pid, a, ros) {
+      const p = hs.pl[pid];
+      if (!p || p.al !== 1) return;
+      if (a[1] === 's' && p.t === 'h' && hs.ph === 'play') {
+        // weapons: 0 rifle, 1 SMG, 2 shotgun (eight pellets, a[2] then maps each prop hit to its pellet count)
+        const wi = Math.max(0, Math.min(2, a[7] | 0)), DMG = [12, 7, 9], wp = +a[3];
+        let hit = false;
+        if (a[2] && typeof a[2] === 'object' && !Array.isArray(a[2])) {
+          let n = 0;
+          for (const id of Object.keys(a[2]).slice(0, 8)) {
+            const q = hs.pl[id], k = Math.max(0, Math.min(8 - n, a[2][id] | 0));
+            if (!k || !q || q.t !== 'p' || q.al !== 1) continue;
+            n += k; hit = true; hurtProp(hs, ros, id, DMG[wi] * k, pid);
+          }
+        } else {
+          const tgt = typeof a[2] === 'string' ? a[2] : '', q = hs.pl[tgt];
+          if (q && q.t === 'p' && q.al === 1) { hit = true; hurtProp(hs, ros, tgt, DMG[wi], pid); }
+        }
+        // a shot into real furniture (not a hiding player) hurts the hunter
+        if (!hit && wp >= 0) phSelf(hs, ros, pid, PH_HURT[wi]);
+      } else if (a[1] === 'u' && p.t === 'p' && (hs.ph === 'play' || hs.ph === 'pre')) {
+        // a taunt by hand: at most one every TAUNT_CD seconds per prop
+        if ((hs._.tc[pid] || 0) > 0) return;
+        hs._.tt[pid] = 0; hs._.tc[pid] = TAUNT_CD;
+        const i = Math.max(0, Math.min(LM.sfx.taunts - 1, a[2] | 0));
+        hs._.tl[pid] = i;
+        ev(hs, ['u', pid, i, 1]);
+      }
+    },
+    tick(hs, ros, dt) {
+      for (const id in hs._.tc) hs._.tc[id] -= dt;
+      for (const id in hs._.sd) hs._.sd[id] = Math.max(0, hs._.sd[id] - SELF_RATE * dt);
+      for (const id in hs.pl) {
+        const p = hs.pl[id];
+        if (p.t !== 'p' || p.al !== 1) continue;
+        hs._.sw[id] = (hs._.sw[id] === undefined ? 99 : hs._.sw[id]) + dt;
+        const r = ros.get(id);
+        const m = r ? (typeof r.m === 'string' && LM.PROPS[r.m] ? r.m : p.m) : p.m;
+        // at a round start, wait until the prop's page shows the new round's box (or 3 s) before reading swaps
+        let sync = hs._.sy[id] === 1;
+        if (!sync) { if (m === p.m) sync = hs._.sy[id] = 1; else { hs._.sy[id] = (hs._.sy[id] || 0) + dt; sync = hs._.sy[id] > 3; } }
+        if (sync && m && m !== p.m) {
+          // the host enforces the swap cooldown: a second swap too soon is refused once, and the prop is told
+          if (hs._.sw[id] < SWAP_CD) {
+            if (hs._.swr[id] !== m) { hs._.swr[id] = m; ev(hs, ['sr', id, p.m]); }
+          } else {
+            const was = E.propHp(p.m || 'smallbox');
+            p.hp = Math.max(1, Math.round(E.propHp(m) * p.hp / was));
+            p.m = m; hs._.sw[id] = 0; hs._.swr[id] = '';
+          }
+        }
+        if (hs.ph === 'play' && hs.cfg.ph.auto && !isBot(hs, id)) {
+          hs._.tt[id] = (hs._.tt[id] || 0) + dt;
+          if (hs._.tt[id] > 45 && (hs._.tc[id] || 0) <= 0) { hs._.tt[id] = 0; hs._.tc[id] = TAUNT_CD; ev(hs, ['u', id, nextTaunt(hs, id)]); }
+        }
+      }
+    },
+    check(hs) {
+      let props = 0, hunters = 0;
+      for (const id in hs.pl) { const p = hs.pl[id]; if (p.al === 1) { if (p.t === 'p') props++; else if (p.t === 'h') hunters++; } }
+      if (props === 0) end(hs, 'h');
+      else if (hunters === 0 || hs.rem <= 0) {
+        for (const id in hs.pl) if (hs.pl[id].t === 'p' && hs.pl[id].al === 1) hs.pl[id].sc++;
+        end(hs, 'p');
+      }
+    },
+    bots(hs, ros, dt) {
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id];
+        if (!p || p.al !== 1) continue;
+        const ai = hs._.ai[id] = hs._.ai[id] || {};
+        if (p.t === 'p') {
+          if (hs.ph === 'play') {
+            ai.taunt = (ai.taunt === undefined ? 40 : ai.taunt) - dt;
+            if (ai.taunt <= 0 && (hs._.tc[id] || 0) <= 0) { ai.taunt = rand(25, 55); hs._.tc[id] = TAUNT_CD; ev(hs, ['u', id, nextTaunt(hs, id)]); }
+          }
+          continue;
+        }
+        if (hs.ph === 'pre') continue;
+        wander(b, ai, dt, 4.2);
+        if (hs.ph !== 'play') continue;
+        ai.shoot = (ai.shoot === undefined ? rand(1, 3) : ai.shoot) - dt;
+        if (ai.shoot > 0) continue;
+        ai.shoot = rand(1.2, 3.2);
+        const eye = [b.x, b.y + 1.6, b.z];
+        // a hiding player nearby?
+        let best = null, bd = 81;
+        for (const tid in hs.pl) {
+          const q = hs.pl[tid];
+          if (q.t !== 'p' || q.al !== 1) continue;
+          const w = where(hs, ros, tid);
+          if (!w) continue;
+          const dd = d2(w, eye);
+          if (dd < bd && E.los(eye, [w[0], w[1] + .3, w[2]])) { bd = dd; best = [tid, w]; }
+        }
+        if (best && Math.random() < .4) {
+          const w = best[1];
+          b.yaw = Math.atan2(-(w[0] - b.x), -(w[2] - b.z));
+          ev(hs, ['s', id, w[0], w[1] + .3, w[2]]);
+          hurtProp(hs, ros, best[0], 12, id);
+        } else {
+          const W = E.world();
+          const near = W.props.filter(q => d2([q.x, 0, q.z], eye) < 100 && E.los(eye, [q.x, q.y + .3, q.z]));
+          if (near.length && p.hp > 30) {
+            const q = near[Math.floor(Math.random() * near.length)];
+            b.yaw = Math.atan2(-(q.x - b.x), -(q.z - b.z));
+            ev(hs, ['s', id, q.x, q.y + .3, q.z]);
+            phSelf(hs, ros, id, PH_HURT[0]);
+          }
+        }
+      }
+    },
+  };
+  // Prop Hunt: what one shot into furniture costs a hunter (rifle, SMG per bullet, shotgun per blast),
+  // with a cap of SELF_RATE health a second on average, so spraying the SMG hurts a lot but doesn't kill in an instant
+  const PH_HURT = [6, 5, 10], SELF_RATE = 20, SELF_BURST = 20, SWAP_CD = 2, TAUNT_CD = 4;
+  function phSelf(hs, ros, pid, dmg) {
+    const p = hs.pl[pid];
+    if (!p || p.al !== 1) return;
+    const room = Math.max(0, SELF_BURST - (hs._.sd[pid] || 0));
+    const d = Math.min(dmg, room);
+    if (d <= 0) return;
+    hs._.sd[pid] = (hs._.sd[pid] || 0) + d;
+    p.hp = Math.round((p.hp - d) * 10) / 10;
+    if (p.hp <= 0) { p.hp = 0; p.al = 0; const w = where(hs, ros, pid) || [0, 0, 0]; ev(hs, ['k', pid, '', w[0], w[1], w[2]]); }
+  }
+  // auto taunts go through all 12, never the same one twice in a row for a prop
+  function nextTaunt(hs, id) {
+    const n = LM.sfx.taunts, last = hs._.tl[id];
+    let i = Math.floor(Math.random() * n);
+    if (i === last) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    hs._.tl[id] = i;
+    return i;
+  }
+  function hurtProp(hs, ros, tgt, dmg, by) {
+    const q = hs.pl[tgt];
+    q.hp -= dmg;
+    if (q.hp > 0) return;
+    q.hp = 0; q.al = 0;
+    const h = hs.pl[by];
+    if (h) { h.sc++; h.hp = Math.min(100, h.hp + 25); }
+    const w = where(hs, ros, tgt) || [0, 0, 0];
+    ev(hs, ['k', tgt, by, w[0], w[1], w[2]]);
+  }
+
+  // ---------- Bomb Tag ----------
+  const FUSES = [[12, 20], [20, 30], [25, 40]];
+  // every blast in a match makes the next fuse 2.5 s shorter, down to 8-12 s
+  function fuseRange(hs) {
+    const f = FUSES[hs.cfg.bomb.fuse] || FUSES[1], d = (hs.dn | 0) * 2.5;
+    return [Math.max(8, f[0] - d), Math.max(12, f[1] - d)];
+  }
+  const BOMB = {
+    pre: () => 4,
+    play: () => 0,
+    rounds: hs => hs.cfg.bomb.rounds,
+    assign(hs, ids) {
+      for (const id of ids) hs.pl[id].t = 'b';
+      spawnAll(hs, ids, E.world().spawns, false);
+      hs._.gap = .5; hs.nf = fuseRange(hs);
+    },
+    act(hs, pid, a, ros) {
+      if (hs.ph !== 'play' || pid !== hs.bh) return;
+      if (a[1] === 'th') return throwBomb(hs, ros, pid, +a[2], +a[3]);
+      if (a[1] === 'z') { if (hs.bs) { hs.bs = 0; hs.bp = 0; hs._.bc = .4; ev(hs, ['bz', pid]); } return; }
+      if (a[1] !== 't' || hs._.bc > 0 || hs.bs) return;
+      const tgt = a[2], q = hs.pl[tgt];
+      if (!q || q.al !== 1 || tgt === pid || (tgt === hs._.lf && hs._.lft > 0)) return;
+      const wa = where(hs, ros, pid), wb = where(hs, ros, tgt);
+      if (wa && wb && d2(wa, wb) > 3.2 * 3.2) return;
+      pass(hs, pid, tgt, ros);
+    },
+    tick() { },
+    check(hs, ros, dt) {
+      const alive = Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
+      if (!hs.bh) {
+        if (alive.length <= 1) { if (alive[0]) hs.pl[alive[0]].sc++; end(hs, alive[0] ? 'b:' + alive[0] : 'b:'); return; }
+        hs._.gap -= dt;
+        if (hs._.gap <= 0) {
+          hs.bh = alive[Math.floor(Math.random() * alive.length)];
+          const f = hs.nf = fuseRange(hs);
+          hs.bt = rand(f[0], f[1]); hs._.bc = 1;
+          ev(hs, ['b', hs.bh]);
+        }
+        return;
+      }
+      hs._.bc -= dt; hs._.lft = (hs._.lft || 0) - dt;
+      hs.bt -= dt;
+      const holder = hs.pl[hs.bh];
+      if (!holder || holder.al !== 1) { hs.bh = ''; hs.bs = 0; hs.bp = 0; hs._.gap = 1; return; }
+      if (hs.bs) flyBomb(hs, ros, dt);
+      if (hs.bt <= 0) {
+        hs.bs = 0; hs.bp = 0;
+        holder.al = 0;
+        const w = where(hs, ros, hs.bh) || [0, 0, 0];
+        // the blast takes out everyone close by who isn't behind a wall
+        const caught = [];
+        for (const id in hs.pl) {
+          const q = hs.pl[id];
+          if (id === hs.bh || q.al !== 1) continue;
+          const o = where(hs, ros, id);
+          if (!o) continue;
+          const dist = Math.hypot(o[0] - w[0], o[2] - w[2]), dy = (o[1] || 0) - (w[1] || 0);
+          if (dist > BLAST || Math.abs(dy) > 2.6) continue;
+          if (!E.los([w[0], (w[1] || 0) + 1.1, w[2]], [o[0], (o[1] || 0) + 1.1, o[2]])) continue;
+          q.al = 0; caught.push(id);
+        }
+        ev(hs, ['x', hs.bh, Math.round(w[0] * 100) / 100, Math.round((w[1] || 0) * 100) / 100, Math.round(w[2] * 100) / 100, caught]);
+        hs.bh = ''; hs.bt = 0; hs._.gap = 2.5;
+        hs.dn = (hs.dn | 0) + 1; hs.nf = fuseRange(hs);
+        const left = Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
+        if (left.length <= 1) { if (left[0]) hs.pl[left[0]].sc++; end(hs, left[0] ? 'b:' + left[0] : 'b:'); }
+      }
+    },
+    bots(hs, ros, dt) {
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id];
+        if (!p || p.al !== 1 || hs.ph === 'pre') continue;
+        const ai = hs._.ai[id] = hs._.ai[id] || {};
+        // shoved by a tag: fly off with no control for a moment
+        if (ai.kb && ai.kb[2] > 0) { ai.kb[2] -= dt; b.vy = b.vy || 0; E.move(b, ai.kb[0], ai.kb[1], dt, .35, 1.8); continue; }
+        if (hs.ph === 'play' && hs.bh === id) {
+          let best = null, bd = 1e9;
+          for (const tid in hs.pl) {
+            if (tid === id || hs.pl[tid].al !== 1 || (tid === hs._.lf && hs._.lft > 0)) continue;
+            const w = where(hs, ros, tid);
+            if (!w) continue;
+            const dd = d2(w, [b.x, 0, b.z]);
+            if (dd < bd) { bd = dd; best = [tid, w]; }
+          }
+          if (hs.bs === 2 && Array.isArray(hs.bp)) {
+            // go and get the bomb back, or call it back when it is far away
+            ai.fetch = (ai.fetch || 0) + dt;
+            if (ai.fetch > 2.5 && d2(hs.bp, [b.x, 0, b.z]) > 36) { hs.bs = 0; hs.bp = 0; hs._.bc = .4; ai.fetch = 0; ev(hs, ['bz', id]); }
+            else steer(b, ai, hs.bp[0], hs.bp[2], 6.7, dt, false, hs.bp[1] - .2);
+          } else if (hs.bs === 1) { ai.fetch = 0; }
+          else if (best) {
+            ai.fetch = 0;
+            steer(b, ai, best[1][0], best[1][2], 6.7, dt, false, best[1][1]);
+            ai.thr = (ai.thr === undefined ? rand(1, 3) : ai.thr) - dt;
+            if (bd < 1.5 * 1.5 && hs._.bc <= 0) pass(hs, id, best[0], ros);
+            else if (ai.thr <= 0 && bd > 3.5 * 3.5 && bd < 11 * 11 && hs._.bc <= 0 && E.los([b.x, b.y + 1.5, b.z], [best[1][0], best[1][1] + 1.2, best[1][2]])) {
+              ai.thr = rand(2.5, 6);
+              if (Math.random() < .55) {
+                const dx = best[1][0] - b.x, dz = best[1][2] - b.z, dd = Math.hypot(dx, dz);
+                const yaw = Math.atan2(-dx, -dz) + rand(-.12, .12);
+                b.yaw = yaw;
+                throwBomb(hs, ros, id, yaw, Math.min(1, Math.max(.2, (dd - 2.5) / 10)));
+              }
+            }
+          }
+        } else if (hs.ph === 'play' && hs.bh) {
+          const w = where(hs, ros, hs.bh);
+          if (w && d2(w, [b.x, 0, b.z]) < 81) {
+            const dx = b.x - w[0], dz = b.z - w[2], l = Math.hypot(dx, dz) || 1;
+            steer(b, ai, b.x + dx / l * 4 + rand(-1, 1), b.z + dz / l * 4 + rand(-1, 1), 5.8, dt);
+          } else wander(b, ai, dt, 4);
+        } else wander(b, ai, dt, 3.5);
+      }
+    },
+  };
+  function pass(hs, from, to, ros) {
+    hs.bh = to; hs._.bc = .8; hs._.lf = from; hs._.lft = 2.5; hs.bs = 0; hs.bp = 0;
+    ev(hs, ['p', from, to]);
+    // the tag shoves the new holder about 4 m away from the passer with a small hop
+    const wa = ros && where(hs, ros, from), wb = ros && where(hs, ros, to);
+    let dx = wa && wb ? wb[0] - wa[0] : 0, dz = wa && wb ? wb[2] - wa[2] : 0;
+    const l = Math.hypot(dx, dz);
+    if (l < .05) { const a = Math.random() * 6.283; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= l; dz /= l; }
+    const b = hs.bots[to];
+    if (b) { const ai = hs._.ai[to] = hs._.ai[to] || {}; ai.kb = [dx * KB_SPEED, dz * KB_SPEED, .36]; b.vy = KB_HOP; b.og = false; }
+    ev(hs, ['kb', to, Math.round(dx * 100) / 100, Math.round(dz * 100) / 100]);
+  }
+  const KB_SPEED = 11, KB_HOP = 4; // 11 m/s for the 0.36 s hop: about 4 m
+  // the holder throws the bomb flat along where they face; power 0..1 comes from holding to charge.
+  // it bounces off floors and walls, rolls to a stop, and passes to whoever it hits
+  function throwBomb(hs, ros, pid, yaw, power) {
+    if (hs.bs || hs._.bc > 0 || !isFinite(yaw) || !isFinite(power)) return;
+    const w = where(hs, ros, pid);
+    if (!w) return;
+    power = Math.max(.15, Math.min(1, power));
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), sp = 7 + 15 * power;
+    hs.bs = 1;
+    hs.bp = [w[0] + fx * .5, w[1] + 1.2, w[2] + fz * .5];
+    hs._.bv = [fx * sp, 1.2 + 1.6 * power, fz * sp];
+    hs._.bft = 0; hs._.bc = .5;
+    ev(hs, ['th', pid]);
+  }
+  function bump(hs) { const t = Date.now(); if (t - (hs._.bbT || 0) > 300) { hs._.bbT = t; ev(hs, ['bb']); } }
+  function flyBomb(hs, ros, dt) {
+    const p = hs.bp;
+    if (!Array.isArray(p)) { hs.bs = 0; return; }
+    if (hs.bs === 2) {
+      const w = where(hs, ros, hs.bh);
+      if (w && d2(w, p) < 1.4 * 1.4 && Math.abs(w[1] - p[1]) < 2) { hs.bs = 0; hs.bp = 0; hs._.bc = .3; ev(hs, ['bk', hs.bh]); }
+      return;
+    }
+    const v = hs._.bv || [0, 0, 0], T3 = window.THREE;
+    hs._.bft = (hs._.bft || 0) + dt;
+    const steps = 4, R = .18;
+    for (let k = 0; k < steps; k++) {
+      const h = dt / steps;
+      if (!hs._.roll) v[1] -= 22 * h;
+      const nx = p[0] + v[0] * h, ny = p[1] + v[1] * h, nz = p[2] + v[2] * h;
+      // did it hit someone? fast bombs tag, slow rolling ones only bump into feet
+      const fast = Math.hypot(v[0], v[2]) > 2.5 || Math.abs(v[1]) > 2.5;
+      for (const id in hs.pl) {
+        const q = hs.pl[id];
+        if (q.al !== 1 || (id === hs.bh && hs._.bft < .6)) continue;
+        const w = where(hs, ros, id);
+        if (!w) continue;
+        if ((w[0] - nx) ** 2 + (w[2] - nz) ** 2 < .6 * .6 && ny > w[1] - .3 && ny < w[1] + 2) {
+          if (id === hs.bh) { hs.bs = 0; hs.bp = 0; hs._.roll = 0; ev(hs, ['bk', id]); return; }
+          if (fast) { hs._.roll = 0; pass(hs, hs.bh, id, ros); return; }
+        }
+      }
+      // walls: bounce back along the wall's face
+      const len = Math.hypot(nx - p[0], nz - p[2]);
+      if (len > 1e-4) {
+        const hit = E.ray(new T3.Vector3(p[0], p[1], p[2]), new T3.Vector3((nx - p[0]) / len, 0, (nz - p[2]) / len), len + R, E.world().solid);
+        if (hit && hit.face) {
+          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+          let nxn = n.x, nzn = n.z; const nl = Math.hypot(nxn, nzn);
+          if (nl > .3) {
+            nxn /= nl; nzn /= nl;
+            const dot = v[0] * nxn + v[2] * nzn;
+            if (dot < 0) { v[0] = (v[0] - 2 * dot * nxn) * .6; v[2] = (v[2] - 2 * dot * nzn) * .6; }
+            if (Math.abs(dot) > 3) bump(hs);
+            continue;
+          }
+        }
+        if (hit) { v[0] *= -.5; v[2] *= -.5; continue; }
+      }
+      p[0] = nx; p[2] = nz;
+      const g = E.groundAt(nx, nz, .15, Math.max(p[1], ny));
+      if (ny <= g + R && v[1] <= 0) {
+        p[1] = g + R;
+        if (v[1] < -2) {
+          // bounce
+          if (v[1] < -4) bump(hs);
+          v[1] = -v[1] * .55; v[0] *= .82; v[2] *= .82; hs._.roll = 0;
+        } else {
+          // roll along the ground and slow down
+          v[1] = 0; hs._.roll = 1;
+          const sp = Math.hypot(v[0], v[2]), ns = Math.max(0, sp - 7 * h);
+          if (ns < .35) { hs.bs = 2; hs._.roll = 0; v[0] = v[1] = v[2] = 0; ev(hs, ['bl', hs.bh]); return; }
+          v[0] *= ns / sp; v[2] *= ns / sp;
+        }
+      } else {
+        // rolled off an edge
+        if (hs._.roll && ny > g + R + .05) hs._.roll = 0;
+        p[1] = hs._.roll ? g + R : ny;
+      }
+      if (p[1] < -30) { hs.bs = 2; hs._.roll = 0; p[1] = Math.max(g, -30); return; }
+    }
+  }
+
+  // ---------- Slasher ----------
+  const SL = {
+    pre: () => 10,
+    play: hs => hs.cfg.slash.time,
+    rounds: hs => hs.cfg.slash.rounds,
+    assign(hs, ids) {
+      const n = ids.length;
+      const killer = hs.order[(hs.rd - 1) % n];
+      const W = E.world();
+      const surv = ids.filter(id => id !== killer);
+      for (const id of ids) hs.pl[id].t = id === killer ? 'k' : 's';
+      spawnAll(hs, surv, W.spawns, true);
+      const ks = W.def.killerSpawn[Math.floor(Math.random() * W.def.killerSpawn.length)];
+      hs.pl[killer].sp = [ks[0], ks[1], 0];
+      if (hs.bots[killer]) { const b = hs.bots[killer]; b.x = ks[0]; b.z = ks[1]; b.y = 0; b.yaw = 0; }
+      hs.need = Math.max(2, Math.min(4, surv.length + 1));
+      hs.fz = shuffle(W.def.fuseSpots).slice(0, hs.need + 1).map(s => ({ x: s[0], z: s[1], c: '', in: 0 }));
+      hs.gate = 0;
+    },
+    act(hs, pid, a, ros) {
+      const p = hs.pl[pid];
+      if (!p || p.al !== 1 || hs.ph !== 'play') return;
+      const w = where(hs, ros, pid);
+      if (a[1] === 'k' && p.t === 'k') {
+        if (hs._.kc > 0) return;
+        const tgt = a[2], q = hs.pl[tgt];
+        if (!q || q.t !== 's' || q.al !== 1) return;
+        const wt = where(hs, ros, tgt);
+        if (w && wt && d2(w, wt) > 3.3 * 3.3) return;
+        killSurvivor(hs, ros, tgt, pid);
+      } else if (a[1] === 'f' && p.t === 's') {
+        const f = hs.fz[+a[2]];
+        if (!f || f.in || f.c || hs.fz.some(x => x.c === pid)) return;
+        if (w && d2(w, [f.x, 0, f.z]) > 3.2 * 3.2) return;
+        f.c = pid;
+        ev(hs, ['q', pid]);
+      } else if (a[1] === 'g' && p.t === 's') install(hs, pid, w);
+    },
+    tick(hs, ros, dt) {
+      hs._.kc -= dt;
+      if (hs.ph === 'play') spotted(hs, ros, dt);
+      for (const f of hs.fz) {
+        if (!f.c) continue;
+        const q = hs.pl[f.c], w = where(hs, ros, f.c);
+        if (!q || q.al !== 1 || !w) { f.c = ''; continue; }
+        f.x = Math.round(w[0] * 10) / 10; f.z = Math.round(w[2] * 10) / 10;
+      }
+      if (hs.gate && hs.ph === 'play') {
+        const ez = E.world().def.exitZ;
+        for (const id in hs.pl) {
+          const q = hs.pl[id];
+          if (q.t !== 's' || q.al !== 1) continue;
+          const w = where(hs, ros, id);
+          if (w && w[2] < ez) { q.al = 2; q.sc += 2; ev(hs, ['e', id]); }
+        }
+      }
+    },
+    check(hs) {
+      let alive = 0, out = 0;
+      for (const id in hs.pl) { const q = hs.pl[id]; if (q.t === 's') { if (q.al === 1) alive++; else if (q.al === 2) out++; } }
+      if (alive === 0 || hs.rem <= 0) end(hs, out > 0 ? 's' : 'k');
+    },
+    bots(hs, ros, dt) {
+      const W = E.world();
+      const gen = W.def.gen;
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id];
+        if (!p || p.al !== 1) continue;
+        const ai = hs._.ai[id] = hs._.ai[id] || {};
+        if (hs.ph === 'pre' && p.t === 'k') continue;
+        if (hs.ph !== 'play') { wander(b, ai, dt, 2.5); continue; }
+        if (p.t === 'k') {
+          let best = null, bd = 18 * 18;
+          for (const tid in hs.pl) {
+            const q = hs.pl[tid];
+            if (q.t !== 's' || q.al !== 1) continue;
+            const w = where(hs, ros, tid);
+            if (!w) continue;
+            const dd = d2(w, [b.x, 0, b.z]);
+            if (dd < bd) { bd = dd; best = [tid, w]; }
+          }
+          if (best) {
+            steer(b, ai, best[1][0], best[1][2], 5.3, dt, false, best[1][1]);
+            if (bd < 1.7 * 1.7 && hs._.kc <= 0) killSurvivor(hs, ros, best[0], id);
+          } else wander(b, ai, dt, 4.4);
+          continue;
+        }
+        // survivor bot
+        let kw = null;
+        for (const tid in hs.pl) if (hs.pl[tid].t === 'k' && hs.pl[tid].al === 1) kw = where(hs, ros, tid);
+        // the flashlight: off to hide when the slasher is close, on otherwise; same battery rules as players
+        botLight(b, ai, dt, !(kw && d2(kw, [b.x, 0, b.z]) < 10 * 10));
+        if (kw && d2(kw, [b.x, 0, b.z]) < 8 * 8) {
+          const dx = b.x - kw[0], dz = b.z - kw[2], l = Math.hypot(dx, dz) || 1;
+          steer(b, ai, b.x + dx / l * 5, b.z + dz / l * 5, 6.2, dt);
+          continue;
+        }
+        const mine = hs.fz.find(f => f.c === id);
+        if (hs.gate) steer(b, ai, W.def.gate ? W.def.gate[0] || 0 : 0, W.def.exitZ - 2.5, 4.4, dt, false, 0);
+        else if (mine) { steer(b, ai, gen[0], gen[1] + 1.2, 4.4, dt, false, 0); if (d2([b.x, 0, b.z], [gen[0], 0, gen[1]]) < 2.8 * 2.8) install(hs, id, [b.x, 0, b.z]); }
+        else {
+          let tf = -1, fd = 1e9;
+          hs.fz.forEach((f, i) => { if (f.in || f.c) return; const dd = d2([f.x, 0, f.z], [b.x, 0, b.z]); if (dd < fd) { fd = dd; tf = i; } });
+          if (tf >= 0) { const f = hs.fz[tf]; steer(b, ai, f.x, f.z, 4.4, dt, false, 0); if (fd < 1.4 * 1.4) { f.c = id; ev(hs, ['q', id]); } }
+          else wander(b, ai, dt, 3.5);
+        }
+      }
+    },
+  };
+  // Slasher: the killer sees a survivor in front of them (20 m, a cone of about 45 degrees each side, nothing
+  // in the way) for 0.3 s: that survivor is told (once every 8 s)
+  const SPOT_R = 20, SPOT_CONE = .8, SPOT_T = .3, SPOT_CD = 8;
+  function spotted(hs, ros, dt) {
+    for (const id in hs._.spc) hs._.spc[id] -= dt;
+    let kid = '';
+    for (const id in hs.pl) if (hs.pl[id].t === 'k' && hs.pl[id].al === 1) kid = id;
+    const kw = kid && where(hs, ros, kid);
+    for (const id in hs.pl) {
+      const q = hs.pl[id];
+      if (q.t !== 's') continue;
+      let see = false;
+      const w = q.al === 1 && kw && where(hs, ros, id);
+      if (w) {
+        const dx = w[0] - kw[0], dz = w[2] - kw[2], d = Math.hypot(dx, dz);
+        if (d < SPOT_R && Math.abs((w[1] || 0) - (kw[1] || 0)) < 6) {
+          let a = Math.atan2(-dx, -dz) - (kw[3] || 0);
+          a = Math.atan2(Math.sin(a), Math.cos(a));
+          if (Math.abs(a) < SPOT_CONE || d < 1.5) {
+            const eye = [kw[0], (kw[1] || 0) + 1.75, kw[2]];
+            see = E.los(eye, [w[0], (w[1] || 0) + 1.3, w[2]]) || E.los(eye, [w[0], (w[1] || 0) + .5, w[2]]);
+          }
+        }
+      }
+      hs._.spt[id] = see ? (hs._.spt[id] || 0) + dt : 0;
+      if (see && hs._.spt[id] >= SPOT_T && (hs._.spc[id] || 0) <= 0) { hs._.spc[id] = SPOT_CD; ev(hs, ['sp', id, kid]); }
+    }
+  }
+  // a bot survivor's flashlight battery (b.fb: -1 off, else the charge 0-100 while on); 90 s on, recharges at half that
+  function botLight(b, ai, dt, want) {
+    if (ai.bat === undefined) { ai.bat = 1; ai.dead = 0; }
+    const on = want && !ai.dead;
+    if (on) { ai.bat -= dt / 90; if (ai.bat <= 0) { ai.bat = 0; ai.dead = 1; } }
+    else { ai.bat = Math.min(1, ai.bat + dt / 180); if (ai.dead && ai.bat >= .15) ai.dead = 0; }
+    b.fb = on && !ai.dead ? Math.round(ai.bat * 100) : -1;
+  }
+  function killSurvivor(hs, ros, tgt, by) {
+    const q = hs.pl[tgt];
+    q.al = 0;
+    hs._.kc = 1.2;
+    if (hs.pl[by]) hs.pl[by].sc++;
+    const w = where(hs, ros, tgt) || [0, 0, 0];
+    for (const f of hs.fz) if (f.c === tgt) { f.c = ''; f.x = Math.round(w[0] * 10) / 10; f.z = Math.round(w[2] * 10) / 10; }
+    ev(hs, ['k', tgt, by, w[0], w[1], w[2]]);
+  }
+  function install(hs, pid, w) {
+    const f = hs.fz.find(x => x.c === pid);
+    if (!f) return;
+    const g = E.world().def.gen;
+    if (w && d2(w, [g[0], 0, g[1]]) > 3.6 * 3.6) return;
+    f.c = ''; f.in = 1; f.x = g[0]; f.z = g[1];
+    if (hs.pl[pid]) hs.pl[pid].sc++;
+    ev(hs, ['f', pid]);
+    if (hs.fz.filter(x => x.in).length >= hs.need && !hs.gate) { hs.gate = 1; ev(hs, ['g']); }
+  }
+
+  // ---------- Murder ----------
+  const CODE_N = 12;
+  const CLUES = 10, CLUE_NEED = 5, GUN_CD = 2.9, KNIFE_SPEED = 24, KNIFE_G = 12, KNIFE_BACK = 25;
+  const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
+  // a clue somewhere on a walkable floor: [x, z, y]
+  function addClue(hs) {
+    for (let k = 0; k < 6; k++) {
+      const s = E.freeSpot(Math.random, .3);
+      if (hs.lt.some(l => (l[0] - s[0]) ** 2 + (l[1] - s[1]) ** 2 < 9)) continue;
+      hs.lt.push([r1(s[0]), r1(s[1]), r2(s[2] || 0)]);
+      return;
+    }
+  }
+  const MUR = {
+    pre: () => 8,
+    play: hs => hs.cfg.mur.time,
+    rounds: hs => hs.cfg.mur.rounds,
+    assign(hs, ids) {
+      const n = ids.length;
+      const killer = hs.order[(hs.rd - 1) % n];
+      const others = shuffle(ids.filter(id => id !== killer));
+      const names = shuffle([...Array(CODE_N).keys()]);
+      ids.forEach((id, i) => { const p = hs.pl[id]; p.t = id === killer ? 'm' : 'i'; p.cn = names[i % CODE_N]; p.gn = 0; p.lo = 0; p.nb = 0; });
+      if (others.length) hs.pl[others[0]].gn = 1;
+      const spots = []; const r = Math.random;
+      for (let i = 0; i < ids.length; i++) spots.push(E.freeSpot(r, .45));
+      spawnAll(hs, ids, spots, false);
+      hs.lt = []; hs.gd = []; hs.bd = []; hs.kf = 0; hs._.kn = null;
+      for (let i = 0; i < CLUES; i++) addClue(hs);
+      hs._.lootT = 10;
+    },
+    act(hs, pid, a, ros) {
+      const p = hs.pl[pid];
+      if (!p || p.al !== 1 || hs.ph !== 'play') return;
+      const w = where(hs, ros, pid);
+      if (a[1] === 'k' && p.t === 'm') {
+        // no stabbing while the knife is out
+        if (hs._.kc > 0 || hs.kf) return;
+        const tgt = a[2], q = hs.pl[tgt];
+        if (!q || q.al !== 1 || tgt === pid) return;
+        const wt = where(hs, ros, tgt);
+        if (w && wt && d2(w, wt) > 3.2 * 3.2) return;
+        murKill(hs, ros, tgt, pid, 'k');
+      } else if (a[1] === 'kt' && p.t === 'm') {
+        if (hs._.kc > 0 || hs.kf) return;
+        throwKnife(hs, ros, pid, +a[2], +a[3]);
+      } else if (a[1] === 'dg' && p.t === 'm') {
+        disguise(hs, ros, pid, typeof a[2] === 'string' ? a[2] : '');
+      } else if (a[1] === 's' && p.gn && p.t !== 'm') {
+        const cd = hs._.gcd[pid] || 0;
+        if (cd > 0) return;
+        hs._.gcd[pid] = GUN_CD;
+        const tgt = typeof a[2] === 'string' ? a[2] : '', q = hs.pl[tgt];
+        if (!q || q.al !== 1 || tgt === pid) return;
+        const wt = where(hs, ros, tgt);
+        if (w && wt && !E.los([w[0], w[1] + 1.5, w[2]], [wt[0], wt[1] + 1.1, wt[2]]) && !E.los([w[0], w[1] + 1.5, w[2]], [wt[0], wt[1] + 1.6, wt[2]])) return;
+        gunHit(hs, ros, pid, tgt);
+      }
+    },
+    tick(hs, ros, dt) {
+      hs._.kc -= dt;
+      for (const id in hs._.gcd) hs._.gcd[id] -= dt;
+      const down = v => Math.max(0, Math.round((v - dt) * 10) / 10);
+      for (const id in hs.pl) {
+        const q = hs.pl[id];
+        if (q.nb > 0) q.nb = down(q.nb);
+        if (q.sl > 0) q.sl = down(q.sl); // slowed after shooting an innocent
+        if (q.br > 0) q.br = down(q.br); // the murderer drips blood after a kill
+      }
+      for (const g of hs.gd) if (g[4] > 0) g[4] = down(g[4]);
+      if (hs.ph !== 'play') return;
+      // clues come back slowly
+      hs._.lootT -= dt;
+      if (hs._.lootT <= 0) { hs._.lootT = 9; if (hs.lt.length < CLUES) addClue(hs); }
+      if (hs.kf || hs._.kn) flyKnife(hs, ros, dt);
+      for (const id in hs.pl) {
+        const q = hs.pl[id];
+        if (q.al !== 1) continue;
+        const w = where(hs, ros, id);
+        if (!w) continue;
+        // bystanders pick up clues; five of them give a revolver (or a point if you already have one)
+        if (q.t === 'i') for (let i = hs.lt.length - 1; i >= 0; i--) {
+          const l = hs.lt[i];
+          if ((l[0] - w[0]) ** 2 + (l[1] - w[2]) ** 2 > 1.2 * 1.2 || Math.abs(w[1] - (l[2] || 0)) > 1.6) continue;
+          hs.lt.splice(i, 1);
+          q.lo = (q.lo | 0) + 1;
+          if (q.lo >= CLUE_NEED) {
+            q.lo = 0;
+            if (!q.gn) { q.gn = 1; hs._.gcd[id] = 0; ev(hs, ['lb', id]); } else { q.sc++; ev(hs, ['lp', id]); }
+          } else ev(hs, ['lo', id]);
+        }
+        // pick up a dropped revolver (not the murderer, and not someone who just threw it away by shooting an innocent)
+        if (q.t !== 'm' && !q.gn) {
+          const gi = hs.gd.findIndex(g => (g[0] - w[0]) ** 2 + (g[1] - w[2]) ** 2 < 1.3 * 1.3 && Math.abs(w[1] - (g[2] || 0)) < 1.6 && !(g[3] === id && g[4] > 0));
+          if (gi >= 0) { hs.gd.splice(gi, 1); q.gn = 1; hs._.gcd[id] = 0; ev(hs, ['gg', id]); }
+        }
+      }
+    },
+    check(hs) {
+      let killer = 0, rest = 0;
+      for (const id in hs.pl) { const q = hs.pl[id]; if (q.al === 1) { if (q.t === 'm') killer++; else if (q.t === 'i') rest++; } }
+      if (!killer) { for (const id in hs.pl) if (hs.pl[id].t === 'i' && hs.pl[id].al === 1) hs.pl[id].sc++; end(hs, 'i'); }
+      else if (!rest) { for (const id in hs.pl) if (hs.pl[id].t === 'm') hs.pl[id].sc += 2; end(hs, 'm'); }
+      else if (hs.rem <= 0) { for (const id in hs.pl) if (hs.pl[id].t === 'i' && hs.pl[id].al === 1) hs.pl[id].sc++; end(hs, 'i'); }
+      if (hs.ph === 'end') { for (const id in hs.pl) { const q = hs.pl[id]; if (q.rc !== undefined) { q.cn = q.rc; delete q.rc; } } }
+    },
+    bots(hs, ros, dt) {
+      let mid = '';
+      for (const id in hs.pl) if (hs.pl[id].t === 'm' && hs.pl[id].al === 1) mid = id;
+      const mw = mid ? where(hs, ros, mid) : null;
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id];
+        if (!p || p.al !== 1) continue;
+        const ai = hs._.ai[id] = hs._.ai[id] || {};
+        if (hs.ph !== 'play') { wander(b, ai, dt, 2.6, 3); continue; }
+        const me = [b.x, b.y, b.z];
+        if (p.t === 'm') {
+          // just killed: maybe take the body's identity
+          if (ai.dg > 0) { ai.dg -= dt; if (ai.dg <= 0) { const bd = hs.bd.find(x => !x[4] && (x[1] - b.x) ** 2 + (x[2] - b.z) ** 2 < 2.4 * 2.4); if (bd) disguise(hs, ros, id, bd[0]); } }
+          // the knife is out: go and get it back
+          const kn = hs._.kn;
+          if (kn) { if (kn.st === 2) steer(b, ai, kn.p[0], kn.p[2], 5.2, dt, false, kn.p[1] - .1); else idle(b, dt); continue; }
+          // pick someone who is alone
+          let best = null, bd = 16 * 16;
+          for (const tid in hs.pl) {
+            const q = hs.pl[tid];
+            if (tid === id || q.al !== 1) continue;
+            const w = where(hs, ros, tid);
+            if (!w) continue;
+            const dd = d2(w, me);
+            if (dd >= bd) continue;
+            let seen = 0;
+            for (const oid in hs.pl) { if (oid === id || oid === tid || hs.pl[oid].al !== 1) continue; const o = where(hs, ros, oid); if (o && d2(o, w) < 10 * 10 && E.los([o[0], o[1] + 1.5, o[2]], [w[0], w[1] + 1.2, w[2]])) { seen = 1; break; } }
+            if (seen && dd > 2.2 * 2.2) continue;
+            bd = dd; best = [tid, w];
+          }
+          if (best) {
+            const w = best[1];
+            ai.thr = (ai.thr === undefined ? rand(2, 5) : ai.thr) - dt;
+            // sometimes throw the knife from a distance instead
+            if (ai.thr <= 0 && bd > 4 * 4 && bd < 11 * 11 && hs._.kc <= 0 && E.los([b.x, b.y + 1.5, b.z], [w[0], w[1] + 1.2, w[2]])) {
+              ai.thr = rand(4, 8);
+              if (Math.random() < .5) {
+                const dx = w[0] - b.x, dz = w[2] - b.z, D = Math.hypot(dx, dz), tf = D / KNIFE_SPEED;
+                const yaw = Math.atan2(-dx, -dz) + rand(-.05, .05);
+                const pitch = Math.atan2((w[1] + 1.1) - (b.y + 1.5) + .5 * KNIFE_G * tf * tf, D);
+                b.yaw = yaw; throwKnife(hs, ros, id, yaw, pitch);
+                continue;
+              }
+            }
+            steer(b, ai, w[0], w[2], 5.2, dt, false, w[1]);
+            if (bd < 1.8 * 1.8 && hs._.kc <= 0) { ai.k = (ai.k || 0) + dt; if (ai.k > .35) { ai.k = 0; murKill(hs, ros, best[0], id, 'k'); if (Math.random() < .5) ai.dg = .6; } }
+          } else wander(b, ai, dt, 3.4, 4);
+          continue;
+        }
+        const sf = p.sl > 0 ? .6 : 1; // slowed after shooting an innocent
+        const knows = mid && hs._.known[id] === mid;
+        const mdist = mw ? d2(mw, me) : 1e9;
+        const canSee = mw && mdist < 26 * 26 && E.los([b.x, b.y + 1.5, b.z], [mw[0], mw[1] + 1.2, mw[2]]);
+        if (p.gn && knows && canSee) {
+          if (mdist > 8 * 8) steer(b, ai, mw[0], mw[2], 5 * sf, dt, false, mw[1]); else idle(b, dt);
+          b.yaw = Math.atan2(-(mw[0] - b.x), -(mw[2] - b.z));
+          ai.aim = (ai.aim || 0) + dt;
+          if (ai.aim > .9 && !((hs._.gcd[id] || 0) > 0)) { ai.aim = 0; hs._.gcd[id] = GUN_CD; ev(hs, ['s', id, mw[0], mw[1] + 1.2, mw[2]]); if (Math.random() < .7) gunHit(hs, ros, id, mid); }
+          continue;
+        }
+        ai.aim = 0;
+        if (knows && canSee && mdist < 12 * 12) {
+          const dx = b.x - mw[0], dz = b.z - mw[2], l = Math.hypot(dx, dz) || 1;
+          steer(b, ai, b.x + dx / l * 5, b.z + dz / l * 5, 5 * sf, dt);
+          continue;
+        }
+        // clues, or a gun on the floor
+        let goal = null, gd = 14 * 14;
+        if (!p.gn) for (const g of hs.gd) { if (g[3] === id && g[4] > 0) continue; const dd = d2([g[0], g[2] || 0, g[1]], me); if (dd < gd) { gd = dd; goal = g; } }
+        if (!goal) for (const l of hs.lt) { const dd = d2([l[0], l[2] || 0, l[1]], me); if (dd < gd) { gd = dd; goal = l; } }
+        if (goal) steer(b, ai, goal[0], goal[1], 4.2 * sf, dt, false, goal[2] || 0);
+        else wander(b, ai, dt, 3.2 * sf, 4);
+      }
+    },
+  };
+  function murKill(hs, ros, tgt, by, how) {
+    const q = hs.pl[tgt];
+    if (!q || q.al !== 1) return;
+    q.al = 0;
+    const w = where(hs, ros, tgt) || [0, 0, 0];
+    const gy = r2(E.groundBelow(w[0], w[2], w[1] + .2));
+    if (q.gn) { q.gn = 0; hs.gd.push([r1(w[0]), r1(w[2]), gy]); }
+    // the body stays: the murderer can take its code name and colour
+    hs.bd.push([tgt, r1(w[0]), r1(w[2]), gy, 0]);
+    while (hs.bd.length > 12) hs.bd.shift();
+    if (how === 'k' || how === 'kt') {
+      hs._.kc = 1;
+      const m = hs.pl[by];
+      if (m) {
+        m.sc++;
+        // a kill ends a disguise, and the murderer drips blood for a while
+        if (m.rc !== undefined) { m.cn = m.rc; delete m.rc; }
+        m.br = 10;
+      }
+      // everyone who saw it now knows
+      const bw = where(hs, ros, by);
+      if (bw) for (const id in hs.pl) {
+        if (id === by || hs.pl[id].al !== 1) continue;
+        const o = where(hs, ros, id);
+        if (o && d2(o, bw) < 20 * 20 && E.los([o[0], o[1] + 1.5, o[2]], [bw[0], bw[1] + 1.2, bw[2]])) hs._.known[id] = by;
+      }
+    }
+    ev(hs, ['k', tgt, by, w[0], w[1], w[2], how]);
+  }
+  function gunHit(hs, ros, by, tgt) {
+    const q = hs.pl[tgt], p = hs.pl[by];
+    if (!q || !p) return;
+    if (q.t === 'm') { p.sc += 2; murKill(hs, ros, tgt, by, 'g'); return; }
+    // an innocent: the shooter lives, but drops the gun where they stand, is blinded for a moment and slowed
+    murKill(hs, ros, tgt, by, 'g');
+    p.sc = Math.max(0, p.sc - 1);
+    p.gn = 0; p.sl = 8;
+    const w = where(hs, ros, by) || [0, 0, 0];
+    hs.gd.push([r1(w[0]), r1(w[2]), r2(E.groundBelow(w[0], w[2], w[1] + .2)), by, 20]);
+    ev(hs, ['rdm', by]);
+  }
+  // the murderer takes a body's code name and colour, until they kill again or the round ends
+  function disguise(hs, ros, pid, vid) {
+    const p = hs.pl[pid], v = hs.pl[vid];
+    const b = hs.bd.find(x => x[0] === vid && !x[4]);
+    if (!p || !v || !b || vid === pid) return;
+    const w = where(hs, ros, pid);
+    if (w && ((w[0] - b[1]) ** 2 + (w[2] - b[2]) ** 2 > 2.6 * 2.6 || Math.abs(w[1] - b[3]) > 2)) return;
+    b[4] = 1;
+    if (p.rc === undefined) p.rc = p.cn;
+    p.cn = v.rc !== undefined ? v.rc : v.cn;
+    ev(hs, ['dg', pid]);
+  }
+  // the thrown knife: a fast arc that kills whoever it hits and sticks where it lands
+  function throwKnife(hs, ros, pid, yaw, pitch) {
+    if (!isFinite(yaw) || !isFinite(pitch)) return;
+    const w = where(hs, ros, pid);
+    if (!w) return;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch));
+    const cp = Math.cos(pitch), d = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
+    hs._.kn = { p: [w[0] + d[0] * .3, (w[1] || 0) + 1.5, w[2] + d[2] * .3], v: [d[0] * KNIFE_SPEED, d[1] * KNIFE_SPEED, d[2] * KNIFE_SPEED], o: pid, t: 0, st: 1, yaw };
+    hs._.kc = .5;
+    hs.kf = [1, r2(hs._.kn.p[0]), r2(hs._.kn.p[1]), r2(hs._.kn.p[2]), r2(yaw), r2(pitch)];
+    ev(hs, ['kt', pid]);
+  }
+  function flyKnife(hs, ros, dt) {
+    let k = hs._.kn;
+    let mid = ''; for (const id in hs.pl) if (hs.pl[id].t === 'm') mid = id;
+    // a new host only has the published knife: it lies where it is
+    if (!k) { if (!Array.isArray(hs.kf)) { hs.kf = 0; return; } k = hs._.kn = { p: [hs.kf[1], hs.kf[2], hs.kf[3]], v: [0, 0, 0], o: mid, t: 0, st: 2, yaw: hs.kf[4] || 0 }; }
+    k.t += dt;
+    const stick = (x, y, z, who) => { k.st = 2; k.p = [x, y, z]; ev(hs, ['kh', r2(x), r2(y), r2(z), who || '']); };
+    if (k.st === 1) {
+      const T3 = window.THREE, steps = 4;
+      for (let i = 0; i < steps && k.st === 1; i++) {
+        const h = dt / steps, p = k.p, v = k.v;
+        v[1] -= KNIFE_G * h;
+        const n = [p[0] + v[0] * h, p[1] + v[1] * h, p[2] + v[2] * h];
+        // people
+        let hit = '';
+        for (const id in hs.pl) {
+          const q = hs.pl[id];
+          if (id === k.o || q.al !== 1) continue;
+          const w = where(hs, ros, id);
+          if (!w) continue;
+          if ((w[0] - n[0]) ** 2 + (w[2] - n[2]) ** 2 < .5 * .5 && n[1] > (w[1] || 0) + .1 && n[1] < (w[1] || 0) + 1.95) { hit = id; break; }
+        }
+        if (hit) {
+          const w = where(hs, ros, hit);
+          murKill(hs, ros, hit, k.o, 'kt');
+          stick(n[0], E.groundBelow(n[0], n[2], (w[1] || 0) + .2) + .04, n[2], hit);
+          break;
+        }
+        // walls and floors
+        const len = Math.hypot(n[0] - p[0], n[1] - p[1], n[2] - p[2]);
+        if (len > 1e-5) {
+          const dir = new T3.Vector3((n[0] - p[0]) / len, (n[1] - p[1]) / len, (n[2] - p[2]) / len);
+          const h2 = E.ray(new T3.Vector3(p[0], p[1], p[2]), dir, len + .05, E.world().solid);
+          if (h2) { const q = h2.point; stick(q.x - dir.x * .06, q.y - dir.y * .06, q.z - dir.z * .06); break; }
+        }
+        const g = E.groundAt(n[0], n[2], .05, Math.max(p[1], n[1]));
+        if (n[1] <= g + .03) { stick(n[0], g + .03, n[2]); break; }
+        k.p = n;
+        if (n[1] < -20) { k.t = KNIFE_BACK; break; }
+      }
+    } else if (k.st === 2) {
+      // the murderer walks over it to take it back
+      const w = k.o && hs.pl[k.o] && hs.pl[k.o].al === 1 ? where(hs, ros, k.o) : null;
+      if (w && (w[0] - k.p[0]) ** 2 + (w[2] - k.p[2]) ** 2 < 1.3 * 1.3 && Math.abs((w[1] || 0) - k.p[1]) < 2) { hs._.kn = null; hs.kf = 0; ev(hs, ['kp', k.o]); return; }
+    }
+    // it comes back by itself after a while (or when its owner is gone)
+    if (k.t >= KNIFE_BACK || !hs.pl[k.o] || hs.pl[k.o].al !== 1) { hs._.kn = null; hs.kf = 0; ev(hs, ['kr', k.o]); return; }
+    const v = k.v, sp = Math.hypot(v[0], v[2]);
+    hs.kf = [k.st, r2(k.p[0]), r2(k.p[1]), r2(k.p[2]), k.st === 1 && sp > .1 ? r2(Math.atan2(-v[0], -v[2])) : r2(k.yaw), k.st === 1 ? r2(Math.atan2(v[1], sp)) : -.9];
+    if (k.st === 1 && sp > .1) k.yaw = Math.atan2(-v[0], -v[2]);
+  }
+
+  // ---------- Deathrun ----------
+  // Death stands in a walled corridor beside the course, with a button by a window over each trap.
+  // The first runner into the end room picks the finale: freerun, or a knife, pistol or fist duel with Death in the arena.
+  const FINALES = ['free', 'knife', 'pistol', 'brawl'];
+  const DUEL = { knife: { dmg: 50, cd: .7, reach: 2.7 }, brawl: { dmg: 34, cd: .5, reach: 2.5 }, pistol: { dmg: 25, cd: .2, reach: 90 } };
+  const DR = {
+    pre: () => 6,
+    play: hs => hs.cfg.dr.time,
+    rounds: hs => hs.cfg.dr.rounds,
+    assign(hs, ids) {
+      const n = ids.length;
+      const death = hs.order[(hs.rd - 1) % n];
+      const W = E.world();
+      const runners = ids.filter(id => id !== death);
+      for (const id of ids) hs.pl[id].t = id === death ? 'd' : 'r';
+      spawnAll(hs, runners, W.spawns, true);
+      const ds = W.def.deathSpawn, dy = ds[2] || 0, yaw = Math.PI / 2;
+      hs.pl[death].sp = [ds[0], ds[1], r2(yaw), dy];
+      if (hs.bots[death]) { const b = hs.bots[death]; b.x = ds[0]; b.z = ds[1]; b.y = dy; b.vy = 0; b.yaw = yaw; }
+      hs.ta = {}; hs.tu = []; hs._.ta = {}; hs.fn = 0;
+    },
+    act(hs, pid, a, ros) {
+      const p = hs.pl[pid];
+      if (!p || p.al !== 1 || hs.ph !== 'play') return;
+      const fn = hs.fn;
+      if (a[1] === 'tr') { if (p.t === 'd' && !(fn && fn.st === 'duel')) fireTrap(hs, ros, pid, a[2] | 0); return; }
+      if (a[1] === 'fc') { if (fn && fn.st === 'choose' && fn.w === pid) startFinale(hs, ros, a[2] | 0); return; }
+      if (!fn || fn.st !== 'duel' || (pid !== fn.w && pid !== fn.d)) return;
+      const tgt = pid === fn.w ? fn.d : fn.w, D = DUEL[fn.m];
+      if (!D || (hs._.gcd[pid] || 0) > 0) return;
+      const w = where(hs, ros, pid), wt = where(hs, ros, tgt);
+      if (a[1] === 'k' && fn.m !== 'pistol') {
+        hs._.gcd[pid] = D.cd - .1;
+        if (a[2] !== tgt || !w || !wt || d2(w, wt) > D.reach * D.reach) return;
+        duelHit(hs, ros, pid, tgt, D.dmg);
+      } else if (a[1] === 's' && fn.m === 'pistol') {
+        hs._.gcd[pid] = D.cd - .05;
+        if (a[2] !== tgt || !w || !wt) return;
+        if (!E.los([w[0], w[1] + 1.5, w[2]], [wt[0], wt[1] + 1.1, wt[2]]) && !E.los([w[0], w[1] + 1.5, w[2]], [wt[0], wt[1] + 1.6, wt[2]])) return;
+        duelHit(hs, ros, pid, tgt, D.dmg);
+      }
+    },
+    tick(hs, ros, dt) {
+      const W = E.world(), def = W.def, traps = def.traps || [];
+      const ta = {};
+      for (const k in hs._.ta) { hs._.ta[k] += dt; if (hs._.ta[k] < 6) ta[k] = Math.round(hs._.ta[k] * 10) / 10; }
+      hs.ta = ta;
+      for (const id in hs._.gcd) hs._.gcd[id] -= dt;
+      if (hs.ph !== 'play') return;
+      let death = '';
+      for (const id in hs.pl) if (hs.pl[id].t === 'd') death = id;
+      const fn = hs.fn;
+      if (fn) {
+        fn.t = Math.max(0, Math.round((fn.t - dt) * 10) / 10);
+        if (fn.st === 'choose' && fn.t <= 0) startFinale(hs, ros, Math.floor(Math.random() * 4));
+        if (fn.st === 'duel') return; // everyone else is watching
+      }
+      for (const id in hs.pl) {
+        const q = hs.pl[id];
+        if (q.t !== 'r' || q.al !== 1) continue;
+        const w = where(hs, ros, id);
+        if (!w) continue;
+        if (w[1] < -2.5) { drKill(hs, ros, id, '', w, 'fall'); continue; }
+        let hit = false;
+        for (const k in hs._.ta) {
+          const tr = traps[k];
+          if (tr && hs._.ta[k] < E.TRAP_TIME && E.trapKills(tr, hs._.ta[k], w[0], w[1], w[2])) { hit = true; break; }
+        }
+        if (hit) { drKill(hs, ros, id, death, w, 'trap'); continue; }
+        if (w[2] > def.finishZ) {
+          if (!hs.fn) {
+            // the first one in picks the finale (the room holds them while they choose)
+            q.sc += 2;
+            hs.fn = { st: 'choose', w: id, d: death, m: '', t: 12 };
+            ev(hs, ['fc', id]);
+          } else if (id !== hs.fn.w) { q.al = 2; q.sc += 2; ev(hs, ['e', id]); }
+        }
+      }
+    },
+    check(hs) {
+      const fn = hs.fn;
+      if (fn && fn.st === 'duel') {
+        const a = hs.pl[fn.w], b = hs.pl[fn.d];
+        let win = '';
+        if (!a || a.al !== 1) win = 'd';
+        else if (!b || b.al !== 1) win = 'r';
+        else if (fn.t <= 0 || hs.rem <= 0) win = (a.hp | 0) > (b.hp | 0) ? 'r' : 'd';
+        if (win) {
+          const wid = win === 'r' ? fn.w : fn.d;
+          if (hs.pl[wid]) hs.pl[wid].sc += 2;
+          fn.st = 'done';
+          end(hs, win);
+        }
+        return;
+      }
+      if (fn && fn.st === 'free' && fn.t <= 0) {
+        for (const id in hs.pl) { const q = hs.pl[id]; if (q.t === 'r' && q.al === 1) { q.al = 2; if (id !== fn.w) q.sc += 2; } }
+        fn.st = 'done'; end(hs, 'r'); return;
+      }
+      let alive = 0, out = 0;
+      for (const id in hs.pl) { const q = hs.pl[id]; if (q.t === 'r') { if (q.al === 1) alive++; else if (q.al === 2) out++; } }
+      if (fn && hs.pl[fn.w] && hs.pl[fn.w].al === 1) out++;
+      if (alive === 0 || hs.rem <= 0) {
+        if (!out) for (const id in hs.pl) if (hs.pl[id].t === 'd') hs.pl[id].sc += 2;
+        end(hs, out ? 'r' : 'd');
+      }
+    },
+    bots(hs, ros, dt) {
+      const W = E.world(), def = W.def, traps = def.traps || [], fn = hs.fn;
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id];
+        if (!p || p.al !== 1) continue;
+        const ai = hs._.ai[id] = hs._.ai[id] || {};
+        if (fn && fn.st === 'duel') {
+          if (hs.ph === 'play' && (id === fn.w || id === fn.d)) duelBot(hs, ros, b, ai, dt, id, id === fn.w ? fn.d : fn.w);
+          else idle(b, dt);
+          continue;
+        }
+        if (fn && fn.st === 'choose' && fn.w === id) {
+          idle(b, dt);
+          ai.pick = (ai.pick === undefined ? rand(1, 2.5) : ai.pick) - dt;
+          if (ai.pick <= 0 && hs.ph === 'play') { ai.pick = undefined; startFinale(hs, ros, Math.floor(Math.random() * 4)); }
+          continue;
+        }
+        if (p.t === 'd') {
+          if (hs.ph !== 'play') { idle(b, dt); continue; }
+          // walk along the corridor to the button of the next trap ahead of the runners and set it off when someone is on it
+          const rs = [];
+          for (const rid in hs.pl) { const q = hs.pl[rid]; if (q.t === 'r' && q.al === 1) { const w = where(hs, ros, rid); if (w) rs.push(w); } }
+          let tgt = -1;
+          traps.forEach((tr, i) => { if (hs.tu.includes(i) || tgt >= 0) return; if (rs.some(w => w[2] < tr.zone[3])) tgt = i; });
+          if (tgt < 0) { idle(b, dt); continue; }
+          const tr = traps[tgt];
+          steer(b, ai, tr.btn[0] + 1.1, tr.btn[1], 6, dt, true);
+          const near = Math.hypot(b.x - tr.btn[0], b.z - tr.btn[1]) < 2.4;
+          const on = rs.some(w => w[0] > tr.zone[0] - .2 && w[0] < tr.zone[1] + .2 && w[2] > tr.zone[2] + .2 && w[2] < tr.zone[3] - .4);
+          if (near && on) { ai.react = (ai.react === undefined ? rand(.15, .6) : ai.react) - dt; if (ai.react <= 0) { ai.react = undefined; fireTrap(hs, ros, id, tgt); } }
+          continue;
+        }
+        if (hs.ph !== 'play') { idle(b, dt); continue; }
+        if (b.z > def.finishZ + 1.5) { idle(b, dt); continue; } // made it: wait in the end room
+        runBot(hs, b, ai, dt, traps);
+      }
+    },
+  };
+  function teleport(hs, id, x, z, y, yaw) {
+    const b = hs.bots[id];
+    if (b) { b.x = x; b.z = z; b.y = y; b.vy = 0; b.yaw = yaw; const ai = hs._.ai[id]; if (ai) { ai.path = null; ai.lock = null; } }
+    ev(hs, ['tp', id, x, z, y, r2(yaw)]);
+  }
+  function startFinale(hs, ros, k) {
+    const fn = hs.fn;
+    if (!fn || fn.st !== 'choose') return;
+    const m = FINALES[Math.max(0, Math.min(3, k | 0))], d = hs.pl[fn.d], A = E.world().def.arena;
+    if (m === 'free' || !d || d.al !== 1 || !A) {
+      fn.st = 'free'; fn.m = 'free'; fn.t = 20;
+      ev(hs, ['fm', 'free', fn.w, fn.d]);
+      return;
+    }
+    fn.st = 'duel'; fn.m = m; fn.t = 90;
+    for (const id in hs.pl) { const q = hs.pl[id]; if (q.t === 'r' && q.al === 1 && id !== fn.w) q.al = 4; } // watching
+    hs.pl[fn.w].hp = 100; d.hp = 100;
+    hs._.gcd[fn.w] = hs._.gcd[fn.d] = .8;
+    const [ax, az] = A.c, y = A.y || 0;
+    teleport(hs, fn.w, ax, az - 6, y, Math.PI);
+    teleport(hs, fn.d, ax, az + 6, y, 0);
+    ev(hs, ['fm', m, fn.w, fn.d]);
+  }
+  function duelHit(hs, ros, by, tgt, dmg) {
+    const q = hs.pl[tgt];
+    if (!q || q.al !== 1) return;
+    q.hp = Math.max(0, (q.hp | 0) - dmg);
+    if (q.hp > 0) { ev(hs, ['hd', by, tgt, q.hp]); return; }
+    const w = where(hs, ros, tgt) || [0, 0, 0];
+    drKill(hs, ros, tgt, by, w, hs.fn ? hs.fn.m : 'knife');
+  }
+  // a duel bot: close in for knives and fists, keep some distance and strafe with the pistol
+  function duelBot(hs, ros, b, ai, dt, id, opp) {
+    const fn = hs.fn, D = DUEL[fn.m], w = where(hs, ros, opp);
+    if (!w || !D) { idle(b, dt); return; }
+    const dx = w[0] - b.x, dz = w[2] - b.z, d = Math.hypot(dx, dz) || .01;
+    const face = Math.atan2(-dx, -dz);
+    if (fn.m === 'pistol') {
+      ai.sd = (ai.sd || 0) - dt; if (ai.sd <= 0) { ai.sd = rand(.8, 1.8); ai.sg = Math.random() < .5 ? 1 : -1; }
+      let tx = b.x - dz / d * 3 * ai.sg, tz = b.z + dx / d * 3 * ai.sg;
+      if (d > 10) { tx = w[0]; tz = w[2]; } else if (d < 4.5) { tx = b.x - dx / d * 3; tz = b.z - dz / d * 3; }
+      steer(b, ai, tx, tz, 4.6, dt, true);
+      b.yaw = face;
+      const eye = [b.x, b.y + 1.5, b.z], tgt = [w[0], w[1] + 1.2, w[2]];
+      ai.sh = (ai.sh === undefined ? rand(.6, 1.2) : ai.sh) - dt;
+      if (ai.sh <= 0 && (hs._.gcd[id] || 0) <= 0 && E.los(eye, tgt)) {
+        ai.sh = rand(.55, 1.1); hs._.gcd[id] = D.cd;
+        const miss = Math.random() > .45;
+        ev(hs, ['s', id, r2(w[0] + (miss ? rand(-1, 1) : 0)), r2(w[1] + 1.2 + (miss ? rand(-.4, .6) : 0)), r2(w[2] + (miss ? rand(-1, 1) : 0))]);
+        if (!miss) duelHit(hs, ros, id, opp, D.dmg);
+      }
+      return;
+    }
+    if (d > 1.3) steer(b, ai, w[0], w[2], 5.4, dt, true); else idle(b, dt);
+    b.yaw = face;
+    if (d < D.reach - .7 && (hs._.gcd[id] || 0) <= 0) {
+      ai.k = (ai.k || 0) + dt;
+      if (ai.k > .25) { ai.k = 0; hs._.gcd[id] = D.cd + rand(0, .35); ev(hs, ['sw', id]); if (Math.random() < .7) duelHit(hs, ros, id, opp, D.dmg); }
+    }
+  }
+  function fireTrap(hs, ros, pid, i) {
+    const tr = (E.world().def.traps || [])[i];
+    if (!tr || hs.tu.includes(i)) return;
+    const w = where(hs, ros, pid);
+    if (w && (Math.hypot(w[0] - tr.btn[0], w[2] - tr.btn[1]) > 3 || Math.abs((w[1] || 0) - (tr.btn[2] || 0)) > 2)) return;
+    hs.tu.push(i); hs._.ta[i] = 0; hs.ta[i] = 0;
+    ev(hs, ['tr', pid, i]);
+  }
+  function drKill(hs, ros, id, by, w, how) {
+    const q = hs.pl[id];
+    q.al = 0;
+    if (by && hs.pl[by]) hs.pl[by].sc++;
+    ev(hs, ['k', id, by, w[0], w[1], w[2], how]);
+  }
+  // a runner bot: follow the course, jump gaps, wait for traps that are going off
+  function runBot(hs, b, ai, dt, traps) {
+    const has = (x, z, up) => { const g = E.groundAt(x, z, .2, b.y + (up || .1)); return g > b.y - 1.6 ? g : null; };
+    // wait in front of a trap that is going off
+    for (const k in hs._.ta) {
+      const tr = traps[k];
+      if (!tr || hs._.ta[k] > E.TRAP_TIME - .3) continue;
+      if (b.z < tr.zone[2] && b.z > tr.zone[2] - 3) { idle(b, dt); return; }
+    }
+    ai.hes = (ai.hes === undefined ? rand(0, 1.5) : ai.hes) - dt;
+    if (ai.hes > 0) { idle(b, dt); return; }
+    const xs = [];
+    for (let x = -2.6; x <= 2.61; x += .3) xs.push(x);
+    xs.sort((a, c) => Math.abs(a - b.x) - Math.abs(c - b.x));
+    const solid = (x, z) => { const g = has(x, z, .6); return g !== null && g <= b.y + 1 && has(x - .28, z, .6) !== null && has(x + .28, z, .6) !== null && has(x, z - .25, .6) !== null && has(x, z + .25, .6) !== null; };
+    let tx = b.x, tz = b.z + 3;
+    // in the air: keep going where we jumped to
+    if (!b.og && ai.lock) { steer(b, ai, ai.lock[0], ai.lock[1], 5.4, dt, true); return; }
+    ai.lock = null;
+    const ahead = has(b.x, b.z + 1.0, .6);
+    if (ahead !== null && ahead <= b.y + .4) {
+      // keep going; move over to a line with ground further on
+      const lane = xs.find(x => solid(x, b.z + 1.6) && solid(x, b.z + 2.6));
+      if (lane !== undefined) { let lo = lane, hi = lane; const z = b.z + 1.6; while (lo > -3 && solid(lo - .15, z)) lo -= .15; while (hi < 3 && solid(hi + .15, z)) hi += .15; tx = Math.abs(hi - lo) < 2.5 ? (lo + hi) / 2 : lane; }
+      if (Math.abs(tx - b.x) > .3) tz = b.z + 1.1;
+      else { const any = xs.find(x => solid(x, b.z + 1.4)); if (any !== undefined) tx = any; }
+    } else if (ahead !== null && ahead > b.y + .4) {
+      const up = has(b.x, b.z + .6, .6);
+      if (b.og && up !== null && up > b.y + .4) { b.vy = 6.2; ai.lock = [b.x, b.z + 1.6]; }
+    } else {
+      // a gap: pick somewhere safe to land, then jump at the edge
+      let land = null;
+      for (let d = .9; d <= 3.6 && !land; d += .25) for (const x of xs) if (solid(x, b.z + d) && solid(x, b.z + d + .4)) {
+        // aim for the middle of that platform, not its edge
+        const z = b.z + d + .45;
+        let lo = x, hi = x;
+        while (lo > -3 && solid(lo - .15, z)) lo -= .15;
+        while (hi < 3 && solid(hi + .15, z)) hi += .15;
+        land = [(lo + hi) / 2, z]; break;
+      }
+      if (land) {
+        tx = land[0]; tz = land[1];
+        const dx = tx - b.x, dz = tz - b.z, l = Math.hypot(dx, dz) || 1;
+        const edge = has(b.x + dx / l * .5, b.z + dz / l * .5, .3) === null;
+        if (b.og && (edge || l < 2.4)) { b.vy = 6.2; ai.lock = [tx, tz]; }
+      }
+    }
+    ai.dbg = [Math.round(tx * 100) / 100, Math.round(tz * 100) / 100, ahead === null ? 'gap' : ahead > b.y + .4 ? 'up' : 'run', b.og ? 1 : 0];
+    steer(b, ai, tx, tz, 5.4, dt, true);
+  }
+
+  // ---------- Guess Who ----------
+  // seats townsfolk (and players) can sit on: [local x spots], local z of the seat, seat height
+  const SEATS = { bench: [[-.45, 0, .45], .03, .48], chair: [[0], .02, .48], armchair: [[0], .08, .42], sofa: [[-.5, 0, .5], .1, .42], officechair: [[0], .02, .53] };
+  H.SEATS = SEATS;
+  // every seat spot of the map: {x, z, y (floor), yaw (facing out), fx, fz (standing spot in front), h}
+  function seatSpots() {
+    const W = E.world();
+    if (W.seatSpots) return W.seatSpots;
+    const out = [];
+    for (const p of W.props) {
+      const S = SEATS[p.type];
+      if (!S) continue;
+      const th = (p.rot || 0) * Math.PI / 2, c = Math.cos(th), sn = Math.sin(th);
+      const ox = sn, oz = c; // the way a sitter faces, in the world
+      for (const lx of S[0]) {
+        const lz = S[1], x = p.x + lx * c + lz * sn, z = p.z - lx * sn + lz * c;
+        const fx = x + ox * .62, fz = z + oz * .62;
+        if (!E.navOk(fx, fz, p.y)) continue;
+        out.push({ x, z, y: p.y, yaw: Math.atan2(-ox, -oz), fx, fz, h: S[2], wp: p.id });
+      }
+    }
+    W.seatSpots = out;
+    return out;
+  }
+  H.seatSpots = seatSpots;
+  // one townsperson (or a hiding bot): walk somewhere, stop, sit on a bench or the floor, turn, look around, hop.
+  // n.po: 0 standing, 1 on a seat, 2 on the floor. speedK: a speed burst.
+  function npcStep(hs, n, ai, dt, speedK) {
+    ai.tm = (ai.tm === undefined ? rand(0, 3) : ai.tm) - dt;
+    const st = ai.bs || 'pause';
+    if (st === 'seat' || st === 'floor') {
+      n.mv = 0;
+      if (st === 'floor') idle(n, dt);
+      if (ai.tm > 0 && !ai.up) return;
+      // get up
+      if (st === 'seat' && ai.seat) { n.x = ai.seat.fx; n.z = ai.seat.fz; hs._.seatUse && delete hs._.seatUse[ai.seat.k]; }
+      ai.seat = null; ai.up = 0; n.po = 0; n.vy = 0;
+      ai.bs = 'pause'; ai.tm = rand(.4, 1.5);
+      return;
+    }
+    if (st === 'goseat') {
+      const S = ai.seat;
+      if (!S || ai.tm <= 0) { if (S) delete hs._.seatUse[S.k]; ai.seat = null; ai.bs = 'pause'; ai.tm = rand(.5, 2); return; }
+      n.mv = 1;
+      steer(n, ai, S.fx, S.fz, 2.5 * (speedK || 1), dt, false, S.y);
+      if (Math.hypot(n.x - S.fx, n.z - S.fz) < .45 && Math.abs((n.y || 0) - S.y) < .5) {
+        n.x = S.x; n.z = S.z; n.y = S.y; n.vy = 0; n.yaw = S.yaw; n.po = 1; n.mv = 0;
+        ai.bs = 'seat'; ai.tm = rand(6, 22);
+      }
+      return;
+    }
+    if (st === 'walk') {
+      n.mv = 1;
+      if (!ai.goal || ai.tm <= 0 || (Math.hypot(ai.goal[0] - n.x, ai.goal[1] - n.z) < 1.2 && Math.abs((ai.goal[2] || 0) - (n.y || 0)) < 1)) { pickNext(hs, n, ai); return; }
+      steer(n, ai, ai.goal[0], ai.goal[1], 2.5 * (speedK || 1), dt, false, ai.goal[2] || 0);
+      // now and then a little hop while walking
+      if (n.og && Math.random() < dt * .02) n.vy = 5.2;
+      return;
+    }
+    n.mv = 0;
+    idle(n, dt);
+    if (st === 'turn' || st === 'look') {
+      // turn to a new heading; looking around swings the head and shoulders side to side
+      const want = st === 'turn' ? ai.yaw : ai.yaw + Math.sin((ai.t0 - ai.tm) * 1.7) * .85;
+      let d = want - (n.yaw || 0); d = Math.atan2(Math.sin(d), Math.cos(d));
+      n.yaw = (n.yaw || 0) + Math.max(-dt * 3, Math.min(dt * 3, d));
+    }
+    if (ai.tm <= 0) pickNext(hs, n, ai);
+  }
+  function pickNext(hs, n, ai) {
+    const r = Math.random();
+    n.po = 0;
+    // a walk goes somewhere within about 12 m, so the crowd keeps changing what it does
+    const near = () => { const x = n.x, z = n.z; const q = E.freeSpot(Math.random, .4, [x - 12, x + 12, z - 12, z + 12]); return q && (q[0] || q[1]) ? q : E.freeSpot(Math.random, .4); };
+    if (r < .27) { ai.bs = 'walk'; ai.goal = near(); ai.pr = 0; ai.tm = rand(6, 12); return; }
+    if (r < .45) { ai.bs = 'pause'; ai.tm = rand(1, 6); return; }
+    if (r < .59) { ai.bs = 'look'; ai.yaw = n.yaw || 0; ai.tm = ai.t0 = rand(2.5, 5); return; }
+    if (r < .69) { ai.bs = 'turn'; ai.yaw = (n.yaw || 0) + (Math.random() < .5 ? -1 : 1) * rand(.8, 3); ai.tm = rand(1.5, 3.5); return; }
+    if (r < .75) { if (n.og !== false) n.vy = 5.6; ai.bs = 'pause'; ai.tm = rand(.8, 2.5); return; }
+    if (r < .9) {
+      // a free seat within 14 m
+      const use = hs._.seatUse = hs._.seatUse || {};
+      const list = seatSpots().filter(S => !use[S.wp + ':' + S.x.toFixed(2)] && Math.abs(S.y - (n.y || 0)) < 1 && (S.x - n.x) ** 2 + (S.z - n.z) ** 2 < 14 * 14);
+      if (list.length) {
+        const S = list[Math.floor(Math.random() * list.length)];
+        ai.seat = Object.assign({ k: S.wp + ':' + S.x.toFixed(2) }, S); use[ai.seat.k] = 1;
+        ai.bs = 'goseat'; ai.tm = 14; ai.pr = 0;
+        return;
+      }
+    }
+    if (r >= .9 && r < .96) { ai.bs = 'floor'; n.po = 2; ai.tm = rand(5, 14); return; }
+    ai.bs = 'pause'; ai.tm = rand(1.5, 4);
+  }
+  // hider abilities: 0 speed burst (2 s at 1.8x, 25 s), 1 smoke (one a round), 2 disguise swap (30 s), 3 decoy (one a round)
+  const AB_CD = [25, 999, 30, 999], SMOKE_T = 8, DECOY_T = 8;
+  H.AB_CD = AB_CD;
+  function gwAbility(hs, ros, id, k) {
+    const p = hs.pl[id];
+    if (!p || p.t !== 'h' || p.al !== 1 || hs.ph !== 'play' || !(k >= 0 && k < 4)) return false;
+    const cd = hs._.ab[id] = hs._.ab[id] || [0, 0, 0, 0];
+    if (cd[k] > 0) return false;
+    const w = where(hs, ros, id);
+    if (!w) return false;
+    cd[k] = AB_CD[k];
+    if (k === 0) { ev(hs, ['ab', id, 0, r1(w[0]), r1(w[1]), r1(w[2])]); if (hs.bots[id]) (hs._.ai[id] = hs._.ai[id] || {}).burst = 2; }
+    else if (k === 1) { hs.sm.push([w[0], w[1] || 0, w[2], SMOKE_T]); ev(hs, ['ab', id, 1, r1(w[0]), r1(w[1]), r1(w[2])]); }
+    else if (k === 2) {
+      let sk = p.sk | 0;
+      for (let i = 0; i < 8 && sk === (p.sk | 0); i++) sk = Math.floor(Math.random() * 60);
+      p.sk = sk;
+      ev(hs, ['ab', id, 2, r1(w[0]), r1(w[1]), r1(w[2])]);
+    } else {
+      hs._.dcn = (hs._.dcn || 0) + 1;
+      hs._.npc.push({ i: 1000 + hs._.dcn, x: w[0], y: w[1] || 0, z: w[2], yaw: w[3] || 0, sk: p.sk | 0, vy: 0, ai: {}, dec: DECOY_T, mv: 1, po: 0 });
+      ev(hs, ['ab', id, 3, r1(w[0]), r1(w[1]), r1(w[2])]);
+    }
+    return true;
+  }
+  // a smoke cloud between two points? (bots can't see through smoke)
+  function smoky(hs, a, b) {
+    for (const c of hs.sm || []) {
+      const cx = c[0], cy = (c[1] || 0) + 1.2, cz = c[2];
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = dx * dx + dy * dy + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy + (cz - a[2]) * dz) / L));
+      const px = a[0] + dx * t - cx, py = a[1] + dy * t - cy, pz = a[2] + dz * t - cz;
+      if (px * px + py * py * 2 + pz * pz < 2.1 * 2.1) return true;
+    }
+    return false;
+  }
+  const GW = {
+    pre: hs => hs.cfg.gw.blind,
+    play: hs => hs.cfg.gw.time,
+    rounds: hs => hs.cfg.gw.rounds,
+    assign(hs, ids) {
+      const n = ids.length, k = Math.max(1, Math.round(n / 3));
+      const start = ((hs.rd - 1) * k) % n;
+      const seek = new Set();
+      for (let i = 0; i < k; i++) seek.add(hs.order[(start + i) % n]);
+      const W = E.world();
+      const hiders = ids.filter(id => !seek.has(id)), seekers = ids.filter(id => seek.has(id));
+      for (const id of ids) { const p = hs.pl[id]; p.t = seek.has(id) ? 's' : 'h'; p.st = 0; if (p.t === 'h') p.sk = Math.floor(Math.random() * 60); }
+      const spots = hiders.map(() => E.freeSpot(Math.random, .45));
+      spawnAll(hs, hiders, spots.length ? spots : W.spawns, false);
+      spawnAll(hs, seekers, W.spawns, true);
+      const count = Math.max(16, Math.min(24, 12 + hiders.length * 2));
+      hs._.npc = []; hs._.seatUse = {}; hs._.dcn = 0; hs.sm = [];
+      for (let i = 0; i < count; i++) {
+        const q = E.freeSpot(Math.random, .45);
+        hs._.npc.push({ i, x: q[0], z: q[1], y: q[2] || 0, vy: 0, yaw: rand(-3, 3), sk: Math.floor(Math.random() * 60), po: 0, ai: { tm: rand(0, 4) } });
+      }
+      for (const id of hiders) if (hs.bots[id]) hs._.ai[id] = { tm: rand(0, 4), abT: rand(4, 10) };
+    },
+    act(hs, pid, a, ros) {
+      const p = hs.pl[pid];
+      if (!p || p.al !== 1 || hs.ph !== 'play') return;
+      if (a[1] === 'ab' && p.t === 'h') { gwAbility(hs, ros, pid, a[2] | 0); return; }
+      if (p.t !== 's' || a[1] !== 's') return;
+      const cd = hs._.gcd[pid] || 0;
+      // stunned after hitting a townsperson: no shooting
+      if (cd > 0 || p.st > 0) return;
+      hs._.gcd[pid] = .35;
+      gwShot(hs, ros, pid, typeof a[2] === 'string' ? a[2] : '');
+    },
+    tick(hs, ros, dt) {
+      for (const id in hs._.gcd) hs._.gcd[id] -= dt;
+      for (const id in hs._.ab) { const c = hs._.ab[id]; for (let i = 0; i < 4; i++) c[i] -= dt; }
+      for (const id in hs.pl) { const q = hs.pl[id]; if (q.st > 0) q.st = Math.max(0, Math.round((q.st - dt) * 100) / 100); }
+      for (const c of hs.sm) c[3] -= dt;
+      hs.sm = hs.sm.filter(c => c[3] > 0);
+      for (let i = hs._.npc.length - 1; i >= 0; i--) {
+        const n = hs._.npc[i];
+        if (n.dec) {
+          // a decoy walks off the way its hider faced, then vanishes in a puff
+          n.dec -= dt; n.mv = 1;
+          const fx = -Math.sin(n.yaw || 0), fz = -Math.cos(n.yaw || 0);
+          n.vy = n.vy || 0;
+          E.move(n, fx * 2.6, fz * 2.6, dt, .35, 1.8);
+          if (n.dec <= 0) { hs._.npc.splice(i, 1); ev(hs, ['dp', r1(n.x), r1(n.y || 0), r1(n.z)]); }
+          continue;
+        }
+        npcStep(hs, n, n.ai, dt);
+      }
+    },
+    check(hs) {
+      let h = 0, s = 0;
+      for (const id in hs.pl) { const q = hs.pl[id]; if (q.al === 1) { if (q.t === 'h') h++; else if (q.t === 's') s++; } }
+      if (!h) end(hs, 's');
+      else if (!s || hs.rem <= 0) { for (const id in hs.pl) if (hs.pl[id].t === 'h' && hs.pl[id].al === 1) hs.pl[id].sc++; end(hs, 'h'); }
+    },
+    bots(hs, ros, dt) {
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id];
+        if (!p || p.al !== 1) {
+          if (b) b.po = 0;
+          const ai0 = hs._.ai[id];
+          if (ai0 && ai0.seat && hs._.seatUse) { delete hs._.seatUse[ai0.seat.k]; ai0.seat = null; }
+          continue;
+        }
+        const ai = hs._.ai[id] = hs._.ai[id] || {};
+        if (p.t === 'h') {
+          // hiding bots act like the townsfolk, and use their abilities when a seeker comes close
+          ai.burst = Math.max(0, (ai.burst || 0) - dt);
+          if (hs.ph === 'play') {
+            ai.abT = (ai.abT === undefined ? rand(4, 10) : ai.abT) - dt;
+            if (ai.abT <= 0) {
+              ai.abT = rand(6, 14);
+              let near = false;
+              for (const tid in hs.pl) { const q = hs.pl[tid]; if (q.t !== 's' || q.al !== 1) continue; const w = where(hs, ros, tid); if (w && d2(w, [b.x, 0, b.z]) < 9 * 9) near = true; }
+              if (near) {
+                const cd = hs._.ab[id] || [0, 0, 0, 0], ok = [0, 1, 2, 3].filter(k => cd[k] <= 0);
+                const k = ok.length ? ok[Math.floor(Math.random() * ok.length)] : -1;
+                if (k >= 0 && gwAbility(hs, ros, id, k) && k === 0) {
+                  // run off somewhere while it lasts
+                  if (ai.bs === 'seat' || ai.bs === 'floor') ai.up = 1; else { ai.bs = 'walk'; ai.goal = E.freeSpot(Math.random, .4); ai.tm = rand(5, 9); ai.pr = 0; }
+                }
+              }
+            }
+          }
+          npcStep(hs, b, ai, dt, ai.burst > 0 ? 1.8 : 1);
+          continue;
+        }
+        b.po = 0;
+        if (hs.ph !== 'play') continue;
+        const stun = p.st > 0;
+        wander(b, ai, dt, stun ? 1.8 : 3.6, 2);
+        if (stun) continue;
+        ai.shoot = (ai.shoot === undefined ? rand(2, 5) : ai.shoot) - dt;
+        if (ai.shoot > 0) continue;
+        ai.shoot = rand(2.5, 6);
+        const eye = [b.x, b.y + 1.6, b.z];
+        const hid = [], npc = [];
+        const sees = (t) => E.los(eye, t) && !smoky(hs, eye, t);
+        for (const tid in hs.pl) { const q = hs.pl[tid]; if (q.t !== 'h' || q.al !== 1) continue; const w = where(hs, ros, tid); if (w && d2(w, eye) < 18 * 18 && sees([w[0], w[1] + 1.2, w[2]])) hid.push([tid, w]); }
+        for (const n of hs._.npc) if (d2([n.x, 0, n.z], eye) < 18 * 18 && sees([n.x, (n.y || 0) + 1.2, n.z])) npc.push(['n' + n.i, [n.x, n.y || 0, n.z]]);
+        let pick = null;
+        if (hid.length && Math.random() < .4) pick = hid[Math.floor(Math.random() * hid.length)];
+        else if (npc.length && p.hp > 30 && Math.random() < .5) pick = npc[Math.floor(Math.random() * npc.length)];
+        if (!pick) continue;
+        const w = pick[1];
+        b.yaw = Math.atan2(-(w[0] - b.x), -(w[2] - b.z));
+        ev(hs, ['s', id, w[0], (w[1] || 0) + 1.2, w[2]]);
+        gwShot(hs, ros, id, pick[0]);
+      }
+    },
+  };
+  H.smoky = smoky;
+  const STUN = 1.5;
+  function gwShot(hs, ros, by, tgt) {
+    const p = hs.pl[by];
+    if (tgt[0] === 'n' && /^n\d+$/.test(tgt)) {
+      const i = +tgt.slice(1), k = hs._.npc.findIndex(n => n.i === i);
+      if (k < 0) return;
+      const n = hs._.npc[k];
+      hs._.npc.splice(k, 1);
+      if (n.ai && n.ai.seat && hs._.seatUse) delete hs._.seatUse[n.ai.seat.k];
+      ev(hs, ['nk', i, by, Math.round(n.x * 10) / 10, Math.round(n.z * 10) / 10, Math.round((n.y || 0) * 10) / 10]);
+      // a wrong shot costs 10 health and stuns the seeker for a moment: no shooting, slowed
+      p.hp -= 10; p.st = STUN;
+      if (p.hp <= 0) { p.hp = 0; p.al = 0; const w = where(hs, ros, by) || [0, 0, 0]; ev(hs, ['k', by, '', w[0], w[1], w[2], 'npc']); }
+      return;
+    }
+    const q = hs.pl[tgt];
+    if (!q || q.t !== 'h' || q.al !== 1) return;
+    q.al = 0; p.sc++;
+    const w = where(hs, ros, tgt) || [0, 0, 0];
+    ev(hs, ['k', tgt, by, w[0], w[1], w[2], 'g']);
+  }
+
+  const M = { ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
+
+  // ---------- bot movement ----------
+  // walk toward a point, following a path around walls when there is one
+  // ty: height of the target's floor (default: the bot's own floor)
+  function steer(b, ai, tx, tz, speed, dt, direct, ty) {
+    let gx = tx, gz = tz;
+    if (ty === undefined || ty === null || !isFinite(ty)) ty = b.y || 0;
+    if (!direct) {
+      ai.pr = (ai.pr || 0) - dt;
+      const moved = !ai.pt || Math.hypot(ai.pt[0] - tx, ai.pt[1] - tz) > 1.5 || Math.abs((ai.pt[2] || 0) - ty) > 1;
+      if ((moved && ai.pr < .6) || ai.pr <= 0) {
+        ai.path = E.path(b.x, b.z, tx, tz, b.y || 0, ty); ai.pt = [tx, tz, ty]; ai.pr = 2.2; ai.pi = 0;
+      }
+      const P = ai.path;
+      if (P && P.length) {
+        ai.pi = E.pathNext ? E.pathNext(b, P, ai.pi) : ai.pi;
+        gx = P[ai.pi][0]; gz = P[ai.pi][1];
+        if (ai.pi >= P.length - 1 && Math.abs((P[P.length - 1][2] || 0) - ty) < .6) { gx = tx; gz = tz; }
+      }
+    }
+    let dx = gx - b.x, dz = gz - b.z;
+    const l = Math.hypot(dx, dz);
+    if (l < .2) { b.vy = b.vy || 0; E.move(b, 0, 0, dt, .35, 1.8); return; }
+    dx /= l; dz /= l;
+    if (ai.det > 0 && !direct) { ai.det -= dt; const c = Math.cos(ai.da), s = Math.sin(ai.da); [dx, dz] = [dx * c - dz * s, dx * s + dz * c]; }
+    b.vy = b.vy || 0;
+    E.move(b, dx * speed, dz * speed, dt, .35, 1.8);
+    // turn smoothly
+    const want = Math.atan2(-dx, -dz);
+    let dy = want - (b.yaw || 0); dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    b.yaw = (b.yaw || 0) + dy * Math.min(1, dt * 10);
+    ai.st = (ai.st || 0) + dt;
+    if (ai.st > .7 && !direct) {
+      const mv = Math.hypot(b.x - (ai.lx || 0), b.z - (ai.lz || 0));
+      if (mv < speed * .7 * .25) { ai.det = .6; ai.da = (Math.random() < .5 ? 1 : -1) * rand(1.2, 2.2); ai.pr = 0; if (b.og && Math.random() < .3) b.vy = 6.2; }
+      ai.st = 0; ai.lx = b.x; ai.lz = b.z;
+    }
+  }
+  function idle(b, dt) { b.vy = b.vy || 0; E.move(b, 0, 0, dt, .35, 1.8); }
+  // pause sometimes, like a person (wait > 0 gives pauses)
+  function wander(b, ai, dt, speed, wait) {
+    ai.wt = (ai.wt || 0) - dt;
+    if (ai.pause > 0) { ai.pause -= dt; idle(b, dt); b.mv = 0; return; }
+    if (!ai.goal || ai.wt <= 0 || (Math.hypot(ai.goal[0] - b.x, ai.goal[1] - b.z) < 1.2 && Math.abs((ai.goal[2] || 0) - (b.y || 0)) < 1)) {
+      if (ai.goal && wait) ai.pause = rand(.5, wait);
+      ai.goal = E.freeSpot(Math.random, .4); ai.wt = rand(6, 14); ai.pr = 0;
+    }
+    b.mv = 1;
+    steer(b, ai, ai.goal[0], ai.goal[1], speed, dt, false, ai.goal[2] || 0);
+  }
+
+  // ---------- one host step ----------
+  // ros: Map pid -> {pid, name, cl, p:[x,y,z,yaw,pitch], m, r, a:{s, n, l}}
+  H.tick = function (hs, ros, dt) {
+    fix(hs);
+    const mode = M[hs.mode] || PH;
+    if (hs.ph === 'lobby') {
+      for (const id in hs.pl) if (!ros.has(id) && !hs.bots[id]) delete hs.pl[id];
+      for (const [id, r] of ros) { const p = hs.pl[id] = hs.pl[id] || { sc: 0 }; p.nm = r.name; p.cl = r.cl; p.t = ''; p.al = 0; p.on = 1; }
+      for (const id in hs.bots) { const b = hs.bots[id]; const p = hs.pl[id] = hs.pl[id] || { sc: 0 }; p.nm = b.nm; p.cl = b.cl; p.t = ''; p.al = 0; p.on = 1; }
+      // no two players share a colour
+      const used = new Set();
+      for (const id of Object.keys(hs.pl).sort()) {
+        const p = hs.pl[id];
+        let c = p.cl | 0;
+        for (let i = 0; i < 10 && used.has(c); i++) c = (c + 1) % 10;
+        p.cl = c; used.add(c);
+        if (hs.bots[id]) hs.bots[id].cl = c;
+      }
+      return;
+    }
+    // who is here
+    for (const [id, r] of ros) {
+      let p = hs.pl[id];
+      if (!p) { p = hs.pl[id] = { sc: 0, t: '', al: 0, hp: 0 }; if (!hs.order.includes(id)) hs.order.push(id); }
+      p.nm = r.name; if (p.cl === undefined) p.cl = r.cl; p.on = 1;
+    }
+    for (const id in hs.pl) {
+      if (ros.has(id) || hs.bots[id]) continue;
+      const p = hs.pl[id];
+      if (p.on) { p.on = 0; if (p.al === 1) { p.al = 0; ev(hs, ['l', id]); } }
+    }
+    // moves since last time
+    for (const [id, r] of ros) {
+      const a = r.a;
+      if (!a || !Array.isArray(a.l)) continue;
+      const key = id + ':' + a.s;
+      const seen = hs._.seen;
+      if (seen[key] === undefined) { seen[key] = +a.n || 0; continue; }
+      for (const act of a.l) {
+        if (!Array.isArray(act)) continue;
+        const n = +act[0];
+        if (!(n > seen[key])) continue;
+        seen[key] = n;
+        if (hs.ph === 'pre' || hs.ph === 'play') mode.act(hs, id, act, ros);
+      }
+    }
+    if (hs.ph === 'pre' || hs.ph === 'play' || hs.ph === 'end') hs.rem -= dt;
+    if (hs.ph === 'pre' && hs.rem <= 0) { hs.ph = 'play'; hs.rem = mode.play(hs); ev(hs, ['go']); }
+    if (hs.ph === 'pre' || hs.ph === 'play') mode.tick(hs, ros, dt);
+    if (hs.ph === 'play') mode.check(hs, ros, dt);
+    if (hs.ph === 'pre' || hs.ph === 'play' || hs.ph === 'end') mode.bots(hs, ros, dt);
+    if (hs.ph === 'end' && hs.rem <= 0) {
+      if (hs.rd >= mode.rounds(hs)) { hs.ph = 'over'; hs.rem = 0; ev(hs, ['o']); }
+      else startRound(hs, ros);
+    }
+  };
+})();
