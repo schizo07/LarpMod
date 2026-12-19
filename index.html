@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>LarpMod</title>
 <link rel="icon" href="data:,">
-<meta name="claude:search" content="LarpMod is a 3D multiplayer party game site with three sandbox game modes: Prop Hunt, where hiders disguise as furniture and hunters search the house; Bomb Tag, where a ticking bomb is passed by tagging; and Slasher, where survivors fix a generator in a dark camp while one player hunts them. Friends join a room with a four-letter code and play on phones or computers, with bots for practice.">
+<meta name="claude:search" content="LarpMod is a 3D multiplayer party game site with nine game modes including Flood, Prop Hunt, Trouble in Terrorist Town, Murder, Trash Compactor, Slasher, Guess Who, Bomb Tag and Deathrun. Friends join a room with a four-letter code and play on phones or computers, with bots for practice.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -111,6 +111,16 @@ kbd{border:1px solid #4a545e;border-bottom-width:2px;border-radius:3px;padding:0
 body.touch #ammo{right:calc(max(14px,env(safe-area-inset-right)) + 180px);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 168px);min-width:0;padding:4px 10px 6px}
 body.touch #ammo b{font-size:32px}
 body.touch #ammo span{font-size:15px}
+@media (orientation:landscape) and (max-height:500px){
+  body.touch #ammo.ttt{top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));bottom:auto;display:flex;align-items:center;gap:5px;padding:3px 8px}
+  body.touch #ammo.ttt b{font-size:22px}
+  body.touch #ammo.ttt em{font-size:11px}
+}
+@media (min-width:561px) and (max-width:800px){
+  #top.trash{left:160px;right:8px;transform:none;justify-content:space-between;font-size:13px}
+  #top.trash>span{padding:2px 6px}
+  #top.trash .tm{font-size:18px}
+}
 #hitm{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;--hc:#fff;transform:rotate(45deg);opacity:0;transition:opacity .15s ease-out,transform .15s ease-out;
   background:linear-gradient(var(--hc),var(--hc)) 50% 0/2px 9px no-repeat,linear-gradient(var(--hc),var(--hc)) 50% 100%/2px 9px no-repeat,linear-gradient(var(--hc),var(--hc)) 0 50%/9px 2px no-repeat,linear-gradient(var(--hc),var(--hc)) 100% 50%/9px 2px no-repeat;
   filter:drop-shadow(0 0 1px rgba(0,0,0,.9))}
@@ -223,15 +233,76 @@ body.touch #hint{max-width:min(68vw,370px);white-space:normal;text-align:center;
 #top,#stats,#ammo,#feed div{border-radius:0;background:rgba(19,21,17,.87);border-color:#f7edca35}
 #top .tm{background:var(--acc);color:#161710;text-shadow:none}
 #stats{border-left:4px solid var(--acc)}
+.raftStatus{display:flex;gap:8px;align-items:center}
+.deck{display:grid;grid-template-columns:repeat(3,8px);gap:2px}
+.deck i{height:8px;background:#ffffff1a}
 #msg{background:none;transform:rotate(-1deg);pointer-events:none}
 #msg::before,#msg::after{display:none}
 #msg .big{width:fit-content;padding:5px 16px;color:#171916;background:#ffca39;box-shadow:5px 5px #ae381e;letter-spacing:.015em;font-weight:800;font-style:italic;text-shadow:none}
 #msg .sub{width:fit-content;background:#171916;color:#fff1cf;padding:4px 12px}
 #tb-duck{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + 181px);bottom:max(14px,env(safe-area-inset-bottom));width:57px;height:57px;font-size:12px}
 @media(max-width:520px){#tb-duck{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 225px)}}
+#reconnecting{position:fixed;top:12%;left:50%;transform:translateX(-50%);z-index:999;padding:8px 14px;background:#171916;color:#fff0c8;border-bottom:3px solid var(--acc);pointer-events:none;text-align:center}
+#shipyard{position:absolute;inset:55px 0 8px;margin:auto;display:flex;gap:20px;width:fit-content;height:fit-content;max-height:calc(100% - 66px);max-width:96%;padding:16px;overflow:auto;pointer-events:auto;background:#191c19f5;border-left:5px solid var(--acc);box-shadow:6px 6px #10120f99}
+#shipyard h2{font:italic 900 26px/1 var(--f-cond);text-transform:uppercase;color:var(--acc);margin:0}
+#shipyard p{margin:5px 0;font-size:14px}
+#shipyard button{min-height:44px;border:1px solid #ffffff35;background:#363c38;color:#fff;font:700 16px var(--f-cond);cursor:pointer;touch-action:manipulation}
+#shipyard .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#shipyard .tiles button{width:clamp(52px,10vw,78px);aspect-ratio:1}
+#shipyard [data-kind="1"]{background:#885029}
+#shipyard [data-kind="2"]{background:#21658e}
+#shipyard [data-kind="3"]{background:#586273}
+#shipyard .parts{display:grid;gap:4px;min-width:175px}
+#shipyard small{opacity:.85;margin-left:8px}
+#shipyard [aria-pressed=true]{border:2px solid var(--acc);color:var(--acc)}
+#shipyard .launchRaft{background:var(--acc);color:#171916;text-transform:uppercase}
+@media(max-height:440px){
+  #shipyard{padding:8px 12px;gap:14px}
+  #shipyard .tiles button{width:clamp(44px,16vh,68px)}
+  #shipyard .parts{gap:3px}
+  #shipyard p{font-size:13px;line-height:1.1;margin:2px 0}
+}
+@media(max-width:560px){
+  #shipyard{top:100px;max-height:calc(100% - 116px);flex-direction:column;align-items:center;gap:5px}
+  #shipyard .tiles button{width:68px}
+  #shipyard .parts{width:100%}
+}
+@media(max-width:720px){
+  #home .wrap{margin-top:clamp(68px,14vh,122px);padding:14px;gap:10px;border:0}
+  #home h1{margin-top:-42px}
+  #home .cut{min-height:46px;padding:7px;letter-spacing:0}
+  #home .cut:last-child:nth-child(odd){grid-column:1/-1}
+  #home input,#lobby select{font-size:16px;min-height:44px}
+  #lobby .wrap{padding:10px 9px 78px;grid-template-columns:minmax(0,1fr);gap:8px}
+  #lobby .card{padding:10px;min-width:0}
+  #lobby .tab{font-size:14px;letter-spacing:0}
+  #lobby .sets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #lobby .sets .field:first-child{grid-column:1/-1}
+  #lobby select{min-width:0;max-width:100%}
+}
+@media(orientation:landscape) and (max-height:500px){
+  #home .wrap{width:100%;padding:12px max(14px,env(safe-area-inset-left));margin:0;border:none;display:grid;grid-template-columns:1.1fr 1fr;gap:8px 16px;align-content:center}
+  #home h1{margin:0;font-size:44px}
+  #modecards{grid-column:1;grid-row:2/6}
+  #home .cut{font-size:15px;min-height:44px;padding:5px;gap:4px}
+  #home .cut:last-child{grid-column:1/-1}
+  #home .join{padding-top:8px}
+  #home .btn{font-size:14px;letter-spacing:.02em;padding:6px}
+  #home .status,#home .small{grid-column:2}
+  #home #pitch{min-height:0;font-size:14px}
+  .over{align-items:start}
+  #lobby .wrap{max-width:100%;padding-bottom:74px}
+}
+body.touch #menu .card{align-self:safe center}
+body.touch #menu select{min-height:44px;font-size:16px}
+body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
+#joy.fast{border:2px solid var(--acc);background:#ffb00029}
+#joy.fast #knob{background:var(--acc)}
+#joy.fast:before{content:'SPRINT';position:absolute;bottom:100%;width:100%;text-align:center;color:var(--acc);font:800 15px var(--f-cond);text-shadow:1px 1px #111}
 </style>
 </head>
 <body>
+<div id="reconnecting" role="status" hidden>Connection lost. Reconnecting…</div>
 <canvas id="c"></canvas>
 
 <section id="home">
@@ -267,6 +338,7 @@ body.touch #hint{max-width:min(68vw,370px);white-space:normal;text-align:center;
 </div>
 
 <div id="hud" class="hide">
+  <div id="shipyard" class="hide"></div>
   <div id="top"></div>
   <div id="feed"></div>
   <div id="cross"></div>

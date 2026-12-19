@@ -1020,7 +1020,15 @@
       const [kind, len] = s;
       if (kind === 'floor') ground(-PW, PW, z, z + len, C, K);
       else if (kind === 'gap') { /* nothing: jump */ }
-      else if (kind === 'stones') {
+      else if (kind === 'split') {
+        for (const side of [-1, 1]) ground(side * 1.8 - .9, side * 1.8 + .9, z, z + len, theme.beam, K);
+      } else if (kind === 'weave') {
+        // Overlapping lanes at each seam allow a continuous run without jumping.
+        for (let i = 0; i < 4; i++) {
+          const x = i % 2 ? 1.1 : -1.1;
+          ground(x - 1.7, x + 1.7, z + i * len / 4, z + (i + 1) * len / 4, i % 2 ? C : theme.beam, K);
+        }
+      } else if (kind === 'stones') {
         let k = 0;
         for (let q = z; q < z + len - .5; q += 2.2) { const x = (k++ % 2 ? 1 : -1) * (1 + r() * .8); ground(x - .75, x + .75, q, q + 1.4, C, K); }
       } else if (kind === 'beam') ground(-.6, .6, z, z + len, theme.beam || C, K);
@@ -1066,7 +1074,10 @@
       B.push([-PW - 4 - r() * 4, -30, rd(q), 1.5 + r(), 26 + r() * 3, 1.5 + r(), theme.pillar, 1, theme.wallKind]);
       B.push([12.5 + r() * 3, -30, rd(q + 4), 1.5 + r(), 26 + r() * 4, 1.5 + r(), theme.pillar, 1, theme.wallKind]);
     }
-    B.push([0, 0, end + 3, 7, .1, .3, 0xffffff, 1, 'none'], [0, 2.5, end + 9.8, 8, 1.2, .3, 0x2fa84f, 1, 'none']);
+    // The chequered stripe straddles the same plane the host checks.
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++)
+      B.push([i * .5 - 3.75, .006, rd(end + .8 + j * .4), .5, .014, .4, (i+j)%2 ? 0xffffff : 0x1c2027, 1, 'none']);
+    B.push([0, 2.5, end + 9.8, 8, 1.2, .3, 0x2fa84f, 1, 'none']);
     // the end room around the finish, with an arch over the way in
     B.push([-4.25, 0, rd(end + 5), .3, 3.6, 10, theme.wall, 0, theme.wallKind], [4.25, 0, rd(end + 5), .3, 3.6, 10, theme.wall, 0, theme.wallKind]);
     B.push([0, 0, rd(end + 10.12), 8.8, 3.6, .24, theme.wall, 0, theme.wallKind], [0, 3.6, rd(end + .2), 8.8, .5, .4, theme.rail, 1, 'metal']);
@@ -1085,6 +1096,61 @@
       pit: [-6, theme.pit, theme.glow], theme: theme.t,
     };
   }
+  function relay() {
+    const map = course('relay', 'Neon Relay', 41, [
+      ['floor', 4], ['split', 9], ['floor', 3], ['push', 6], ['floor', 3], ['drop', 7],
+      ['floor', 4], ['weave', 16], ['floor', 3], ['crush', 5], ['fire', 6], ['floor', 4],
+      ['gap', 1.7], ['floor', 4], ['spike', 6], ['floor', 3], ['split', 12], ['floor', 3],
+      ['drop', 6], ['floor', 3], ['push', 6], ['floor', 3], ['crush', 5], ['floor', 4],
+    ], {
+      path: 0x53658c, pathKind: 'tile', beam: 0x21dacc, finish: 0x24b998, walk: 0x424165, walkKind: 'metal',
+      rail: 0xff50ae, wall: 0x272547, wallKind: 'metal', pillar: 0x39316a, pit: 0x170d35, glow: 1,
+      t: { bg: 0x201337, sky: [0x100e2e, 0x81358a, 0x190f39], stars: 1, fog: [0x452069, 28, 115],
+        hemi: [0xf2eeff, 0x8154bc, 1], sun: [0x9eefff, .7, [-8, 20, -10]], floor: 'tile' },
+    });
+    // Alternating illuminated gantries and a matching circuit grid below the track.
+    const B = map.boxes;
+    for (let z = 0; z < map.courseEnd; z += 12) {
+      const c = z % 24 ? 0xff50ae : 0x36fff5;
+      for (const x of [-4.6, 4.6]) {
+        B.push([x, -6, z, .36, 12, .55, 0x242341, 1, 'metal'],
+          [x, -6, z - .3, .16, 12, .06, c, 1, 'none']);
+      }
+      B.push([0, 6, z, 9.56, .35, .55, c, 1, 'none'],
+        [0, -5.95, z, 32, .05, .15, c, 1, 'none']);
+    }
+    for (let x = -16; x <= 16; x += 4) B.push([x, -5.87, map.courseEnd / 2, .1, .04, map.courseEnd + 20, 0x8543be, 1, 'none']);
+    return map;
+  }
+
+  function harbor() {
+    const map = course('harbor', 'Breakwater', 27, [
+      ['floor', 4], ['fire', 6], ['floor', 4], ['gap', 1.5], ['floor', 4], ['gap', 1.8],
+      ['floor', 4], ['crush', 5], ['floor', 3], ['weave', 16], ['floor', 3], ['drop', 7],
+      ['floor', 4], ['spike', 6], ['floor', 3], ['push', 6], ['floor', 3], ['split', 8],
+      ['floor', 4], ['fire', 6], ['floor', 3], ['drop', 6], ['floor', 3], ['beam', 10],
+      ['floor', 3], ['crush', 5], ['floor', 4],
+    ], {
+      path: 0xc5ac83, pathKind: 'wood', beam: 0xffb935, finish: 0x339d86, walk: 0x496377, walkKind: 'metal',
+      rail: 0xf79532, wall: 0x34536b, wallKind: 'metal', pillar: 0x263f50, pit: 0x247f94, glow: 0,
+      t: { bg: 0xffcd91, sky: [0x457fba, 0xffd69b, 0x388592], clouds: 1, cloudColor: 0xffebc5,
+        fog: [0xffdfb9, 45, 165], hemi: [0xfff4da, 0x7797aa, .95], sun: [0xffca86, .8, [-20, 14, 8]], floor: 'wood' },
+    });
+    const B = map.boxes, steel = 0x29455c, yellow = 0xffaf27;
+    // Dock cranes, suspended freight and operator cabins outside the running lanes.
+    for (let z = 12; z < map.courseEnd; z += 36) {
+      B.push([-14, -6, z, 2, 17, 2, yellow, 1, 'metal'],
+        [-10, 11, z, 19, 1, 1.6, yellow, 1, 'metal'],
+        [-18, 8, z, 3, 3, 2.4, steel, 1, 'metal'],
+        [-12, 8, z, 2, 2.5, 2.4, 0xeef1db, 1, 'metal'],
+        [-10.96, 8.8, z, .1, 1.4, 2, steel, 1, 'none']);
+      for (const dz of [-.55, .55]) B.push([-6, 3, z + dz, .08, 8, .08, steel, 1, 'metal']);
+      B.push([-6, 1, z, 2.4, 2, 5, z % 72 === 12 ? 0xc74a36 : 0x159389, 1, 'metal']);
+      for (let i = -2; i <= 2; i++) B.push([-4.76, 1, z + i, .08, 2, .12, steel, 1, 'metal']);
+    }
+    return map;
+  }
+
   function lava() {
     return course('lava', 'Molten Run', 3, [['floor', 2], ['drop', 6], ['floor', 4], ['gap', 1.8], ['floor', 4], ['spike', 6], ['floor', 3], ['stones', 12], ['floor', 2], ['fire', 6], ['floor', 3], ['push', 6], ['floor', 2], ['beam', 10], ['floor', 3], ['crush', 5], ['floor', 3], ['gap', 1.7], ['floor', 4], ['gap', 1.9], ['floor', 4], ['drop', 8], ['floor', 3], ['spike', 5], ['fire', 5], ['floor', 2], ['crush', 5], ['floor', 3]], {
       path: 0x5b5450, pathKind: 'stone', beam: 0x3a3532, finish: 0x2fa84f, walk: 0x4a4440, walkKind: 'metal', rail: 0xd9a22b, wall: 0x3a3532, wallKind: 'stone', pillar: 0x2a2320, pit: 0xff5a1f, glow: 1,
@@ -1099,9 +1165,9 @@
   }
 
   LM.PROPS = PROPS;
-  LM.MAPS = { house, office, manor, roof, yard, plaza, camp, farm, lava, sky };
-  LM.MAP_MODES = { ph: ['house', 'office', 'manor'], bomb: ['roof', 'yard', 'plaza'], slash: ['camp', 'farm'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky'], gw: ['plaza', 'yard', 'roof'] };
-  LM.MAP_TITLES = { house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run' };
+  LM.MAPS = { house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
+  LM.MAP_MODES = { ph: ['house', 'office', 'manor'], bomb: ['roof', 'yard', 'plaza'], slash: ['camp', 'farm'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
+  LM.MAP_TITLES = { house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
   LM.rng = rng;
   // building kit for other map files (signatures stay stable; new params are optional and go last)
   LM.MAPKIT = { rng, seg, building, furnish, cabin, forest, fence, stairs, slab, cutRect, bx, railHole, mound, watchtower, rd, PROPS, FURN };

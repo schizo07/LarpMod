@@ -70,7 +70,6 @@
       let ws, done = false, myId = '', mine = {}, cache = null, open = false;
       const all = new Map(), fns = new Set();
       const emit = () => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps }); } catch (e) { console.error(e); } } };
-      const finish = (v) => { if (!done) { done = true; resolve(v); } };
       const api = {
         kind: 'server',
         peers() {
@@ -90,31 +89,46 @@
         connected: () => open,
       };
       const dial = () => {
-        try { ws = new WebSocket(url); } catch (e) { finish(null); return; }
-        ws.onopen = () => { open = true; };
+        try { ws = new WebSocket(url); } catch (e) {
+          if (done) setTimeout(dial, 2000);
+          else resolve(null);
+          return;
+        }
+        // Only the server greeting confirms a usable session. Retire stalled
+        // attempts before falling back to local rooms or scheduling a retry.
+        const disconnected = () => {
+          clearTimeout(timeout);
+          ws.onmessage = ws.onclose = null;
+          if (!done) { resolve(null); return; }
+          if (open) { open = false; all.clear(); emit(); }
+          setTimeout(dial, 2000);
+        };
+        const timeout = setTimeout(() => {
+          disconnected();
+          ws.close();
+        }, 4000);
+        ws.onclose = disconnected;
         ws.onmessage = (e) => {
           let m; try { m = JSON.parse(e.data); } catch (er) { return; }
-          if (m.t === 'hi') {
+          if (!m) return;
+          if (!open) {
+            if (m.t !== 'hi' || typeof m.id !== 'string' || !Array.isArray(m.all)) return;
+            clearTimeout(timeout);
+            open = true;
             myId = m.id; all.clear();
             for (const q of m.all || []) all.set(q.peer, { presence: Object.freeze(q.presence || {}), at: q.at });
             if (Object.keys(mine).length) ws.send(JSON.stringify({ t: 'd', p: mine }));
-            finish(api); emit();
+            if (!done) { done = true; resolve(api); }
+            emit();
           } else if (m.t === 'd' && m.peer) {
             const prev = all.get(m.peer), pr = Object.assign({}, prev ? prev.presence : {});
             for (const k in m.p || {}) { if (m.p[k] === null) delete pr[k]; else pr[k] = m.p[k]; }
             all.set(m.peer, { presence: Object.freeze(pr), at: m.at || now() }); emit();
           } else if (m.t === 'bye') { all.delete(m.peer); emit(); }
         };
-        ws.onclose = () => {
-          const was = open; open = false;
-          if (!done) { finish(null); return; }
-          if (was) { all.clear(); emit(); }
-          setTimeout(dial, 2000);
-        };
         ws.onerror = () => { };
       };
       dial();
-      setTimeout(() => finish(null), 4000);
     });
   }
 

@@ -936,10 +936,89 @@
   }
 
   // ---------- registration ----------
-  const NEW = { mall, school, depot, ship, castle };
+  // The loading deck overlooks the entire bin. The lip is invisible to projectiles.
+  function bin(title, night, width, depth) {
+    const B = [], P = [], steel = night ? 0x343b57 : 0x35414a, trim = night ? 0x39d2cc : 0xffaa24;
+    const box = (x,y,z,w,h,d,c,flag=1,k='metal') => B.push([x,y,z,w,h,d,c,flag,k]);
+    box(0,-1,depth/2,2*width,1,depth,0x73767a,0,'concrete');
+    box(0,0,-2.5,2*width,6,5,steel,0);
+    // Allow the operator's eye to reach the lip while their feet stay on deck.
+    box(0,6,.38,2*width,5,.1,0,2);
+    box(0,0,depth+.3,2*width,9,.6,steel,0);
+    for (const side of [-1,1]) {
+      box(side*(width+.3),0,(depth-5)/2,.6,9,depth+5,steel,0);
+      for (let z=1; z<depth; z+=4) {
+        box(side*(width-.08),0,z,.16,9,.32,0x232a35);
+        box(side*(width-.18),6,z,.07,1.7,.35,trim);
+      }
+      box(side*(width-.5),.01,depth/2,.15,.02,depth,trim,1,'none');
+      box(side*(width-.5),9,depth/2,.25,3,.25,steel);
+      box(side*(width-.5),12,depth/2,1,.3,3,0xffefc3);
+      P.push(['dumpster',side*(width-1.4),-4,0,6]);
+    }
+    for (let x=-width+.5; x<width; x++) {
+      box(x,5.5,.03,.98,.48,.06,Math.floor(x)%2 ? trim : 0x191f25);
+      box(x,0,depth-.04,.98,.48,.08,Math.floor(x)%2 ? trim : 0x191f25);
+    }
+    for (let z=3; z<depth; z+=3) box(0,.005,z,2*width-2,.02,.08,0xbcc1bb,1,'none');
+    for (let i=-2; i<=2; i++) {
+      box(i*3,2,depth-.1,2.6,5,.2,0x202535);
+      for (let j=0; j<6; j++) box(i*3,2.3+j*.8,depth-.23,2.4,.24,.08,night ? 0x54808c : 0x56606a);
+    }
+    const spawns = Array.from({length:16}, (_,i)=>[(i%4-1.5)*width*.46,4+Math.floor(i/4)*(depth-7)/3]);
+    return { title, boxes:B, props:P, bounds:[-width,width,-5,depth], spawns, bin:[width,depth],
+      theme:{bg:night?0x343253:0xffbc80, sky:night?[0x111532,0x715086,0x302e46]:[0x478dcc,0xffcf94,0x8d7467],
+        stars:night, fog:[night?0x594b74:0xf2c493,32,110], hemi:[0xfff9ee,0x747584,1],
+        sun:[night?0x99bbff:0xffdfad,.76,[-10,24,-6]],floor:'concrete'} };
+  }
+  function basin(sunset) {
+    const boxes = [], random = LM.rng(sunset ? 37 : 92);
+    const wall = sunset ? 0x853d35 : 0x425d70, trim = sunset ? 0xffc062 : 0xff8f35;
+    const box = (x,y,z,w,h,d,c,k='metal') => boxes.push([x,y,z,w,h,d,c,1,k]);
+    box(0,-4,0,54,1,54,0x466267,'concrete');
+    for (const sign of [-1,1]) {
+      box(sign*25,-3,0,2,6,50,wall,'concrete');
+      box(0,-3,sign*25,48,6,2,wall,'concrete');
+      for (let i=-21;i<=21;i+=6) {
+        box(i,-3,sign*23.9,1,6.5,.3,trim);
+        box(sign*23.9,-3,i,.3,6.5,1,trim);
+        if (sunset) {
+          // Terraced sandstone cliffs and the aqueduct spanning the gorge.
+          for (let h=0;h<3;h++) box(i,h*5,sign*(31+h*2),6,5+random()*4,10, [0xb25a43,0xca744e,0xe79659][h],'stone');
+          box(sign*30,0,i,4,12,2,0x98543d,'stone');
+        } else {
+          // Stacked containers and hoists along the quay.
+          for (let h=0;h<1+Math.floor(random()*3);h++) {
+            const c=[0xa34336,0x267f84,0xf3ac47,0x354967][Math.floor(random()*4)];
+            box(sign*28,3+h*2.6,i,3,2.6,5.8,c);
+            for (let j=-2;j<=2;j++) box(sign*26.45,3+h*2.6,i+j,.1,2.6,.12,wall);
+          }
+        }
+      }
+      if (sunset) {
+        box(sign*30,12,0,5,1.5,48,0xad6548,'stone');
+        box(sign*30,13.5,0,5,.4,48,trim);
+      } else {
+        const x=sign*14,z=sign*28;
+        box(x,0,z,2,18,2,trim); box(x-sign*4,18,z,20,1,2,trim);
+        box(x+sign*4,15,z,3,3,3,wall); box(x,19,z,2,3,2,trim);
+        box(x-sign*12,10,z,.12,8,.12,wall); box(x-sign*12,9,z,1,1,1,trim);
+      }
+    }
+    return { title:sunset?'Copper Gorge':'Tideway Docks', bounds:[-23,23,-23,23], boxes, props:[],
+      spawns:[[0,0]], baseRadius:sunset?6:9, water:sunset?0x267c87:0x197cb0,
+      theme:{bg:0xa4d4fc, sky:sunset?[0x484581,0xffb16a,0x914732]:[0x2379bd,0xc5e9ff,0x448dbc],
+        clouds:1, fog:[sunset?0xffc281:0xc6e6fa,42,128], hemi:[0xfff6da,0x91a3bd,.95],
+        sun:[sunset?0xffbd77:0xfff4df,.8,[-12,20,9]], floor:'concrete'} };
+  }
+  const NEW = { mall, school, depot, ship, castle, tideway:()=>basin(false), gorge:()=>basin(true),
+    scrapyard: () => bin('Scrapworks', false, 8, 18), crusher: () => bin('Midnight Transfer', true, 10, 14) };
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
   const add = (mode, keys) => { LM.MAP_MODES[mode] = LM.MAP_MODES[mode] || []; for (const k of keys) if (!LM.MAP_MODES[mode].includes(k)) LM.MAP_MODES[mode].push(k); };
+  add('ttt', ['office','house','manor','mall','school','ship','depot','castle']);
+  add('trash', ['scrapyard','crusher']);
+  add('flood',['tideway','gorge']);
   add('ph', ['mall', 'school']); add('mur', ['mall', 'school']); add('gw', ['mall', 'depot', 'ship', 'castle']); add('bomb', ['depot', 'ship', 'castle']); add('ph', ['castle']); add('mur', ['ship']);
-  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
+  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { tideway:'Tideway Docks', gorge:'Copper Gorge', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

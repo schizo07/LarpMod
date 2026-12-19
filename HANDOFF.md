@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has six games and 15 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 21 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
 
 As of 18 Dec 2026 everything below works and was tested. The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -17,13 +17,13 @@ As of 18 Dec 2026 everything below works and was tested. The home screen orbits 
 | File | What it does |
 | --- | --- |
 | `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, modes, ui. |
-| `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 10 maps, and which maps each mode uses (`LM.MAP_MODES`). |
-| `src/maps2.js` | Five more maps: mall, school, depot, ship and castle. |
+| `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 12 maps, and which maps each mode uses (`LM.MAP_MODES`). |
+| `src/maps2.js` | Mall, school, depot, ship, castle, two Trash Compactor arenas and two Flood arenas. |
 | `src/effects.js` | Pooled particles, light flashes, impact decals, trap fire and smoke. |
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
 | `src/core.js` | Engine, exported as `LM.E`: the world, colliders, movement, characters and animation, weapons, effects. |
-| `src/modes.js` | Host-run game rules for all six modes, exported as `LM.H`. |
+| `src/modes.js` | Host-run game rules for all nine modes, exported as `LM.H`. |
 | `src/ui.js` | The client: input, camera, HUD, menus, chat, event handling and the main loop. |
 | `audio/kenney/` | Original CC0 clips with pack licenses. |
 | `audio/edits/` | Edited Ogg Vorbis effects and ambience. |
@@ -44,7 +44,7 @@ Event formats worth knowing:
 - **Bomb blast:** `['x', holder, x, y, z, caught[]]`.
 - **Others:** `sp` spotted, `kb` knockback, `sr` swap refused.
 
-## The six games
+## The nine games
 
 The settings for each mode are in `CFG` at the top of `modes.js`.
 
@@ -54,12 +54,17 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 | Bomb Tag | `bomb` | The holder is about 15% faster. Beeps and glow speed up as the fuse runs down. Passing has a short pass-back immunity and shoves the receiver about 4 m. Throws can be charged and bounce. Fuse length comes from the lobby setting (`FUSES`: short 12–20 s, normal 20–30 s, long 25–40 s), then gets 2.5 s shorter after each blast, down to 8–12 s. The blast kills everyone within 4.5 m. |
 | Slasher | `slash` | Fuses go to the generator, then the gate opens and survivors escape. The flashlight battery drains in 90 s and flickers below 25%. The heartbeat and the `#terror` edge glow point toward the killer. A "spotted" sting plays when the killer sees you. Stamina is for survivors only. The killer has Sense. |
 | Murder | `mur` | Code names and colours. No kill feed. One bystander has a single-shot revolver with a 3 s reload. 5 clues give a bystander a revolver. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The knife can be thrown and must be picked up again. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
-| Deathrun | `dr` | Air strafing and bunny hops, with gain capped at 1.9× run speed. Death works from a raised corridor with a window over each trap. Each trap works once per round. The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. Duels end after 90 s. |
+| Deathrun | `dr` | Molten Run, Sky Run, Neon Relay and Breakwater. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death works from a raised corridor with a window over each trap. Each trap works once per round. The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. Duels end after 90 s. |
+| Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
+| Flood | `flood` | Minimum 2 players. On Tideway Docks or Copper Gorge, spend 14 credits on a moored 3×3 raft. Choose a part and tap a square to replace it or tap a matching part to refund it. Ready shortens the countdown once everyone agrees. Shoot enemy panels for one point per break. The last player afloat earns five points. At timeout the strongest remaining deck wins, with ties drawn. |
+| Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
 | Guess Who | `gw` | Townsfolk walk, pause, look around, turn, jump and sit. Players sit with X. Hitting a townsperson costs the seeker 10 HP and stuns them for 1.5 s. Hider abilities on keys 1–4: Speed, Smoke, Disguise, Decoy. Stamina is for hiders only. |
 
 The host selects the first map or leaves it random. The host shuffles the compatible pool and publishes the remaining order in `rotation`. Each round consumes one map. Refills avoid immediate repeats, and the round results show the upcoming map.
 
-Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
+On touchscreens, push the joystick to the edge to sprint. The in-game menu offers button-only sprint.
+
+Every mode has bots. Flood uses custom swimming and deck movement. Elsewhere, bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
 
 ## Sound
 
@@ -79,7 +84,8 @@ In the Prop Hunt lobby every player can audition and choose a manual taunt or Sh
 ## Choices the owner made
 
 Keep these unless the owner asks otherwise:
-- Murder shows no kill feed.
+- Murder and TTT hide the kill feed and keep dead chat away from living players. TTT masks unconfirmed deaths and scores until the round ends. The shared presence protocol still sends roles to each client, so use trusted groups.
+- TTT evidence records store victim, x, z, y, identification flag, attacker, time remaining, weapon and scan flag. Trash projectiles store serial, type, position, velocity and age. Both are published for host migration.
 - The stamina bar is only in Slasher (survivors) and Guess Who (hiders). Other modes get free sprint.
 - Murder clues were removed once and then brought back: 5 clues give a revolver.
 - Only the sheriff's body or a dropped gun gives a gun. There's no crafting.
@@ -92,12 +98,12 @@ Keep these unless the owner asks otherwise:
 - **Touch:** hold Crouch on phones. It hides while seated, disguised as a prop or spectating. Desktop crouch is Ctrl or C. A page can't block Ctrl+W, so a leave-site prompt shows during online games.
 - **Guns:** Murder and duel guns use line of sight, not bullet travel.
 - **Slasher:** the killer's red "spotted" glow shows only on the screen of the survivor who was spotted.
-- **Tests:** they were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
+- Run `npm test` for transport, Deathrun route, TTT, Trash Compactor and Flood checks.
+- **Earlier tests** were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
 - **Self-hosted server:** it holds everyone in one shared lobby, has no accounts and no persistence, and allows up to 64 players (`MAX_PEERS`). Behind a proxy, `/ws` needs WebSocket upgrade passed through.
 
 ## Ideas not started
 
-- More maps for Deathrun, which has two: lava and sky.
 - An in-round hold-F shortcut for the existing lobby taunt picker.
 - Server-side room passwords or kicking.
 - Ragdoll physics in place of the topple animation.
