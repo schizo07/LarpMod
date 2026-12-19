@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Paths below are relative to the LarpMod folder, so sounds and assets resolve the same as in the game. -->
+<base href="../../">
+<title>LarpMod · Wobble Brawl tuner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #1b2331; overflow: hidden; color: #e2e8f0; font-family: 'Barlow', system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  #top { position: fixed; left: 14px; top: 12px; z-index: 10; pointer-events: none; }
+  #top h1 { margin: 0; font: 700 26px 'Barlow Condensed', sans-serif; letter-spacing: .05em; text-transform: uppercase; }
+  #top h1 small { font-size: 14px; opacity: .65; margin-left: 6px; letter-spacing: .1em; }
+  #stamwrap { width: 220px; height: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; margin-top: 8px; overflow: hidden; }
+  #stam { height: 100%; width: 100%; background: #5cc46a; transition: width .12s; }
+  #state { margin-top: 6px; font: 600 16px 'Barlow Condensed', sans-serif; letter-spacing: .04em; min-height: 20px; color: #fbbf24; }
+  #log { margin-top: 6px; font: 12px 'JetBrains Mono', monospace; white-space: pre; opacity: .8; }
+  #help { position: fixed; left: 14px; bottom: 12px; z-index: 10; background: rgba(15,23,42,.85); border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.55; max-width: 430px; }
+  #help b { font-family: 'JetBrains Mono', monospace; font-weight: 400; color: #fbbf24; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font: 600 20px 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-transform: uppercase; z-index: 30; background: #1b2331; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top"><h1>Wobble Brawl <small>sandbox</small></h1><div id="stamwrap"><div id="stam"></div></div><div id="state"></div><div id="log"></div></div>
+<div id="help">
+  Click to lock the mouse. <b>WASD</b> move · <b>mouse</b> look and aim<br>
+  Tap <b>left / right click</b> to punch with that hand · hold to reach and grab<br>
+  Hold both on someone + hold <b>Space</b> to lift · grab a ledge + <b>Space</b> to climb<br>
+  <b>Space</b> jump · <b>Shift</b> in the air to dropkick · <b>E</b> or <b>F</b> headbutt<br>
+  <b>R</b> respawn everyone · <b>T</b> tuner · <b>H</b> hide this · <b>Esc</b> free the mouse
+</div>
+<div id="loading">Loading physics…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/brawl/sim.js"></script>
+<script src="src/brawl/BrawlAssetManifest.js"></script>
+<script src="src/brawl/bots.js"></script>
+<script src="src/brawl/view.js"></script>
+<script src="src/brawl/audio.js"></script>
+<script src="src/brawl/tuner.js"></script>
+<script src="src/brawl/sandbox.js"></script>
+<script>
+  LM.Brawl.startSandbox(document.getElementById('c')).then(() => {
+    document.getElementById('loading').remove();
+  }, e => {
+    document.getElementById('loading').textContent = 'Couldn’t load the physics engine: ' + (e && e.message || e);
+    console.error(e);
+  });
+</script>
+</body>
+</html>
