@@ -102,8 +102,22 @@ Keep these unless the owner asks otherwise:
 - **Earlier tests** were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
 - **Self-hosted server:** it holds everyone in one shared lobby, has no accounts and no persistence, and allows up to 64 players (`MAX_PEERS`). Behind a proxy, `/ws` needs WebSocket upgrade passed through.
 
+## Wobble Brawl (in progress)
+
+A Gang Beasts-style physics brawler, built in phases. Phase 1 is a solo sandbox; it isn't in the mode list yet.
+
+- **Try it:** run `node server.js` and open http://localhost:8080/dev/brawl-tuner/. You fight three bots on a test platform. Controls are listed on screen. The tuner panel (T) has live sliders, a collider wireframe and slow motion. Tuned values are saved in the browser, and Copy values puts them on the clipboard.
+- **Physics:** Rapier (`@dimforge/rapier3d-compat` 0.21.0) loads from cdn.jsdelivr.net on first use, and steps at a fixed 60 Hz. Each fighter has 11 bodies (pelvis, torso, head, two-part arms and legs; 1.55 m tall, 50 kg) joined by ball joints, with hinge knees and elbows. A fighter's own limbs never collide with each other.
+- **Muscles, not animations:** PD torque controllers hold the pelvis, torso and head upright and pose the limbs. A spring under the pelvis gives the bounce, and a sine gait drives the legs. Every muscle is scaled by `muscleScale`: 1 normally, 0.35 when dazed, 0.3 after a dropkick landing, and 0 when knocked out. The PD is semi-implicit and uses each limb chain's real inertia tensor, so stiff settings stay stable.
+- **Combat:** tap a mouse button to punch with that hand; hold it to reach and grab. A grab is a Rapier spring joint that lets go above the break force. Both hands on someone plus Space lifts them; a hand on a ledge plus Space climbs. E or F headbutts. Space then Shift in the air dropkicks. Hits cost hidden stability (100); at 0 the fighter is knocked out for 2.5, 4, 5.5 then 7 s. Mashing cuts up to 35% off.
+- **Files:** `src/brawl/sim.js` is the physics and rules, with no three.js or DOM, so it can run in Node for a future authoritative server. `bots.js` produces player-style inputs. `view.js` draws, interpolates and hot-swaps models. `audio.js` hooks the cues into `LM.sfx`. `tuner.js` and `sandbox.js` make the dev page. `BrawlAssetManifest.js` (types in the `.d.ts`) is the asset contract.
+- **Assets:** drop `assets/brawl/fighter.glb` (rigid parts or a skinned mesh, named after the 11 bodies, standing at the origin facing +Z), `assets/brawl/hats/{id}.glb`, `assets/brawl/arenas/{arena_id}.glb` and `sfx/brawl/{event}.ogg` (or `.wav`). The sandbox mounts them without a reload. Through `server.js` it checks with one request to `/__files` every 3 s; other hosts get backed-off HEAD checks. Until a sound exists, its stand-in from the existing library plays.
+- **Sound engine:** `LM.sfx.define(id, def)` adds a cue with a fallback, and `LM.sfx.setFiles(id, files)` swaps in new files.
+- **Tests:** `npm install --no-save @dimforge/rapier3d-compat@0.21.0`, then `node tests/brawl.js`. Without the package, that test skips.
+- **Next phases:** host-run multiplayer (inputs packed with `LM.Brawl.packInput`; snapshots of all 11 bodies at 20 Hz, interpolated), the three arenas with hazards, the first-to-3 round loop and the kill-cam.
+
 ## Ideas not started
 
 - An in-round hold-F shortcut for the existing lobby taunt picker.
 - Server-side room passwords or kicking.
-- Ragdoll physics in place of the topple animation.
+- Ragdoll physics in place of the topple animation. Wobble Brawl's `src/brawl/sim.js` could supply it.

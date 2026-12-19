@@ -37,6 +37,13 @@ GitHub Pages and multiplayer
   share its code. Without a reachable server, chat and multiplayer only
   connect tabs in the same browser on the same site.
 
+Wobble Brawl sandbox (in development)
+- With the server running, open http://localhost:8080/dev/brawl-tuner/ to try the physics brawler
+  against three bots, with live tuning sliders. It needs internet the first time to load the
+  physics engine from cdn.jsdelivr.net.
+- Character models, hats, arena models and sounds dropped into assets/brawl/ and sfx/brawl/ appear
+  without a restart. See HANDOFF.md.
+
 Notes
 - The 3D library loads from cdnjs.cloudflare.com, so players need internet access.
 - Opening index.html straight from the folder (file://) won't load the sounds. Always use the server.

@@ -4,6 +4,6 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/net.js && node tests/deathrun.js && node tests/party.js"
+    "test": "node tests/net.js && node tests/deathrun.js && node tests/party.js && node tests/brawl.js"
   }
 }

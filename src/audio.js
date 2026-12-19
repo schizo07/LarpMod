@@ -296,6 +296,11 @@
     try { v.g.gain.setTargetAtTime(0, t, .01); v.src.stop(t + .06); } catch (e) { }
   }
   function voice(e, vol, opt) {
+    // A cue added with define() plays its fallback until its own files have loaded.
+    if (e.fallback && !e.bufs.some(Boolean) && M[e.fallback] && M[e.fallback] !== e) {
+      if (e.files.length) e.files.forEach((_, i) => fetchSample(e, i));
+      return voice(M[e.fallback], vol * (e.fallbackGain || 1), opt);
+    }
     // Prioritize a missing
     // sample, but never replay an old volley once the network catches up.
     if (!e.bufs.some(Boolean)) {
@@ -542,7 +547,34 @@
   window.addEventListener('hashchange', checkHash);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', checkHash); else checkHash();
 
+  // Adds a cue at run time, for modes that bring their own sounds (see src/brawl/audio.js).
+  // def: { files: [urls], fallback: an existing cue id, fallbackGain, gain, jitter, spatial, range, cooldown, bus }
+  function define(id, def) {
+    const g = def.gain === undefined ? .7 : def.gain, j = def.jitter === undefined ? .1 : def.jitter;
+    const e = {
+      id, files: (def.files || []).slice(), volume: [g * .9, g], pitch: [1 - j, 1 + j], spatial: def.spatial !== false,
+      maxDistance: def.range || 40, cooldownMs: def.cooldown === undefined ? 40 : def.cooldown, bus: def.bus || 'sfx',
+      fallback: def.fallback || '', fallbackGain: def.fallbackGain || 1,
+    };
+    Object.defineProperties(e, { bufs: { value: [], writable: true }, last: { value: -1, writable: true } });
+    const old = M[id];
+    if (old) MANIFEST.splice(MANIFEST.indexOf(old), 1);
+    MANIFEST.push(e); M[id] = e;
+    if (ctx) e.files.forEach((_, i) => fetchSample(e, i));
+    return e;
+  }
+  // Points a defined cue at new files (for example once an external sound file appears) and loads them.
+  function setFiles(id, files) {
+    const e = M[id];
+    if (!e) return;
+    files.forEach(f => samples.delete(f));
+    stats.failed = stats.failed.filter(f => files.indexOf(f) < 0);
+    e.files = files.slice(); e.bufs = []; e.last = -1;
+    if (ctx) e.files.forEach((_, i) => fetchSample(e, i));
+  }
+
   LM.sfx = {
+    define, setFiles,
     init, play, at, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests
