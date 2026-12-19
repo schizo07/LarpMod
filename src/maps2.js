@@ -759,8 +759,16 @@
     box(-6, -2, 0, 2.6, -38, -35, 0xe8e2d4, 0, 'plaster'); box(-6.3, -1.7, 2.6, 2.8, -38.3, -34.7, RED, 0, 'metal'); box(-5, -3, 1.0, 1.9, -35.02, -35, 0x6fa8c9, 1);
     for (let x = -50; x <= 50; x += 10) { if (Math.abs(x - 12) < 3 || Math.abs(x + 9) < 4 || Math.abs(x - 18) < 3) continue; box(x - .25, x + .25, 0, .6, -10.6, -10.1, 0x2b2b2b, 0, 'metal'); }
     P.push(['barrier', -8, -20, 1], ['barrier', -8, -18.2, 1], ['cone', 16, -16, 0], ['cone', 18, -16, 0], ['cone', 20, -16, 0], ['bench', -46, -38.8, 0], ['bin', -44, -38.8, 0], ['hydrant', 50, -38, 0], ['crate', 46, -12, 0], ['crate', 46.9, -12, 0], ['barrel', -52, -12, 0], ['spool', -36, -14, 0], ['pallet', 30, -14, 0], ['smallbox', 30, -14, 0, .14]);
+    // Seal the water at the stepped bow, including the gap between quay and foredeck.
+    for (const sign of [-1,1]) {
+      box(34,42,-2,30,sign>0?6.5:-9,sign>0?9:-6.5,0,2);
+      box(40.2,42,-2,30,sign>0?3:-6.5,sign>0?6.5:-3,0,2);
+    }
+    box(34,55,0,1.4,-9.6,-9.4,RAIL,0,'metal');
+    box(-55,-40,0,1.4,-9.6,-9.4,RAIL,0,'metal');
     // edges: invisible walls round the ship's sea sides and the quay
-    box(-55.4, -40.2, -2, 30, -9.4, -9, 0, 2); box(42.2, 55.4, -2, 30, -9.4, -9, 0, 2);
+    // Fill both water pockets so navigation cannot assign them as walkable ground.
+    box(-55.4, -40, -2, 30, -9.4, 9.4, 0, 2); box(42, 55.4, -2, 30, -9.4, 9.4, 0, 2);
     box(-40.6, 42.2, -2, 30, 9, 9.4, 0, 2); box(-40.6, -40.2, -2, 30, -9, 9, 0, 2); box(42, 42.4, -2, 30, -9, 9, 0, 2);
     K.border(QX1, QX2, QZ1, 9.4);
     box(QX1, QX2, 0, 1.1, QZ1, QZ1 + .3, 0x6b6b6b, 0, 'concrete'); box(QX1, QX1 + .3, 0, 1.1, QZ1 + .3, -9.6, 0x6b6b6b, 0, 'concrete'); box(QX2 - .3, QX2, 0, 1.1, QZ1 + .3, -9.6, 0x6b6b6b, 0, 'concrete');
@@ -1011,7 +1019,57 @@
         clouds:1, fog:[sunset?0xffc281:0xc6e6fa,42,128], hemi:[0xfff6da,0x91a3bd,.95],
         sun:[sunset?0xffbd77:0xfff4df,.8,[-12,20,9]], floor:'concrete'} };
   }
-  const NEW = { mall, school, depot, ship, castle, tideway:()=>basin(false), gorge:()=>basin(true),
+  // Compact chase arenas. Ground lanes connect every spawn, the raised routes
+  // trade cover for shortcuts. Steps are low enough for the shared bot navigation.
+  function chase(style) {
+    const boxes=[],spawns=[],size=15;
+    const title=['Switchyard','Sunken Court','Skyline Gym'][style];
+    const trim=[0xffaa27,0x4edbc6,0xff5779][style], wall=[0x304157,0x985040,0x42406b][style];
+    const box=(x,y,z,w,h,d,c,flag=0)=>boxes.push([x,y,z,w,h,d,c,flag,'metal']);
+    function pad(x,z,w,d,h,c=wall) {
+      box(x,0,z,w,h,d,c);
+      box(x,h-.055,z,w+.012,.055,d+.012,trim,1);
+    }
+    box(0,-.35,0,32,.35,32,0x717b81);
+    for (const s of [-1,1]) {
+      box(0,0,15.25*s,31,3,.5,wall); box(15.25*s,0,0,.5,3,30,wall);
+      for (let i=-12;i<=12;i+=4) {
+        box(i,0,14.98*s,.25,3.2,.09,trim,1); box(14.98*s,0,i,.09,3.2,.25,trim,1);
+        box(i,-1,19*s,3.9,6+((i+16)*3+style)%9,5,wall,1);
+      }
+      for (const x of [-11,-5,5,11]) spawns.push([x,13*s],[13*s,x]);
+      for (const t of [-1,1]) {
+        for (let i=0;i<6;i++) pad((4+i*.56)*s,10*t,.56,2.1,(i+1)*.3);
+        pad(9*s,10*t,3.8,2.1,1.8);
+        pad(10*s,6.5*t,2.1,2.3,2.45);
+        pad(10*s,3*t,2.1,2.2,1.8);
+      }
+    }
+    if (style===0) {
+      for (const s of [-1,1]) {
+        for (let i=0;i<4;i++) pad(s*4,i*4-6,2.3,2.5,.8+i*.65);
+        box(0,2.55,s*6,6,.2,1.6,trim);
+        pad(0,s*2,2,1.4,.9);
+      }
+    } else if (style===1) {
+      for (let i=0;i<12;i++) {
+        const a=i*Math.PI/6;
+        pad(6*Math.cos(a),6*Math.sin(a),1.9,1.9,.75+.65*(i%4));
+      }
+      pad(0,0,4,4,2.1); pad(0,3.2,2,1,.95); pad(0,-3.2,2,1,1.1);
+    } else {
+      for (const s of [-1,1]) {
+        pad(5*s,0,1.4,8,2.6);
+        for(let i=0;i<3;i++) pad((1+i*2.25)*s,6*s,1.6,1.8,.75+i*.75);
+        box(0,2.4,2.8*s,9,.2,1.35,trim);
+        pad(0,1*s,2,1,.8);
+      }
+    }
+    return {title,boxes,props:[],spawns,bounds:[-size,size,-size,size],
+      theme:{bg:0xb3d7ef,sky:style===2?[0x41397b,0xff907a,0x563974]:[0x286cb0,0xd3ecff,0x7ea6ad],
+        fog:[0xc6dcf1,35,95],hemi:[0xffffff,0x919fb1,1],sun:[0xffe5be,.85,[12,18,7]],floor:'concrete'}};
+  }
+  const NEW = { switchyard:()=>chase(0),court:()=>chase(1),gym:()=>chase(2), mall, school, depot, ship, castle, tideway:()=>basin(false), gorge:()=>basin(true),
     scrapyard: () => bin('Scrapworks', false, 8, 18), crusher: () => bin('Midnight Transfer', true, 10, 14) };
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
@@ -1019,6 +1077,6 @@
   add('ttt', ['office','house','manor','mall','school','ship','depot','castle']);
   add('trash', ['scrapyard','crusher']);
   add('flood',['tideway','gorge']);
-  add('ph', ['mall', 'school']); add('mur', ['mall', 'school']); add('gw', ['mall', 'depot', 'ship', 'castle']); add('bomb', ['depot', 'ship', 'castle']); add('ph', ['castle']); add('mur', ['ship']);
-  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { tideway:'Tideway Docks', gorge:'Copper Gorge', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
+  add('ph', ['school']); add('mur', ['mall', 'school']); add('gw', ['mall', 'depot', 'ship', 'castle']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship']);
+  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', tideway:'Tideway Docks', gorge:'Copper Gorge', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

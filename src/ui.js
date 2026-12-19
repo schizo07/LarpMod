@@ -31,31 +31,31 @@
     bomb: {
       blurb: 'One live bomb. Tag a friend or wind up a throw. Get clear before the fuse runs out.',
       how: ['If you have the bomb, run at someone and tap <b>Pass</b> (or click) when you are close.',
-        'Hold <b>Throw</b>, drag left or right to aim, then release. A longer hold throws farther. On desktop, hold and release the mouse button away from a pass target.',
+        'Hold <b>Throw</b>, aim at chest height and release. Tilt up to lob over cover. Hold R or Recall to recover a miss. On desktop, hold and release the mouse button away from a pass target.',
         'The bomb carrier runs a little faster. You cannot pass it straight back to whoever just gave it to you. When the bomb blows, its holder is out and a new bomb appears.',
         'Everyone else: keep your distance and use the crates and the stage to dodge.'],
     },
     slash: {
-      blurb: 'Find the fuses and start the generator before the slasher finds you. Save some battery for the run to the gate.',
-      how: ['<b>Survivors:</b> find the glowing fuses, carry them to the generator in the middle and tap <b>Use</b> (<kbd>E</kbd>). When it has enough, the north gate opens. Run through it to escape. Hold <b>Sprint</b> (<kbd>Shift</kbd>) and toggle your <b>Light</b> (<kbd>F</kbd>): its battery lasts about 90 seconds, flickers when low and charges again while it is off. A heartbeat from one side means the slasher is close on that side. A sting and a red glow mean the slasher has seen you.',
-        '<b>Slasher:</b> tap <b>Strike</b> (click) when someone is in reach. <b>Sense</b> (<kbd>Q</kbd>) shows every survivor through walls for a few seconds, every 30 seconds.',
-        'Survivors win if anyone escapes before time runs out.'],
+      blurb: 'Repair the power stations, rescue downed teammates and escape through the north gate before the Slasher catches you.',
+      how: ['<b>Repair</b> — Follow the arrow. Tap Repair or press E once and stay nearby for 12 seconds. Work together to go faster. Progress stays if you flee.',
+        '<b>Survive</b> — Sprint with Shift and switch your light with F. The first hit gives a short escape burst. The next knocks you down. A teammate can rescue you once in 4 seconds before you bleed out.',
+        '<b>Slasher</b> — Track survivors with Sense (Q). Strike at close range and guard unfinished stations. Stop everyone from escaping before time runs out.'],
     },
     mur: {
-      blurb: 'One knife, one revolver and a room full of alibis. Collect five clues to arm yourself.',
-      how: ['<b>Murderer:</b> get someone alone and tap <b>Stab</b> (click), or <b>Throw</b> your knife (right click) and walk over it to get it back. You see everyone\'s footprints. Stand over a body and press <kbd>E</kbd> (<b>Disguise</b>) to take its code name and colour. After a kill you drip blood for a while.',
-        '<b>Bystanders:</b> pick up the glowing green clues: five clues give you a revolver. One of you starts with a revolver. It holds one shot and takes 3 seconds to reload. Shoot an innocent and you drop the gun, go blind for a moment and slow down.',
+      blurb: 'One knife, one revolver and a room full of alibis. Collect seven clues to arm yourself.',
+      how: ['<b>Murderer:</b> start with your knife hidden. Press R or tap Draw to show it, and again to hide it. Get someone alone and tap <b>Stab</b> (click), or <b>Throw</b> your knife (right click) and walk over it to get it back. Collect clues like everyone else. Seven earn you a point. Follow footprints to find isolated targets. Stand over a body and press <kbd>E</kbd> (<b>Disguise</b>) to take its code name and colour. After a kill you drip blood for a while.',
+        '<b>Bystanders:</b> pick up the glowing green clues: seven clues give you a revolver. One of you starts with a revolver. It holds one shot and takes 3 seconds to reload. Shoot an innocent and you drop the gun, go blind for a moment and slow down.',
         'Bystanders win if the murderer dies or time runs out. Code names change every round.'],
     },
     dr: {
       blurb: 'Race through the traps or be the one who springs them. First runner through gets to pick the finale.',
-      how: ['<b>Runners:</b> jump the gaps (<kbd>Space</kbd>, hold it to bunny hop and strafe in the air), cross the stones, pick a lane on split bridges and reach the end room. Watch the buttons: green is ready, yellow is going off, red is used.',
+      how: ['<b>Runners:</b> wait for Go, then jump the gaps (<kbd>Space</kbd>, hold it to bunny hop and strafe in the air), cross the stones, pick a lane on split bridges and reach the end room. Watch the buttons: green is ready, yellow is going off, red is used.',
         '<b>Death:</b> walk along your corridor and tap <b>Trap</b> (<kbd>E</kbd>) at a window to set off the trap below. Every trap works once a round.',
         'The first runner into the end room picks the finale (<kbd>1</kbd>-<kbd>4</kbd>): Freerun (survive 20 seconds), or a Knife, Pistol or Brawl duel with Death in the arena. The duel winner\'s side wins the round.'],
     },
     ttt: {
       blurb: 'Trouble in Terrorist Town. Everyone has a gun. Only the traitors know who to trust.',
-      how: ['<b>Prepare:</b> find a rifle and press <kbd>E</kbd> or tap Take. Roles are dealt after 15 seconds. Click to shoot. Pistols and rifles reload automatically when empty.',
+      how: ['<b>Prepare:</b> you start with a pistol. Rifles are scarce. To pick one up, press <kbd>E</kbd> or tap Take. Roles are dealt after 15 seconds. Click to shoot. Pistols and rifles reload automatically when empty.',
         '<b>Innocents:</b> identify bodies with <kbd>E</kbd> or Search. Protect the blue detective (4+ players). Detectives can scan fresh bodies for a 10-second DNA trail. Eliminate all traitors or survive the clock.',
         '<b>Traitors:</b> eliminate everyone else. Red tags mark allies. Each enemy kill earns a credit. Detectives gain one when a traitor dies. Friendly kills cost two points. Friendly damage lowers next round’s karma and damage. Clean rounds restore karma.',
         '<b>Equipment:</b> F cycles items, Q buys for one credit. On touch use Next and Buy. Armor cuts bullet damage, radar tracks the closest non-ally, medkits heal 50. A knife replaces your next close attack.'],
@@ -73,9 +73,11 @@
         'Survive the timer or exhaust the stock. The Trashman rotates each round.'],
     },
     gw: {
-      blurb: 'Walk like a local. Take a seat. Try not to sprint. Seekers pay for every innocent they hit.',
-      how: ['<b>Hiders:</b> act like the townsfolk: walk, stop, look around, hop now and then, and <b>Sit</b> (<kbd>X</kbd>) on a bench or the floor. Sprinting is faster, but nobody in the crowd runs. Abilities: <kbd>1</kbd> Speed burst, <kbd>2</kbd> Smoke (once), <kbd>3</kbd> Disguise swap, <kbd>4</kbd> Decoy (once). On a phone, <b>Next</b> picks one and the big button uses it.',
-        '<b>Seekers:</b> you are blindfolded while the hiders blend in. Then tap <b>Shoot</b> (click) on anyone you suspect. Every townsperson you hit costs you 10 health and stuns you for a moment.',
+      blurb: 'Hide in the crowd and finish jobs to shorten the round. Seekers get reports of suspicious activity.',
+      how: ['<b>Jobs</b> — Stand by a marker for 3 seconds. Blue jobs cut 8 seconds and report the location 10 seconds later. Red cuts 20 seconds and alerts seekers immediately.',
+        'Complete a new job every 55 seconds or your position gets reported every 20 seconds. Finish all four to stay off the radar.',
+        '<b>Hiders:</b> act like the townsfolk: walk, stop, look around, hop now and then, and <b>Sit</b> (<kbd>X</kbd>) on a bench or the floor. Sprinting is faster, but nobody in the crowd runs. Abilities: <kbd>1</kbd> Speed burst, <kbd>2</kbd> Smoke (once), <kbd>3</kbd> Disguise swap, <kbd>4</kbd> Decoy (once). On a phone, <b>Next</b> picks one and the big button uses it.',
+        '<b>Seekers:</b> you are blindfolded while the hiders blend in. Follow reports to the marked area. Townsfolk do jobs too. Tap <b>Shoot</b> (click) on anyone you suspect. Every townsperson you hit costs you 10 health and stuns you for a moment.',
         'Hiders win if anyone is still hidden when time runs out.'],
     },
   };
@@ -408,7 +410,7 @@
     if (!adopt && G.code !== 'SOLO' && G.joinedAt) toast('No one was hosting ' + G.code + ', so you are the host now.');
   }
   let lastNet = performance.now();
-  function netStep() {
+  function netStep(urgent=false) {
     if (G.screen !== 'room') return;
     const t = performance.now(), dt = Math.min(.25, (t - lastNet) / 1000);
     lastNet = t;
@@ -423,14 +425,14 @@
       try { H.tick(G.hs, ros, dt); } catch (e) { console.error(e); }
       G.st = H.pub(G.hs); G.stAt = Date.now();
     }
-    publish(G.host && G.st && G.st.ph !== lastPh);
+    publish(urgent || (G.host && G.st && G.st.ph !== lastPh));
     onState();
   }
   setInterval(netStep, 50);
   function publish(force) {
     if (!G.net || G.solo) return;
     const t = Date.now();
-    if (!force && t - G.lastPub < 66) return;
+    if (!force && G.netKind!=='server' && t - G.lastPub < 66) return;
     G.lastPub = t;
     const inRoom = G.screen === 'room';
     const p = {
@@ -438,11 +440,12 @@
       p: inRoom ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
       fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : null, hj: inRoom && G.host ? G.hj : null,
     };
+    if (G.netKind==='server') return G.net.presence(p);
     let s = JSON.stringify(p);
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, hidden:q.hidden,down:q.down,guard:q.guard,task:q.task,help:q.help,revives:q.revives,by:q.by,done:q.done, job:q.job, work:q.work, due:q.due }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -497,12 +500,12 @@
       if (Array.isArray(me.sp)) { m.x = me.sp[0]; m.z = me.sp[1]; m.yaw = me.sp[2] || 0; }
       m.y = Array.isArray(me.sp) && me.sp.length > 3 ? me.sp[3] : 0; m.vy = 0; m.pitch = 0; m.ammo = 30; m.w = 0; m.ammoW = [30, 45, 6]; G.camSnap = true; G.recall = 0; G.charge = 0; m.reload = 0; m.stam = 1; m.fl = true; m.bat = 1; m.flDead = false; m.sit = 0; m.seat = null; m.ab = [0, 0, 0, 0]; m.burst = 0; G.abSel = 0; m.tauntCd = 0; m.useCd = 0; G.spotPulse = 0; G.glow = null; m.senseCd = 0; m.senseOn = 0; m.r = m.yaw; m.rlock = false;
       m.m = me.t === 'p' ? 'smallbox' : '';
-      m.hvx = m.hvz = 0; m.crouch = false; G.dcam = null; G.free = null; G.punch = G.punchR = 0; G.hpSeen = undefined;
+      m.buffer = m.grace = m.hvx = m.hvz = 0; m.crouch = false; G.dcam = null; G.free = null; G.punch = G.punchR = 0; G.hpSeen = undefined;
       G.specId = ''; G.kbT = 0; clearPrints();
       G.choice = 0;
       if (s.mode === 'flood') { m.pitch=-.1; material=1; G.msg=null; resetControls(); }
       if (s.mode === 'trash' && me.t === 'boss') m.pitch = -.6;
-      if (s.mode === 'ttt') { m.ammo = 12; m.tttGun = false; say('Preparation', 'Find a rifle before roles are dealt'); }
+      if (s.mode === 'ttt') { m.ammo = 12; m.tttGun = false; say('Preparation', 'You have a pistol. Look for a spare rifle.'); }
       else if (me.t && s.mode!=='flood') roleBanner(me.t);
       applyNight();
       renderBoard();
@@ -567,7 +570,7 @@
   // what killed you, for the death cam
   function deathCause(vic, by, how) {
     const s = G.st, mode = s && s.mode;
-    if (mode === 'mur') return how === 'ww' ? 'Your own shot' : by && by !== vic ? codeOf(by) + (how === 'kt' ? ' (thrown knife)' : '') : 'Someone';
+    if (mode === 'mur' || mode === 'ttt') return 'Unknown attacker';
     if (mode === 'dr') return how === 'fall' ? 'The fall' : how === 'trap' || !by ? 'A trap' : plName(by);
     if (mode === 'gw' && how === 'npc') return 'Too many wrong shots';
     if (mode === 'ph' && !by) return 'The furniture';
@@ -599,13 +602,19 @@
     else if (k === 'go') {
       SND.play('go', .66);
       if (s.mode === 'ph') say(mine && mine.t === 'h' ? 'Go find them!' : 'The hunters are coming', mine && mine.t === 'h' ? 'Shooting furniture costs you health' : 'Stay still and blend in');
-      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Hunt them down' : 'Find the fuses', mine && mine.t === 'k' ? 'Tap Sense to see them through walls' : 'Bring them to the generator in the middle');
-      if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Nobody must see you strike. Follow their footprints' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect five green clues for a revolver');
-      if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Run!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
-      if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Find the traitors or survive');
+      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Tap Sense to see them through walls' : 'Follow the arrow. Start repairs and stay close.');
+      if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
+      if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
+      if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Inspect bodies and watch for witnesses. Survive until time runs out.');
       if (s.mode === 'flood') say('Water rising!', 'Aim at the enemy decks', 1600);
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
-      if (s.mode === 'gw') say(mine && mine.t === 's' ? 'Find the hiders' : 'The seekers can see now', mine && mine.t === 's' ? 'Each townsperson you hit costs 10 health and stuns you' : (IN.touch ? 'Blend in: Sit, and Next picks an ability' : 'Blend in: X to sit, 1-4 for abilities'));
+      if (s.mode === 'gw') say(mine && mine.t === 's' ? 'Find the hiders' : 'The seekers can see now', mine && mine.t === 's' ? 'Each townsperson you hit costs 10 health and stuns you' : 'Stand at a job for 3 seconds. Red jobs alert seekers instantly.');
+    } else if (k==='report' && mine?.t==='s' && mine.al===1) {
+      SND.play('sense',.7);
+      feed(e[2]===-1?'Idle hider spotted':H.jobs[e[2]]+(e[2]===3?' · Alarm now':' · Activity 10s ago'));
+    } else if (k==='work' && e[2]===pid) {
+      toast(H.jobs[e[3]]+' complete · −'+e[4]+'s · '+(e[3]===3?'Reported now':'Report in 10s'));
+      SND.play('clue_done',.75);
     } else if (k === 'found') {
       feed(plName(e[2]) + ' identified ' + plName(e[3]) + ' · ' + ttRole(s.pl[e[3]]?.t) + ' · ' + e[4]);
       SND.play('ui_tick', .6);
@@ -652,7 +661,8 @@
         else if (s.mode === 'trash') say('Crushed!', 'Watch the remaining victims');
         else if (s.mode === 'gw') say(how === 'npc' ? 'Out of health' : 'You were found!', 'You can watch the others now');
         else say('You were caught', 'You can watch the others now');
-        startDcam(by && by !== pid ? by : '', deathCause(vic, by, how), null);
+        const hidden=s.mode==='mur' || s.mode==='ttt';
+        startDcam(!hidden && by && by !== pid ? by : '', deathCause(vic, by, how), null);
       }
       if (by === pid && vic !== pid) hitMark(true);
     } else if (k === 'u') {
@@ -716,21 +726,30 @@
       G.shake = Math.max(G.shake || 0, Math.max(0, 1.6 - dm / 14));
       if (dm < 16) flashScreen(.48 * (1 - dm / 16));
       feed(plName(id) + ' blew up' + (list.length ? ' and took out ' + list.map(plName).join(', ') : ''));
-      if (Array.isArray(s.nf)) feed('Next fuse: ' + Math.round(s.nf[0]) + '-' + Math.round(s.nf[1]) + ' s');
+      if (Array.isArray(s.nf)) feed('Next fuse · ' + Math.round(s.nf[0]) + ' s');
       if (id === pid) say('Boom!', 'You are out this round');
       else if (list.includes(pid)) say('Caught in the blast', 'You were too close to ' + plName(id));
       if (id === pid || list.includes(pid)) startDcam('', 'The bomb', [x, gy + .6, z]);
-    } else if (k === 'q') { const p = posOf(e[2]); if (e[2] === pid) SND.play('pick', .7); else snd3('pick', up(p, 1), 1, 'q' + e[2]); if (e[2] === pid) say('Got a fuse', 'Carry it to the generator in the middle'); }
-    else if (k === 'f') { const gen = E.world() && E.world().def.gen; if (gen) SND.at('install', gen[0], 1, gen[1], 1, 'gen'); else SND.play('install', .8); feed(plName(e[2]) + ' added a fuse'); }
+    } else if (k==='wound' && e[2]===pid) say('Injured','Run! Your next hit will drop you.',1600);
+    else if (k==='down') {
+      feed(plName(e[2])+' needs rescue');
+      if (e[2]===pid) say('Downed','Crawl toward a teammate for rescue.');
+    }
+    else if (k==='saved') feed(plName(e[3])+' rescued '+plName(e[2]));
+    else if (k==='f') {
+      const f=s.fz?.[e[3]];
+      if (f) SND.at('install',f.x,1,f.z,1,'gen');
+      feed(plName(e[2])+' restored a station');
+    }
     else if (k === 'g') { const gd = E.world() && E.world().def.gate; SND.play('gate', .35); if (gd) SND.at('gate', gd[0], gd[1] + 2, gd[2], 1, 'gate'); say('The gate is open!', mine && mine.t === 'k' ? 'Stop them reaching the north gate' : 'Run to the north gate'); }
     else if (k === 'e') { feed(plName(e[2]) + (s.mode === 'dr' ? ' reached the finish' : ' escaped')); if (e[2] === pid) say(s.mode === 'dr' ? 'You made it!' : 'You escaped!', 'Nice running'); }
     else if (k === 'th') { const p = posOf(e[2]); if (e[2] !== pid) snd3('swing', up(p, 1.3), 1, 'th' + e[2]); }
     else if (k === 'bl') { if (e[2] === pid) say('You missed', IN.touch ? 'Pick the bomb up, or hold Recall' : 'Pick the bomb up, or hold R to call it back', 2600); }
     else if (k === 'bb') { const bp = G.st && G.st.bp; if (Array.isArray(bp)) snd3('bounce', bp, 1, 'bb'); }
     else if (k === 'bk' || k === 'bz') { if (e[2] === pid) SND.play('pick', .6); }
-    else if (k === 'lo') { if (e[2] === pid) { SND.play('clue', .8); const me2 = meP(); if (me2) toast('Clue ' + (me2.lo | 0) + ' of 5'); } else { const p = posOf(e[2]); if (p) snd3('clue', up(p, .4), .5, 'lo' + e[2]); } }
-    else if (k === 'lb') { if (e[2] === pid) { G.me.cool = 0; SND.play('clue_done', .9); setTimeout(() => SND.play('revolver_reload', .7), 500); say('Five clues: you have a revolver', 'One shot, then a slow reload. Do not shoot an innocent'); } }
-    else if (k === 'lp') { if (e[2] === pid) { SND.play('clue_done', .8); toast('Five more clues: one point'); } }
+    else if (k === 'lo') { if (e[2] === pid) { SND.play('clue', .8); const me2 = meP(); if (me2) toast('Clue ' + (me2.lo | 0) + ' of 7'); } else { const p = posOf(e[2]); if (p) snd3('clue', up(p, .4), .5, 'lo' + e[2]); } }
+    else if (k === 'lb') { if (e[2] === pid) { G.me.cool = 0; SND.play('clue_done', .9); setTimeout(() => SND.play('revolver_reload', .7), 500); say('Seven clues earned you a revolver', 'One shot, then a slow reload. Do not shoot an innocent'); } }
+    else if (k === 'lp') { if (e[2] === pid) { SND.play('clue_done', .8); toast('Seven clues earned you a point'); } }
     else if (k === 'rdm') {
       const p = posOf(e[2]);
       if (p) snd3('impact_metal', [p[0], p[1] + .1, p[2]], .6, 'rdm');
@@ -775,7 +794,7 @@
       const t = (E.world().def.traps || [])[e[3]];
       if (t) {
         const [x1, x2, z1, z2] = t.zone, tx = (x1 + x2) / 2, tz = (z1 + z2) / 2;
-        if (t.btn) { if (e[2] === pid) SND.play('click', .8); else SND.at('click', t.btn[0], 1.1, t.btn[1], 1, 'tb'); }
+        if (t.btn) { if (e[2] !== pid) SND.at('click', t.btn[0], 1.1, t.btn[1], 1, 'tb'); }
         const world = E.world();
         const kind = t.kind, snd = { spike: ['trap_spike', 250, .2], fire: ['trap_fire', 150, .5], crush: ['trap_crush', 450, .3], push: ['trap_push', 200, .7], drop: ['thud', 300, 0] }[kind] || ['boom', 0, .5];
         setTimeout(() => {
@@ -809,12 +828,12 @@
   function roleBanner(t) {
     const s = G.st;
     if (s.mode === 'ph') say(t === 'h' ? 'You are a Hunter' : 'You are a Prop', t === 'h' ? 'Wait while the props hide' : 'Look at something and tap Disguise, then hide');
-    else if (s.mode === 'bomb') say('Bomb Tag', 'Round ' + s.rd + ': stay away from the bomb' + (Array.isArray(s.nf) ? ' · fuse ' + Math.round(s.nf[0]) + '-' + Math.round(s.nf[1]) + ' s' : ''));
-    else if (s.mode === 'slash') say(t === 'k' ? 'You are the Slasher' : 'You are a Survivor', t === 'k' ? 'Wait in the dark' : 'Find fuses, power the generator, escape');
+    else if (s.mode === 'bomb') say('Bomb Tag', 'Round ' + s.rd + ': stay away from the bomb' + (Array.isArray(s.nf) ? ' · fuse ' + Math.round(s.nf[0]) + ' s' : ''));
+    else if (s.mode === 'slash') say(t === 'k' ? 'You are the Slasher' : 'You are a Survivor', t === 'k' ? 'Wait in the dark' : 'Repair stations together. Rescue teammates. Escape north.');
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
-    else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Get to the end room alive');
+    else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
     else if (s.mode === 'trash') say(t === 'boss' ? 'You are the Trashman' : 'You are in the bin', t === 'boss' ? 'Aim down at the floor and throw' : 'Stay clear of the falling junk');
-    else if (s.mode === 'gw') say(t === 's' ? 'You are a Seeker' : 'You are a Hider', t === 's' ? 'Wait while the hiders blend in' : 'Walk like the crowd and do not stand out');
+    else if (s.mode === 'gw') say(t === 's' ? 'You are a Seeker' : 'You are a Hider', t === 's' ? 'Wait while the hiders blend in' : 'Stand at a job for 3 seconds once the seekers are released');
   }
   function endSound(good) { SND.play(good ? 'win' : 'lose', .72); }
   function roundEnd(w) {
@@ -854,7 +873,7 @@
     const s = G.st;
     const run = G.me.sprint;
     if (mode === 'bomb') return (s && s.bh === pid ? 6.9 : 6.0) * (run ? 1.38 : 1);
-    if (mode === 'slash') { if (t === 'k') return 5.7; return run ? 6.6 : 4.3; }
+    if (mode === 'slash') { if (t === 'k') return 5.7; if (meP()?.down) return 1.1; if (meP()?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
     if (mode === 'mur') { const me = meP(); return (run ? 7.2 : 5.0) * (me && me.sl > 0 ? .6 : 1); }
     if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return (t === 'd' ? 6.5 : 5.6) * (run ? 1.32 : 1); }
     if (mode === 'gw') { const me = meP(); if (t === 's') return (run ? 7.0 : 5.0) * (me && me.st > 0 ? .45 : 1); return (run ? 5.5 : 2.6) * (G.me.burst > 0 ? 1.8 : 1); }
@@ -863,8 +882,7 @@
   function frozen() {
     const s = G.st, me = meP();
     if (!s || !me || me.al !== 1) return true;
-    if (s.ph === 'pre') { if (s.mode === 'bomb') return true; if (s.mode === 'ph' && me.t === 'h') return true; if (s.mode === 'slash' && me.t === 'k') return true; if (s.mode === 'gw' && me.t === 's') return true; }
-    return false;
+    return s.ph==='pre' && H.startLocked(s.mode,me.t);
   }
   function myDims() {
     if (G.me.m) {
@@ -896,7 +914,7 @@
     let mz = (IN.keys.KeyW ? 1 : 0) - (IN.keys.KeyS ? 1 : 0) - IN.jy;
     const l = Math.hypot(mx, mz);
     if (l > 1) { mx /= l; mz /= l; }
-    if (frozen()) { mx = mz = 0; }
+    if (frozen()) { mx = mz = m.hvx = m.hvz = m.buffer = m.grace = 0; }
     // Guess Who: sit down (X, or Sit) on a bench or chair close by, else on the floor; moving, jumping or X again stands up
     if (mode === 'gw') {
       const sitKey = IN.edge.x || (t === 'h' && IN.edge.b);
@@ -906,7 +924,7 @@
     if (m.sit) { mx = mz = 0; m.crouch = false; }
     // crouch: hold Ctrl or C. You stay down while something is over your head. A disguised prop can't crouch.
     const wantCrouch = !!(IN.keys.ControlLeft || IN.keys.ControlRight || IN.keys.KeyC || IN.crouch) && !(mode === 'ph' && t === 'p') && !m.sit;
-    if (wantCrouch) m.crouch = true;
+    if (wantCrouch || me.down) m.crouch = true;
     else if (m.crouch && E.canStand(m, .35, 1.8)) m.crouch = false;
     // sprint and stamina: everyone can sprint (hold Shift, or the Sprint button), except the slasher
     const wantSprint = (IN.keys.ShiftLeft || IN.keys.ShiftRight || IN.run || IN.outer) && Math.hypot(mx, mz) > .3 && !m.crouch;
@@ -921,7 +939,7 @@
     const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw);
     const wx = cy * mx - sy * mz, wz = -sy * mx - cy * mz;
     // jump: a tap, or hold it to hop again the moment you land (bunny hop). Only Deathrun lets hops build speed.
-    const jump = (IN.edge.j || IN.keys.Space || IN.jhold) && !frozen() && !m.sit;
+    const jump = (IN.edge.j || IN.keys.Space || IN.jhold) && !frozen() && !m.sit && !me.down;
     if (t === 'p' && !m.rlock) m.r = m.yaw;
     const [rad, hgt] = myDims();
     const wasAir = !m.og;
@@ -929,8 +947,8 @@
     G.kbT = Math.max(0, (G.kbT || 0) - dt);
     if (mode==='flood') moveFlood(s,m,wx,wz,dt,jump);
     else if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
-    else E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 6.2 : 0, cap: G.kbT > 0 ? Math.max(sp, 12) : mode === 'dr' ? sp * 1.9 : sp });
-    if (jump && !m.og && !wasAir && m.vy > 6) SND.play(STEP_OF[E.surfaceAt(m.x, m.z, m.y)] || 'step_concrete', .18);
+    else E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: G.kbT > 0 ? Math.max(sp, 12) : mode === 'dr' ? sp * 1.32 : sp });
+    if (!m.og && !wasAir && m.vy > 6) SND.play(STEP_OF[E.surfaceAt(m.x, m.z, m.y)] || 'step_concrete', .18);
     // your own footsteps (quiet, 2D)
     feet(G.feet.me || (G.feet.me = {}), dt, m.x, m.y, m.z, Math.hypot(m.hvx, m.hvz), m.og, { own: true, crouch: m.crouch, vy: m.vy, vol: t === 'p' ? .6 : 1 });
     // timers
@@ -983,25 +1001,26 @@
         else if (IN.edge.throwBomb || IN.edge.a) { G.charge = .001; G.chargeT = performance.now(); }
         else toastNo('Face a nearby player to pass');
       }
-      // hold to charge a flat throw, let go to throw it
+      // hold to charge an aimed throw, let go to throw it
       if (G.charge > 0) {
         if (!mine || s.bs) G.charge = 0;
-        else if (IN.fire) G.charge = Math.max(.001, Math.min(1, (performance.now() - G.chargeT) / 1100));
+        else if (IN.fire) G.charge = Math.max(.001, Math.min(1, (performance.now() - G.chargeT) / 650));
         else {
           const pw = Math.max(.15, G.charge); G.charge = 0; m.useCd = .45; m.swing = 1;
-          pushAct(['th', Math.round(m.yaw * 1000) / 1000, Math.round(pw * 100) / 100]); SND.play('swing', .4 + pw * .4);
+          pushAct(['th', Math.round(m.yaw * 1000) / 1000, Math.round(pw * 100) / 100, Math.round(m.pitch*1000)/1000]); SND.play('swing', .4 + pw * .4);
         }
       }
       // hold R (or Recall) to call a thrown bomb back
       const holding = mine && s.bs && (IN.keys.KeyR || IN.sprint);
-      if (holding) { G.recall = (G.recall || 0) + dt; if (G.recall >= 1.6) { G.recall = -10; pushAct(['z']); } }
+      if (holding) { G.recall = (G.recall || 0) + dt; if (G.recall >= .85) { G.recall = -10; pushAct(['z']); } }
       else if (!mine || !s.bs || G.recall > 0) G.recall = 0;
     } else if (mode === 'mur') {
       if (t === 'm') {
         const out = !!s.kf, body = s.ph === 'play' ? nearBody() : '';
         // E (or Disguise) over a body takes its code name and colour instead of stabbing
-        if ((IN.edge.e || IN.edge.c) && body && m.useCd <= 0) { m.useCd = .8; pushAct(['dg', body]); }
-        else if (IN.edge.a && live && m.stabCd <= 0) {
+        if ((IN.edge.e || (IN.touch && IN.edge.c)) && body && m.useCd <= 0) { m.useCd = .8; pushAct(['dg', body]); }
+        else if (!out && s.ph==='play' && (IN.edge.c || (me.hidden && IN.edge.a))) { pushAct(['hideKnife']); SND.play('swap',.65); }
+        else if (!me.hidden && IN.edge.a && live && m.stabCd <= 0) {
           if (out) { if (!IN.edge.e) toastNo('Your knife is out: walk over it to get it back'); }
           else {
             m.stabCd = 1; m.swing = 1;
@@ -1011,7 +1030,7 @@
           }
         }
         // right click (or Throw) throws the knife
-        if (IN.edge.b && s.ph === 'play') {
+        if (!me.hidden && IN.edge.b && s.ph === 'play') {
           if (out) toastNo('Your knife is out: walk over it to get it back');
           else if (m.stabCd <= 0) { m.stabCd = 1; m.swing = 1; pushAct(['kt', Math.round(m.yaw * 1000) / 1000, Math.round(m.pitch * 1000) / 1000]); }
         }
@@ -1071,12 +1090,12 @@
             else { m.ammo--; m.cool = .25; shootChar('shot'); if (m.ammo <= 0) { m.reload = 2; setTimeout(() => SND.play('reload', .7), 250); } }
           } else if (IN.edge.a && m.reload > 0) SND.play('dryfire', .6);
         } else if (IN.edge.a && m.stabCd <= 0) {
-          m.stabCd = fn.m === 'knife' ? .7 : .5; m.swing = 1;
+          m.stabCd = fn.m === 'knife' ? .7 : .5; m.swing = 1; m.punchSide=m.punchSide?0:1;
           const tg = nearestAhead(fn.m === 'knife' ? 2.5 : 2.3, 1.1, (v) => v.id === opp && v.vis);
           pushAct(tg ? ['k', tg] : ['w']);
           SND.play('swing', .7);
         }
-      } else if (t === 'd' && IN.edge.a && s.ph === 'play' && m.useCd <= 0 && !(fn && fn.st === 'duel')) { const i = nearTrap(); if (i >= 0) { m.useCd = .5; pushAct(['tr', i]); } else toastNo('Walk up to a green button at a window'); }
+      } else if (t === 'd' && IN.edge.a && s.ph === 'play' && m.useCd <= 0 && !(fn && fn.st === 'duel')) { const i = nearTrap(); if (i >= 0) { m.useCd = .15; SND.play('click',.8); pushAct(['tr', i]); if (G.host) netStep(true); } else toastNo('Walk up to a green button at a window'); }
     } else if (mode === 'gw' && t === 's') {
       if (me.st > 0) { if (IN.edge.a && s.ph === 'play') SND.play('dryfire', .6); }
       else if ((IN.edge.a || IN.fire) && s.ph === 'play' && m.cool <= 0) { m.cool = .45; shootChar('shot'); }
@@ -1250,12 +1269,20 @@
   function survivorUse() {
     const s = G.st, m = G.me;
     if (!s.fz) return null;
-    const mine = s.fz.findIndex(f => f.c === pid);
-    const gen = E.world().def.gen;
-    if (mine >= 0) return Math.hypot(m.x - gen[0], m.z - gen[1]) < 3 ? ['g'] : null;
-    let best = -1, bd = 2.4;
-    s.fz.forEach((f, i) => { if (f.in || f.c) return; const d = Math.hypot(f.x - m.x, f.z - m.z); if (d < bd) { bd = d; best = i; } });
-    return best >= 0 ? ['f', best] : null;
+    if (meP()?.down || s.ph!=='play') return null;
+    for (const [id,v] of views) if (s.pl[id]?.down && v.vis &&
+      Math.hypot(v.cur.x-m.x,v.cur.z-m.z,v.cur.y-m.y)<2.4) return ['rescue',id];
+    if (s.gate) return null;
+    const i=s.fz.findIndex(f=>!f.in && Math.hypot(f.x-m.x,f.z-m.z)<2.5 && Math.abs(m.y)<1.8);
+    return i>=0?['repair',i]:null;
+  }
+  function escapeGuide(s,me,m) {
+    if (me.down) return 'Down · '+Math.ceil(me.down)+'s · Rescue '+Math.floor(me.help*25)+'%';
+    const dist=f=>Math.hypot(f.x-m.x,f.z-m.z);
+    const target=s.gate?{x:E.world().def.gate[0],z:E.world().def.exitZ}:s.fz.filter(f=>!f.in).sort((a,b)=>dist(a)-dist(b))[0];
+    const status=me.hp<100?'Injured · ':'';
+    if (!target) return status;
+    return status+(s.gate?'Exit':'Station '+Math.floor(target.progress/12*100)+'%')+' '+bearing(target.x-m.x,target.z-m.z)+' '+Math.round(dist(target))+'m';
   }
   function nearestAhead(range, cone, ok) {
     const m = G.me;
@@ -1549,17 +1576,25 @@
         if (v.charKind !== look.key) {
           if (v.char) v.root.remove(v.char);
           v.char = E.makeChar(look.color, look.opts); v.charCol = look.opts && look.opts.killer ? 0x1c1c1e : look.color;
-          v.charKind = look.key; v.root.add(v.char); v.hgun = null;
+          v.charKind = look.key; v.root.add(v.char); v.hgun = null; v.knife=null;
         }
         v.char.rotation.y = v.cur.yaw;
         v.swing = Math.max(0, v.swing - dt * 3);
         const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' ? s.fn : null;
-        const armed = (s.mode==='flood' && s.ph==='play') || s.mode === 'ttt' || (s.mode === 'mur' && pl.gn && pl.t !== 'm') || (s.mode === 'gw' && pl.t === 's') || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
+        const armed = (s.mode==='flood' && s.ph==='play') || s.mode === 'ttt' || (s.mode === 'gw' && pl.t === 's') || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
         const hw = s.mode==='flood' ? 0 : s.mode === 'ttt' && pl.gn ? 0 : s.mode === 'ph' ? (v.hw | 0) : -1;
         if (v.hgun && v.hgunW !== hw) { if (v.hgun.parent) v.hgun.parent.remove(v.hgun); v.hgun = null; }
         if (armed && !v.hgun) { v.hgunW = hw; v.hgun = hw >= 0 ? E.makeWeapon(hw, 1.2) : E.makeGun(1.1); v.hgun.rotation.x = -Math.PI / 2; v.hgun.position.set(0, -.35, -.06); (v.char.userData.handR || v.char.userData.armR).add(v.hgun); }
         if (v.hgun) v.hgun.visible = !!armed;
-        E.animChar(v.char, v.spd, dt, v.swing, armed, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr, sit: v.sit });
+        const drawn=(s.mode==='mur' && pl.t==='m' && !pl.hidden && !s.kf) ||
+          (fnd && fnd.m==='knife' && [fnd.w,fnd.d].includes(e.id));
+        if (drawn && !v.knife) {
+          v.knife=E.makeKnife(1.1); v.knife.rotation.x=-Math.PI/2;
+          v.knife.position.set(0,-.34,-.04);
+          (v.char.userData.handR || v.char.userData.armR).add(v.knife);
+        }
+        if (v.knife) v.knife.visible=!!drawn;
+        E.animChar(v.char, v.spd, dt, v.swing, armed, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down, sit: v.sit });
         // Slasher: the killer glows faint red for 2 s for a survivor they have just spotted
         if (pl.t === 'k' && (v.char.userData.glow || (G.glow && G.glow.id === e.id))) {
           const left = G.glow && G.glow.id === e.id ? (G.glow.until - Date.now()) / 2000 : 0;
@@ -1597,12 +1632,9 @@
         v.beam.visible = beam && fk > .02; v.beam.material.opacity = .09 * fk;
         v.beam.position.set(0, 1.5, 0); v.beam.rotation.set(v.cur.pitch, v.cur.yaw, 0, 'YXZ');
       }
-      // carried fuse
-      const carrying = night && (s.fz || []).some(f => f.c === e.id);
-      if (carrying && !v.fuse) { v.fuse = E.makeFuse(); v.root.add(v.fuse); }
-      if (v.fuse) { v.fuse.visible = carrying; v.fuse.position.set(0, 1.2, .25); }
+      const rescue=night && me?.t==='s' && pl.down;
       // slasher's sense: a mark you can see through walls
-      const marked = night && me && me.t === 'k' && G.me.senseOn > 0 && pl.t === 's';
+      const marked = rescue || (night && me && me.t === 'k' && G.me.senseOn > 0 && pl.t === 's');
       if (marked && !v.mark) { v.mark = E.label('◆', '#ff3030', true); v.mark.material.depthTest = false; v.mark.material.fog = false; v.mark.renderOrder = 10; v.root.add(v.mark); }
       if (v.mark) { v.mark.visible = marked; v.mark.position.set(0, 1.2, 0); v.mark.scale.set(2.4, .6, 1); }
       // Murder: footprints only the murderer sees, and the murderer's blood trail that everyone sees
@@ -1804,11 +1836,52 @@
     }
     if (landingRing) landingRing.visible=!!aim;
   }
+  // Sample the same launch velocity as the host up to the first obstacle.
+  const throwDots=[];
+  let nextArc=0;
+  function drawThrow(active) {
+    if (active && G.gt<nextArc) return;
+    for (const dot of throwDots) dot.visible=false;
+    if (!active) { nextArc=0; return; }
+    nextArc=G.gt+.05;
+    const m=G.me, [vx,vy,vz]=H.throwVelocity(m.yaw,G.charge,m.pitch);
+    let x=m.x-.5*Math.sin(m.yaw), y=m.y+1.2, z=m.z-.5*Math.cos(m.yaw);
+    for (let i=0;i<24;i++) {
+      const t=(i+1)*.055, nx=x+vx*.055, nz=z+vz*.055, ny=m.y+1.2+vy*t-11*t*t;
+      if (ny<E.groundAt(nx,nz,.15,y)+.18 || !E.los([x,y,z],[nx,ny,nz])) break;
+      let dot=throwDots[i];
+      if (!dot) {
+        dot=throwDots[i]=new T.Mesh(boxGeo,E.mat(0xffcb43));
+        dot.scale.setScalar(.095); E.scene.add(dot);
+      }
+      dot.position.set(nx,ny,nz); dot.visible=true;
+      x=nx; y=ny; z=nz;
+    }
+  }
+  const jobSigns=[];
+  function drawJobs(s) {
+    const active=s?.mode==='gw' && s.ph==='play' && meP()?.al===1;
+    const jobs=active ? s.jobs||[] : [];
+    while (jobSigns.length>jobs.length) {
+      const sign=jobSigns.pop(); E.scene.remove(sign); E.disposeLabel(sign);
+    }
+    jobs.forEach(([x,z,y],i)=>{
+      let sign=jobSigns[i];
+      if (!sign) {
+        sign=jobSigns[i]=E.label(H.jobs[i],i===3?'#ff7969':'#60eaff');
+        sign.scale.set(3,.75,1); E.scene.add(sign);
+      }
+      sign.position.set(x,y+1.85,z);
+      sign.visible=!(meP().done & (1<<i));
+    });
+  }
   function updateItems(dt) {
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
     drawFlood(play ? s : null);
+    drawJobs(play ? s : null);
+    drawThrow(play && s.mode==='bomb' && s.bh===pid && G.charge>0);
     const showBomb = play && s.mode === 'bomb' && s.bs && Array.isArray(s.bp) && s.bp.every(fin);
     if (showBomb && !worldBomb) {
       worldBomb = E.makeBomb(); E.scene.add(worldBomb);
@@ -1863,19 +1936,35 @@
     pool(gunMeshes, () => { const g = new T.Group(); const m = E.makeGun(1.6); m.rotation.set(0, 0, Math.PI / 2); m.position.y = .12; g.add(m); return g; }, gd.length);
     gd.forEach((l, i) => { const m = gunMeshes[i]; m.position.set(l[0], fin(l[2]) ? l[2] : E.groundAt(l[0], l[1], .2, 2.2), l[1]); m.rotation.y = t * .8; });
   }
-  // fuses lying around the camp
+  // Portable generators, with a status lamp and a filling strip.
+  function stationModel() {
+    const g=new T.Group();
+    const add=(x,y,z,w,h,d,c)=>{
+      const part=new T.Mesh(boxGeo,E.mat(c)); part.scale.set(w,h,d); part.position.set(x,y,z); g.add(part); return part;
+    };
+    add(0,.16,0,1.2,.32,.82,0x26282b);
+    add(0,.61,0,1.08,.72,.74,0xab5224);
+    for (const side of [-1,1]) {
+      add(.55*side,.62,0,.08,1,.85,0x454f50);
+      for (let j=0;j<5;j++) add(-.31+j*.15,.61,side*.38,.065,.44,.04,0x232627);
+    }
+    add(.38,1.07,0,.17,.4,.2,0x393f40);
+    g.userData.light=add(-.28,1.07,0,.23,.22,.23,0xffb030);
+    g.userData.bar=add(0,1.32,0,1,.055,.09,0x52fac5);
+    return g;
+  }
+
   const fuseMeshes = [];
   function updateFuses() {
     const s = G.st, list = s && s.mode === 'slash' && inPlay() ? (s.fz || []) : [];
     let n = 0;
-    const t = Date.now() / 1000;
     for (const f of list) {
-      if (f.in || f.c || !fin(f.x) || !fin(f.z)) continue;
+      if (!fin(f.x) || !fin(f.z)) continue;
       let m = fuseMeshes[n];
-      if (!m) { m = E.makeFuse(); fuseMeshes.push(m); E.scene.add(m); }
-      m.visible = true;
-      m.position.set(f.x, .35 + Math.sin(t * 2 + n) * .08, f.z);
-      m.rotation.y = t + n;
+      if (!m) { m=stationModel(); fuseMeshes.push(m); E.scene.add(m); }
+      m.visible=true; m.position.set(f.x,0,f.z);
+      m.userData.light.material=E.mat(f.in?0x61ffb2:0xff9d27,{emissive:f.in?0x22864a:0xbb5300});
+      m.userData.bar.scale.x=Math.max(.01,f.progress/12);
       n++;
     }
     for (let i = n; i < fuseMeshes.length; i++) fuseMeshes[i].visible = false;
@@ -1944,6 +2033,16 @@
     cuff.rotation.x=-1.24; cuff.position.set(.007,-.133,.176);
     item.add(sleeve,palm,cuff);
   }
+  const fists=[-1,1].map(side=>{
+    const hand=new T.Group();
+    for (const part of blade.children.slice(-3)) hand.add(part.clone());
+    for (let i=0;i<4;i++) {
+      const finger=new T.Mesh(boxGeo,E.mat(0x444640));
+      finger.scale.set(.036,.069,.064); finger.position.set((i-1.5)*.037,-.063,-.013);
+      hand.add(finger);
+    }
+    hand.scale.x=side; vm.add(hand); return hand;
+  });
   const torch = new T.Group(); vm.add(torch);
   (function () {
     const a = new T.Mesh(new T.CylinderGeometry(.035, .045, .22, 10), E.mat(0x333a44)); a.rotation.x = Math.PI / 2; torch.add(a);
@@ -1973,6 +2072,7 @@
   const DCAM_MS = 3000;
   function updateCamera(dt) {
     const s = G.st, m = G.me, me = meP(), cam = E.camera, W = E.world();
+    for (const hand of fists) hand.visible=false;
     loader.visible = gun.visible = blade.visible = torch.visible = handBomb.visible = false;
     for (const g of phGuns) g.visible = false;
     spot.intensity = 0;
@@ -2071,7 +2171,18 @@
         hg.position.set(.204+swX, -.189+swY-.072*tilt-.18*lower, -.507+G.kick*.032);
         hg.rotation.set(.06+G.kick*.083-.28*lower,.119+.28*tilt,(m.sprint && spd>3 ? .48 : 0)-tilt*.92);
       }
-      if ((s.mode === 'slash' && me.t === 'k') || (s.mode === 'mur' && me.t === 'm' && !s.kf) || fnd === 'knife' || stabbing) { blade.visible = true; blade.rotation.set(.39-sw*1.6,.14+sw*.6,-.32); }
+      const reach=Math.sin(sw*Math.PI)**2;
+      if (fnd==='brawl') fists.forEach((hand,i)=>{
+        const jab=i===m.punchSide?reach:0;
+        hand.visible=true;
+        hand.position.set((i?1:-1)*(.22-.16*jab)+swX,-.16+.13*jab+swY,-.36-.38*jab);
+        hand.rotation.set(.3-.44*jab,(i?1:-1)*.28,.18);
+      });
+      if ((s.mode === 'slash' && me.t === 'k') || (s.mode === 'mur' && me.t === 'm' && !me.hidden && !s.kf) || fnd === 'knife' || stabbing) {
+        blade.visible=true;
+        blade.position.set(.226+swX-.28*reach,-.211+swY+.14*reach,-.403-.21*reach);
+        blade.rotation.set(.39-reach*1.6,.14+reach*.6,-.32-reach*.7);
+      }
       if (s.mode === 'slash' && me.t === 's') { torch.visible = true; spot.intensity = m.fl ? 2.4 * (G.flk === undefined ? 1 : G.flk) : 0; }
       if (s.mode === 'bomb' && s.bh === pid && s.ph === 'play' && !s.bs) { handBomb.visible = true; blink(handBomb); handBomb.position.z = -.45 - sw * .25; }
       return;
@@ -2296,6 +2407,9 @@
     if (!s || G.screen !== 'room') return;
     const mode = s.mode, info = MODE_INFO[mode], cfg = (s.cfg && s.cfg[mode]) || {};
     const players = Object.keys(s.pl || {}).map(id => ({ id, nm: clean(s.pl[id].nm) || 'Player', cl: s.pl[id].cl | 0, bot: !!(s.bots && s.bots[id]) }));
+    const latency=G.net?.ping?.();
+    const status=$('#roomPing');
+    if (status) status.textContent=latency==null?'… ms':latency+' ms';
     const key = JSON.stringify([mode, cfg, players, G.host, G.hostPid, G.code, IN.touch, s.mp, s.map, s.results]);
     if (!force && key === lobbyKey) return;
     lobbyKey = key;
@@ -2303,7 +2417,7 @@
     const sel = (k, opts, val) => host ? `<select data-cfg="${k}">${opts.map(([v, l]) => `<option value="${v}" ${+val === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<b>${esc((opts.find(o => o[0] === +val) || ['', '?'])[1])}</b>`;
     let sets = '';
     if (mode === 'ph') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [8, '8'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Hiding time ${sel('blind', [[20, '20 s'], [30, '30 s'], [45, '45 s']], cfg.blind)}</label><label class="field">Auto taunt ${sel('auto', [[1, 'On'], [0, 'Off']], cfg.auto)}</label>`;
-    else if (mode === 'bomb') sets = `<label class="field">Rounds ${sel('rounds', [[5, '5'], [8, '8'], [12, '12']], cfg.rounds)}</label><label class="field">Fuse ${sel('fuse', [[0, 'Short'], [1, 'Normal'], [2, 'Long']], cfg.fuse)}</label>`;
+    else if (mode === 'bomb') sets = `<label class="field">Rounds ${sel('rounds', [[5, '5'], [8, '8'], [12, '12']], cfg.rounds)}</label><label class="field">Fuse ${sel('fuse', [[0, '15 s'], [1, '20 s'], [2, '30 s']], cfg.fuse)}</label>`;
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[240, '4 min'], [300, '5 min'], [360, '6 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode === 'flood') sets = `<label class="field">Rounds ${sel('rounds',[[2,'2'],[4,'4'],[6,'6']],cfg.rounds)}</label><label class="field">Build time ${sel('build',[[20,'20 s'],[30,'30 s'],[60,'60 s']],cfg.build)}</label><label class="field">Battle ${sel('time',[[60,'1 min'],[120,'2 min'],[180,'3 min']],cfg.time)}</label>`;
@@ -2319,7 +2433,7 @@
     const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < H.MODES[mode].min ? 'disabled' : ''}>${n < H.MODES[mode].min ? 'Need ' + H.MODES[mode].min + ' or more players (add a bot)' : (results?.mode === mode ? 'Play again · ' : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const controls = IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
-      <div class="ticket"><div><div class="small" style="color:var(--ink)">${G.solo ? 'Practice room' : 'Room code'}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
+      <div class="ticket"><div><div class="small" style="color:var(--ink)">${G.solo ? 'Practice room' : 'Room code'}${!G.solo && G.netKind==='server' ? ' · <span id="roomPing">'+(latency??'…')+' ms</span>' : ''}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
         <div class="row">${G.solo ? '' : '<button class="btn alt" data-a="copy">Copy code</button>'}<button class="btn alt" data-a="leave">Leave</button></div></div>
       ${results ? finalScores(results, expanded) : ''}
       <div class="card">
@@ -2343,6 +2457,19 @@
   function toastNo(t) { SND.play('ui_error', .8); feed(t); }
   function feed(t) { G.feed.push({ t, at: Date.now() }); G.feed = G.feed.slice(-5); renderHud(true); }
   let hudT = 0;
+  function jobGuide(s,me,m) {
+    if (s.ph!=='play' || !s.jobs) return '';
+    const seek=me.t==='s';
+    const distance=([x,z,y])=>Math.hypot(x-m.x,z-m.z,y-m.y);
+    const list=seek ? (s.reports||[]).filter(a=>a[3]<=0).sort((a,b)=>b[3]-a[3]) :
+      s.jobs.filter((a,i)=>!(me.done & (1<<i))).sort((a,b)=>distance(a)-distance(b));
+    if (!list.length) return '<div class="stat">'+(seek?'Watch for reports':'All jobs complete')+'</div>';
+    const a=list[0], [x,z,y]=a, i=seek?a[4]:s.jobs.indexOf(a);
+    const title=i===-1?'Idle hider':H.jobs[i];
+    const dir=bearing(x-m.x,z-m.z)+' '+Math.round(distance(a))+'m'+(y>m.y+1?' above':y<m.y-1?' below':'');
+    const sub=seek?'Report · '+Math.floor(-a[3])+'s ago':me.job>=0?'Stay here · '+Math.ceil(3-me.work)+'s':'Job due in '+Math.ceil(me.due)+'s';
+    return `<div class="stat" style="color:${seek||i===3?'#ff917b':'#60eaff'}">${title} ${dir}<br>${sub}</div>`;
+  }
   function renderHud(force) {
     const s = G.st;
     if (!s || G.screen !== 'room' || s.ph === 'lobby') return;
@@ -2355,7 +2482,7 @@
     if (mode !== 'bomb') top += `<span class="tm">${s.ph === 'pre' ? (mode === 'flood' ? 'Build ' : mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${fmt(remLeft())}</span>`;
     if (mode === 'flood' && s.ph==='play') top += '<span>'+Object.values(s.pl).filter(p=>p.al===1).length+' afloat</span>';
     if (mode === 'trash') top += '<span>' + Object.values(s.pl).filter(p => p.t === 'v' && p.al === 1).length + ' left in the bin</span>';
-    if (mode === 'mur') { let a = 0; for (const id in s.pl) if (s.pl[id].al === 1) a++; top += `<span>${a} alive</span>`; }
+    if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
     if (mode === 'dr') {
       const fn = s.fn && typeof s.fn === 'object' ? s.fn : null;
       if (fn && fn.st === 'duel') { const a = s.pl[fn.w], d = s.pl[fn.d]; top += `<span style="color:#ff6b6b">${esc(FIN_NAMES[fn.m] || '')} duel</span><span>${esc(plName(fn.w))} <b>${a ? a.hp | 0 : 0}</b> · Death <b>${d ? d.hp | 0 : 0}</b></span>`; }
@@ -2368,9 +2495,11 @@
     }
     if (mode === 'gw') { let h = 0, k = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'h') h++; else if (q.t === 's') k++; } } top += `<span>${k} seekers · ${h} hiders</span>`; }
     if (mode === 'bomb' && s.ph === 'play' && s.bh) top += `<span class="tm" style="color:#ff6b6b">${bombLeft().toFixed(1)}</span><span>bomb: ${esc(plName(s.bh))}</span>`;
-    if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? 'Gate open' : 'Fuses ' + f + '/' + s.need}</span>`; }
+    if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? 'Gate open' : 'Stations ' + f + '/' + s.need}</span>`; }
     if (mode === 'ph') { let p = 0, h = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'p') p++; else if (q.t === 'h') h++; } } top += `<span>${h} hunters · ${p} props</span>`; }
     $('#top').classList.toggle('trash',mode === 'trash');
+    const ping=G.net?.ping?.();
+    if (!G.solo && G.netKind==='server') top+=`<span style="color:${ping>=180?'#ff8870':ping>=95?'#ffcd65':'#acd8c6'}">${ping??'…'} ms</span>`;
     $('#top').innerHTML = top;
     $('#feed').innerHTML = G.feed.filter(f => t - f.at < 6500).map(f => `<div>${esc(f.t)}</div>`).join('');
     const msg = $('#msg');
@@ -2415,9 +2544,10 @@
         }
       } else if (mode === 'slash') {
         if (me.t === 's') {
+          st+='<div class="stat">'+escapeGuide(s,me,m)+'</div>';
           const bt = Math.max(0, Math.round((m.bat === undefined ? 1 : m.bat) * 100));
           st += `<div class="stat">Stamina</div><div class="bar"><i style="width:${m.stam * 100}%;background:#3fd0e0"></i></div>`;
-          st += `<div class="stat">Battery <b style="font-size:20px">${bt}</b>% · ${m.flDead ? '<span style="color:#ff6b6b">flat</span>' : m.fl ? 'light on' : 'light off'}${(s.fz || []).some(f => f.c === pid) ? ' · carrying a fuse' : ''}</div>`;
+          st += `<div class="stat">Battery <b style="font-size:20px">${bt}</b>% · ${m.flDead ? '<span style="color:#ff6b6b">flat</span>' : m.fl ? 'light on' : 'light off'}</div>`;
           st += `<div class="bar" style="height:4px"><i style="width:${bt}%;background:${bt < 25 ? '#ff5b5b' : m.flDead ? '#8a8f96' : '#ffd23f'}"></i></div>`;
         }
         else st += `<div class="stat">Sense ${m.senseOn > 0 ? '<span style="color:var(--acc)">active</span>' : m.senseCd > 0 ? 'in <b>' + Math.ceil(m.senseCd) + '</b> s' : '<span style="color:var(--acc)">ready</span>'}</div>`;
@@ -2428,7 +2558,7 @@
       } else if (mode === 'mur') {
         const cn = CODE_NAMES[(me.cn | 0) % CODE_NAMES.length];
         st += `<div class="stat"><span class="dot" style="display:inline-block;vertical-align:-2px;background:${hex(COLORS[(me.cn | 0) % 10])}"></span> ${esc(cn)} · ${me.t === 'm' ? '<span style="color:#ff6b6b">Murderer</span>' : 'Bystander'}${me.t === 'm' && me.rc !== undefined ? ' · disguised' : ''}</div>`;
-        if (me.t !== 'm') st += `<div class="stat">Clues <b>${me.lo | 0}</b> / 5${me.gn ? ' · <span style="color:var(--acc)">armed</span>' : ''}</div>`;
+        st += `<div class="stat">Clues <b>${me.lo | 0}</b> / 7${me.gn ? ' · <span style="color:var(--acc)">armed</span>' : ''}</div>`;
         if (me.t === 'm' && s.kf) st += `<div class="stat" style="color:#ff6b6b">Knife thrown: pick it up</div>`;
         if (me.t === 'm' && me.br > 0) st += `<div class="stat" style="color:#ff6b6b">Bloody for <b>${Math.ceil(me.br)}</b> s</div>`;
         if (me.sl > 0) st += `<div class="stat" style="color:#ff6b6b">Slowed <b>${Math.ceil(me.sl)}</b> s</div>`;
@@ -2438,6 +2568,7 @@
         else if (me.t === 'd') { const n = (E.world().def.traps || []).length - (s.tu || []).length; st += `<div class="stat">Death · <b>${n}</b> traps left</div>`; }
         else st += `<div class="stat">Runner</div>`;
       } else if (mode === 'gw') {
+        st+=jobGuide(s,me,m);
         if (me.t === 's') {
           st += `<div class="stat">Health <b>${Math.max(0, me.hp | 0)}</b></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, me.hp))}%;background:${me.hp < 30 ? '#ff5b5b' : '#7ed957'}"></i></div>`;
           if (me.st > 0) st += `<div class="stat" style="color:#ff6b6b">Stunned <b style="font-size:20px">${(+me.st).toFixed(1)}</b> s</div>`;
@@ -2493,13 +2624,13 @@
         if (a) hint = (IN.touch ? 'Tap ' : 'E · ') + (a[0] === 'take' ? 'Take rifle' : 'Search body');
       }
       if (mode === 'ph' && me.t === 'p') { const p = aimProp(); if (p && p.type !== m.m) hint = 'Become ' + (LM.PROPS[p.type] || {}).n; }
-      if (mode === 'slash' && me.t === 's') { const u = survivorUse(); if (u) hint = u[0] === 'g' ? 'Put the fuse in the generator' : 'Pick up the fuse'; }
+      if (mode === 'slash' && me.t === 's') { const u = survivorUse(); if (u) hint = me.task?.[1]===u[1] ? (u[0]==='repair'?'Repairing':'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+u[0]; }
       if (mode === 'gw' && me.t === 'h' && !m.sit) { const S = nearSeat(); if (S) hint = (IN.touch ? 'Sit' : 'X: sit') + ' here'; }
       if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
         if (s.bs === 2) hint = IN.touch ? 'Walk to the bomb, or hold Recall' : 'Walk to the bomb, or hold R';
         else if (!s.bs) {
           const tg = bombTarget();
-          if (G.charge > 0) hint = 'Release to throw · ' + Math.round(G.charge * 100) + '%';
+          if (G.charge > 0) hint = 'Release along dots · ' + Math.round(G.charge * 100) + '%';
           else if (tg) hint = 'Pass to ' + plName(tg);
           else hint = IN.touch ? 'Hold Throw · Drag to aim · Release' : 'Hold click to charge a throw';
         }
@@ -2507,13 +2638,13 @@
       if (mode === 'dr' && me.t === 'd' && s.ph === 'play') { if (nearTrap() >= 0) hint = IN.touch ? 'Tap Trap' : 'Press E to set off the trap'; }
       if (mode === 'mur' && me.t === 'm' && s.ph === 'play') {
         const bv = nearBody();
-        if (IN.touch && !s.kf) hint = 'Aim, then tap Throw knife';
+        if (!s.kf) hint = me.hidden ? (IN.touch?'Tap Draw for knife':'R · Draw knife') : (IN.touch?'Tap Hide to conceal knife':'R · Hide knife');
         if (bv) hint = (IN.touch ? 'Disguise as ' : 'E: disguise as ') + codeOf(bv);
         else if (s.kf) { const kf = s.kf; if (Array.isArray(kf) && kf[0] === 2 && Math.hypot(kf[1] - m.x, kf[3] - m.z) < 6) hint = 'Walk over your knife'; }
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode === 'ttt' || (mode==='flood' && s.ph==='play') || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode === 'ttt' || (mode==='flood' && s.ph==='play') || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k') || (mode === 'gw' && me.t === 's'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2559,14 +2690,14 @@
       if (!s.bs) { a = G.charge > 0 ? 'Release' : 'Hold Throw'; b = 'Pass'; }
       else { c = 'Recall'; hold = true; }
     }
-    else if (mode === 'mur') { if (me.t === 'm') { a = 'Stab'; b = s.kf ? '' : 'Throw knife'; c = nearBody() ? 'Disguise' : ''; } else if (me.gn) a = 'Shoot'; }
+    else if (mode === 'mur') { if (me.t === 'm') { a = me.hidden?'Draw':'Stab'; b = s.kf || me.hidden ? '' : 'Throw knife'; c = nearBody() ? 'Disguise' : s.kf || me.hidden?'':'Hide'; } else if (me.gn) a = 'Shoot'; }
     else if (mode === 'dr') {
       const fn = s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn : null;
       if (fn) { a = fn.m === 'pistol' ? 'Shoot' : fn.m === 'knife' ? 'Stab' : 'Punch'; if (fn.m === 'pistol') c = 'Reload'; }
       else if (me.t === 'd') a = 'Trap';
     }
     else if (mode === 'gw') { if (me.t === 's') a = 'Shoot'; else { const i = G.abSel | 0; a = AB_NAMES[i]; b = G.me.sit ? 'Stand' : 'Sit'; c = 'Next'; } }
-    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = 'Sense'; } else { a = 'Use'; b = 'Light'; } }
+    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = 'Sense'; } else { a = me.down?'':survivorUse()?.[0]==='rescue'?'Rescue':'Repair'; b = 'Light'; } }
     const throwing = mode === 'bomb' && !!a && alive;
     A.classList.toggle('bomb-throw', throwing);
     A.classList.toggle('charging', throwing && G.charge > 0);
@@ -2595,8 +2726,9 @@
     const roleOf = (r) => s.mode === 'ttt' ? (s.ph === 'end' || r.id === pid || identified.has(r.id) || r.t === 'd' || (r.t === 't' && meP()?.t === 't') ? ttRole(r.t) : 'Unknown') : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
       const row = { id, ...s.pl[id] };
-      if (s.mode === 'ttt' && s.ph !== 'end') {
-        if (!identified.has(id)) row.al = 1;
+      if ((s.mode === 'ttt' || s.mode === 'mur') && s.ph !== 'end') {
+        if (s.mode === 'mur') { row.cn=undefined; row.cl=0; }
+        if (s.mode === 'mur' || !identified.has(id)) row.al = 1;
         row.sc = null; // live score changes would identify the shooter
       }
       return row;
@@ -2624,6 +2756,7 @@
     if (!G.menu) return;
     el.innerHTML = `<div class="card"><h2 class="logo" style="font-size:26px">Menu</h2>
       <div style="display:grid;gap:10px;margin-top:12px">
+      ${MODE_INFO[G.st?.mode] ? `<details class="how"><summary>How to play · ${esc(H.MODES[G.st.mode].name)}</summary><ul>${MODE_INFO[G.st.mode].how.map(h=>'<li>'+h+'</li>').join('')}</ul></details>` : ''}
       <label class="field">${IN.touch ? 'Swipe speed' : 'Look speed'} <select data-a="sens">${[[.5, 'Slow'], [.75, 'Steady'], [1, 'Normal'], [1.4, 'Fast'], [2, 'Very fast']].map(([v, l]) => `<option value="${v}" ${G.sens === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${IN.touch ? '<label class="field">Joystick sprint<select data-a="autoRun"><option value="1" '+(G.autoRun?'selected':'')+'>Push past ring</option><option value="0" '+(!G.autoRun?'selected':'')+'>Button only</option></select></label>' : ''}
       <label class="field">Graphics <select data-a="gfx"><option value="high" ${E.high ? 'selected' : ''}>Best (shadows)</option><option value="low" ${E.high ? '' : 'selected'}>Faster</option></select></label>
@@ -2753,6 +2886,7 @@
       G.roomT = .4;
       const r = G.screen === 'room' && inPlay() ? roomFor(W, cam.position.x, cam.position.y, cam.position.z) : 'outdoor';
       if (G.screen === 'room') SND.ambience(inPlay() ? W.name : false, r);
+      SND.mono(G.st?.mode==='ph' && inPlay());
       if (r !== G.room) { G.room = r; SND.room(r); }
     }
   }
@@ -2802,7 +2936,17 @@
       renderHome();
       if (n) {
         let offline = reconnecting();
-        n.onPeers(() => {
+        n.onPeers(({change}={}) => {
+          // React to actions and authoritative snapshots between simulation ticks.
+          if (change && !G.solo && G.screen==='room') {
+            const q=n.peers().find(p=>p.peer===change.peer)?.presence;
+            if (q?.gc===G.code) {
+              if (G.host && change.p?.a && !change.replace && G.st?.mode==='dr') netStep(true);
+              else if (!G.host && q.h && (change.hd || change.p?.h)) {
+                G.ros=roster(); elect(G.ros); onState();
+              }
+            }
+          }
           if (offline === reconnecting()) return;
           offline = reconnecting();
           if (!offline && !G.solo) G.lastHostSeen = Date.now();

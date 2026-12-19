@@ -28,6 +28,22 @@ function setup() {
 
 async function run() {
   {
+    const {ready,sockets}=setup(), socket=sockets[0];
+    socket.receive({t:'hi',id:'host',patches:true,all:[]});
+    const room=await ready;
+    const h={mode:'dr',rd:1,ph:'play',rem:40,tu:[],pl:{runner:{hp:100}}};
+    await room.presence({gc:'TEST',h});
+    socket.receive({t:'d',peer:'other',p:socket.sent[0].p,replace:true});
+    h.tu.push(1);
+    await room.presence({gc:'TEST',h});
+    assert.deepEqual(socket.sent[1],{t:'d',p:{},hd:{tu:[1]}});
+    socket.receive({...socket.sent[1],peer:'other'});
+    assert.equal(room.peers()[1].presence.h.tu[0],1);
+    assert.equal(room.peers()[1].presence.h.pl.runner.hp,100);
+    socket.receive({t:'d',peer:'other',replace:true,p:{gc:'EXIT'}});
+    assert.equal(room.peers()[1].presence.h,undefined);
+  }
+  {
     const { ready, sockets, timers, advance } = setup();
     advance(4000);
     assert.equal(await ready, null);
@@ -48,7 +64,14 @@ async function run() {
     const room = await ready;
     assert.equal(room.peers().length, 2);
     await room.presence({ gc: 'ABCD', nm: 'Sam' });
+    const ping=sockets[0].sent[0].ping;
+    assert.ok(Number.isFinite(ping));
+    sockets[0].receive({t:'pong',ping:ping-1});
+    assert.equal(room.ping(),null);
+    sockets[0].receive({t:'pong',ping});
+    assert.ok(room.ping()>=0);
     sockets[0].close();
+    assert.equal(room.ping(),null);
     assert.equal(room.connected(), false);
     assert.equal(room.peers().length, 1);
     advance(2000);

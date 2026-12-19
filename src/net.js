@@ -68,10 +68,12 @@
   function wsRoom(url) {
     return new Promise((resolve) => {
       let ws, done = false, myId = '', mine = {}, cache = null, open = false;
+      let probe=0, lastPong=0, latency=null, patches=false;
       const all = new Map(), fns = new Set();
-      const emit = () => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps }); } catch (e) { console.error(e); } } };
+      const emit = change => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps, change }); } catch (e) { console.error(e); } } };
       const api = {
         kind: 'server',
+        ping: () => open && now()-lastPong<6000 ? latency : null,
         peers() {
           if (cache) return cache;
           const out = [{ peer: myId || 'me', isMe: true, sameTab: true, kind: 'viewer', presence: mine, updatedAt: now() }];
@@ -80,10 +82,28 @@
         },
         onPeers(fn) { fns.add(fn); setTimeout(() => fn({ peers: api.peers() })); return () => fns.delete(fn); },
         presence(p) {
-          const m = Object.assign({}, mine), d = {};
-          for (const k in p) { if (p[k] === null || p[k] === undefined) { delete m[k]; d[k] = null; } else { m[k] = p[k]; d[k] = p[k]; } }
-          mine = JSON.parse(JSON.stringify(m)); cache = null;
-          if (open) { try { ws.send(JSON.stringify({ t: 'd', p: d })); } catch (e) { } }
+          const m={...mine}, d={};
+          for (const [key,value] of Object.entries(p)) {
+            if (value==null) {
+              if (key in mine) { delete m[key]; d[key]=null; }
+            } else {
+              const data=JSON.stringify(value);
+              if (data!==JSON.stringify(mine[key])) m[key]=d[key]=JSON.parse(data);
+            }
+          }
+          const msg={t:'d',p:d};
+          if (patches && d.h && mine.h && d.h.mode===mine.h.mode && d.h.rd===mine.h.rd && d.h.ph===mine.h.ph) {
+            msg.hd={};
+            for (const key of new Set([...Object.keys(mine.h),...Object.keys(d.h)]))
+              if (JSON.stringify(mine.h[key])!==JSON.stringify(d.h[key])) msg.hd[key]=d.h[key]??null;
+            delete d.h;
+          }
+          mine=m; cache=null;
+          if (open) {
+            if (now()-probe>=2000) msg.ping=probe=now();
+            if (!msg.ping && !msg.hd && !Object.keys(d).length) return Promise.resolve();
+            try { ws.send(JSON.stringify(msg)); } catch (e) { }
+          }
           return Promise.resolve();
         },
         connected: () => open,
@@ -114,16 +134,22 @@
           if (!open) {
             if (m.t !== 'hi' || typeof m.id !== 'string' || !Array.isArray(m.all)) return;
             clearTimeout(timeout);
-            open = true;
+            open = true; patches=!!m.patches; probe=0; latency=null;
             myId = m.id; all.clear();
             for (const q of m.all || []) all.set(q.peer, { presence: Object.freeze(q.presence || {}), at: q.at });
             if (Object.keys(mine).length) ws.send(JSON.stringify({ t: 'd', p: mine }));
             if (!done) { done = true; resolve(api); }
             emit();
+          } else if (m.t==='pong' && m.ping===probe) {
+            lastPong=now(); latency=Math.max(0,lastPong-probe);
           } else if (m.t === 'd' && m.peer) {
-            const prev = all.get(m.peer), pr = Object.assign({}, prev ? prev.presence : {});
+            const prev = all.get(m.peer), pr = Object.assign({}, prev && !m.replace ? prev.presence : {});
+            if (m.hd && pr.h) {
+              pr.h={...pr.h,...m.hd};
+              for (const k in m.hd) if (m.hd[k]===null) delete pr.h[k];
+            }
             for (const k in m.p || {}) { if (m.p[k] === null) delete pr[k]; else pr[k] = m.p[k]; }
-            all.set(m.peer, { presence: Object.freeze(pr), at: m.at || now() }); emit();
+            all.set(m.peer, { presence: Object.freeze(pr), at: now() }); emit(m);
           } else if (m.t === 'bye') { all.delete(m.peer); emit(); }
         };
         ws.onerror = () => { };

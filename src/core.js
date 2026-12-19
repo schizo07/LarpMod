@@ -859,7 +859,7 @@
   // the wish direction. In the air: air acceleration that only limits the speed projected onto the wish direction,
   // so turning while strafing gains a little speed (air strafing). A held jump that lands jumps again on the same
   // frame without friction (bunny hop). o: {jump: up speed or 0, cap: top horizontal speed}
-  const PM = { fric: 8, stop: 2, gacc: 12, aacc: 10, acap: .7 };
+  const PM = { fric: 8, stop: 2, gacc: 12, aacc: 10, acap: 2.4 };
   E.PM = PM;
   E.pmove = function (e, wx, wz, wishSpeed, dt, rad, hgt, o) {
     if (!world) return;
@@ -867,7 +867,11 @@
     let vx = e.hvx || 0, vz = e.hvz || 0;
     const wl = Math.hypot(wx, wz), dx = wl > 1e-4 ? wx / wl : 0, dz = wl > 1e-4 ? wz / wl : 0;
     const ws = wishSpeed * Math.min(1, wl);
-    const jump = !!(o.jump && e.og);
+    // Remember early taps and allow a short grace period after leaving an edge.
+    e.grace = e.og ? .095 : Math.max(0,(e.grace||0)-dt);
+    e.buffer = o.jump ? .12 : Math.max(0,(e.buffer||0)-dt);
+    if (o.jump) e.jumpSpeed=o.jump;
+    const jump = e.buffer>0 && e.grace>0;
     if (e.og && !jump) {
       const sp = Math.hypot(vx, vz);
       if (sp > 1e-4) { const ns = Math.max(0, sp - Math.max(sp, PM.stop) * PM.fric * dt); vx *= ns / sp; vz *= ns / sp; }
@@ -879,7 +883,7 @@
     }
     const cap = o.cap || 1e9, hs = Math.hypot(vx, vz);
     if (hs > cap) { vx *= cap / hs; vz *= cap / hs; }
-    if (jump) { e.vy = o.jump; e.og = false; }
+    if (jump) { e.vy = e.jumpSpeed; e.og = false; e.buffer=e.grace=0; }
     const ox = e.x, oz = e.z;
     E.move(e, vx, vz, dt, rad, hgt);
     // walls take away the part of the velocity that runs into them

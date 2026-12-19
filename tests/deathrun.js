@@ -16,6 +16,58 @@ load('maps2');
 load('core', 'LM.setWorld = w => world = w;');
 load('modes', 'LM.runBot = runBot;');
 const LM = window.LM;
+assert.ok(LM.H.startLocked('dr','r'));
+assert.ok(LM.H.startLocked('dr','d'));
+assert.ok(!LM.H.startLocked('gw','h'));
+
+function testWorld(name) {
+  const def=LM.MAPS[name]();
+  const col=def.boxes.filter(b=>b[7]!==1).map(([x,y,z,w,h,d])=>({
+    minx:x-w/2,maxx:x+w/2,miny:y,maxy:y+h,minz:z-d/2,maxz:z+d/2
+  }));
+  LM.setWorld({def,col,bounds:def.bounds,props:[]});
+  return def;
+}
+for (const name of LM.MAP_MODES.bomb) {
+  const def=testWorld(name);
+  assert.equal(def.bounds[1]-def.bounds[0],30);
+  for(const [x,z] of def.spawns) {
+    assert.equal(LM.E.groundAt(x,z,.35,0),0);
+    assert.ok(LM.E.navOk(x,z,0),name+' spawn '+[x,z]);
+  }
+}
+for (const name of ['house','office','manor','yard','ship']) {
+  const def=testWorld(name);
+  const rng=LM.rng(88);
+  for (let i=0;i<50;i++) {
+    const [x,z,y]=LM.E.freeSpot(rng,.55);
+    const [a,b,c,d]=def.bounds;
+    assert.ok(x>a && x<b && z>c && z<d && Number.isFinite(y));
+    if(name==='ship' && z>-9) assert.ok(x>=-40 && x<=42 && (x<34 || Math.abs(z)<6.5));
+  }
+}
+const walk=(e,x,z)=>{for(let i=0;i<90;i++) LM.E.move(e,x,z,1/60,.35,1.8);};
+testWorld('ship');
+for (const x of [-43,36,41,45]) {
+  const e={x,y:1.6,z:-12,vy:4};
+  walk(e,0,9);
+  assert.ok(e.z<=-9,'quay water entry at '+x);
+}
+testWorld('yard');
+const runner={x:0,y:0,z:16,og:true};
+walk(runner,0,9);
+assert.ok(runner.z<20);
+LM.setWorld({def:{},bounds:[-10,10,-10,10],col:[]});
+const move=(e,jump)=>LM.E.pmove(e,1,0,5,1/60,.35,1.8,{jump:jump?7.1:0,cap:5});
+const late={x:0,z:0,y:1,og:false,grace:.08};
+move(late,true);
+assert.ok(late.vy>6 && late.hvx>0);
+move(late,true);
+assert.ok(late.vy<6.5,'no double jump');
+const early={x:0,z:0,y:.08,og:false,vy:-3};
+move(early,true); move(early,false); move(early,false);
+assert.ok(early.vy>6,'jump pressed just before landing');
+console.log('Passed dock boundaries, spawn, countdown and jump checks.');
 
 for (const name of LM.MAP_MODES.dr) {
   const def = LM.MAPS[name]();

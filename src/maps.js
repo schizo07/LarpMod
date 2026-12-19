@@ -379,6 +379,14 @@
   // ---------- Prop Hunt / Murder: Maple Street House ----------
   // two storeys and a loft: ground floor at 0, upstairs at 3.3, loft at 6.6. Stairs in the two halls,
   // plus an outdoor flight from the garden deck up to the upstairs balcony.
+  // Keep the outer scenery, with a visible playable boundary shared by navigation and spawns.
+  function perimeter(B,x1,x2,z1,z2,color,kind) {
+    for (const x of [x1,x2]) B.push([x,0,(z1+z2)/2,.28,1.45,z2-z1,color,0,kind],
+      [x,1.45,(z1+z2)/2,.28,16,z2-z1,0,2]);
+    for (const z of [z1,z2]) B.push([(x1+x2)/2,0,z,x2-x1,1.45,.28,color,0,kind],
+      [(x1+x2)/2,1.45,z,x2-x1,16,.28,0,2]);
+    return [x1+.5,x2-.5,z1+.5,z2-.5];
+  }
   function house() {
     const B = [], P = [];
     const HX = 38, HZ = 32, H = 3.05, L1 = 3.3, L2 = 6.6, SW = 0x8a6240;
@@ -444,7 +452,7 @@
       ['plant', 20, -9.8, 0, L1], ['chair', 18.4, -10.4, 1, L1], ['radio', 18.4, -8, 0, L1], ['teddy', 19.3, -6.6, 0, L1]);
     const trees = [[-30, 26, 1.1, 'round'], [30, -29, 1.2, 'round'], [-33, -10, 1, 'round'], [26, 24, 1.15, 'round'], [9, -27, 1, 'round'], [-14, 28, .9, 'round'], [-26, -24, 1.1, 'round'], [36, 0, 1, 'round'], [-35, 22, 1, 'round'], [14, -22, .9, 'round']];
     return {
-      title: 'Maple Street House', boxes: B, props: P, trees, bounds: [-HX + .3, HX - .3, -HZ + .3, HZ - .3],
+      title: 'Maple Street House', boxes: B, props: P, trees, bounds: perimeter(B,-25,25,-17,18,0xe8e2d4,'wood'),
       ceilings: [...g.ceilings, ...f1.ceilings, ...f2.ceilings], lights: [...g.lights, ...f1.lights, ...f2.lights], climbs: B.climbs, levels: [0, L1, L2],
       views: [[-6, 1.7, 2.3, 0, -.1], [-7, 5, -1, -.4, -.25], [7, 8.2, 3.5, 0, -.2], [30, 6, 6, 1.2, -.25], [0, 2, 38, 0, -.05]],
       theme: { bg: 0x9fd4ff, sky: [0x4f8fd6, 0xcfe8ff, 0x8aa36a], clouds: 1, fog: [0xcfe8ff, 45, 140], hemi: [0xffffff, 0x8a7a66, .85], sun: [0xfff2dd, .7, [10, 22, 8]], floor: 'grass', leaf: 0x4d8f3c },
@@ -512,7 +520,7 @@
       ['acunit', -18, 9, 0, L3 + 1.4], ['plant', -13, -8, 0, L3 + .52], ['bench', -4, 8, 0, L3], ['umbrella', 4, 8, 0, L3], ['chair', 5, 9, 3, L3], ['chair', 3, 7, 1, L3], ['crate', 18, 8, 0, L3], ['crate', 18.9, 8, 1, L3], ['barrel', -20, -12, 0, L3], ['cone', 10, -8, 0, L3], ['radio', 4, 7.6, 0, L3 + .76]);
     const trees = [[-36, -28, 1, 'round'], [36, -28, 1, 'round'], [-36, 28, 1, 'round'], [36, 28, 1.1, 'round'], [-34, 0, 1, 'round'], [34, 18, .95, 'round'], [-30, 14, .9, 'round'], [20, -26, 1, 'round']];
     return {
-      title: 'Brightside Offices', boxes: B, props: P, trees, bounds: [-HX + .4, HX - .4, -HZ + .4, HZ - .4],
+      title: 'Brightside Offices', boxes: B, props: P, trees, bounds: perimeter(B,-28,32,-19,20,0x3f6b35,'grass'),
       ceilings: [...g.ceilings, ...f1.ceilings, ...f2.ceilings], lights: [...g.lights, ...f1.lights, ...f2.lights], climbs: B.climbs, levels: [0, L1, L2, L3],
       views: [[0, 1.7, 5.5, 0, .25], [0, 5, 6, 0, -.3], [17, 11.8, -2, .6, -.35], [-30, 5, 10, -.9, -.1]],
       theme: { bg: 0xb5d6f2, sky: [0x3f7ec9, 0xd6e8f7, 0x9aa0a6], clouds: 1, fog: [0xd6e8f7, 45, 140], hemi: [0xffffff, 0x7a7f86, .95], sun: [0xffffff, .6, [-12, 24, 10]], floor: 'concrete', leaf: 0x4d8f3c },
@@ -601,7 +609,7 @@
       ['bench', 24, -11, 1, L2], ['crate', 24, -7.6, 0, L2], ['plant', 0, 17.8, 0, L1], ['chair', -2.5, 16.5, 2, L1], ['chair', 2.5, 16.5, 2, L1], ['plant', -24.6, -2.4, 0, L1], ['bench', -24.6, 0, 1, L1]);
     const trees = [[-38, -32, 1.2], [38, -32, 1.25], [-39, 10, 1.1], [40, 12, 1.2], [-30, -30, 1], [36, -18, 1.05], [-40, -8, 1], [40, -4, 1.1], [30, 30, 1.1], [-40, 30, 1], [16, 32, 1]];
     return {
-      title: 'Ravenhill Manor', boxes: B, props: P, trees, bounds: [-HX + .4, HX - .4, -HZ + .4, HZ - .4],
+      title: 'Ravenhill Manor', boxes: B, props: P, trees, bounds: perimeter(B,-31,31,-21,23,0x2f5a2a,'grass'),
       ceilings: [...g.ceilings, ...u.ceilings], lights: [...g.lights, ...u.lights], lamps: [[-6, 26.5, 2.4], [6, 26.5, 2.4], [0, 1, 6.6], [-17, 0, 3.2], [-29, 24, 3], [25.7, -10, L2 + 2], [0, 15.6, L1 + 2.4]],
       climbs: B.climbs, levels: [0, L1, L2],
       views: [[0, 1.7, 5.6, 0, .15], [-10, 6, 4.5, -.6, -.35], [26, 9.5, -8, .6, -.3], [0, 6, 40, 0, -.1], [-20, 2, 24, -.6, -.05]],
@@ -749,7 +757,7 @@
       ['pallet', -9, -27, 0, 2.7], ['crate', -9, -27, 0, 2.84], ['barrel', -13, -29.6, 0, 2.7], ['gascan', -4, -28, 0, 5.4],
       ['bench', -32, -24.9, 0, 3.3], ['plant', -35.4, -25.2, 0, 3.3], ['bin', -28.6, -25.3, 0, 3.3]);
     return {
-      title: 'Dockside Yard', boxes: B, props: P, bounds: [-S + .1, S - .1, -S + .1, S - .1], ceilings: [...o1.ceilings, ...o2.ceilings], lights: [...o1.lights, ...o2.lights],
+      title: 'Dockside Yard', boxes: B, props: P, bounds: perimeter(B,-37,33.5,-37,20,0xe0c341,'metal'), ceilings: [...o1.ceilings, ...o2.ceilings], lights: [...o1.lights, ...o2.lights],
       climbs: B.climbs, levels: [0, 2.7, 3.3, 5.4],
       views: [[0, 4.4, 12, 0, -.15], [-30, 4, -18, .5, -.15], [30, 9, 20, .7, -.35], [0, 40, 52, 0, -.7]],
       theme: { bg: 0xa9c7d9, sky: [0x5e8fb8, 0xdbe7ee, 0x4f7a95], clouds: 1, fog: [0xdbe7ee, 55, 180], hemi: [0xffffff, 0x7a7466, .85], sun: [0xfff4e0, .75, [15, 20, -10]], floor: 'concrete' },
@@ -1166,7 +1174,7 @@
 
   LM.PROPS = PROPS;
   LM.MAPS = { house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
-  LM.MAP_MODES = { ph: ['house', 'office', 'manor'], bomb: ['roof', 'yard', 'plaza'], slash: ['camp', 'farm'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
+  LM.MAP_MODES = { ph: ['manor'], bomb: [], slash: ['camp', 'farm'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
   LM.MAP_TITLES = { house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
   LM.rng = rng;
   // building kit for other map files (signatures stay stable; new params are optional and go last)

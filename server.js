@@ -56,6 +56,13 @@ function frame(str) {
 function sendTo(peer, obj) { const s = peer.sock; if (!s.destroyed && s.writable) s.write(frame(JSON.stringify(obj))); }
 function broadcast(fromId, obj) { const f = frame(JSON.stringify(obj)); for (const [id, p] of peers) if (id !== fromId && !p.sock.destroyed) p.sock.write(f); }
 
+// Other rooms only need the fields displayed by the room browser.
+function listing(p) {
+  return {lm:p.lm,gc:p.gc,nm:p.nm,h:p.h ? {mode:p.h.mode,ph:p.h.ph} : null};
+}
+function snapshot(peer,p,full) {
+  return {t:'d',peer,replace:true,p:full?p.presence:listing(p.presence),at:p.at};
+}
 function control(sock, op, payload) {
   const b = payload || Buffer.alloc(0);
   sock.write(Buffer.concat([Buffer.from([0x80 | op, b.length]), b]));
@@ -71,7 +78,7 @@ server.on('upgrade', (req, sock) => {
   const id = 'p' + (nextId++).toString(36) + crypto.randomBytes(3).toString('hex');
   const me = { sock, presence: {}, at: Date.now(), alive: true };
   peers.set(id, me);
-  sendTo(me, { t: 'hi', id, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: p.presence, at: p.at })) });
+  sendTo(me, { t:'hi', id, patches:true, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: listing(p.presence), at: p.at })) });
 
   let buf = Buffer.alloc(0), parts = [], partsLen = 0;
   const bye = () => { if (!peers.has(id)) return; peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { sock.destroy(); } catch (e) { } };
@@ -79,11 +86,27 @@ server.on('upgrade', (req, sock) => {
   function onText(str) {
     let m; try { m = JSON.parse(str); } catch (e) { return; }
     if (!m || m.t !== 'd' || typeof m.p !== 'object' || m.p === null) return;
-    const next = Object.assign({}, me.presence);
+    const old=me.presence, next = Object.assign({},old);
+    if (m.hd && old.h) {
+      next.h={...old.h,...m.hd};
+      for (const k of Object.keys(m.hd)) if (m.hd[k]===null) delete next.h[k];
+    }
     for (const k of Object.keys(m.p)) { if (m.p[k] === null) delete next[k]; else next[k] = m.p[k]; }
     if (JSON.stringify(next).length > MAX_PRESENCE) return;
     me.presence = next; me.at = Date.now();
-    broadcast(id, { t: 'd', peer: id, p: m.p, at: me.at });
+    if (Number.isFinite(m.ping)) sendTo(me,{t:'pong',ping:m.ping});
+    const moved=old.gc!==next.gc;
+    const changed=moved || old.nm!==next.nm || old.h?.mode!==next.h?.mode || old.h?.ph!==next.h?.ph;
+    if (!Object.keys(m.p).length && !m.hd) return;
+    const update=frame(JSON.stringify({t:'d',peer:id,p:m.p,hd:m.hd,at:me.at}));
+    for (const [key,other] of peers) {
+      if (key===id || other.sock.destroyed) continue;
+      const same=next.gc && next.gc===other.presence.gc;
+      if (moved && (same || (old.gc && old.gc===other.presence.gc)))
+        sendTo(me,snapshot(key,other,!!same));
+      if (same && !moved) other.sock.write(update);
+      else if (changed) sendTo(other,snapshot(id,me,!!same));
+    }
   }
 
   sock.on('data', (chunk) => {

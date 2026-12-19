@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 21 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 24 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
 
 As of 18 Dec 2026 everything below works and was tested. The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -36,7 +36,7 @@ As of 18 Dec 2026 everything below works and was tested. The home screen orbits 
 - The host's page also publishes the game state.
 - The host runs `LM.H.tick` from `modes.js`. That turns clients' actions into state and events, emitted with `ev(hs, [...])`.
 - Clients send actions with `pushAct([...])` in `ui.js` and handle events in the big event switch there.
-- Keep presence small, under about 4 KB. Chat is trimmed if it grows past that.
+- The WebSocket relay sends gameplay updates within a room and sends directory entries elsewhere. Clients send changed fields every 50 ms and actions immediately. Deathrun processes incoming actions between ticks. The relay allows 16 KB per player. Other transports retain the smaller 4 KB budget.
 - `net.js` gives the same API whichever backend is used: `peers()`, `onPeers(fn)`, `presence(delta)` and `connected()`.
 
 Event formats worth knowing:
@@ -50,17 +50,17 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 
 | Mode | Key | Main rules |
 | --- | --- | --- |
-| Prop Hunt | `ph` | 30 s blind time. Prop HP scales with size. Rotation lock. Taunts on F, plus auto taunts. 12 taunts with a 4 s cooldown checked by the host. The host refuses a prop swap within 2 s. Hunters have Rifle, SMG and Shotgun. Shooting furniture costs the hunter 6, 5 or 10 HP, capped at a 20 burst plus 20 per second. |
-| Bomb Tag | `bomb` | The holder is about 15% faster. Beeps and glow speed up as the fuse runs down. Passing has a short pass-back immunity and shoves the receiver about 4 m. Throws can be charged and bounce. Fuse length comes from the lobby setting (`FUSES`: short 12–20 s, normal 20–30 s, long 25–40 s), then gets 2.5 s shorter after each blast, down to 8–12 s. The blast kills everyone within 4.5 m. |
-| Slasher | `slash` | Fuses go to the generator, then the gate opens and survivors escape. The flashlight battery drains in 90 s and flickers below 25%. The heartbeat and the `#terror` edge glow point toward the killer. A "spotted" sting plays when the killer sees you. Stamina is for survivors only. The killer has Sense. |
-| Murder | `mur` | Code names and colours. No kill feed. One bystander has a single-shot revolver with a 3 s reload. 5 clues give a bystander a revolver. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The knife can be thrown and must be picked up again. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
+| Prop Hunt | `ph` | Mono sound during play. Rotation uses Ravenhill Manor and Pinecrest School. 30 s blind time. Prop HP scales with size. Rotation lock. Taunts on F, plus auto taunts. 12 taunts with a 4 s cooldown checked by the host. The host refuses a prop swap within 2 s. Hunters have Rifle, SMG and Shotgun. Shooting furniture costs the hunter 6, 5 or 10 HP, capped at a 20 burst plus 20 per second. |
+| Bomb Tag | `bomb` | The holder is about 15% faster. Beeps and glow speed up as the fuse runs down. Passing has a short pass-back immunity and shoves the receiver about 4 m. Hold to charge for up to 0.65 seconds. The dotted arc follows your aim. Hold Recall or R for 0.85 seconds to retrieve a miss. Switchyard, Sunken Court and Skyline Gym are 30 m square. The fuse stays at 20 seconds by default. Hosts can choose 15 or 30 seconds. The blast kills everyone within 4.5 m. |
+| Slasher | `slash` | Repair two to four stations to open the north gate. Each needs 12 seconds of work shared across survivors. One hit injures, the next incapacitates. A teammate has 35 seconds to make a four-second rescue. Each survivor can be rescued once. The flashlight battery drains in 90 s and flickers below 25%. The heartbeat and the `#terror` edge glow point toward the killer. A "spotted" sting plays when the killer sees you. Stamina is for survivors only. The killer has Sense. |
+| Murder | `mur` | Code names and colours. No kill feed. One bystander has a single-shot revolver with a 3 s reload. Up to two clues spawn initially, with one replacement every 32 seconds. Seven give an unarmed bystander a revolver. Armed players and the murderer get a point instead. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The murderer starts with the knife hidden. Press R or tap Draw or Hide to toggle it. A thrown knife must be retrieved. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
 | Deathrun | `dr` | Molten Run, Sky Run, Neon Relay and Breakwater. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death works from a raised corridor with a window over each trap. Each trap works once per round. The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. Duels end after 90 s. |
-| Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
+| Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. One rifle spawns per three players, rounded down with a minimum of one. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
 | Flood | `flood` | Minimum 2 players. On Tideway Docks or Copper Gorge, spend 14 credits on a moored 3×3 raft. Choose a part and tap a square to replace it or tap a matching part to refund it. Ready shortens the countdown once everyone agrees. Shoot enemy panels for one point per break. The last player afloat earns five points. At timeout the strongest remaining deck wins, with ties drawn. |
 | Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
-| Guess Who | `gw` | Townsfolk walk, pause, look around, turn, jump and sit. Players sit with X. Hitting a townsperson costs the seeker 10 HP and stuns them for 1.5 s. Hider abilities on keys 1–4: Speed, Smoke, Disguise, Decoy. Stamina is for hiders only. |
+| Guess Who | `gw` | Townsfolk and hiders visit four jobs. Stand at each for 3 seconds. Regular jobs remove 8 seconds and report the location after 10 seconds. The alarm removes 20 seconds and reports immediately. Hiders have 55 seconds between jobs before their position is reported every 20 seconds. Players sit with X. Hitting a townsperson costs the seeker 10 HP and stuns them for 1.5 s. Hider abilities on keys 1–4: Speed, Smoke, Disguise, Decoy. Stamina is for hiders only. |
 
-The host selects the first map or leaves it random. The host shuffles the compatible pool and publishes the remaining order in `rotation`. Each round consumes one map. Refills avoid immediate repeats, and the round results show the upcoming map.
+The host selects the first map or leaves it random. Rooms with at most five players prioritize smaller maps after the host’s selection. The host shuffles the compatible pool and publishes the remaining order in `rotation`. Each round consumes one map. Refills avoid immediate repeats, and the round results show the upcoming map.
 
 On touchscreens, push the joystick to the edge to sprint. The in-game menu offers button-only sprint.
 
@@ -84,10 +84,10 @@ In the Prop Hunt lobby every player can audition and choose a manual taunt or Sh
 ## Choices the owner made
 
 Keep these unless the owner asks otherwise:
-- Murder and TTT hide the kill feed and keep dead chat away from living players. TTT masks unconfirmed deaths and scores until the round ends. The shared presence protocol still sends roles to each client, so use trusted groups.
+- Murder and TTT hide the kill feed and keep dead chat away from living players. Both modes conceal the attacker on the death camera and hide live scores. Murder hides deaths and the name-to-alias mapping. TTT shows confirmed deaths. The shared presence protocol still sends roles to each client, so use trusted groups.
 - TTT evidence records store victim, x, z, y, identification flag, attacker, time remaining, weapon and scan flag. Trash projectiles store serial, type, position, velocity and age. Both are published for host migration.
 - The stamina bar is only in Slasher (survivors) and Guess Who (hiders). Other modes get free sprint.
-- Murder clues were removed once and then brought back: 5 clues give a revolver.
+- The WebSocket server echoes a timestamp every two seconds for the lobby and match ping display.
 - Only the sheriff's body or a dropped gun gives a gun. There's no crafting.
 - Props must rest exactly on surfaces, with no floating props. A disguised player's model sits at the same height as the real prop, and collides using the prop's real rotated box.
 - Maps are big, have several floors, and must not flicker. Follow `ENGINE_NOTES.md`.

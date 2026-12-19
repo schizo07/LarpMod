@@ -543,6 +543,11 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', checkHash); else checkHash();
 
   LM.sfx = {
+    mono(on) {
+      if (!master || master.channelCountMode===(on?'explicit':'max')) return;
+      master.channelCount=on?1:2;
+      master.channelCountMode=on?'explicit':'max';
+    },
     init, play, at, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests

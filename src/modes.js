@@ -21,6 +21,8 @@
   const mapsFor = (mode) => (LM.MAP_MODES && LM.MAP_MODES[mode]) || [MODES[mode].map];
   H.mapsFor = mapsFor;
   H.MODES = MODES;
+  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' ||
+    (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
   const CFG = { flood: { rounds: 4, time: 120, build: 30 }, ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 300 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 300 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 4, time: 240, blind: 30 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -119,11 +121,17 @@
     return [...ros.keys()].concat(Object.keys(hs.bots));
   }
 
+  function mapQueue(maps,count) {
+    const pool=shuffle(maps);
+    if (count>5) return pool;
+    const large=['castle','depot','school','mall','ship'];
+    return pool.sort((a,b)=>Number(large.includes(a))-Number(large.includes(b)));
+  }
   H.start = function (hs, ros) {
     fix(hs);
     const maps = mapsFor(hs.mode);
     delete hs.results;
-    hs.rotation = shuffle(maps);
+    hs.rotation = mapQueue(maps,participants(hs,ros).length);
     if (maps.includes(hs.mp)) {
       hs.rotation.splice(hs.rotation.indexOf(hs.mp), 1);
       hs.rotation.unshift(hs.mp);
@@ -136,7 +144,7 @@
     startRound(hs, ros);
   };
   H.toLobby = function (hs) {
-    delete hs.rafts;
+    delete hs.rafts; delete hs.jobs; delete hs.reports;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
     hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.sm = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;
@@ -164,7 +172,7 @@
     // Refill before results, keeping the last map out of the next opening slot.
     const list = mapsFor(hs.mode);
     function refill() {
-      const queue = shuffle(list);
+      const queue = mapQueue(list,ids.length);
       if (queue.length > 1 && queue[0] === hs.map) {
         const i = 1 + Math.floor(Math.random() * (queue.length - 1));
         [queue[0], queue[i]] = [queue[i], queue[0]];
@@ -181,7 +189,7 @@
       const r = ros.get(id), b = hs.bots[id];
       p.nm = r ? r.name : b.nm; if (p.cl === undefined) p.cl = r ? r.cl : b.cl;
       p.al = 1; p.hp = 100; p.m = ''; p.on = 1;
-      delete p.cn; delete p.gn; delete p.lo; delete p.nb; delete p.sk; delete p.rc; delete p.sl; delete p.br; delete p.st;
+      delete p.hidden; delete p.down; delete p.guard; delete p.help; delete p.cn; delete p.gn; delete p.lo; delete p.nb; delete p.sk; delete p.rc; delete p.sl; delete p.br; delete p.st;
     }
     M[hs.mode].assign(hs, ids, ros);
     hs.ph = 'pre';
@@ -384,11 +392,9 @@
   }
 
   // ---------- Bomb Tag ----------
-  const FUSES = [[12, 20], [20, 30], [25, 40]];
-  // every blast in a match makes the next fuse 2.5 s shorter, down to 8-12 s
   function fuseRange(hs) {
-    const f = FUSES[hs.cfg.bomb.fuse] || FUSES[1], d = (hs.dn | 0) * 2.5;
-    return [Math.max(8, f[0] - d), Math.max(12, f[1] - d)];
+    const seconds=[15,20,30][hs.cfg.bomb.fuse] || 20;
+    return [seconds,seconds];
   }
   const BOMB = {
     pre: () => 4,
@@ -401,13 +407,13 @@
     },
     act(hs, pid, a, ros) {
       if (hs.ph !== 'play' || pid !== hs.bh) return;
-      if (a[1] === 'th') return throwBomb(hs, ros, pid, +a[2], +a[3]);
+      if (a[1] === 'th') return throwBomb(hs, ros, pid, +a[2], +a[3], a[4]);
       if (a[1] === 'z') { if (hs.bs) { hs.bs = 0; hs.bp = 0; hs._.bc = .4; ev(hs, ['bz', pid]); } return; }
       if (a[1] !== 't' || hs._.bc > 0 || hs.bs) return;
       const tgt = a[2], q = hs.pl[tgt];
       if (!q || q.al !== 1 || tgt === pid || (tgt === hs._.lf && hs._.lft > 0)) return;
       const wa = where(hs, ros, pid), wb = where(hs, ros, tgt);
-      if (wa && wb && d2(wa, wb) > 3.2 * 3.2) return;
+      if (!wa || !wb || d2(wa, wb) > 3.2 * 3.2 || Math.abs(wa[1]-wb[1])>2 || !sight(wa,wb)) return;
       pass(hs, pid, tgt, ros);
     },
     tick() { },
@@ -418,6 +424,7 @@
         hs._.gap -= dt;
         if (hs._.gap <= 0) {
           hs.bh = alive[Math.floor(Math.random() * alive.length)];
+          hs._.lf=''; hs._.lft=0;
           const f = hs.nf = fuseRange(hs);
           hs.bt = rand(f[0], f[1]); hs._.bc = 1;
           ev(hs, ['b', hs.bh]);
@@ -478,7 +485,7 @@
             ai.fetch = 0;
             steer(b, ai, best[1][0], best[1][2], 6.7, dt, false, best[1][1]);
             ai.thr = (ai.thr === undefined ? rand(1, 3) : ai.thr) - dt;
-            if (bd < 1.5 * 1.5 && hs._.bc <= 0) pass(hs, id, best[0], ros);
+            if (bd < 1.5 * 1.5 && hs._.bc <= 0 && sight([b.x,b.y,b.z],best[1])) pass(hs, id, best[0], ros);
             else if (ai.thr <= 0 && bd > 3.5 * 3.5 && bd < 11 * 11 && hs._.bc <= 0 && E.los([b.x, b.y + 1.5, b.z], [best[1][0], best[1][1] + 1.2, best[1][2]])) {
               ai.thr = rand(2.5, 6);
               if (Math.random() < .55) {
@@ -512,17 +519,25 @@
     ev(hs, ['kb', to, Math.round(dx * 100) / 100, Math.round(dz * 100) / 100]);
   }
   const KB_SPEED = 11, KB_HOP = 4; // 11 m/s for the 0.36 s hop: about 4 m
-  // the holder throws the bomb flat along where they face; power 0..1 comes from holding to charge.
+  // the holder aims the bomb with camera yaw and pitch; power 0..1 comes from holding to charge.
   // it bounces off floors and walls, rolls to a stop, and passes to whoever it hits
-  function throwBomb(hs, ros, pid, yaw, power) {
-    if (hs.bs || hs._.bc > 0 || !isFinite(yaw) || !isFinite(power)) return;
+  H.throwVelocity = (yaw,power,pitch) => {
+    const angle=Math.max(-.9,Math.min(.95,pitch))+.12;
+    const speed=12+13*Math.max(.15,Math.min(1,power)), sp=speed*Math.cos(angle);
+    return [-Math.sin(yaw)*sp,speed*Math.sin(angle),-Math.cos(yaw)*sp];
+  };
+  function throwBomb(hs, ros, pid, yaw, power, pitch=0) {
+    // The handoff cooldown blocks direct passes. A new carrier can aim and
+    // throw immediately, with the previous carrier still immune to a return.
+    if (hs.bs || !Number.isFinite(yaw) || !Number.isFinite(power)) return;
     const w = where(hs, ros, pid);
     if (!w) return;
-    power = Math.max(.15, Math.min(1, power));
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), sp = 7 + 15 * power;
+    if (!Number.isFinite(pitch)) return;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    hs._.roll=0;
     hs.bs = 1;
     hs.bp = [w[0] + fx * .5, w[1] + 1.2, w[2] + fz * .5];
-    hs._.bv = [fx * sp, 1.2 + 1.6 * power, fz * sp];
+    hs._.bv = H.throwVelocity(yaw,power,pitch);
     hs._.bft = 0; hs._.bc = .5;
     ev(hs, ['th', pid]);
   }
@@ -537,7 +552,7 @@
     }
     const v = hs._.bv || [0, 0, 0], T3 = window.THREE;
     hs._.bft = (hs._.bft || 0) + dt;
-    const steps = 4, R = .18;
+    const steps = Math.max(4,Math.ceil(dt*100)), R = .18;
     for (let k = 0; k < steps; k++) {
       const h = dt / steps;
       if (!hs._.roll) v[1] -= 22 * h;
@@ -546,10 +561,10 @@
       const fast = Math.hypot(v[0], v[2]) > 2.5 || Math.abs(v[1]) > 2.5;
       for (const id in hs.pl) {
         const q = hs.pl[id];
-        if (q.al !== 1 || (id === hs.bh && hs._.bft < .6)) continue;
+        if (q.al !== 1 || (id === hs._.lf && hs._.lft > 0) || (id === hs.bh && hs._.bft < .6)) continue;
         const w = where(hs, ros, id);
         if (!w) continue;
-        if ((w[0] - nx) ** 2 + (w[2] - nz) ** 2 < .6 * .6 && ny > w[1] - .3 && ny < w[1] + 2) {
+        if ((w[0] - nx) ** 2 + (w[2] - nz) ** 2 < .8 * .8 && ny > w[1] - .3 && ny < w[1] + 2.15 && E.los(p,[w[0],w[1]+1,w[2]])) {
           if (id === hs.bh) { hs.bs = 0; hs.bp = 0; hs._.roll = 0; ev(hs, ['bk', id]); return; }
           if (fast) { hs._.roll = 0; pass(hs, hs.bh, id, ros); return; }
         }
@@ -610,8 +625,9 @@
       const ks = W.def.killerSpawn[Math.floor(Math.random() * W.def.killerSpawn.length)];
       hs.pl[killer].sp = [ks[0], ks[1], 0];
       if (hs.bots[killer]) { const b = hs.bots[killer]; b.x = ks[0]; b.z = ks[1]; b.y = 0; b.yaw = 0; }
-      hs.need = Math.max(2, Math.min(4, surv.length + 1));
-      hs.fz = shuffle(W.def.fuseSpots).slice(0, hs.need + 1).map(s => ({ x: s[0], z: s[1], c: '', in: 0 }));
+      hs.need = Math.min(4,Math.max(2,surv.length));
+      for (const id of ids) { delete hs.pl[id].task; delete hs.pl[id].revives; }
+      hs.fz = shuffle(W.def.fuseSpots).slice(0, hs.need + 1).map(s => ({ x:s[0],z:s[1],progress:0,in:0 }));
       hs.gate = 0;
     },
     act(hs, pid, a, ros) {
@@ -623,43 +639,70 @@
         const tgt = a[2], q = hs.pl[tgt];
         if (!q || q.t !== 's' || q.al !== 1) return;
         const wt = where(hs, ros, tgt);
-        if (w && wt && d2(w, wt) > 3.3 * 3.3) return;
+        if (!w || !wt || q.down || q.guard>0 || Math.abs(w[1]-wt[1])>2 || d2(w,wt)>2.9**2 || !sight(w,wt)) return;
         killSurvivor(hs, ros, tgt, pid);
-      } else if (a[1] === 'f' && p.t === 's') {
-        const f = hs.fz[+a[2]];
-        if (!f || f.in || f.c || hs.fz.some(x => x.c === pid)) return;
-        if (w && d2(w, [f.x, 0, f.z]) > 3.2 * 3.2) return;
-        f.c = pid;
-        ev(hs, ['q', pid]);
-      } else if (a[1] === 'g' && p.t === 's') install(hs, pid, w);
+      } else if (p.t==='s' && !p.down && (a[1]==='repair'||a[1]==='rescue')) {
+        p.task=[a[1],a[2]];
+      }
     },
     tick(hs, ros, dt) {
       hs._.kc -= dt;
-      if (hs.ph === 'play') spotted(hs, ros, dt);
-      for (const f of hs.fz) {
-        if (!f.c) continue;
-        const q = hs.pl[f.c], w = where(hs, ros, f.c);
-        if (!q || q.al !== 1 || !w) { f.c = ''; continue; }
-        f.x = Math.round(w[0] * 10) / 10; f.z = Math.round(w[2] * 10) / 10;
+      if (hs.ph!=='play') return;
+      spotted(hs, ros, dt);
+      const helped=new Set();
+      for (const id of aliveIds(hs)) {
+        const p=hs.pl[id], w=where(hs,ros,id);
+        if (!w || p.t!=='s') continue;
+        if (p.guard>0) p.guard=Math.max(0,r2(p.guard-dt));
+        if (p.down) {
+          p.down=r2(p.down-dt);
+          if (p.down<=0) eliminate(hs,ros,id,p.by);
+          continue;
+        }
+        if (!p.task) continue;
+        const [kind,key]=p.task;
+        if (kind==='rescue') {
+          const q=hs.pl[key], v=where(hs,ros,key);
+          if (!q?.down || q.al!==1 || !v || d2(w,v)>2.5**2 || !sight(w,v) || Math.abs(w[1]-v[1])>1.8) { delete p.task; continue; }
+          if (helped.has(key)) continue;
+          helped.add(key); q.help=r2((q.help||0)+dt);
+          if (q.help>=4) {
+            q.down=q.help=0; q.hp=50; q.guard=4; q.revives=1;
+            p.sc++; delete p.task; ev(hs,['saved',key,id]);
+          }
+        } else {
+          const f=hs.fz[key];
+          if (!Number.isInteger(key) || !f || f.in || hs.gate || Math.hypot(w[0]-f.x,w[2]-f.z)>2.6 || Math.abs(w[1])>1.8 || !sight(w,[f.x,0,f.z])) { delete p.task; continue; }
+          f.progress=Math.min(12,r2(f.progress+dt));
+          if (f.progress>=12) {
+            f.in=1; delete p.task; p.sc++; ev(hs,['f',id,key]);
+            if (hs.fz.filter(x=>x.in).length>=hs.need) { hs.gate=1; ev(hs,['g']); }
+          }
+        }
       }
+      for (const [id,p] of Object.entries(hs.pl)) if (p.down && !helped.has(id)) p.help=0;
       if (hs.gate && hs.ph === 'play') {
         const ez = E.world().def.exitZ;
         for (const id in hs.pl) {
           const q = hs.pl[id];
           if (q.t !== 's' || q.al !== 1) continue;
           const w = where(hs, ros, id);
-          if (w && w[2] < ez) { q.al = 2; q.sc += 2; ev(hs, ['e', id]); }
+          if (!q.down && w && w[2] < ez) { q.al = 2; q.sc += 2; ev(hs, ['e', id]); }
         }
       }
     },
-    check(hs) {
+    check(hs,ros) {
       let alive = 0, out = 0;
       for (const id in hs.pl) { const q = hs.pl[id]; if (q.t === 's') { if (q.al === 1) alive++; else if (q.al === 2) out++; } }
+      if (!aliveIds(hs).some(id=>hs.pl[id].t==='k')) return end(hs,'s');
+      if (alive && !aliveIds(hs).some(id=>hs.pl[id].t==='s' && !hs.pl[id].down)) {
+        for (const id of aliveIds(hs)) if (hs.pl[id].down) eliminate(hs,ros,id,hs.pl[id].by);
+        alive=0;
+      }
       if (alive === 0 || hs.rem <= 0) end(hs, out > 0 ? 's' : 'k');
     },
     bots(hs, ros, dt) {
       const W = E.world();
-      const gen = W.def.gen;
       for (const id in hs.bots) {
         const b = hs.bots[id], p = hs.pl[id];
         if (!p || p.al !== 1) continue;
@@ -670,7 +713,7 @@
           let best = null, bd = 18 * 18;
           for (const tid in hs.pl) {
             const q = hs.pl[tid];
-            if (q.t !== 's' || q.al !== 1) continue;
+            if (q.t !== 's' || q.al !== 1 || q.down || q.guard>0) continue;
             const w = where(hs, ros, tid);
             if (!w) continue;
             const dd = d2(w, [b.x, 0, b.z]);
@@ -678,10 +721,11 @@
           }
           if (best) {
             steer(b, ai, best[1][0], best[1][2], 5.3, dt, false, best[1][1]);
-            if (bd < 1.7 * 1.7 && hs._.kc <= 0) killSurvivor(hs, ros, best[0], id);
+            if (bd < 1.7 * 1.7 && hs._.kc <= 0) SL.act(hs,id,[0,'k',best[0]],ros);
           } else wander(b, ai, dt, 4.4);
           continue;
         }
+        if (p.down) { b.fb=-1; idle(b,dt); continue; }
         // survivor bot
         let kw = null;
         for (const tid in hs.pl) if (hs.pl[tid].t === 'k' && hs.pl[tid].al === 1) kw = where(hs, ros, tid);
@@ -692,14 +736,17 @@
           steer(b, ai, b.x + dx / l * 5, b.z + dz / l * 5, 6.2, dt);
           continue;
         }
-        const mine = hs.fz.find(f => f.c === id);
-        if (hs.gate) steer(b, ai, W.def.gate ? W.def.gate[0] || 0 : 0, W.def.exitZ - 2.5, 4.4, dt, false, 0);
-        else if (mine) { steer(b, ai, gen[0], gen[1] + 1.2, 4.4, dt, false, 0); if (d2([b.x, 0, b.z], [gen[0], 0, gen[1]]) < 2.8 * 2.8) install(hs, id, [b.x, 0, b.z]); }
+        const target=aliveIds(hs).find(k=>hs.pl[k].down);
+        const v=target && where(hs,ros,target);
+        if (v) {
+          if (Math.hypot(v[0]-b.x,v[2]-b.z)<2 && sight([b.x,b.y,b.z],v)) { p.task=['rescue',target]; idle(b,dt); }
+          else steer(b,ai,v[0],v[2],4.7,dt,false,v[1]);
+        } else if (hs.gate) steer(b,ai,W.def.gate?.[0]||0,W.def.exitZ-2.5,5,dt,false,0);
         else {
-          let tf = -1, fd = 1e9;
-          hs.fz.forEach((f, i) => { if (f.in || f.c) return; const dd = d2([f.x, 0, f.z], [b.x, 0, b.z]); if (dd < fd) { fd = dd; tf = i; } });
-          if (tf >= 0) { const f = hs.fz[tf]; steer(b, ai, f.x, f.z, 4.4, dt, false, 0); if (fd < 1.4 * 1.4) { f.c = id; ev(hs, ['q', id]); } }
-          else wander(b, ai, dt, 3.5);
+          const dist=f=>Math.hypot(f.x-b.x,f.z-b.z);
+          const f=hs.fz.filter(f=>!f.in).sort((a,c)=>dist(a)-dist(c))[0];
+          if (f && dist(f)<2 && sight([b.x,b.y,b.z],[f.x,0,f.z])) { p.task=['repair',hs.fz.indexOf(f)]; idle(b,dt); }
+          else if (f) steer(b,ai,f.x,f.z,4.4,dt,false,0);
         }
       }
     },
@@ -742,27 +789,23 @@
   }
   function killSurvivor(hs, ros, tgt, by) {
     const q = hs.pl[tgt];
-    q.al = 0;
-    hs._.kc = 1.2;
+    hs._.kc=1.8; delete q.task;
+    if (q.hp>50) {
+      q.hp=50; q.guard=2; ev(hs,['wound',tgt]); return;
+    }
+    if (q.revives) return eliminate(hs,ros,tgt,by);
+    q.down=35; q.by=by; q.hp=0; q.help=0; ev(hs,['down',tgt]);
+  }
+  function eliminate(hs,ros,tgt,by) {
+    const q=hs.pl[tgt]; q.al=0; q.down=0;
     if (hs.pl[by]) hs.pl[by].sc++;
     const w = where(hs, ros, tgt) || [0, 0, 0];
-    for (const f of hs.fz) if (f.c === tgt) { f.c = ''; f.x = Math.round(w[0] * 10) / 10; f.z = Math.round(w[2] * 10) / 10; }
     ev(hs, ['k', tgt, by, w[0], w[1], w[2]]);
-  }
-  function install(hs, pid, w) {
-    const f = hs.fz.find(x => x.c === pid);
-    if (!f) return;
-    const g = E.world().def.gen;
-    if (w && d2(w, [g[0], 0, g[1]]) > 3.6 * 3.6) return;
-    f.c = ''; f.in = 1; f.x = g[0]; f.z = g[1];
-    if (hs.pl[pid]) hs.pl[pid].sc++;
-    ev(hs, ['f', pid]);
-    if (hs.fz.filter(x => x.in).length >= hs.need && !hs.gate) { hs.gate = 1; ev(hs, ['g']); }
   }
 
   // ---------- Murder ----------
   const CODE_N = 12;
-  const CLUES = 10, CLUE_NEED = 5, GUN_CD = 2.9, KNIFE_SPEED = 24, KNIFE_G = 12, KNIFE_BACK = 25;
+  const CLUES = 2, CLUE_NEED = 7, GUN_CD = 2.9, KNIFE_SPEED = 24, KNIFE_G = 12, KNIFE_BACK = 25;
   const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
   // a clue somewhere on a walkable floor: [x, z, y]
   function addClue(hs) {
@@ -778,32 +821,33 @@
     play: hs => hs.cfg.mur.time,
     rounds: hs => hs.cfg.mur.rounds,
     assign(hs, ids) {
-      const n = ids.length;
-      const killer = hs.order[(hs.rd - 1) % n];
+      const killer = shuffle(ids)[0];
       const others = shuffle(ids.filter(id => id !== killer));
       const names = shuffle([...Array(CODE_N).keys()]);
-      ids.forEach((id, i) => { const p = hs.pl[id]; p.t = id === killer ? 'm' : 'i'; p.cn = names[i % CODE_N]; p.gn = 0; p.lo = 0; p.nb = 0; });
+      ids.forEach((id, i) => { const p = hs.pl[id]; p.t = id === killer ? 'm' : 'i'; p.cn = names[i % CODE_N]; if (id===killer) p.hidden=1; p.gn = 0; p.lo = 0; p.nb = 0; });
       if (others.length) hs.pl[others[0]].gn = 1;
       const spots = []; const r = Math.random;
       for (let i = 0; i < ids.length; i++) spots.push(E.freeSpot(r, .45));
       spawnAll(hs, ids, spots, false);
       hs.lt = []; hs.gd = []; hs.bd = []; hs.kf = 0; hs._.kn = null;
       for (let i = 0; i < CLUES; i++) addClue(hs);
-      hs._.lootT = 10;
+      hs._.lootT = 32;
     },
     act(hs, pid, a, ros) {
       const p = hs.pl[pid];
       if (!p || p.al !== 1 || hs.ph !== 'play') return;
       const w = where(hs, ros, pid);
       if (a[1] === 'k' && p.t === 'm') {
-        // no stabbing while the knife is out
+        if (p.hidden) return;
         if (hs._.kc > 0 || hs.kf) return;
         const tgt = a[2], q = hs.pl[tgt];
         if (!q || q.al !== 1 || tgt === pid) return;
         const wt = where(hs, ros, tgt);
         if (w && wt && d2(w, wt) > 3.2 * 3.2) return;
         murKill(hs, ros, tgt, pid, 'k');
-      } else if (a[1] === 'kt' && p.t === 'm') {
+      } else if (a[1]==='hideKnife' && p.t==='m' && !hs.kf) {
+        p.hidden=p.hidden?0:1;
+      } else if (a[1] === 'kt' && p.t === 'm' && !p.hidden) {
         if (hs._.kc > 0 || hs.kf) return;
         throwKnife(hs, ros, pid, +a[2], +a[3]);
       } else if (a[1] === 'dg' && p.t === 'm') {
@@ -822,7 +866,7 @@
     tick(hs, ros, dt) {
       hs._.kc -= dt;
       for (const id in hs._.gcd) hs._.gcd[id] -= dt;
-      const down = v => Math.max(0, Math.round((v - dt) * 10) / 10);
+      const down = v => Math.max(0,r2(v-dt));
       for (const id in hs.pl) {
         const q = hs.pl[id];
         if (q.nb > 0) q.nb = down(q.nb);
@@ -832,23 +876,23 @@
       for (const g of hs.gd) if (g[4] > 0) g[4] = down(g[4]);
       if (hs.ph !== 'play') return;
       // clues come back slowly
-      hs._.lootT -= dt;
-      if (hs._.lootT <= 0) { hs._.lootT = 9; if (hs.lt.length < CLUES) addClue(hs); }
+      hs._.lootT = (hs._.lootT ?? 32) - dt;
+      if (hs._.lootT <= 0) { hs._.lootT = 32; if (hs.lt.length < CLUES) addClue(hs); }
       if (hs.kf || hs._.kn) flyKnife(hs, ros, dt);
       for (const id in hs.pl) {
         const q = hs.pl[id];
         if (q.al !== 1) continue;
         const w = where(hs, ros, id);
         if (!w) continue;
-        // bystanders pick up clues; five of them give a revolver (or a point if you already have one)
-        if (q.t === 'i') for (let i = hs.lt.length - 1; i >= 0; i--) {
+        // Everyone can collect clues. Only unarmed bystanders receive revolvers.
+        for (let i = hs.lt.length - 1; i >= 0; i--) {
           const l = hs.lt[i];
           if ((l[0] - w[0]) ** 2 + (l[1] - w[2]) ** 2 > 1.2 * 1.2 || Math.abs(w[1] - (l[2] || 0)) > 1.6) continue;
           hs.lt.splice(i, 1);
           q.lo = (q.lo | 0) + 1;
           if (q.lo >= CLUE_NEED) {
             q.lo = 0;
-            if (!q.gn) { q.gn = 1; hs._.gcd[id] = 0; ev(hs, ['lb', id]); } else { q.sc++; ev(hs, ['lp', id]); }
+            if (q.t === 'i' && !q.gn) { q.gn = 1; hs._.gcd[id] = 0; ev(hs, ['lb', id]); } else { q.sc++; ev(hs, ['lp', id]); }
           } else ev(hs, ['lo', id]);
         }
         // pick up a dropped revolver (not the murderer, and not someone who just threw it away by shooting an innocent)
@@ -893,9 +937,10 @@
             if (dd >= bd) continue;
             let seen = 0;
             for (const oid in hs.pl) { if (oid === id || oid === tid || hs.pl[oid].al !== 1) continue; const o = where(hs, ros, oid); if (o && d2(o, w) < 10 * 10 && E.los([o[0], o[1] + 1.5, o[2]], [w[0], w[1] + 1.2, w[2]])) { seen = 1; break; } }
-            if (seen && dd > 2.2 * 2.2) continue;
+            if (seen && hs.rem > 30 && !p.br) continue;
             bd = dd; best = [tid, w];
           }
+          p.hidden=best && bd<2.4**2 ? 0 : 1;
           if (best) {
             const w = best[1];
             ai.thr = (ai.thr === undefined ? rand(2, 5) : ai.thr) - dt;
@@ -912,7 +957,11 @@
             }
             steer(b, ai, w[0], w[2], 5.2, dt, false, w[1]);
             if (bd < 1.8 * 1.8 && hs._.kc <= 0) { ai.k = (ai.k || 0) + dt; if (ai.k > .35) { ai.k = 0; murKill(hs, ros, best[0], id, 'k'); if (Math.random() < .5) ai.dg = .6; } }
-          } else wander(b, ai, dt, 3.4, 4);
+          } else {
+            const clue=hs.lt.find(([x,z])=>Math.hypot(x-b.x,z-b.z)<16);
+            if (clue) steer(b,ai,clue[0],clue[1],3.4,dt,false,clue[2]);
+            else wander(b,ai,dt,3.4,4);
+          }
           continue;
         }
         const sf = p.sl > 0 ? .6 : 1; // slowed after shooting an innocent
@@ -958,14 +1007,15 @@
         m.sc++;
         // a kill ends a disguise, and the murderer drips blood for a while
         if (m.rc !== undefined) { m.cn = m.rc; delete m.rc; }
-        m.br = 10;
+        m.br = 4;
       }
       // everyone who saw it now knows
       const bw = where(hs, ros, by);
       if (bw) for (const id in hs.pl) {
         if (id === by || hs.pl[id].al !== 1) continue;
         const o = where(hs, ros, id);
-        if (o && d2(o, bw) < 20 * 20 && E.los([o[0], o[1] + 1.5, o[2]], [bw[0], bw[1] + 1.2, bw[2]])) hs._.known[id] = by;
+        if (o && d2(o,bw)<16**2 && sight(o,bw) && sight(o,w) &&
+            (bw[0]-o[0])*-Math.sin(o[3])+(bw[2]-o[2])*-Math.cos(o[3])>0) hs._.known[id] = by;
       }
     }
     ev(hs, ['k', tgt, by, w[0], w[1], w[2], how]);
@@ -1103,7 +1153,7 @@
     tick(hs, ros, dt) {
       const W = E.world(), def = W.def, traps = def.traps || [];
       const ta = {};
-      for (const k in hs._.ta) { hs._.ta[k] += dt; if (hs._.ta[k] < 6) ta[k] = Math.round(hs._.ta[k] * 10) / 10; }
+      for (const k in hs._.ta) { hs._.ta[k] += dt; if (hs._.ta[k] < 6) ta[k] = r2(hs._.ta[k]); }
       hs.ta = ta;
       for (const id in hs._.gcd) hs._.gcd[id] -= dt;
       if (hs.ph !== 'play') return;
@@ -1111,7 +1161,7 @@
       for (const id in hs.pl) if (hs.pl[id].t === 'd') death = id;
       const fn = hs.fn;
       if (fn) {
-        fn.t = Math.max(0, Math.round((fn.t - dt) * 10) / 10);
+        fn.t = Math.max(0, r2(fn.t-dt));
         if (fn.st === 'choose' && fn.t <= 0) startFinale(hs, ros, Math.floor(Math.random() * 4));
         if (fn.st === 'duel') return; // everyone else is watching
       }
@@ -1127,7 +1177,7 @@
           if (tr && hs._.ta[k] < E.TRAP_TIME && E.trapKills(tr, hs._.ta[k], w[0], w[1], w[2])) { hit = true; break; }
         }
         if (hit) { drKill(hs, ros, id, death, w, 'trap'); continue; }
-        if (w[2] > def.finishZ) {
+        if (w[2] > def.finishZ && def.finishZ-q.sp[1] <= 11*(hs.cfg.dr.time-hs.rem)+1) {
           if (!hs.fn) {
             // the first one in picks the finale (the room holds them while they choose)
             q.sc += 2;
@@ -1368,6 +1418,14 @@
       ai.bs = 'pause'; ai.tm = rand(.4, 1.5);
       return;
     }
+    if (st === 'job') {
+      const [x,z,y]=ai.goal;
+      if (Math.hypot(n.x-x,n.z-z)<1.4 && Math.abs(n.y-y)<1 && sight([n.x,n.y,n.z],[x,y,z])) {
+        n.mv=0; idle(n,dt); ai.station=(ai.station||0)+dt;
+      } else { n.mv=1; steer(n,ai,x,z,2.5,dt,false,y); ai.station=0; }
+      if (ai.station>=3.5 || ai.tm<=0) { ai.bs='pause'; ai.tm=1; ai.station=0; }
+      return;
+    }
     if (st === 'goseat') {
       const S = ai.seat;
       if (!S || ai.tm <= 0) { if (S) delete hs._.seatUse[S.k]; ai.seat = null; ai.bs = 'pause'; ai.tm = rand(.5, 2); return; }
@@ -1400,6 +1458,13 @@
   function pickNext(hs, n, ai) {
     const r = Math.random();
     n.po = 0;
+    if (hs.jobs && hs.ph==='play' && Math.random()<.34) {
+      const p=hs.pl[ai.player];
+      const jobs=hs.jobs.filter((_,i)=>!(p?.done & (1<<i)));
+      if (jobs.length) {
+        ai.goal=shuffle(jobs)[0]; ai.bs='job'; ai.tm=35; ai.pr=0; return;
+      }
+    }
     // a walk goes somewhere within about 12 m, so the crowd keeps changing what it does
     const near = () => { const x = n.x, z = n.z; const q = E.freeSpot(Math.random, .4, [x - 12, x + 12, z - 12, z + 12]); return q && (q[0] || q[1]) ? q : E.freeSpot(Math.random, .4); };
     if (r < .27) { ai.bs = 'walk'; ai.goal = near(); ai.pr = 0; ai.tm = rand(6, 12); return; }
@@ -1457,6 +1522,41 @@
     }
     return false;
   }
+  // Jobs use wall-clock countdowns so a time bonus never advances a pending report.
+  H.jobs=['Sort mail','Stock shelves','Scan tickets','Trip alarm'];
+  function workShift(hs,ros,dt) {
+    if (!hs.jobs || hs.ph!=='play') return;
+    for (const a of hs.reports) {
+      const waiting=a[3]>0;
+      a[3]=r2(a[3]-dt);
+      if (waiting && a[3]<=0) ev(hs,['report',a[4]]);
+    }
+    hs.reports=hs.reports.filter(a=>a[3]>-8);
+    for (const id of aliveIds(hs)) {
+      const p=hs.pl[id], w=where(hs,ros,id);
+      if (p.t!=='h' || !w) continue;
+      if (p.done===(1<<hs.jobs.length)-1) continue;
+      p.due=r2(p.due-dt);
+      const i=hs.jobs.findIndex(([x,z,y],j)=>!(p.done & (1<<j)) &&
+        Math.hypot(x-w[0],z-w[2])<1.7 && Math.abs(y-w[1])<1 && sight(w,[x,y,z]));
+      if (p.job!==i) { p.job=i; p.work=0; }
+      if (i>=0) p.work=r2(p.work+dt);
+      if (p.work<3) {
+        if (p.due<=0) {
+          hs.reports.push([r1(w[0]),r1(w[2]),r1(w[1]),0,-1]);
+          ev(hs,['report',-1]);
+          p.due=20;
+        }
+        continue;
+      }
+      p.done|=1<<i; p.work=0; p.job=-1; p.due=55;
+      const loud=i===3, cut=Math.min(Math.ceil(hs.rem),loud?20:8);
+      hs.rem=Math.max(0,hs.rem-cut);
+      hs.reports.push([...hs.jobs[i],loud?0:10,i]);
+      if (loud) ev(hs,['report',i]);
+      ev(hs,['work',id,i,cut]);
+    }
+  }
   const GW = {
     pre: hs => hs.cfg.gw.blind,
     play: hs => hs.cfg.gw.time,
@@ -1472,6 +1572,16 @@
       const spots = hiders.map(() => E.freeSpot(Math.random, .45));
       spawnAll(hs, hiders, spots.length ? spots : W.spawns, false);
       spawnAll(hs, seekers, W.spawns, true);
+      hs.jobs=[]; hs.reports=[];
+      for (let j=0;j<4;j++) {
+        let spot;
+        for (let tries=0;tries<30;tries++) {
+          spot=E.freeSpot(Math.random,.55).map(r2);
+          if (hs.jobs.every(([x,z])=>Math.hypot(x-spot[0],z-spot[1])>9)) break;
+        }
+        hs.jobs.push([spot[0],spot[1],spot[2]||0]);
+      }
+      for (const id of ids) Object.assign(hs.pl[id],{done:0,job:-1,work:0,due:55});
       const count = Math.max(16, Math.min(24, 12 + hiders.length * 2));
       hs._.npc = []; hs._.seatUse = {}; hs._.dcn = 0; hs.sm = [];
       for (let i = 0; i < count; i++) {
@@ -1495,6 +1605,7 @@
       for (const id in hs._.gcd) hs._.gcd[id] -= dt;
       for (const id in hs._.ab) { const c = hs._.ab[id]; for (let i = 0; i < 4; i++) c[i] -= dt; }
       for (const id in hs.pl) { const q = hs.pl[id]; if (q.st > 0) q.st = Math.max(0, Math.round((q.st - dt) * 100) / 100); }
+      workShift(hs,ros,dt);
       for (const c of hs.sm) c[3] -= dt;
       hs.sm = hs.sm.filter(c => c[3] > 0);
       for (let i = hs._.npc.length - 1; i >= 0; i--) {
@@ -1546,13 +1657,16 @@
               }
             }
           }
+          ai.player=id;
           npcStep(hs, b, ai, dt, ai.burst > 0 ? 1.8 : 1);
           continue;
         }
         b.po = 0;
         if (hs.ph !== 'play') continue;
         const stun = p.st > 0;
-        wander(b, ai, dt, stun ? 1.8 : 3.6, 2);
+        const report=hs.reports?.filter(a=>a[3]<=0).sort((a,b)=>b[3]-a[3])[0];
+        if (report && !stun) steer(b,ai,report[0],report[1],4.4,dt,false,report[2]);
+        else wander(b, ai, dt, stun ? 1.8 : 3.6, 2);
         if (stun) continue;
         ai.shoot = (ai.shoot === undefined ? rand(2, 5) : ai.shoot) - dt;
         if (ai.shoot > 0) continue;
@@ -1620,7 +1734,7 @@
         p.penalty = 0;
       }
       spawnAll(hs,ids,E.world().spawns,false);
-      for (let i=0; i<ids.length+3; i++) hs.gd.push(E.freeSpot(Math.random,.5).map(r2));
+      for (let i=0; i<Math.max(1,Math.floor(ids.length/3)); i++) hs.gd.push(E.freeSpot(Math.random,.5).map(r2));
     },
     act(hs,id,a,ros) {
       const p=hs.pl[id], w=where(hs,ros,id);
@@ -1662,7 +1776,8 @@
       // Witnesses react to visible attacks, never to a hidden team flag alone.
       for (const bot in hs.bots) {
         const o=where(hs,ros,bot);
-        if (bot===victim || (d2(o,w)<400 && sight(o,w) && sight(o,v) && hs._.known[bot]!==victim))
+        if (bot===victim || (d2(o,w)<400 &&
+            (w[0]-o[0])*-Math.sin(o[3])+(w[2]-o[2])*-Math.cos(o[3])>0 && sight(o,w) && sight(o,v) && hs._.known[bot]!==victim))
           hs._.known[bot]=id;
       }
       const head=!knife && Number.isFinite(a[5]) && a[5]>v[1]+1.48;
@@ -1703,7 +1818,7 @@
         if (!p.gn) TTT.act(hs,id,[0,'take'],ros);
         if (p.lo && !p.br) TTT.act(hs,id,[0,'buy',0],ros);
         const body=hs.bd.find(q=>!q[4] && Math.hypot(q[1]-b.x,q[2]-b.z,q[3]-b.y)<2);
-        if (body && p.t!=='t') TTT.act(hs,id,[0,'inspect',body[0]],ros);
+        if (body) TTT.act(hs,id,[0,'inspect',body[0]],ros);
         let target, pos, best=32**2;
         for (const k of aliveIds(hs)) {
           if (k===id || (p.t==='t' ? hs.pl[k].t==='t' : hs._.known[id]!==k)) continue;
@@ -1712,13 +1827,13 @@
         }
         // Look for a quieter opening before starting a public firefight.
         if (target && p.t==='t' && !ai.exposed && !hs._.known[id] &&
-            hs.cfg.ttt.time-hs.rem < 25) {
+            hs.rem > 30) {
           const watched = aliveIds(hs).some(k => {
             if (k===target || hs.pl[k].t==='t') return false;
             const o=where(hs,ros,k);
             return o && d2(o,w)<400 && sight(o,w) && sight(o,pos);
           });
-          if (watched) target=null;
+          if (watched || hs.cfg.ttt.time-hs.rem < (ai.cover ??= rand(6,14))) target=null;
         }
         if (!target) { ai.delay=rand(.7,1.6); wander(b,ai,dt,3.7,1); continue; }
         b.yaw=Math.atan2(b.x-pos[0],b.z-pos[2]);
