@@ -13,7 +13,7 @@ function load(file, hooks = '') {
 }
 load('maps');
 load('maps2');
-load('core', 'LM.setWorld = w => world = w;');
+load('core', 'LM.rotBox=rotBox; LM.setWorld = w => world = w;');
 load('modes', 'LM.runBot = runBot;');
 const LM = window.LM;
 assert.ok(LM.H.startLocked('dr','r'));
@@ -25,8 +25,37 @@ function testWorld(name) {
   const col=def.boxes.filter(b=>b[7]!==1).map(([x,y,z,w,h,d])=>({
     minx:x-w/2,maxx:x+w/2,miny:y,maxy:y+h,minz:z-d/2,maxz:z+d/2
   }));
+  if (['foundry','shift','farm','camp'].includes(name)) {
+    for (const [type,x,z,rot,y=0] of def.props) {
+      const info=LM.E.propInfo(type);
+      const [a,b,c,d]=LM.rotBox(info,rot||0);
+      col.push({minx:x+a,maxx:x+b,minz:z+c,maxz:z+d,miny:y,maxy:y+info.maxy});
+    }
+  }
   LM.setWorld({def,col,bounds:def.bounds,props:[]});
   return def;
+}
+{
+  testWorld('bakery');
+  for (const sign of [-1,1]) {
+    const p={x:0,y:0,z:sign*4,hvx:0,hvz:0,vy:0,og:true};
+    for(let i=0;i<120;i++) LM.E.pmove(p,0,-sign,7,1/60,.35,1.8,{jump:i===22?7.1:0,cap:7});
+    assert.ok(p.z*sign>=.38 && p.z*sign<.5,'cannot jump the centre stripe');
+  }
+}
+for (const name of ['foundry','shift']) {
+  const def=testWorld(name);
+  for (const [x,z,y=0] of def.spawns) assert.ok(LM.E.navOk(x,z,y),name+' spawn '+[x,z,y]);
+  for (const [x,z,tx,tz,y] of def.climbs) assert.ok(LM.E.path(x,z,tx,tz,0,y),name+' stairs '+[x,z]);
+}
+for (const name of LM.MAP_MODES.slash) {
+  const def=testWorld(name);
+  assert.equal(def.gates.length,2);
+  for (const [x,,z] of def.gates) assert.ok(LM.E.path(0,2,x,z+Math.sign(z)*4,0,0),name+' gate '+z);
+  for (const [x,z,y] of def.fuseSpots) if (y) {
+    assert.ok(LM.E.navOk(x,z,y),name+' station floor '+[x,z,y]);
+    assert.ok(LM.E.path(0,2,x,z,0,y),name+' upper route '+[x,z,y]);
+  }
 }
 for (const name of LM.MAP_MODES.bomb) {
   const def=testWorld(name);

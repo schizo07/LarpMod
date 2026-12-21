@@ -1069,14 +1069,46 @@
       theme:{bg:0xb3d7ef,sky:style===2?[0x41397b,0xff907a,0x563974]:[0x286cb0,0xd3ecff,0x7ea6ad],
         fog:[0xc6dcf1,35,95],hemi:[0xffffff,0x919fb1,1],sun:[0xffe5be,.85,[12,18,7]],floor:'concrete'}};
   }
-  const NEW = { switchyard:()=>chase(0),court:()=>chase(1),gym:()=>chase(2), mall, school, depot, ship, castle, tideway:()=>basin(false), gorge:()=>basin(true),
+  // Pastry Park. The stripe is a movement barrier only, so pies cross freely.
+  function bakery() {
+    const boxes=[], spawns=[], cream=0xffefd2, dark=0x33293c;
+    const box=(x,y,z,w,h,d,c,flag=1)=>boxes.push([x,y,z,w,h,d,c,flag,'wood']);
+    box(0,-.25,0,16,.25,22,0xdfa861,0);
+    box(0,0,0,16,9,.08,0,2);
+    box(0,.018,0,16,.012,.19,cream);
+    for (const sign of [-1,1]) {
+      const color=sign>0?0xe44948:0x2075d4;
+      box(0,.002,sign*5.55,16,.01,10.85,sign>0?0xc55b4c:0x3978aa);
+      for (const z of [1.4,7.6,10.35]) box(0,.016,sign*z,15,.01,.09,cream);
+      box(0,0,11.15*sign,16.6,1.1,.3,dark,0);
+      box(0,1.1,11.15*sign,16.6,7,.3,dark,2);
+      box(8.15*sign,0,0,.3,1.1,22,dark,0);
+      box(8.15*sign,1.1,0,.3,7,22,dark,2);
+      box(7.5*sign,.016,0,.09,.01,21,cream);
+      for (let i=-7;i<=7;i++) {
+        box(i,0,sign*12.5,.98,4,.5,i%2?cream:color);
+        box(i,4,sign*12,.98,.28,2.4,i%2?cream:color);
+        box(i,3.7,sign*10.9,.98,.3,.16,i%2?cream:color);
+      }
+      for(let i=0;i<4;i++) {
+        box(sign*(9+i),0,0,1,1.2+i*.65,22,dark);
+        for(let j=-9;j<=9;j++) box(sign*(9+i),1.2+i*.65,j,.8,.4,.84,(j+i)%3?color:cream);
+      }
+      for(let i=0;i<8;i++) spawns.push([(i-3.5)*1.8,sign*7]);
+    }
+    return {title:'Pastry Park',boxes,spawns,props:[],bounds:[-8,8,-11,11],
+      theme:{bg:0xffdcab,sky:[0x419be8,0xffdeb0,0xff9175],fog:[0xffdfbb,35,85],
+        hemi:[0xfff8ee,0x96829a,1],sun:[0xffe0b0,.85,[6,16,4]],floor:'wood'}};
+  }
+  const NEW = { bakery, switchyard:()=>chase(0),court:()=>chase(1),gym:()=>chase(2), mall, school, depot, ship, castle, tideway:()=>basin(false), gorge:()=>basin(true),
     scrapyard: () => bin('Scrapworks', false, 8, 18), crusher: () => bin('Midnight Transfer', true, 10, 14) };
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
   const add = (mode, keys) => { LM.MAP_MODES[mode] = LM.MAP_MODES[mode] || []; for (const k of keys) if (!LM.MAP_MODES[mode].includes(k)) LM.MAP_MODES[mode].push(k); };
   add('ttt', ['office','house','manor','mall','school','ship','depot','castle']);
+  add('dodge',['bakery']);
   add('trash', ['scrapyard','crusher']);
   add('flood',['tideway','gorge']);
   add('ph', ['school']); add('mur', ['mall', 'school']); add('gw', ['mall', 'depot', 'ship', 'castle']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship']);
-  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', tideway:'Tideway Docks', gorge:'Copper Gorge', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
+  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { bakery:'Pastry Park', switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', tideway:'Tideway Docks', gorge:'Copper Gorge', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

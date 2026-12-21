@@ -10,7 +10,7 @@ LM.E = {
   propInfo:LM.E.propInfo,
   loadMap(key) {
     // TTT uses a clear test floor. Trash and Flood use the actual arena dimensions.
-    const def = ['trash','flood','dr','slash','bomb'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
+    const def = ['trash','flood','dr','slash','bomb','dodge'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
     world = { def, props:[], spawns: def.spawns || [[0,0],[4,0],[0,4],[4,4]] };
   },
   world: () => world,
@@ -108,6 +108,71 @@ function round(mode, n, map) {
   for (let i=0;i<40;i++) step();
   assert.ok(hs._.ai[t].exposed, 'traitor eventually attacks even in a crowd');
 }
+function court(n=2) {
+  const game=round('dodge',n,'bakery'), {hs,ros,act,step,role}=game;
+  for (const [id,r] of ros) {
+    const [x,z,yaw]=hs.pl[id].sp;
+    assert.ok(z*Math.cos(yaw)>0);
+    r.p=[x,0,z,yaw,0];
+  }
+  const red=role('red'), blue=role('blue');
+  act(red,'pie',0,0);
+  assert.equal(hs.pies.length,0,'no throws before the whistle');
+  hs.rem=0; step();
+  return {...game,red,blue};
+}
+{
+  const {hs,ros,red,blue,act,step}=court();
+  act(red,'pie',Math.PI,0);
+  assert.equal(hs.pies.length,0,'face the opposing team');
+  act(red,'pie',0,0); act(red,'pie',0,0);
+  assert.equal(hs.pies.length,1,'reload enforced');
+  const migrated=H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
+  for(let i=0;i<10;i++) {step(); H.tick(migrated,ros,.05);}
+  assert.equal(hs.win,'red'); assert.equal(migrated.win,'red');
+  assert.equal(hs.pl[blue].al,0);
+  assert.equal(hs.pl[red].sc,2);
+}
+{
+  const {hs,red,blue,act,step}=court();
+  act(red,'pie',0,0);
+  for(let i=0;i<6;i++) step();
+  act(blue,'catch');
+  for(let i=0;i<4;i++) step();
+  assert.equal(hs.win,'blue','timed catch eliminates thrower');
+  assert.equal(hs.pl[blue].sc,2);
+}
+{
+  const {hs,red,blue,act,step}=court();
+  act(blue,'catch'); act(red,'pie',0,0);
+  for(let i=0;i<7;i++) step();
+  act(blue,'catch'); step(); step();
+  assert.equal(hs.win,'red','early catch cannot be spammed');
+}
+{
+  const {hs,red,blue,ros,step}=court();
+  for(const id of [red,blue]) ros.get(id).a.l=[[++ros.get(id).a.n,'pie',ros.get(id).p[3],0]];
+  for(let i=0;i<12;i++) step();
+  assert.equal(hs.win,'draw','simultaneous hits');
+}
+{
+  const {hs,ros,red,act,step}=court(4);
+  const blue=Object.keys(hs.pl).find(id=>hs.pl[id].t==='blue' && ros.get(id).p[0]===ros.get(red).p[0]);
+  const teammate=Object.keys(hs.pl).find(id=>id!==red && hs.pl[id].t==='red');
+  ros.get(teammate).p=[ros.get(red).p[0],0,4,0,0];
+  act(red,'pie',0,0);
+  for(let i=0;i<12;i++) step();
+  assert.equal(hs.pl[teammate].al,1);
+  assert.equal(hs.pl[blue].al,0);
+  hs.rem=0; step(); assert.equal(hs.win,'red');
+}
+{
+  const {hs,step}=court(5);
+  const team=()=>Object.keys(hs.pl).filter(id=>hs.pl[id].t==='blue');
+  const first=team(); assert.equal(first.length,2);
+  hs.rem=0; step(); hs.rem=0; step();
+  assert.notDeepEqual(team(),first);
+}
 for (const key of H.mapsFor('trash')) {
   const bin=LM.MAPS[key]().bin;
   for (const eye of [7,7.6,8.2]) {
@@ -127,6 +192,8 @@ for (const key of H.mapsFor('trash')) {
     act(boss,'throw',i,Math.PI,pitch);
     act(boss,'throw',i,Math.PI,pitch);
     assert.equal(hs.junk.length,1);
+    assert.equal(hs.cfg.trash.time,60);
+    assert.ok((8-H.junk[i][3])/hs.junk[0][7]<.55,'fast mid-bin landing');
     assert.equal(hs.stock[i],H.junk[i][4]-1);
     for (let k=0;k<40 && hs.ph==='play';k++) step();
     assert.equal(hs.win,'boss',key+' '+H.junk[i][0]);
@@ -218,10 +285,33 @@ for (const key of H.mapsFor('trash')) {
   assert.deepEqual(hs.nf,[20,20]);
   hs.rem=0; step(); hs.bh='p0'; hs.bt=15; hs._.bc=0; hs._.roll=1;
   ros.get('p1').p=[0,0,-8,0,0];
+  const view=H.bombView(), held=H.pub(hs);
+  view.launch(held,ros.get('p0').p,0,1,0,0);
+  assert.deepEqual(view.frame(held,0),[0,1.2,-.5]);
+  const early=view.frame(held,.1);
+  assert.ok(early[2]<-2,'release moves before host confirmation');
   act('p0','th',0,1,0);
   assert.equal(hs._.roll,0);
+  const snapshot=H.pub(hs), saved=JSON.stringify(snapshot);
+  const confirmed=view.frame(snapshot,.12);
+  assert.ok(confirmed[2]<early[2] && confirmed[2]>early[2]-.55,'late acknowledgement keeps forward motion');
+  assert.equal(view.pending,false);
+  const remote=H.bombView();
+  let last=remote.frame(snapshot,0);
+  for(let i=1;i<=6;i++) {
+    const next=remote.frame(snapshot,i/120);
+    assert.ok(next[2]<last[2],'remote throw moves between host ticks');
+    last=next;
+  }
+  assert.deepEqual(remote.frame(snapshot,.4),remote.frame(snapshot,.8),'prediction stops on stalled connection');
+  assert.equal(JSON.stringify(snapshot),saved,'rendering leaves network state untouched');
+  const migrated=JSON.parse(saved), velocity=migrated.bv.slice(0,3);
+  assert.deepEqual(H.fix(migrated)._.bv,velocity);
   for(let i=0;i<8;i++) step();
   assert.equal(hs.bh,'p1','level throw tags target');
+  assert.equal(view.frame(H.pub(hs),.5),null,'tag clears prediction');
+  view.launch(held,ros.get('p0').p,0,1,0,1);
+  assert.equal(view.frame(held,1.7),null,'unconfirmed throw expires');
   assert.ok(hs._.bc>0,'direct pass cooldown still active');
   act('p1','th',0,1,.5);
   assert.ok(hs.bp[1]>1.7,'looking up lobs the bomb');
@@ -235,11 +325,55 @@ for (const key of H.mapsFor('trash')) {
   hs.rem-=30; step();
   assert.equal(hs.fn.w,id);
 }
+{
+  const original=LM.E.freeSpot;
+  let i=0;
+  LM.E.freeSpot=()=>[4*(1+(i++ % 12)),5,i%2?3.3:0];
+  const {hs,ros,step}=round('mur',5,'foundry');
+  LM.E.freeSpot=original;
+  assert.equal(hs.lt.length,9);
+  assert.equal(new Set(hs.lt.map(l=>l[2])).size,2);
+  const id=Object.keys(hs.pl).find(id=>hs.pl[id].t==='i' && !hs.pl[id].gn);
+  hs.rem=0; step();
+  for(let n=0;n<7;n++){
+    const [x,z,y]=hs.lt[0];
+    ros.get(id).p=[x,y,z,0,0]; step();
+  }
+  assert.equal(hs.pl[id].gn,1);
+  assert.equal(hs.lt.length,2);
+}
+{
+  const {hs,ros,step,act}=round('slash',4,'shift');
+  hs.rem=0; step();
+  const owner=name=>Object.keys(hs.pl).find(id=>hs.pl[id].power===name);
+  const medic=owner('Mend'), runner=owner('Burst'), tech=owner('Focus');
+  act(medic,'power'); assert.equal(hs.pl[medic].cooldown,0);
+  hs.pl[medic].hp=50; act(medic,'power'); assert.equal(hs.pl[medic].hp,100);
+  act(runner,'power'); assert.ok(hs.pl[runner].active>0);
+  const f=hs.fz[0];
+  ros.get(tech).p=[f.x,f.y,f.z,0,0];
+  act(tech,'power'); act(tech,'repair',0);
+  for(let i=0;i<120;i++) step();
+  assert.equal(f.in,1);
+  assert.equal(hs.pl[runner].active,0);
+}
 for (const map of H.mapsFor('slash')) {
   const {hs,ros,step,act,role}=round('slash',3,map);
   const killer=role('k'), [a,b]=[...ros.keys()].filter(id=>id!==killer);
   const wait=seconds=>{for(let i=0;i<seconds*20;i++) step();};
   hs.rem=0; step();
+  assert.notEqual(hs.pl[a].power,hs.pl[b].power);
+  assert.ok(['Rush','Shroud','Sense'].includes(hs.pl[killer].power));
+  act(killer,'power');
+  const left=hs.pl[killer].cooldown;
+  act(killer,'power');
+  assert.ok(left>0 && hs.pl[killer].cooldown<left,'cannot refresh power early');
+  const upper=hs.fz[0];
+  assert.ok(upper.y>0);
+  ros.get(a).p=[upper.x,0,upper.z,0,0];
+  act(a,'repair',0);
+  assert.equal(upper.progress,0,'no repairs through floors');
+  ros.get(a).p=[0,0,0,0,0];
   act(killer,'k',a);
   assert.equal(hs.pl[a].hp,50);
   wait(2); act(killer,'k',a);
@@ -250,15 +384,19 @@ for (const map of H.mapsFor('slash')) {
   for(let i=0;i<hs.need;i++) {
     const f=hs.fz[i];
     for(const id of [a,b]) {
-      ros.get(id).p=[f.x,0,f.z,0,0];
+      ros.get(id).p=[f.x,f.y,f.z,0,0];
       act(id,'repair',i);
     }
     wait(6);
     assert.equal(f.in,1,'cooperative repairs');
   }
   assert.equal(hs.gate,1);
-  for(const id of [a,b]) ros.get(id).p=[0,0,world.def.exitZ-1,0,0];
+  ros.get(a).p=[5,0,world.def.exitZ-1,0,0];
+  step(); assert.equal(hs.pl[a].al,1,'must cross inside the lane');
+  ros.get(a).p=[0,0,world.def.exitZ-1,0,0];
+  ros.get(b).p=[0,0,1-world.def.exitZ,0,0];
   step(); assert.equal(hs.win,'s');
+  for (const id of [a,b]) assert.equal(hs.pl[id].al,2);
   const duel=round('slash',2,map);
   duel.hs.rem=0; duel.step();
   for(let i=0;i<2;i++) { duel.act(duel.role('k'),'k',duel.role('s')); duel.step(2.1); }
@@ -318,4 +456,4 @@ for (const key of H.mapsFor('flood')) {
   assert.equal(timed.hs.pl.p1.sc,5,'strongest deck wins on timeout');
 }
 assert.equal(new Set(ranges).size,2,'Flood arenas have distinct shooting distances');
-console.log('Passed Slasher, Murder, TTT, Blend In, Bomb Tag, Deathrun, Trash Compactor and Flood checks.');
+console.log('Passed Slasher, Murder, TTT, Blend In, Bomb Tag, Dodgeball, Deathrun, Trash Compactor and Flood checks.');

@@ -36,10 +36,10 @@
         'Everyone else: keep your distance and use the crates and the stage to dodge.'],
     },
     slash: {
-      blurb: 'Repair the power stations, rescue downed teammates and escape through the north gate before the Slasher catches you.',
-      how: ['<b>Repair</b> — Follow the arrow. Tap Repair or press E once and stay nearby for 12 seconds. Work together to go faster. Progress stays if you flee.',
+      blurb: 'Repair the power stations, rescue downed teammates and escape through either gate before the Slasher catches you.',
+      how: ['Everyone draws a random power each round. Press Q or tap its name to activate it.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E once and stay nearby for 12 seconds. Work together to go faster. Progress stays if you flee.',
         '<b>Survive</b> — Sprint with Shift and switch your light with F. The first hit gives a short escape burst. The next knocks you down. A teammate can rescue you once in 4 seconds before you bleed out.',
-        '<b>Slasher</b> — Track survivors with Sense (Q). Strike at close range and guard unfinished stations. Stop everyone from escaping before time runs out.'],
+        '<b>Slasher</b> — Patrol the generators and strike at close range. Stop everyone from escaping before time runs out.'],
     },
     mur: {
       blurb: 'One knife, one revolver and a room full of alibis. Collect seven clues to arm yourself.',
@@ -65,6 +65,12 @@
       how: ['<b>Build</b> with 14 credits. Tap a material and a square to fit it. Tap the same part again for a refund. Your starter raft launches automatically when the clock runs out.',
         '<b>Fight</b> with a rifle. Aim at enemy rafts and hold Shoot. Yellow outlines mark your target. Green strips show the strength of your own deck.',
         'Move onto a surviving panel if yours breaks. Water drains health. Earn a point per broken panel and five for winning. The strongest remaining raft wins at timeout.'],
+    },
+    dodge: {
+      blurb: 'Red versus Blue. Dodge cream pies or catch one to knock out the thrower.',
+      how: ['Stay on your half. Click or tap Throw to send a pie across the stripe. Aim ahead of moving players. Each pie takes 1.15 seconds to reload.',
+        'Press F or tap Catch just before impact. A catch knocks out the thrower and reloads your pie. Miss and your glove takes 2.5 seconds to recover.',
+        'One hit puts you out. Eliminate the other team or have more players standing when time runs out. Each knockout and team win earns a point.'],
     },
     trash: {
       blurb: 'Trash Compactor. One player gets the loading deck. Everyone else gets a very close look at the junk.',
@@ -92,7 +98,7 @@
     screen: 'home', net: null, netKind: 'connecting', solo: false, code: '', host: false, hj: 0, hs: null,
     st: null, stAt: 0, hostPid: '', lastHostSeen: 0, joinedAt: 0, jAt: 0, ros: new Map(),
     name: clean(store.get('lm-name') || '') || '', evSeen: -1, myRd: -1, act: { s: rid(6), n: 0, l: [] }, fxSeen: {},
-    me: { x: 0, y: 0, z: 0, vy: 0, og: true, yaw: 0, pitch: 0, m: '', r: 0, rlock: false, fl: true, ammo: 30, w: 0, ammoW: [30, 45, 6], reload: 0, cool: 0, stam: 1, sprint: false, swing: 0, tauntCd: 0, useCd: 0, senseCd: 0, senseOn: 0, stabCd: 0, hvx: 0, hvz: 0, crouch: false, bat: 1, flDead: false, sit: 0, seat: null, ab: [0, 0, 0, 0], burst: 0 },
+    me: { x: 0, y: 0, z: 0, vy: 0, og: true, yaw: 0, pitch: 0, m: '', r: 0, rlock: false, fl: true, ammo: 30, w: 0, ammoW: [30, 45, 6], reload: 0, cool: 0, stam: 1, sprint: false, swing: 0, tauntCd: 0, useCd: 0, stabCd: 0, hvx: 0, hvz: 0, crouch: false, bat: 1, flDead: false, sit: 0, seat: null, ab: [0, 0, 0, 0], burst: 0 },
     specMode: 0, dcam: null, feet: {}, punch: 0, punchR: 0,
     chat: { n: 0, l: [] }, chatSeen: {}, chatLog: [], chatOpen: false,
     specIdx: 0, specId: '', lastPub: 0, msgUntil: 0, feed: [], board: false, menu: false, autoRun: store.get('lm-autoRun') !== false, sens: store.get('lm-sens') || 1, hb: 0, beep: 0,
@@ -445,7 +451,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, hidden:q.hidden,down:q.down,guard:q.guard,task:q.task,help:q.help,revives:q.revives,by:q.by,done:q.done, job:q.job, work:q.work, due:q.due }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, reload:q.reload,catching:q.catching,glove:q.glove,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,task:q.task,help:q.help,revives:q.revives,by:q.by,done:q.done, job:q.job, work:q.work, due:q.due }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -498,7 +504,7 @@
       G.myRd = s.rd;
       const m = G.me;
       if (Array.isArray(me.sp)) { m.x = me.sp[0]; m.z = me.sp[1]; m.yaw = me.sp[2] || 0; }
-      m.y = Array.isArray(me.sp) && me.sp.length > 3 ? me.sp[3] : 0; m.vy = 0; m.pitch = 0; m.ammo = 30; m.w = 0; m.ammoW = [30, 45, 6]; G.camSnap = true; G.recall = 0; G.charge = 0; m.reload = 0; m.stam = 1; m.fl = true; m.bat = 1; m.flDead = false; m.sit = 0; m.seat = null; m.ab = [0, 0, 0, 0]; m.burst = 0; G.abSel = 0; m.tauntCd = 0; m.useCd = 0; G.spotPulse = 0; G.glow = null; m.senseCd = 0; m.senseOn = 0; m.r = m.yaw; m.rlock = false;
+      m.y = Array.isArray(me.sp) && me.sp.length > 3 ? me.sp[3] : 0; m.vy = 0; m.pitch = 0; m.ammo = 30; m.w = 0; m.ammoW = [30, 45, 6]; G.camSnap = true; G.recall = 0; G.charge = 0; m.reload = 0; m.stam = 1; m.fl = true; m.bat = 1; m.flDead = false; m.sit = 0; m.seat = null; m.ab = [0, 0, 0, 0]; m.burst = 0; G.abSel = 0; m.tauntCd = 0; m.useCd = 0; G.spotPulse = 0; G.glow = null; m.r = m.yaw; m.rlock = false;
       m.m = me.t === 'p' ? 'smallbox' : '';
       m.buffer = m.grace = m.hvx = m.hvz = 0; m.crouch = false; G.dcam = null; G.free = null; G.punch = G.punchR = 0; G.hpSeen = undefined;
       G.specId = ''; G.kbT = 0; clearPrints();
@@ -602,11 +608,12 @@
     else if (k === 'go') {
       SND.play('go', .66);
       if (s.mode === 'ph') say(mine && mine.t === 'h' ? 'Go find them!' : 'The hunters are coming', mine && mine.t === 'h' ? 'Shooting furniture costs you health' : 'Stay still and blend in');
-      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Tap Sense to see them through walls' : 'Follow the arrow. Start repairs and stay close.');
+      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Guard the generators and hunt survivors' : 'Search for amber lamps on generators. Start repairs and stay close.');
       if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
       if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Inspect bodies and watch for witnesses. Survive until time runs out.');
       if (s.mode === 'flood') say('Water rising!', 'Aim at the enemy decks', 1600);
+      if (s.mode==='dodge') say('Dodge!',IN.touch?'Throw or time a catch':'Click to throw. F to catch.');
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
       if (s.mode === 'gw') say(mine && mine.t === 's' ? 'Find the hiders' : 'The seekers can see now', mine && mine.t === 's' ? 'Each townsperson you hit costs 10 health and stuns you' : 'Stand at a job for 3 seconds. Red jobs alert seekers instantly.');
     } else if (k==='report' && mine?.t==='s' && mine.al===1) {
@@ -649,6 +656,7 @@
       if (s.mode === 'mur') line = how === 'g' ? codeOf(by) + ' shot ' + codeOf(vic) : how === 'ww' ? 'The sheriff ' + codeOf(vic) + ' shot an innocent and died' : codeOf(vic) + ' was killed';
       else if (s.mode === 'dr') line = how === 'fall' ? plName(vic) + ' fell' : how === 'trap' || !by ? plName(vic) + ' was caught by a trap' : plName(by) + ' won the duel against ' + plName(vic);
       else if (s.mode === 'gw') line = how === 'npc' ? plName(vic) + ' shot too many townsfolk' : plName(by) + ' found ' + plName(vic);
+      else if (s.mode==='dodge') { line=plName(by)+(how==='catch'?' caught a pie from ':' pied ')+plName(vic); SND.play('thud',.65); }
       else if (s.mode === 'flood') line = plName(vic)+' sank';
       else line = by ? plName(by) + ' got ' + plName(vic) : plName(vic) + ' shot too much furniture';
       if (s.mode !== 'mur' && s.mode !== 'ttt') feed(line); // Murder keeps deaths secret, like the original
@@ -658,6 +666,7 @@
         else if (s.mode === 'dr') say(how === 'fall' ? 'You fell' : how === 'trap' || !by ? 'A trap got you' : 'You lost the duel', 'You can watch the others now');
         else if (s.mode === 'ttt') say('You were killed', 'Living players cannot see spectator chat');
         else if (s.mode === 'flood') say('Overboard!', 'Your raft went under');
+        else if (s.mode==='dodge') say(how==='catch'?'They caught your pie!':'Splattered!', 'Watch your team');
         else if (s.mode === 'trash') say('Crushed!', 'Watch the remaining victims');
         else if (s.mode === 'gw') say(how === 'npc' ? 'Out of health' : 'You were found!', 'You can watch the others now');
         else say('You were caught', 'You can watch the others now');
@@ -738,10 +747,14 @@
     else if (k==='saved') feed(plName(e[3])+' rescued '+plName(e[2]));
     else if (k==='f') {
       const f=s.fz?.[e[3]];
-      if (f) SND.at('install',f.x,1,f.z,1,'gen');
+      if (f) SND.at('install',f.x,f.y+1,f.z,1,'gen');
       feed(plName(e[2])+' restored a station');
     }
-    else if (k === 'g') { const gd = E.world() && E.world().def.gate; SND.play('gate', .35); if (gd) SND.at('gate', gd[0], gd[1] + 2, gd[2], 1, 'gate'); say('The gate is open!', mine && mine.t === 'k' ? 'Stop them reaching the north gate' : 'Run to the north gate'); }
+    else if (k==='power') {
+      if (e[2]===pid) { SND.play('sense',.65); toast(e[3]+' activated'); }
+      else if (e[3]==='Sense' && mine?.t==='s' && mine.al===1) { SND.play('sense',.7); toast('The Slasher can see you for 4s'); }
+    }
+    else if (k==='g') { SND.play('gate',.5); say('Both gates are open!',mine?.t==='k'?'Intercept the survivors':'Escape through either gate'); }
     else if (k === 'e') { feed(plName(e[2]) + (s.mode === 'dr' ? ' reached the finish' : ' escaped')); if (e[2] === pid) say(s.mode === 'dr' ? 'You made it!' : 'You escaped!', 'Nice running'); }
     else if (k === 'th') { const p = posOf(e[2]); if (e[2] !== pid) snd3('swing', up(p, 1.3), 1, 'th' + e[2]); }
     else if (k === 'bl') { if (e[2] === pid) say('You missed', IN.touch ? 'Pick the bomb up, or hold Recall' : 'Pick the bomb up, or hold R to call it back', 2600); }
@@ -829,9 +842,13 @@
     const s = G.st;
     if (s.mode === 'ph') say(t === 'h' ? 'You are a Hunter' : 'You are a Prop', t === 'h' ? 'Wait while the props hide' : 'Look at something and tap Disguise, then hide');
     else if (s.mode === 'bomb') say('Bomb Tag', 'Round ' + s.rd + ': stay away from the bomb' + (Array.isArray(s.nf) ? ' · fuse ' + Math.round(s.nf[0]) + ' s' : ''));
-    else if (s.mode === 'slash') say(t === 'k' ? 'You are the Slasher' : 'You are a Survivor', t === 'k' ? 'Wait in the dark' : 'Repair stations together. Rescue teammates. Escape north.');
+    else if (s.mode === 'slash') {
+      const name=meP()?.power;
+      say(t==='k'?'You are the Slasher':'You are a Survivor',H.slashPowers[name]?name+' - '+H.slashPowers[name].info:'Find the generators');
+    }
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
     else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
+    else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Stay on your half. One hit puts you out.');
     else if (s.mode === 'trash') say(t === 'boss' ? 'You are the Trashman' : 'You are in the bin', t === 'boss' ? 'Aim down at the floor and throw' : 'Stay clear of the falling junk');
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Seeker' : 'You are a Hider', t === 's' ? 'Wait while the hiders blend in' : 'Stand at a job for 3 seconds once the seekers are released');
   }
@@ -854,6 +871,7 @@
     }
     else if (s.mode === 'dr') { title = w === 'r' ? 'Runners win' : 'Death wins'; good = mine && ((w === 'r' && mine.t === 'r') || (w === 'd' && mine.t === 'd')); }
     else if (s.mode === 'flood') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Draw'; good=id===pid; }
+    else if (s.mode==='dodge') { title=w==='draw'?'Draw':w==='red'?'Red wins':'Blue wins'; good=mine?.t===w; }
     else if (s.mode === 'trash') { title = w === 'boss' ? 'Trashman wins' : 'Victims win'; good = mine?.t === w; }
     else if (s.mode === 'ttt') {
       good = mine?.t && (mine.t === 't') === (w === 't');
@@ -864,7 +882,7 @@
     else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Seekers win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
     else { title = w === 's' ? 'Survivors escaped' : 'The slasher wins'; good = mine && ((w === 's' && mine.t === 's') || (w === 'k' && mine.t === 'k')); }
     endSound(good);
-    say(title, follow, 6500);
+    say(title, follow, s.mode==='dodge'?2800:6500);
   }
 
   // ---------- local player ----------
@@ -873,7 +891,7 @@
     const s = G.st;
     const run = G.me.sprint;
     if (mode === 'bomb') return (s && s.bh === pid ? 6.9 : 6.0) * (run ? 1.38 : 1);
-    if (mode === 'slash') { if (t === 'k') return 5.7; if (meP()?.down) return 1.1; if (meP()?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
+    if (mode === 'slash') { const p=meP(); if (t === 'k') return p.active && p.power==='Rush'?8.6:5.7; if (p.active && p.power==='Burst') return 9; if (meP()?.down) return 1.1; if (meP()?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
     if (mode === 'mur') { const me = meP(); return (run ? 7.2 : 5.0) * (me && me.sl > 0 ? .6 : 1); }
     if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return (t === 'd' ? 6.5 : 5.6) * (run ? 1.32 : 1); }
     if (mode === 'gw') { const me = meP(); if (t === 's') return (run ? 7.0 : 5.0) * (me && me.st > 0 ? .45 : 1); return (run ? 5.5 : 2.6) * (G.me.burst > 0 ? 1.8 : 1); }
@@ -952,13 +970,19 @@
     // your own footsteps (quiet, 2D)
     feet(G.feet.me || (G.feet.me = {}), dt, m.x, m.y, m.z, Math.hypot(m.hvx, m.hvz), m.og, { own: true, crouch: m.crouch, vy: m.vy, vol: t === 'p' ? .6 : 1 });
     // timers
-    m.cool -= dt; m.tauntCd -= dt; m.useCd -= dt; m.senseCd -= dt; m.senseOn -= dt; m.stabCd -= dt; m.swing = Math.max(0, m.swing - dt * 3);
+    m.cool -= dt; m.tauntCd -= dt; m.useCd -= dt; m.stabCd -= dt; m.swing = Math.max(0, m.swing - dt * 3);
     m.burst = Math.max(0, (m.burst || 0) - dt);
     if (m.ab) for (let i = 0; i < 4; i++) m.ab[i] -= dt;
     if (mode === 'slash' && t === 's') battery(dt);
     if (m.reload > 0) { m.reload -= dt; if (m.reload <= 0) m.ammo = mode === 'ph' && t === 'h' ? WEAPONS[m.w].mag : mode === 'ttt' && !me.gn ? 12 : mode === 'dr' ? 6 : 30; }
     // actions
     const live = s.ph === 'play' || (s.ph === 'pre' && !frozen());
+    if (mode==='slash' && s.ph==='play' && !me.down &&
+        (IN.edge.q || (t==='k'?IN.edge.b:IN.edge.c))) {
+      if (me.cooldown>0) toastNo(me.power+' ready in '+Math.ceil(me.cooldown)+'s');
+      else if (me.power==='Mend' && (me.hp!==50 || me.guard>0)) toastNo('Mend after the injury burst ends');
+      else pushAct(['power']);
+    }
     if (mode === 'ph' && t === 'h') {
       // switch weapons: 1 2 3, the mouse wheel, F or the Switch button
       let want = IN.pick !== undefined ? IN.pick : IN.edge.b ? (m.w + 1) % 3 : IN.wheel ? (m.w + IN.wheel + 3) % 3 : m.w;
@@ -995,7 +1019,7 @@
       const mine = s.bh === pid && s.ph === 'play';
       // Touch keeps Pass and Throw separate. Desktop click still picks by range.
       const pass = IN.touch && IN.edge.b;
-      if ((IN.edge.a || IN.edge.throwBomb || pass) && mine && !s.bs && !G.charge && m.useCd <= 0) {
+      if ((IN.edge.a || IN.edge.throwBomb || pass) && mine && !s.bs && !bombView.pending && !G.charge && m.useCd <= 0) {
         const tg = !IN.edge.throwBomb && bombTarget();
         if (tg) { m.useCd = .45; m.swing = 1; pushAct(['t', tg]); }
         else if (IN.edge.throwBomb || IN.edge.a) { G.charge = .001; G.chargeT = performance.now(); }
@@ -1007,7 +1031,11 @@
         else if (IN.fire) G.charge = Math.max(.001, Math.min(1, (performance.now() - G.chargeT) / 650));
         else {
           const pw = Math.max(.15, G.charge); G.charge = 0; m.useCd = .45; m.swing = 1;
-          pushAct(['th', Math.round(m.yaw * 1000) / 1000, Math.round(pw * 100) / 100, Math.round(m.pitch*1000)/1000]); SND.play('swing', .4 + pw * .4);
+          const aim = [Math.round(m.yaw * 1000) / 1000, Math.round(pw * 100) / 100, Math.round(m.pitch*1000)/1000];
+          bombView.launch(s,myP(),...aim,performance.now()/1000);
+          pushAct(['th',...aim]);
+          if (G.host) netStep(true);
+          SND.play('swing', .4 + pw * .4);
         }
       }
       // hold R (or Recall) to call a thrown bomb back
@@ -1069,12 +1097,23 @@
         E.fx('tracer',muzzle.toArray(),end);
         if (--m.ammo<=0) { m.reload=1.6; SND.play('reload'); }
       }
+    } else if (mode==='dodge' && s.ph==='play') {
+      if (IN.edge.b && !me.glove && me.reload<=.95 && m.useCd<=0) {
+        pushAct(['catch']); m.useCd=.32;
+        if (G.host) netStep(true);
+      } else if (IN.edge.a && !me.reload && !me.catching && m.useCd<=0) {
+        if (Math.cos(m.yaw)*(t==='red'?1:-1)<=0) toastNo('Face the other team');
+        else {
+          pushAct(['pie',m.yaw,m.pitch]); m.swing=1; m.useCd=.2; SND.play('swing',.75);
+          if (G.host) netStep(true);
+        }
+      }
     } else if (mode === 'trash' && t === 'boss') {
       if (IN.edge.b || IN.wheel) { G.choice = (G.choice + (IN.wheel < 0 ? -1 : 1) + H.junk.length) % H.junk.length; IN.wheel = 0; }
       if (IN.edge.a && s.ph === 'play' && !s.cool) {
         if (Math.cos(m.yaw) >= 0) toastNo('Face the bin');
         else if (!s.stock[G.choice]) toastNo('Out of stock. Switch props');
-        else pushAct(['throw',G.choice,m.yaw,m.pitch]);
+        else { pushAct(['throw',G.choice,m.yaw,m.pitch]); if (G.host) netStep(true); }
       }
     } else if (mode === 'dr') {
       const fn = s.fn && typeof s.fn === 'object' ? s.fn : null;
@@ -1112,10 +1151,6 @@
         const tg = nearestAhead(2.3, 1.05, (v) => v.pl && v.pl.t === 's' && v.pl.al === 1);
         if (tg) pushAct(['k', tg]); else { pushAct(['w']); }
         SND.play('swing', .7);
-      }
-      if (IN.edge.q || IN.edge.b) {
-        if (m.senseCd <= 0 && s.ph === 'play') { m.senseCd = 30; m.senseOn = 4; SND.play('sense', .8); pushAct(['r']); }
-        else if (s.ph === 'play') toastNo('Sense is ready in ' + Math.ceil(m.senseCd) + ' s');
       }
     } else if (mode === 'slash' && t === 's') {
       if (IN.edge.b) {
@@ -1273,16 +1308,13 @@
     for (const [id,v] of views) if (s.pl[id]?.down && v.vis &&
       Math.hypot(v.cur.x-m.x,v.cur.z-m.z,v.cur.y-m.y)<2.4) return ['rescue',id];
     if (s.gate) return null;
-    const i=s.fz.findIndex(f=>!f.in && Math.hypot(f.x-m.x,f.z-m.z)<2.5 && Math.abs(m.y)<1.8);
+    const i=s.fz.findIndex(f=>!f.in && Math.hypot(f.x-m.x,f.z-m.z)<2.5 && Math.abs(m.y-f.y)<1.8);
     return i>=0?['repair',i]:null;
   }
-  function escapeGuide(s,me,m) {
-    if (me.down) return 'Down · '+Math.ceil(me.down)+'s · Rescue '+Math.floor(me.help*25)+'%';
-    const dist=f=>Math.hypot(f.x-m.x,f.z-m.z);
-    const target=s.gate?{x:E.world().def.gate[0],z:E.world().def.exitZ}:s.fz.filter(f=>!f.in).sort((a,b)=>dist(a)-dist(b))[0];
-    const status=me.hp<100?'Injured · ':'';
-    if (!target) return status;
-    return status+(s.gate?'Exit':'Station '+Math.floor(target.progress/12*100)+'%')+' '+bearing(target.x-m.x,target.z-m.z)+' '+Math.round(dist(target))+'m';
+  function survivorStatus(s,me) {
+    if (me.down) return 'Down '+Math.ceil(me.down)+'s - Rescue '+Math.floor(me.help*25)+'%';
+    if (me.task?.[0]==='repair' && s.fz[me.task[1]]) return 'Repairing '+Math.floor(s.fz[me.task[1]].progress/12*100)+'%';
+    return me.hp<100?'Injured':'Healthy';
   }
   function nearestAhead(range, cone, ok) {
     const m = G.me;
@@ -1364,6 +1396,10 @@
   }
   function charLook(e, pl, s) {
     const md = s.mode, sk = e.id.charCodeAt(1) || 0;
+    if (md==='dodge') {
+      const color=pl.t==='red'?0xff4039:0x229aff;
+      return {key:pl.t,color,opts:{skin:sk,hat:color}};
+    }
     if (md === 'gw' && pl.t === 'h') { const L = npcLook(pl.sk | 0); return { key: 'g' + (pl.sk | 0), color: L.color, opts: L.opts }; }
     if (md === 'gw' && pl.t === 's') return { key: 'cop', color: 0x2b4c8c, opts: { outfit: 'cop', skin: sk } };
     if (md === 'mur') { const c = pl.cn | 0; return { key: 'm' + c, color: COLORS[c % 10], opts: { skin: c, hat: -1, hair: c % 5 } }; }
@@ -1495,6 +1531,7 @@
   }
 
   function clearViews() {
+    bombView.reset();
     clearFlood();
     clearRoundItems();
     G.feet = {};
@@ -1607,6 +1644,10 @@
       }
       // name tag
       let tagText = e.name, tagCol = hex(COLORS[e.cl] || 0xffffff);
+      if (s.mode==='dodge') {
+        tagCol=pl.t==='red'?'#ff786a':'#65caff';
+        tagText=(pl.catching?'CATCH':pl.t==='red'?'RED':'BLUE')+' / '+e.name;
+      }
       if (s.mode === 'ttt') {
         if (pl.t === 'd') { tagText = 'D · ' + e.name; tagCol = '#55c9ff'; }
         else if (pl.t === 't' && me?.t === 't') { tagText = 'T · ' + e.name; tagCol = '#ff544f'; }
@@ -1634,7 +1675,7 @@
       }
       const rescue=night && me?.t==='s' && pl.down;
       // slasher's sense: a mark you can see through walls
-      const marked = rescue || (night && me && me.t === 'k' && G.me.senseOn > 0 && pl.t === 's');
+      const marked = rescue || (night && me && me.t === 'k' && me.power==='Sense' && me.active>0 && pl.t === 's');
       if (marked && !v.mark) { v.mark = E.label('◆', '#ff3030', true); v.mark.material.depthTest = false; v.mark.material.fog = false; v.mark.renderOrder = 10; v.root.add(v.mark); }
       if (v.mark) { v.mark.visible = marked; v.mark.position.set(0, 1.2, 0); v.mark.scale.set(2.4, .6, 1); }
       // Murder: footprints only the murderer sees, and the murderer's blood trail that everyone sees
@@ -1747,18 +1788,31 @@
     }
   }
   // things on the floor: a thrown bomb, clues, dropped guns and a thrown knife
+  const bombView = H.bombView();
   let worldBomb = null, bombRing = null, worldKnife = null;
   const lootMeshes = [], gunMeshes = [], smokes = new Map();
   G.smokes = smokes; // for tests
   function pool(arr, make, n) { while (arr.length < n) { const m = make(); E.scene.add(m); arr.push(m); } for (let i = 0; i < arr.length; i++) arr[i].visible = i < n; }
   const bodies = new Map(), flying = new Map(), rifles = [];
   let landingRing;
-  const junkShadows = [];
+  const junkShadows = [], pies=[];
+  function creamPie() {
+    const g=new T.Group();
+    function layer(geo,y,color) {
+      const m=new T.Mesh(geo,E.mat(color)); m.position.y=y; g.add(m); return m;
+    }
+    layer(new T.CylinderGeometry(.3,.23,.11,16),0,0xc98030);
+    layer(new T.CylinderGeometry(.29,.31,.045,16),.05,0xffbd57);
+    layer(new T.SphereGeometry(.27,14,8),.07,0xfff8de).scale.y=.48;
+    layer(new T.SphereGeometry(.055,8,6),.21,0xde1d36);
+    return g;
+  }
   function clearRoundItems() {
     for (const g of bodies.values()) { E.scene.remove(g); E.disposeLabel(g.userData.tag); }
     for (const g of flying.values()) E.scene.remove(g);
     bodies.clear(); flying.clear();
     for (const g of rifles) g.visible = false;
+    for (const pie of pies) pie.visible=false;
     for (const g of junkShadows) g.visible = false;
     if (landingRing) landingRing.visible = false;
   }
@@ -1793,6 +1847,13 @@
       }
       g.userData.tag.visible = Math.hypot(x-G.me.x,z-G.me.z)<6;
     }
+    const shots=s?.mode==='dodge'?s.pies||[]:[];
+    pool(pies,creamPie,shots.length);
+    const lead=Math.min(.08,Math.max(0,(Date.now()-G.stAt)/1000));
+    shots.forEach(([,x,y,z,vx,vy,vz],i)=>{
+      pies[i].position.set(x+vx*lead,y+vy*lead-1.5*lead*lead,z+vz*lead);
+      pies[i].rotation.x=G.gt*9;
+    });
     const junk = s?.mode === 'trash' ? s.junk || [] : [];
     // Keep a ground cue on low graphics and when a throw passes above the camera.
     pool(junkShadows, () => {
@@ -1812,8 +1873,11 @@
         const model=E.makeProp(j[0]); model.position.y=-j[2]; g.add(model);
         g.position.set(x,y,z); flying.set(key,g); E.scene.add(g);
       }
-      const k=1-Math.exp(-dt*38);
-      g.position.x+=(x-g.position.x)*k; g.position.y+=(y-g.position.y)*k; g.position.z+=(z-g.position.z)*k;
+      // Advance fast junk between host snapshots, stopping at the bin walls.
+      const [width,depth]=E.world().def.bin;
+      g.position.set(Math.max(j[1]-width,Math.min(width-j[1],x+vx*lead)),
+        Math.max(j[2],y+vy*lead-11*lead*lead),
+        Math.max(j[3],Math.min(depth-j[3],z+vz*lead)));
       const shadow = junkShadows[index++];
       shadow.position.set(g.position.x,.04,g.position.z);
       shadow.scale.set(j[1]+.16,j[3]+.16,1);
@@ -1845,7 +1909,7 @@
     if (!active) { nextArc=0; return; }
     nextArc=G.gt+.05;
     const m=G.me, [vx,vy,vz]=H.throwVelocity(m.yaw,G.charge,m.pitch);
-    let x=m.x-.5*Math.sin(m.yaw), y=m.y+1.2, z=m.z-.5*Math.cos(m.yaw);
+    let [x,y,z]=H.throwOrigin([m.x,m.y,m.z],m.yaw);
     for (let i=0;i<24;i++) {
       const t=(i+1)*.055, nx=x+vx*.055, nz=z+vz*.055, ny=m.y+1.2+vy*t-11*t*t;
       if (ny<E.groundAt(nx,nz,.15,y)+.18 || !E.los([x,y,z],[nx,ny,nz])) break;
@@ -1882,7 +1946,7 @@
     drawFlood(play ? s : null);
     drawJobs(play ? s : null);
     drawThrow(play && s.mode==='bomb' && s.bh===pid && G.charge>0);
-    const showBomb = play && s.mode === 'bomb' && s.bs && Array.isArray(s.bp) && s.bp.every(fin);
+    const showBomb = bombView.frame(s,performance.now()/1000);
     if (showBomb && !worldBomb) {
       worldBomb = E.makeBomb(); E.scene.add(worldBomb);
       bombRing = new T.Mesh(new T.RingGeometry(.45, .6, 24), new T.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: .8, depthWrite: false }));
@@ -1891,14 +1955,11 @@
     if (worldBomb) {
       worldBomb.visible = !!showBomb; bombRing.visible = !!showBomb && s.bs === 2;
       if (showBomb) {
-        const p = worldBomb.position, b = s.bp;
-        if (!G.bombShown || p.distanceTo(new T.Vector3(b[0], b[1], b[2])) > 4) p.set(b[0], b[1], b[2]);
-        else { const kk = 1 - Math.exp(-dt * 22); p.x += (b[0] - p.x) * kk; p.y += (b[1] - p.y) * kk; p.z += (b[2] - p.z) * kk; }
-        worldBomb.position.y = Math.max(p.y, b[1]) - .1;
+        const p = worldBomb.position, b = showBomb;
+        p.set(b[0], b[1] - .1, b[2]);
         bombRing.position.set(p.x, b[1] - .12, p.z); bombRing.scale.setScalar(1 + Math.sin(t * 6) * .15);
         blink(worldBomb);
       }
-      G.bombShown = !!showBomb;
     }
     const lt = play && s.mode === 'mur' && Array.isArray(s.lt) ? s.lt.filter(l => Array.isArray(l) && fin(l[0]) && fin(l[1])) : [];
     pool(lootMeshes, () => E.makeClue(), lt.length);
@@ -1962,7 +2023,7 @@
       if (!fin(f.x) || !fin(f.z)) continue;
       let m = fuseMeshes[n];
       if (!m) { m=stationModel(); fuseMeshes.push(m); E.scene.add(m); }
-      m.visible=true; m.position.set(f.x,0,f.z);
+      m.visible=true; m.position.set(f.x,f.y,f.z);
       m.userData.light.material=E.mat(f.in?0x61ffb2:0xff9d27,{emissive:f.in?0x22864a:0xbb5300});
       m.userData.bar.scale.x=Math.max(.01,f.progress/12);
       n++;
@@ -2012,7 +2073,6 @@
       }
       // taunts come as host events ('u'), so the host can hold them to its cooldown
       else if (kd === 'k' || kd === 'w' || kd === 't' || kd === 'kt') { v.swing = 1; snd3('swing', [c.x, c.y + 1.3, c.z], .8, 'sw' + e.id); }
-      else if (kd === 'r') { const me = meP(); if (me && me.t === 's' && me.al === 1) { SND.play('sense', .7); toast('The slasher can see you for a moment'); } }
     }
   }
 
@@ -2049,6 +2109,7 @@
     const l = new T.Mesh(new T.CylinderGeometry(.04, .04, .01, 10), new T.MeshBasicMaterial({ color: 0xfff4c8 })); l.rotation.x = Math.PI / 2; l.position.z = -.115; torch.add(l);
     torch.scale.setScalar(.7); torch.position.set(.26, -.25, -.5);
   })();
+  const handPie=creamPie(); handPie.scale.setScalar(.45); vm.add(handPie);
   const handBomb = E.makeBomb(); handBomb.scale.setScalar(.6); handBomb.position.set(.22, -.22, -.45); vm.add(handBomb);
   // Scrap launcher with a rotating preview of the loaded prop.
   const loader = new T.Group(), previews = [];
@@ -2073,7 +2134,7 @@
   function updateCamera(dt) {
     const s = G.st, m = G.me, me = meP(), cam = E.camera, W = E.world();
     for (const hand of fists) hand.visible=false;
-    loader.visible = gun.visible = blade.visible = torch.visible = handBomb.visible = false;
+    handPie.visible = loader.visible = gun.visible = blade.visible = torch.visible = handBomb.visible = false;
     for (const g of phGuns) g.visible = false;
     spot.intensity = 0;
     G.fpId = '';
@@ -2148,6 +2209,11 @@
       const stabbing = s.mode === 'ttt' && G.gt < G.knifeTime;
       const hasGun = (s.mode==='flood' && s.ph==='play') || (s.mode === 'ttt' && !stabbing) || (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's') || fnd === 'pistol';
       const swX = Math.sin(G.bobP) * .012 * G.bobA, swY = Math.abs(Math.cos(G.bobP)) * .012 * G.bobA - (m.sprint && spd > 3 ? .05 : 0);
+      if (s.mode==='dodge' && !me.reload && !me.catching && m.useCd<=0) {
+        handPie.visible=true;
+        handPie.position.set(.22+swX,-.21+swY,-.46);
+        handPie.rotation.set(.22,0,-.12);
+      }
       if (s.mode === 'trash' && me.t === 'boss') {
         loader.visible = true;
         loader.position.set(.235+swX,-.25+swY,-.48+Math.min(.06,s.cool*.025));
@@ -2172,6 +2238,13 @@
         hg.rotation.set(.06+G.kick*.083-.28*lower,.119+.28*tilt,(m.sprint && spd>3 ? .48 : 0)-tilt*.92);
       }
       const reach=Math.sin(sw*Math.PI)**2;
+      if (s.mode==='dodge' && (me.catching || sw>0)) fists.forEach((hand,i)=>{
+        const sign=i?1:-1;
+        hand.visible=!!me.catching || i===1;
+        const stretch=me.catching?Math.sin(me.catching*Math.PI/.32):reach;
+        hand.position.set(sign*(.23-.12*stretch),-.21+.14*stretch,-.4-.22*stretch);
+        hand.rotation.set(.15,sign*.38,sign*.55);
+      });
       if (fnd==='brawl') fists.forEach((hand,i)=>{
         const jab=i===m.punchSide?reach:0;
         hand.visible=true;
@@ -2184,7 +2257,7 @@
         blade.rotation.set(.39-reach*1.6,.14+reach*.6,-.32-reach*.7);
       }
       if (s.mode === 'slash' && me.t === 's') { torch.visible = true; spot.intensity = m.fl ? 2.4 * (G.flk === undefined ? 1 : G.flk) : 0; }
-      if (s.mode === 'bomb' && s.bh === pid && s.ph === 'play' && !s.bs) { handBomb.visible = true; blink(handBomb); handBomb.position.z = -.45 - sw * .25; }
+      if (s.mode === 'bomb' && s.bh === pid && s.ph === 'play' && !s.bs && !bombView.pending) { handBomb.visible = true; blink(handBomb); handBomb.position.z = -.45 - sw * .25; }
       return;
     }
     // death cam: for a few seconds after you die, look from where you fell toward whoever (or whatever) got you
@@ -2285,7 +2358,7 @@
     if (s.mode === 'bomb' && s.bh && s.ph === 'play') {
       const left = bombLeft(), k = 1 - Math.max(0, Math.min(1, left / 15));
       // where the bomb is: in my hands, in someone else's, or thrown
-      if (s.bs && Array.isArray(s.bp) && s.bp.every(fin)) bl = [s.bp[0], s.bp[1] + .3, s.bp[2]];
+      if (worldBomb?.visible) { const p = worldBomb.position; bl = [p.x, p.y + .4, p.z]; }
       else if (s.bh === pid) bl = [m.x, m.y + 1.4, m.z];
       else { const v = views.get(s.bh); if (v && v.vis) bl = [v.cur.x, v.cur.y + 2.55, v.cur.z]; }
       // beeps get closer together and higher as the fuse runs down; the last 3 s use the countdown sound
@@ -2295,7 +2368,7 @@
         const name = left < 3 ? 'countdown' : 'beep', rate = left < 3 ? 1 + (3 - left) * .08 : 1 + .55 * k;
         G.beepRate = rate; G.beepN = (G.beepN || 0) + 1;
         withRate(rate, () => {
-          if (s.bh === pid && !s.bs) SND.play(name, .6);
+          if (s.bh === pid && !worldBomb?.visible) SND.play(name, .6);
           else if (bl) snd3(name, bl, .9, 'beep');
         });
       }
@@ -2311,7 +2384,7 @@
       const R = 16;
       let kd = 1e9, kv = null;
       for (const v of views.values()) if (v.vis && v.pl && v.pl.t === 'k') { const d = Math.hypot(v.cur.x - m.x, v.cur.z - m.z); if (d < kd) { kd = d; kv = v; } }
-      if (kd < R) {
+      if (kd < R && !(kv.pl.power==='Shroud' && kv.pl.active)) {
         // where the killer is, relative to where the camera looks: 0 deg ahead, 90 deg to the right
         const dx = kv.cur.x - m.x, dz = kv.cur.z - m.z, sy = Math.sin(m.yaw), cy = Math.cos(m.yaw);
         tang = Math.atan2(dx * cy - dz * sy, -dx * sy - dz * cy) * 180 / Math.PI;
@@ -2366,7 +2439,7 @@
   }
   function renderHome() {
     $('#modecards').innerHTML = Object.keys(MODE_INFO).map((k, i) =>
-      `<button class="cut" data-a="select" data-m="${k}"><small>0${i+1}</small>${esc(H.MODES[k].name)}</button>`).join('');
+      `<button class="cut" data-a="select" data-m="${k}"><small>${String(i+1).padStart(2,'0')}</small>${esc(H.MODES[k].name)}</button>`).join('');
     selectGame(selection);
     netStatus();
   }
@@ -2421,7 +2494,8 @@
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[240, '4 min'], [300, '5 min'], [360, '6 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode === 'flood') sets = `<label class="field">Rounds ${sel('rounds',[[2,'2'],[4,'4'],[6,'6']],cfg.rounds)}</label><label class="field">Build time ${sel('build',[[20,'20 s'],[30,'30 s'],[60,'60 s']],cfg.build)}</label><label class="field">Battle ${sel('time',[[60,'1 min'],[120,'2 min'],[180,'3 min']],cfg.time)}</label>`;
-    else if (['ttt','trash','dr'].includes(mode)) sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
+    else if (mode==='trash' || mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
+    else if (['ttt','dr'].includes(mode)) sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Blind time ${sel('blind', [[20, '20 s'], [30, '30 s'], [45, '45 s']], cfg.blind)}</label>`;
     const maps = H.mapsFor(mode), pick = s.mp || s.map;
     const mapName = (k) => k === '?' ? 'Random start' : (LM.MAP_TITLES && LM.MAP_TITLES[k]) || k;
@@ -2481,6 +2555,10 @@
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
     if (mode !== 'bomb') top += `<span class="tm">${s.ph === 'pre' ? (mode === 'flood' ? 'Build ' : mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${fmt(remLeft())}</span>`;
     if (mode === 'flood' && s.ph==='play') top += '<span>'+Object.values(s.pl).filter(p=>p.al===1).length+' afloat</span>';
+    if (mode==='dodge') {
+      const count=t=>Object.values(s.pl).filter(p=>p.al===1 && p.t===t).length;
+      top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
+    }
     if (mode === 'trash') top += '<span>' + Object.values(s.pl).filter(p => p.t === 'v' && p.al === 1).length + ' left in the bin</span>';
     if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
     if (mode === 'dr') {
@@ -2495,7 +2573,7 @@
     }
     if (mode === 'gw') { let h = 0, k = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'h') h++; else if (q.t === 's') k++; } } top += `<span>${k} seekers · ${h} hiders</span>`; }
     if (mode === 'bomb' && s.ph === 'play' && s.bh) top += `<span class="tm" style="color:#ff6b6b">${bombLeft().toFixed(1)}</span><span>bomb: ${esc(plName(s.bh))}</span>`;
-    if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? 'Gate open' : 'Stations ' + f + '/' + s.need}</span>`; }
+    if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? 'Gates open' : 'Generators ' + f + '/' + s.need}</span>`; }
     if (mode === 'ph') { let p = 0, h = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'p') p++; else if (q.t === 'h') h++; } } top += `<span>${h} hunters · ${p} props</span>`; }
     $('#top').classList.toggle('trash',mode === 'trash');
     const ping=G.net?.ping?.();
@@ -2527,6 +2605,10 @@
         st += `<div class="stat" style="color:${color}">${me.t ? ttRole(me.t) : 'Preparing'} · ${me.hp|0} HP${me.br?' · Armor':''}${me.sl?' · Knife':''}${trackingText(me,s)}</div>`;
         if (me.karma < 1000) st += '<div class="stat" style="font-size:13px">Karma ' + (me.karma|0) + ' · ' + Math.round(me.karma/10) + '% damage</div>';
         if (s.ph === 'play' && gear && me.lo > 0) st += `<div class="stat" style="font-size:13px">${me.lo|0} CR · ${gear[G.choice]} · ${IN.touch?'Next / Buy':'F cycle · Q buy'}</div>`;
+      } else if (mode==='dodge') {
+        const status=me.catching?'Catching!':me.glove>0?me.glove.toFixed(1)+'s':me.reload>.95?'Recovering':'Ready';
+        st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / Pie '+(me.reload?me.reload.toFixed(1)+'s':'ready')+'</div>';
+        st+='<div class="stat">'+(IN.touch?'Catch':'F - Catch')+' / '+status+'</div>';
       } else if (mode === 'trash') {
         if (me.t === 'boss') {
           const j = H.junk[G.choice];
@@ -2544,13 +2626,17 @@
         }
       } else if (mode === 'slash') {
         if (me.t === 's') {
-          st+='<div class="stat">'+escapeGuide(s,me,m)+'</div>';
+          st+='<div class="stat">'+survivorStatus(s,me)+'</div>';
           const bt = Math.max(0, Math.round((m.bat === undefined ? 1 : m.bat) * 100));
           st += `<div class="stat">Stamina</div><div class="bar"><i style="width:${m.stam * 100}%;background:#3fd0e0"></i></div>`;
           st += `<div class="stat">Battery <b style="font-size:20px">${bt}</b>% · ${m.flDead ? '<span style="color:#ff6b6b">flat</span>' : m.fl ? 'light on' : 'light off'}</div>`;
           st += `<div class="bar" style="height:4px"><i style="width:${bt}%;background:${bt < 25 ? '#ff5b5b' : m.flDead ? '#8a8f96' : '#ffd23f'}"></i></div>`;
         }
-        else st += `<div class="stat">Sense ${m.senseOn > 0 ? '<span style="color:var(--acc)">active</span>' : m.senseCd > 0 ? 'in <b>' + Math.ceil(m.senseCd) + '</b> s' : '<span style="color:var(--acc)">ready</span>'}</div>`;
+        const power=H.slashPowers[me.power];
+        if (power) {
+          const state=me.active>0?'active '+Math.ceil(me.active)+'s':me.cooldown>0?Math.ceil(me.cooldown)+'s':'ready';
+          st+='<div class="stat">'+(IN.touch?'':'Q - ')+me.power+' / '+state+'</div><div class="stat">'+power.info+'</div>';
+        }
       } else if (mode === 'bomb' && s.bh === pid) {
         st += `<div class="stat" style="color:#ff6b6b">You have the bomb <b>${bombLeft().toFixed(1)}</b>${s.bs ? ' · thrown' : ''}</div>`;
         if (G.charge > 0) st += `<div class="bar"><i style="width:${Math.round(G.charge * 100)}%;background:#ff7a3d"></i></div>`;
@@ -2644,7 +2730,7 @@
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode === 'ttt' || (mode==='flood' && s.ph==='play') || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode === 'ttt' || (mode==='flood' && s.ph==='play') || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k') || (mode === 'gw' && me.t === 's'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2684,6 +2770,7 @@
       c = action ? (action[0] === 'take' ? 'Take' : 'Search') : me.lo ? 'Buy' : s.ph === 'play' ? 'Reload' : '';
     }
     else if (mode==='flood' && s.ph==='play') { a='Shoot'; c='Reload'; }
+    else if (mode==='dodge' && s.ph==='play') { a='Throw'; b='Catch'; }
     else if (mode === 'trash' && me.t === 'boss' && s.ph !== 'end') { a = s.ph === 'play' ? 'Throw' : ''; b = 'Next'; }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
     else if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
@@ -2697,7 +2784,7 @@
       else if (me.t === 'd') a = 'Trap';
     }
     else if (mode === 'gw') { if (me.t === 's') a = 'Shoot'; else { const i = G.abSel | 0; a = AB_NAMES[i]; b = G.me.sit ? 'Stand' : 'Sit'; c = 'Next'; } }
-    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = 'Sense'; } else { a = me.down?'':survivorUse()?.[0]==='rescue'?'Rescue':'Repair'; b = 'Light'; } }
+    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':survivorUse()?.[0]==='rescue'?'Rescue':'Repair'; b = 'Light'; } }
     const throwing = mode === 'bomb' && !!a && alive;
     A.classList.toggle('bomb-throw', throwing);
     A.classList.toggle('charging', throwing && G.charge > 0);
@@ -2721,7 +2808,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='flood' ? {sail:'Builder'} : s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Seeker', '': 'Watching' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='flood' ? {sail:'Builder'} : s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Seeker', '': 'Watching' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const identified = new Set((s.bd || []).filter(b => b[4]).map(b => b[0]));
     const roleOf = (r) => s.mode === 'ttt' ? (s.ph === 'end' || r.id === pid || identified.has(r.id) || r.t === 'd' || (r.t === 't' && meP()?.t === 't') ? ttRole(r.t) : 'Unknown') : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
@@ -2920,7 +3007,7 @@
   // Keep night fog and narrow trap corridors out of aerial previews.
   function homeMap() {
     const pool = Object.keys(LM.MAPS).filter(n =>
-      !['camp','farm',...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...LM.MAP_MODES.flood, E.world()?.name].includes(n));
+      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...LM.MAP_MODES.flood, E.world()?.name].includes(n));
     E.loadMap(pool[Math.floor(Math.random()*pool.length)]);
   }
 
@@ -2941,7 +3028,8 @@
           if (change && !G.solo && G.screen==='room') {
             const q=n.peers().find(p=>p.peer===change.peer)?.presence;
             if (q?.gc===G.code) {
-              if (G.host && change.p?.a && !change.replace && G.st?.mode==='dr') netStep(true);
+              const thrown = G.st?.mode==='bomb' && q.pid===G.st.bh && change.p?.a?.l?.at?.(-1)?.[1]==='th';
+              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || (G.st?.mode==='trash' && G.st.pl[q.pid]?.t==='boss') || thrown)) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();
               }

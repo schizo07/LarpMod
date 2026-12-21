@@ -890,19 +890,24 @@
     return [tx - 2.3, tx + 4.6, tz - 2.3, tz + 7.1];
   }
   function fence(B, S, F, gateZ, laneLen) {
+    const start=B.length;
     B.push([rd(-(2.5 + S - .15) / 2), 0, gateZ, rd(S - 2.65), 3, .3, F, 0, 'wood']);
     B.push([rd((2.5 + S - .15) / 2), 0, gateZ, rd(S - 2.65), 3, .3, F, 0, 'wood']);
-    B.push([0, 0, S, S * 2 - .3, 3, .3, F, 0, 'wood'], [-S, 0, rd((gateZ + S) / 2), .3, 3, S - gateZ + .3, F, 0, 'wood'], [S, 0, rd((gateZ + S) / 2), .3, 3, S - gateZ + .3, F, 0, 'wood']);
+    B.push([-S, 0, rd((gateZ + S) / 2), .3, 3, S - gateZ + .3, F, 0, 'wood'], [S, 0, rd((gateZ + S) / 2), .3, 3, S - gateZ + .3, F, 0, 'wood']);
     B.push([-2.7, 3, gateZ, .5, .6, .5, 0x6b4b2a, 1, 'wood'], [2.7, 3, gateZ, .5, .6, .5, 0x6b4b2a, 1, 'wood']);
     const mid = gateZ - laneLen / 2;
     B.push([0, -.18, mid, 5.3, .2, laneLen, 0x4a4a4a, 0, 'dirt'], [-2.65, 0, rd(mid - .075), .3, 3, laneLen - .15, F, 0, 'wood'], [2.65, 0, rd(mid - .075), .3, 3, laneLen - .15, F, 0, 'wood'], [0, 0, gateZ - laneLen, 5, 3, .3, F, 0, 'wood']);
     B.push([0, 0, gateZ - laneLen + .3, 3, 1.4, .1, 0x2fa84f, 1, 'none']);
+    // Mirror the gate opening, posts and escape lane across the yard.
+    for (const box of B.slice(start)) if (box[2] < 0) {
+      const copy=box.slice(); copy[2]=-box[2]; B.push(copy);
+    }
   }
 
 
   // ---------- Slasher: Hollow Pines Camp ----------
   // a two-storey lodge (bunk rooms upstairs, inside stair and an outside stair to a balcony), a watchtower,
-  // cabins, a lake, hills. The gate in the south fence (z = -S) opens to the exit lane.
+  // cabins, a lake, hills. Opposing exit lanes.
   function camp() {
     const B = [], P = [], trees = [];
     const S = 52, F = 0x3b2a1e;
@@ -942,15 +947,15 @@
       ['crate', -39, 33, 0, 6], ['radio', -41, 35, 0, 6], ['barrel', -33, 44, 0], ['log', -36, 46, 0], ['bench', 21, 9, 0, 3.3], ['plant', 24.6, 9.1, 0, 3.3],
       ['crate', 15, 8, 0], ['haybale', 31.4, 14, 1], ['bin', 31, 20, 0], ['wheelbarrow', 12, 20, 1]);
     const lodge = [13, 31, 7.6, 23];
-    forest(trees, 175, 1337, [-50, 50, -50, 50], [...cabs.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), lodge, tw, ...hills, [9, 27, -48, -36], [-3, 3, -53, 10], [-12, 12, -10, 16], [-25, 25, -1.5, 1.5], [-12, -6, -8, -2]]);
+    forest(trees, 175, 1337, [-50, 50, -50, 50], [...cabs.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), lodge, tw, ...hills, [9, 27, -48, -36], [-3, 3, -53, 53], [-12, 12, -10, 16], [-25, 25, -1.5, 1.5], [-12, -6, -8, -2]]);
     return {
-      title: 'Hollow Pines Camp', boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S - .4], roam: [-S, S, -S - 10, S],
+      title: 'Hollow Pines Camp', boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
       ceilings: [...l1.ceilings, ...l2.ceilings], lights: [...l1.lights, ...l2.lights], climbs: B.climbs, levels: [0, 3.3, 6],
       views: [[22, 1.7, 26, 0, -.05], [22, 5, 14, 0, -.2], [-32, 7, 40, -.9, -.2], [0, 30, 52, 0, -.6]],
       theme: { phong: 1, bg: 0x070a10, sky: [0x020308, 0x0b1222, 0x05070b], moon: 1, fog: [0x070a10, 3, 26], hemi: [0x6e7fa8, 0x101418, .5], sun: [0x8ea2d6, .22, [-10, 20, -15]], night: 1, shadow: false, floor: 'grass' },
-      gate: [0, 0, -S, 4.9, 3, .3, 0x6b4b2a, 'gate'],
+      gates: [-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),
       gen: [0, 4], exitZ: -S - 3,
-      fuseSpots: [[-31.5, -31.6], [31, -27.6], [-27.5, 33.6], [30, 37.4], [-43.5, 3], [43.5, -5], [-12, -39.4], [10, 41.4], [-9.5, -7.2], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4]],
+      fuseSpots: [[22,14,3.3],[-31.5, -31.6], [31, -27.6], [-27.5, 33.6], [30, 37.4], [-43.5, 3], [43.5, -5], [-12, -39.4], [10, 41.4], [-9.5, -7.2], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4]],
       campfire: [-9, -5],
       lamps: [[-30, -30], [30, -26], [-26, 32], [-42, 2], [42, -6], [22, 8.8, 2.6], [17, 22.6, 2.6], [-40, 34, 7.6], [-12, -38], [10, 40]],
       spawns: [[-3, 8], [3, 8], [0, 10], [-4.5, 5], [4.5, 5], [0, 1], [-2, 12], [2, 12], [-6, 9], [6, 9], [-8, 11], [8, 11], [0, 14], [-4, 14], [4, 14], [0, 7]],
@@ -960,7 +965,7 @@
 
   // ---------- Slasher: Blackwood Farm ----------
   // a tall barn with a hayloft (3.3) up a flight of stairs, a water tower lookout (6.0), the farmhouse, a silo,
-  // corn fields and hills. The gate in the south fence (z = -S) opens to the exit lane.
+  // corn fields and hills. Opposing exit lanes.
   function farm() {
     const B = [], P = [], trees = [];
     const S = 54, F = 0x4a3a2a;
@@ -999,15 +1004,15 @@
       ['tire', 36, -2, 0], ['tire', 36, -1, 0], ['car', 32, 12, 1], ['spool', -20, 18, 0], ['pallet', -24, -6, 0], ['crate', -24, -6, 0, .14], ['haybale', -20, -4, 1], ['bucket', -16, -2, 0],
       ['haybale', -38.4, -36.4, 0, 3.3], ['haybale', -38.4, -35.2, 0, 3.3], ['haybale', -38.4, -36.4, 0, 3.9], ['haybale', -36.4, -30, 1, 3.3], ['haybale', -34, -36.8, 0, 3.3], ['crate', -38.6, -26, 0, 3.3], ['pumpkin', -32, -28, 0, 3.3], ['bucket', -31, -34, 0, 3.3], ['lamp', -39.2, -25, 0, 3.3],
       ['rock', -46, -6, 0, 1.2], ['stump', 44, 8, 0, .9], ['rock', 0, 40, 0, 1.2], ['log', 26, 46, 0, .9], ['crate', 39, 35, 0, 6], ['radio', 41, 37, 0, 6], ['barrel', 46, 44, 0], ['bench', 14.8, 27, 1]);
-    forest(trees, 70, 4242, [-52, 52, -52, 52], [[-41, -17, -39, -23], [15, 33, 19, 33], [-42, -34, 10, 18], [9, 49, -49, -7], [-49, -11, 25, 49], [-3, 3, -55, 8], [-14, 14, -8, 20], [30, 36, 9, 15], [-31, -9, -11, 1], tw, ...hills]);
+    forest(trees, 70, 4242, [-52, 52, -52, 52], [[-41, -17, -39, -23], [15, 33, 19, 33], [-42, -34, 10, 18], [9, 49, -49, -7], [-49, -11, 25, 49], [-3, 3, -55, 55], [-14, 14, -8, 20], [30, 36, 9, 15], [-31, -9, -11, 1], tw, ...hills]);
     return {
-      title: 'Blackwood Farm', boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S - .4], roam: [-S, S, -S - 10, S],
+      title: 'Blackwood Farm', boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
       ceilings: [...barn.ceilings, ...fh.ceilings], lights: [...barn.lights, ...fh.lights], climbs: B.climbs, levels: [0, 3.3, 6],
       views: [[-22, 1.7, -30, 1.4, -.05], [-33, 5, -31, -1.5, -.3], [36, 7.6, 41, .7, -.2], [0, 30, 54, 0, -.6]],
       theme: { phong: 1, bg: 0x0a0c08, sky: [0x020304, 0x121a14, 0x050605], moon: 1, fog: [0x0a0c08, 3, 25], hemi: [0x7a8a7a, 0x12140e, .5], sun: [0x9fb0c9, .2, [12, 20, -10]], night: 1, shadow: false, floor: 'dirt', leaf: 0x1d2d1a, leaf2: 0x24381f },
-      gate: [0, 0, -S, 4.9, 3, .3, 0x6b4b2a, 'gate'],
+      gates: [-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),
       gen: [0, 6], exitZ: -S - 3,
-      fuseSpots: [[-21, -35], [-24, -28], [20, 22.5], [28, 30], [-38, 20], [6, -40], [-30, -46], [-50, 20], [50, -50], [50, -4], [-6, 30], [46, 24], [-20, -14], [14, 4], [-50, -30], [30, -50], [0, 50], [8, 22], [-26, 12]],
+      fuseSpots: [[-34,-32,3.3],[-21, -35], [-24, -28], [20, 22.5], [28, 30], [-38, 20], [6, -40], [-30, -46], [-50, 20], [50, -50], [50, -4], [-6, 30], [46, 24], [-20, -14], [14, 4], [-50, -30], [30, -50], [0, 50], [8, 22], [-26, 12]],
       lamps: [[-17.5, -31, 3.6], [-35, -31, 6], [15.5, 23, 2.5], [0, 6, 2.4], [-38, 18, 3], [40, 36, 7.6]],
       spawns: [[-3, 10], [3, 10], [0, 12], [-4.5, 8], [4.5, 8], [0, 3], [-2, 14], [2, 14], [-6, 11], [6, 11], [-8, 13], [8, 13], [0, 16], [-4, 16], [4, 16], [0, 9]],
       killerSpawn: [[50, 50], [-50, -50], [50, -50], [-50, 4]],
@@ -1173,9 +1178,48 @@
   }
 
   LM.PROPS = PROPS;
-  LM.MAPS = { house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
-  LM.MAP_MODES = { ph: ['manor'], bomb: [], slash: ['camp', 'farm'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
-  LM.MAP_TITLES = { house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
+  // A loading hall with two sorting galleries and overhead conveyors.
+  function foundry(night=false) {
+    const B=[], P=[], S=18, iron=0x425564, rust=0xad572d;
+    B.push([0,-.25,0,36,.25,36,0x797b76,0,'concrete']);
+    if (night) {
+      fence(B,S,0x533b30,-S,10);
+      // The galleries are higher than the yard fence. Keep jumps inside.
+      for (const d of [-1,1]) B.push([d*S,3,0,.3,5,36,iron,2]);
+    }
+    else for (const d of [-1,1]) B.push([0,0,d*S,36,7,.3,iron,0,'metal'],[d*S,0,0,.3,7,36,iron,0,'metal']);
+    for (const d of [-1,1]) {
+      const accent=d<0?rust:0x28797e;
+      B.push([12*d,3,0,10,.3,26,iron,0,'metal'],[0,3,8*d,14,.3,3,accent,0,'metal']);
+      for (const z of [-11,11]) {
+        stairs(B,2.6*d,0,z,d>0?'+x':'-x',2,.3,11,accent,'metal',.4);
+        B.push([14*d,0,z,1,3,1,iron,0,'metal']);
+        P.push(['crate',11*d,z,0,3.3],['barrel',12*d,z,0,3.3],['pallet',10*d,z,0]);
+      }
+      for (const z of [-5,5]) {
+        B.push([10*d,0,z,6,3,.4,accent,0,'metal'],[13*d,3.3,z,.35,2.4,5,accent,0,'metal']);
+        P.push(['spool',11*d,z+1.5,0],['barrel',8*d,z-1,0],['crate',15*d,z,0,3.3],['bucket',11*d,z,0,3.3]);
+      }
+      B.push([4*d,0,2*d,1.8,2.7,7,accent,0,'metal'],[0,0,5*d,4,2.1,1.3,iron,0,'metal']);
+      P.push(['crate',2*d,2*d,0],['crate',2*d,2*d,0,1],['tire',-2*d,3*d,0],['barrel',6*d,-4*d,0],
+        ['pallet',9*d,1,0,3.3],['radio',9*d,1,0,3.44],['gascan',15*d,-1,0,3.3],['crate',4*d,8*d,0,3.3]);
+    }
+    const def={title:night?'Night Shift':'The Foundry', boxes:B,props:P,levels:[0,3.3],climbs:B.climbs,
+      bounds:[-17.6,17.6,night?-27.6:-17.6,night?27.6:17.6],
+      spawns:[[-10,0],[10,0],[-6,6],[6,-6],[0,0],[0,12],[0,-12],[-9,8,3.3],[9,-8,3.3],[0,8,3.3],[0,-8,3.3],[12,0,3.3]],
+      theme:{bg:0x99bfd2,sky:[0x4772a0,0xffd59a,0x798790],fog:[0xcedbea,30,80],hemi:[0xffffff,0x88919a,1],sun:[0xffe3ad,.85,[12,18,7]],floor:'concrete'}};
+    if (night) Object.assign(def,{
+      theme:{night:1,bg:0x080d19,sky:[0x02030a,0x182438,0x080d19],fog:[0x080d19,3,21],hemi:[0x91a4da,0x151426,.55],sun:[0x94aaff,.25,[8,20,9]],floor:'concrete'},
+      lamps:[[-10,0,2.6],[10,0,2.6],[0,-8,5.8],[0,8,5.8]],
+      gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
+      killerSpawn:[[-15,-15],[15,15]], spawns:[[-2,-1],[2,1],[0,0],[0,2],[0,-2],[-2,0],[2,0],[-1,-3],[1,3],[-1,1],[1,-1],[-1,2]],
+      fuseSpots:[[-15,2],[15,-2],[6,6],[-6,-6],[12,15],[-12,-15],[0,8,3.3],[0,-8,3.3],[-15,-9,3.3],[15,9,3.3]]});
+    return def;
+  }
+
+  LM.MAPS = { foundry:()=>foundry(), shift:()=>foundry(true), house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
+  LM.MAP_MODES = { ph: ['manor','foundry'], bomb: [], slash: ['camp', 'farm','shift'], mur: ['manor','foundry', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
+  LM.MAP_TITLES = { foundry:'The Foundry', shift:'Night Shift', house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
   LM.rng = rng;
   // building kit for other map files (signatures stay stable; new params are optional and go last)
   LM.MAPKIT = { rng, seg, building, furnish, cabin, forest, fence, stairs, slab, cutRect, bx, railHole, mound, watchtower, rd, PROPS, FURN };

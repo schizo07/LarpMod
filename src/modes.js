@@ -14,6 +14,7 @@
     dr: { name: 'Deathrun', map: 'lava', min: 2 },
     ttt: { name: 'TTT', map: 'office', min: 3 },
     flood: { name: 'Flood', map: 'tideway', min: 2 },
+    dodge: { name:'Dodgeball', map:'bakery', min:2 },
     trash: { name: 'Trash Compactor', map: 'scrapyard', min: 2 },
     gw: { name: 'Guess Who', map: 'plaza', min: 2 },
   };
@@ -21,9 +22,9 @@
   const mapsFor = (mode) => (LM.MAP_MODES && LM.MAP_MODES[mode]) || [MODES[mode].map];
   H.mapsFor = mapsFor;
   H.MODES = MODES;
-  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' ||
+  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
-  const CFG = { flood: { rounds: 4, time: 120, build: 30 }, ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 300 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 300 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 4, time: 240, blind: 30 } };
+  const CFG = { flood: { rounds: 4, time: 120, build: 30 }, ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 300 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 4, time: 240, blind: 30 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
   const clone = o => JSON.parse(JSON.stringify(o));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -36,6 +37,10 @@
   // the private part of the state, which is not published (rebuilt when a new host takes over)
   function fix(hs) {
     if (!hs._) hs._ = { ai: {}, seen: {}, tt: {}, gap: 1, kc: 0, bc: 0 };
+    if (hs.bs === 1 && Array.isArray(hs.bv)) {
+      hs._.bv = hs.bv.slice(0,3); hs._.roll = hs.bv[3]; hs._.bft = hs.bv[4];
+      delete hs.bv;
+    }
     if (!hs.cfg) hs.cfg = clone(CFG);
     for (const k in CFG) if (!hs.cfg[k]) hs.cfg[k] = clone(CFG[k]);
     if (!hs.pl) hs.pl = {};
@@ -77,6 +82,8 @@
     out.np = hs.mode === 'gw' && hs._ && hs._.npc ? hs._.npc.map(n => [n.i, r1(n.x), r1(n.y), r1(n.z), r1(n.yaw), n.sk, n.mv ? 1 : 0, n.po | 0]) : [];
     out.sm = hs.mode === 'gw' && Array.isArray(hs.sm) ? hs.sm.map(a => [r1(a[0]), r1(a[1]), r1(a[2]), r1(a[3])]) : [];
     out.bp = hs.bs && Array.isArray(hs.bp) ? hs.bp.map(r2) : 0;
+    if (hs.bs === 1 && hs._?.bv) out.bv = [...hs._.bv.map(r2), hs._.roll || 0, Math.round(hs._.bft * 1000) / 1000];
+    if (hs.mode==='dodge' && hs.pies) out.pies=hs.pies.map(([id,...v])=>[id,...v.map(r2)]);
     if (hs.mode !== 'gw') { delete out.np; delete out.sm; }
     if (hs.mode === 'trash' && hs.ph !== 'lobby') out.junk = (hs.junk || []).map(a => a.map(r2));
     else { delete out.junk; delete out.cool; delete out.serial; delete out.stock; }
@@ -124,7 +131,7 @@
   function mapQueue(maps,count) {
     const pool=shuffle(maps);
     if (count>5) return pool;
-    const large=['castle','depot','school','mall','ship'];
+    const large=['castle','depot','school','mall','ship','camp','farm'];
     return pool.sort((a,b)=>Number(large.includes(a))-Number(large.includes(b)));
   }
   H.start = function (hs, ros) {
@@ -144,7 +151,7 @@
     startRound(hs, ros);
   };
   H.toLobby = function (hs) {
-    delete hs.rafts; delete hs.jobs; delete hs.reports;
+    delete hs.pies; delete hs.rafts; delete hs.jobs; delete hs.reports;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
     hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.sm = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;
@@ -198,7 +205,7 @@
   }
 
   function end(hs, win) {
-    hs.ph = 'end'; hs.rem = 7; hs.win = win;
+    hs.ph = 'end'; hs.rem = hs.mode==='dodge'?3:7; hs.win = win;
     ev(hs, ['w', win]);
   }
 
@@ -526,6 +533,7 @@
     const speed=12+13*Math.max(.15,Math.min(1,power)), sp=speed*Math.cos(angle);
     return [-Math.sin(yaw)*sp,speed*Math.sin(angle),-Math.cos(yaw)*sp];
   };
+  H.throwOrigin = ([x,y,z], yaw) => [x - Math.sin(yaw)*.5, y + 1.2, z - Math.cos(yaw)*.5];
   function throwBomb(hs, ros, pid, yaw, power, pitch=0) {
     // The handoff cooldown blocks direct passes. A new carrier can aim and
     // throw immediately, with the previous carrier still immune to a return.
@@ -533,10 +541,9 @@
     const w = where(hs, ros, pid);
     if (!w) return;
     if (!Number.isFinite(pitch)) return;
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     hs._.roll=0;
     hs.bs = 1;
-    hs.bp = [w[0] + fx * .5, w[1] + 1.2, w[2] + fz * .5];
+    hs.bp = H.throwOrigin(w,yaw);
     hs._.bv = H.throwVelocity(yaw,power,pitch);
     hs._.bft = 0; hs._.bc = .5;
     ev(hs, ['th', pid]);
@@ -552,7 +559,7 @@
     }
     const v = hs._.bv || [0, 0, 0], T3 = window.THREE;
     hs._.bft = (hs._.bft || 0) + dt;
-    const steps = Math.max(4,Math.ceil(dt*100)), R = .18;
+    const steps = Math.max(ros ? 4 : 1,Math.ceil(dt*100)), R = .18;
     for (let k = 0; k < steps; k++) {
       const h = dt / steps;
       if (!hs._.roll) v[1] -= 22 * h;
@@ -610,7 +617,73 @@
     }
   }
 
+  // Render flight between snapshots. An empty player list keeps tags and
+  // pickups host-only, while walls, gravity and bounces use the same physics.
+  H.bombView = function () {
+    let sim, owner, round, released, last, until, sample, pending;
+    const offset = [0,0,0];
+    function seed(p,v) {
+      sim = {bs:1, bp:p.slice(), pl:{}, ev:[], _:{bv:v.slice(0,3), roll:v[3] || 0, bft:0}};
+    }
+    function reset() {
+      sim = sample = released = null; pending = false; offset.fill(0);
+      return null;
+    }
+    function launch(s,p,yaw,power,pitch,now) {
+      reset();
+      owner = s.bh; round = s.rd; pending = true;
+      released = last = now; until = now + .6;
+      seed(H.throwOrigin(p,yaw), H.throwVelocity(yaw,power,pitch));
+    }
+    function frame(s,now) {
+      if (!s || s.ph !== 'play' || s.mode !== 'bomb' || !s.bh) return reset();
+      if (owner !== s.bh || round !== s.rd) reset();
+      if (!s.bs && (!pending || now >= until)) return reset();
+      if (s.bs && (!Array.isArray(s.bp) || s.bp.length !== 3 || !s.bp.every(Number.isFinite))) return reset();
+      if (s.bs && (s.bs === 2 || !Array.isArray(s.bv) || s.bv.length !== 5 || !s.bv.every(Number.isFinite))) {
+        reset(); return s.bp;
+      }
+      const dt = sim ? Math.max(0, now - last) : 0;
+      if (sim?.bs === 1 && last < until && dt) flyBomb(sim,null,Math.min(dt,until-last));
+      last = now;
+      if (s.bs && sample !== s.bv[4]) {
+        const previous = sim?.bp;
+        owner = s.bh; round = s.rd; pending = false; sample = s.bv[4];
+        seed(s.bp,s.bv);
+        // Match the thrower's release clock without running indefinitely ahead.
+        const lead = released == null ? 0 : Math.min(.2, now - released - sample);
+        if (lead > 0) flyBomb(sim,null,lead);
+        until = now + .15;
+        if (previous) {
+          for (let i=0;i<3;i++) offset[i] += previous[i] - sim.bp[i];
+          if (Math.hypot(...offset) > 3) offset.fill(0);
+        }
+      }
+      const decay = Math.exp(-dt * 28);
+      return sim.bp.map((v,i) => v + (offset[i] *= decay));
+    }
+    return {launch, frame, reset, get pending() { return pending; }};
+  };
+
   // ---------- Slasher ----------
+  const powers = H.slashPowers = {
+    Burst: {duration:3, cd:32, info:'Run at full speed for 3s'},
+    Focus: {duration:8, cd:35, info:'Double repair and rescue speed for 8s'},
+    Mend: {duration:0, cd:65, info:'Heal one injury after the escape burst'},
+    Sense: {duration:4, cd:32, info:'Reveal survivors for 4s'},
+    Rush: {duration:3, cd:24, info:'Surge forward at high speed for 3s'},
+    Shroud: {duration:12, cd:36, info:'Suppress heartbeat and sight warnings for 12s'}
+  };
+  function usePower(hs,id) {
+    const p=hs.pl[id], power=powers[p.power];
+    if (!power || p.down || p.cooldown>0) return;
+    if (p.power==='Mend') {
+      if (p.hp!==50 || p.guard>0) return;
+      p.hp=100;
+    }
+    p.active=power.duration; p.cooldown=power.cd;
+    ev(hs,['power',id,p.power]);
+  }
   const SL = {
     pre: () => 10,
     play: hs => hs.cfg.slash.time,
@@ -620,20 +693,32 @@
       const killer = hs.order[(hs.rd - 1) % n];
       const W = E.world();
       const surv = ids.filter(id => id !== killer);
-      for (const id of ids) hs.pl[id].t = id === killer ? 'k' : 's';
+      let deck=[];
+      for (const id of ids) {
+        const p=hs.pl[id];
+        p.t=id===killer?'k':'s';
+        if (!deck.length) deck=shuffle(['Burst','Focus','Mend']);
+        p.power=id===killer?shuffle(['Sense','Rush','Shroud'])[0]:deck.pop();
+        p.cooldown=p.active=0;
+      }
       spawnAll(hs, surv, W.spawns, true);
       const ks = W.def.killerSpawn[Math.floor(Math.random() * W.def.killerSpawn.length)];
       hs.pl[killer].sp = [ks[0], ks[1], 0];
       if (hs.bots[killer]) { const b = hs.bots[killer]; b.x = ks[0]; b.z = ks[1]; b.y = 0; b.yaw = 0; }
       hs.need = Math.min(4,Math.max(2,surv.length));
       for (const id of ids) { delete hs.pl[id].task; delete hs.pl[id].revives; }
-      hs.fz = shuffle(W.def.fuseSpots).slice(0, hs.need + 1).map(s => ({ x:s[0],z:s[1],progress:0,in:0 }));
+      const spots=shuffle(W.def.fuseSpots);
+      // Guarantee one elevated objective and keep the other routes optional.
+      const upper=spots.findIndex(s=>s[2]>0);
+      if (upper>0) spots.unshift(...spots.splice(upper,1));
+      hs.fz = spots.slice(0, hs.need + 3).map(s => ({ x:s[0],z:s[1],y:s[2]||0,progress:0,in:0 }));
       hs.gate = 0;
     },
     act(hs, pid, a, ros) {
       const p = hs.pl[pid];
       if (!p || p.al !== 1 || hs.ph !== 'play') return;
       const w = where(hs, ros, pid);
+      if (a[1]==='power') return usePower(hs,pid);
       if (a[1] === 'k' && p.t === 'k') {
         if (hs._.kc > 0) return;
         const tgt = a[2], q = hs.pl[tgt];
@@ -652,6 +737,9 @@
       const helped=new Set();
       for (const id of aliveIds(hs)) {
         const p=hs.pl[id], w=where(hs,ros,id);
+        if (p.cooldown>0) p.cooldown=Math.max(0,r2(p.cooldown-dt));
+        if (p.active>0) p.active=Math.max(0,r2(p.active-dt));
+        const work=p.active && p.power==='Focus'?dt*2:dt;
         if (!w || p.t!=='s') continue;
         if (p.guard>0) p.guard=Math.max(0,r2(p.guard-dt));
         if (p.down) {
@@ -665,15 +753,15 @@
           const q=hs.pl[key], v=where(hs,ros,key);
           if (!q?.down || q.al!==1 || !v || d2(w,v)>2.5**2 || !sight(w,v) || Math.abs(w[1]-v[1])>1.8) { delete p.task; continue; }
           if (helped.has(key)) continue;
-          helped.add(key); q.help=r2((q.help||0)+dt);
+          helped.add(key); q.help=r2((q.help||0)+work);
           if (q.help>=4) {
             q.down=q.help=0; q.hp=50; q.guard=4; q.revives=1;
             p.sc++; delete p.task; ev(hs,['saved',key,id]);
           }
         } else {
           const f=hs.fz[key];
-          if (!Number.isInteger(key) || !f || f.in || hs.gate || Math.hypot(w[0]-f.x,w[2]-f.z)>2.6 || Math.abs(w[1])>1.8 || !sight(w,[f.x,0,f.z])) { delete p.task; continue; }
-          f.progress=Math.min(12,r2(f.progress+dt));
+          if (!Number.isInteger(key) || !f || f.in || hs.gate || Math.hypot(w[0]-f.x,w[2]-f.z)>2.6 || Math.abs(w[1]-f.y)>1.8 || !sight(w,[f.x,f.y,f.z])) { delete p.task; continue; }
+          f.progress=Math.min(12,r2(f.progress+work));
           if (f.progress>=12) {
             f.in=1; delete p.task; p.sc++; ev(hs,['f',id,key]);
             if (hs.fz.filter(x=>x.in).length>=hs.need) { hs.gate=1; ev(hs,['g']); }
@@ -687,7 +775,7 @@
           const q = hs.pl[id];
           if (q.t !== 's' || q.al !== 1) continue;
           const w = where(hs, ros, id);
-          if (!q.down && w && w[2] < ez) { q.al = 2; q.sc += 2; ev(hs, ['e', id]); }
+          if (!q.down && w && Math.abs(w[0])<2.5 && Math.abs(w[2]) > -ez) { q.al = 2; q.sc += 2; ev(hs, ['e', id]); }
         }
       }
     },
@@ -719,13 +807,15 @@
             const dd = d2(w, [b.x, 0, b.z]);
             if (dd < bd) { bd = dd; best = [tid, w]; }
           }
+          if (!p.cooldown && (best || p.power==='Sense')) usePower(hs,id);
           if (best) {
-            steer(b, ai, best[1][0], best[1][2], 5.3, dt, false, best[1][1]);
+            steer(b, ai, best[1][0], best[1][2], p.active && p.power==='Rush'?8.6:5.3, dt, false, best[1][1]);
             if (bd < 1.7 * 1.7 && hs._.kc <= 0) SL.act(hs,id,[0,'k',best[0]],ros);
           } else wander(b, ai, dt, 4.4);
           continue;
         }
         if (p.down) { b.fb=-1; idle(b,dt); continue; }
+        if (!p.cooldown && (p.power==='Mend' || (p.power==='Focus' && p.task))) usePower(hs,id);
         // survivor bot
         let kw = null;
         for (const tid in hs.pl) if (hs.pl[tid].t === 'k' && hs.pl[tid].al === 1) kw = where(hs, ros, tid);
@@ -733,7 +823,8 @@
         botLight(b, ai, dt, !(kw && d2(kw, [b.x, 0, b.z]) < 10 * 10));
         if (kw && d2(kw, [b.x, 0, b.z]) < 8 * 8) {
           const dx = b.x - kw[0], dz = b.z - kw[2], l = Math.hypot(dx, dz) || 1;
-          steer(b, ai, b.x + dx / l * 5, b.z + dz / l * 5, 6.2, dt);
+          if (p.power==='Burst') usePower(hs,id);
+          steer(b, ai, b.x + dx / l * 5, b.z + dz / l * 5, p.active && p.power==='Burst'?9:6.2, dt);
           continue;
         }
         const target=aliveIds(hs).find(k=>hs.pl[k].down);
@@ -741,12 +832,15 @@
         if (v) {
           if (Math.hypot(v[0]-b.x,v[2]-b.z)<2 && sight([b.x,b.y,b.z],v)) { p.task=['rescue',target]; idle(b,dt); }
           else steer(b,ai,v[0],v[2],4.7,dt,false,v[1]);
-        } else if (hs.gate) steer(b,ai,W.def.gate?.[0]||0,W.def.exitZ-2.5,5,dt,false,0);
+        } else if (hs.gate) {
+          const side=b.z>=0?1:-1;
+          steer(b,ai,0,side*(2.5-W.def.exitZ),5,dt,false,0);
+        }
         else {
-          const dist=f=>Math.hypot(f.x-b.x,f.z-b.z);
+          const dist=f=>Math.hypot(f.x-b.x,f.z-b.z,f.y-b.y);
           const f=hs.fz.filter(f=>!f.in).sort((a,c)=>dist(a)-dist(c))[0];
-          if (f && dist(f)<2 && sight([b.x,b.y,b.z],[f.x,0,f.z])) { p.task=['repair',hs.fz.indexOf(f)]; idle(b,dt); }
-          else if (f) steer(b,ai,f.x,f.z,4.4,dt,false,0);
+          if (f && dist(f)<2 && sight([b.x,b.y,b.z],[f.x,f.y,f.z])) { p.task=['repair',hs.fz.indexOf(f)]; idle(b,dt); }
+          else if (f) steer(b,ai,f.x,f.z,4.4,dt,false,f.y);
         }
       }
     },
@@ -758,7 +852,7 @@
     for (const id in hs._.spc) hs._.spc[id] -= dt;
     let kid = '';
     for (const id in hs.pl) if (hs.pl[id].t === 'k' && hs.pl[id].al === 1) kid = id;
-    const kw = kid && where(hs, ros, kid);
+    const kw = kid && !(hs.pl[kid].power==='Shroud' && hs.pl[kid].active) && where(hs, ros, kid);
     for (const id in hs.pl) {
       const q = hs.pl[id];
       if (q.t !== 's') continue;
@@ -789,7 +883,7 @@
   }
   function killSurvivor(hs, ros, tgt, by) {
     const q = hs.pl[tgt];
-    hs._.kc=1.8; delete q.task;
+    hs._.kc=1.8; q.active=0; delete q.task;
     if (q.hp>50) {
       q.hp=50; q.guard=2; ev(hs,['wound',tgt]); return;
     }
@@ -805,16 +899,22 @@
 
   // ---------- Murder ----------
   const CODE_N = 12;
-  const CLUES = 2, CLUE_NEED = 7, GUN_CD = 2.9, KNIFE_SPEED = 24, KNIFE_G = 12, KNIFE_BACK = 25;
+  const CLUE_NEED = 7, GUN_CD = 2.9, KNIFE_SPEED = 24, KNIFE_G = 12, KNIFE_BACK = 25;
   const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
   // a clue somewhere on a walkable floor: [x, z, y]
+  const clueCap = hs => Math.min(14, 4 + aliveIds(hs).length);
+  const clueDelay = hs => Math.max(4, 13 - aliveIds(hs).length);
   function addClue(hs) {
-    for (let k = 0; k < 6; k++) {
-      const s = E.freeSpot(Math.random, .3);
-      if (hs.lt.some(l => (l[0] - s[0]) ** 2 + (l[1] - s[1]) ** 2 < 9)) continue;
-      hs.lt.push([r1(s[0]), r1(s[1]), r2(s[2] || 0)]);
-      return;
+    // Prefer lightly stocked floors, including walkways above other clues.
+    let best, count = Infinity;
+    for (let k = 0; k < 12; k++) {
+      const s = E.freeSpot(Math.random, .45);
+      const floor = hs.lt.filter(l => Math.abs(l[2]-s[2]) < 1.8);
+      if (floor.length >= count || floor.some(l => Math.hypot(l[0]-s[0],l[1]-s[1]) < 3)) continue;
+      best = s; count = floor.length;
+      if (!count) break;
     }
+    if (best) hs.lt.push([r1(best[0]), r1(best[1]), r2(best[2] || 0)]);
   }
   const MUR = {
     pre: () => 8,
@@ -830,8 +930,8 @@
       for (let i = 0; i < ids.length; i++) spots.push(E.freeSpot(r, .45));
       spawnAll(hs, ids, spots, false);
       hs.lt = []; hs.gd = []; hs.bd = []; hs.kf = 0; hs._.kn = null;
-      for (let i = 0; i < CLUES; i++) addClue(hs);
-      hs._.lootT = 32;
+      for (let i = 0; i < clueCap(hs); i++) addClue(hs);
+      hs._.lootT = clueDelay(hs);
     },
     act(hs, pid, a, ros) {
       const p = hs.pl[pid];
@@ -875,9 +975,9 @@
       }
       for (const g of hs.gd) if (g[4] > 0) g[4] = down(g[4]);
       if (hs.ph !== 'play') return;
-      // clues come back slowly
-      hs._.lootT = (hs._.lootT ?? 32) - dt;
-      if (hs._.lootT <= 0) { hs._.lootT = 32; if (hs.lt.length < CLUES) addClue(hs); }
+      // Replenish faster in crowded rounds.
+      hs._.lootT = (hs._.lootT ?? clueDelay(hs)) - dt;
+      if (hs._.lootT <= 0) { hs._.lootT = clueDelay(hs); if (hs.lt.length < clueCap(hs)) addClue(hs); }
       if (hs.kf || hs._.kn) flyKnife(hs, ros, dt);
       for (const id in hs.pl) {
         const q = hs.pl[id];
@@ -1862,8 +1962,8 @@
   function toss(hs,id,x,tx,tz,i) {
     const j=H.junk[i];
     if (!j || hs.stock[i]<=0 || hs.cool>0) return;
-    const time=.83+tz*.025, y=7.6;
-    hs.stock[i]--; hs.cool=j[5];
+    const time=.39+tz*.016, y=7.6;
+    hs.stock[i]--; hs.cool=r2(j[5]*.72);
     // serial, model, centre xyz, velocity xyz, age
     hs.junk.push([++hs.serial,i,r2(x),y,j[3],r2((tx-x)/time),r2((j[2]-y)/time+11*time),r2((tz-j[3])/time),0]);
     ev(hs,['toss',id,i]);
@@ -1969,7 +2069,7 @@
           if (i===undefined) continue;
           const [,rx,,rz]=H.junk[i];
           toss(hs,id,b.x,Math.max(rx-width,Math.min(width-rx,w[0]+rand(-1,1))),Math.max(rz,Math.min(depth-rz,w[2]+rand(-1,1))),i);
-          hs.cool+=.5;
+          hs.cool+=.25;
         } else {
           ai.timer=(ai.timer||0)-dt;
           if (ai.timer<=0) { ai.x=rand(1-width,width-1); ai.z=rand(1,depth-1); ai.timer=rand(.7,2); }
@@ -1977,6 +2077,100 @@
         }
       }
     },
+  };
+
+  // Dodgeball. Red plays at positive Z. The centre stripe blocks feet only.
+  const side = p => p.t==='red'?1:-1;
+  function throwPie(hs,id,w,yaw,pitch,low) {
+    const p=hs.pl[id];
+    if (!w || p.reload>0 || p.catching>0 || w[2]*side(p)<.3 ||
+        !Number.isFinite(yaw) || !Number.isFinite(pitch) || Math.cos(yaw)*side(p)<=0) return;
+    const speed=26*Math.cos(pitch);
+    // Owner, centre XYZ, velocity XYZ. Pies travel through the centre barrier.
+    hs.pies.push([id,w[0],w[1]+(low?1:1.5),w[2],-Math.sin(yaw)*speed,26*Math.sin(pitch)+1,-Math.cos(yaw)*speed]);
+    p.reload=1.15;
+  }
+  function outPie(hs,ros,id,by,caught) {
+    const p=hs.pl[id], w=where(hs,ros,id);
+    if (p?.al!==1 || !w) return;
+    p.hp=p.al=0; hs.pl[by].sc++;
+    ev(hs,['k',id,by,r1(w[0]),r1(w[1]),r1(w[2]),caught?'catch':'pie']);
+  }
+  const DODGE = {
+    rounds:hs=>hs.cfg.dodge.rounds, pre:()=>4, play:hs=>hs.cfg.dodge.time,
+    assign(hs) {
+      hs.pies=[];
+      const order=hs.order.slice();
+      // Rotate the extra player in odd-sized games.
+      if (order.length%2) order.push(...order.splice(0,(hs.rd-1)%order.length));
+      order.forEach((id,i)=>{
+        const p=hs.pl[id], slot=i>>1, count=Math.ceil((order.length-i%2)/2);
+        p.t=i%2?'blue':'red'; p.reload=p.catching=p.glove=0;
+        const x=14*((slot+.5)/count-.5), z=side(p)*(7+slot%2*1.5), yaw=z>0?0:Math.PI;
+        p.sp=[x,z,yaw];
+        if (hs.bots[id]) Object.assign(hs.bots[id],{x,y:0,z,yaw,vy:0});
+      });
+    },
+    act(hs,id,a,ros) {
+      const p=hs.pl[id];
+      if (hs.ph!=='play' || p?.al!==1) return;
+      if (a[1]==='pie') throwPie(hs,id,where(hs,ros,id),a[2],a[3],ros.get(id)?.cr);
+      if (a[1]==='catch' && !p.glove && p.reload<=.95) { p.catching=.32; p.glove=2.5; }
+    },
+    tick(hs,ros,dt) {
+      if (hs.ph!=='play') return;
+      const ids=aliveIds(hs), steps=Math.max(1,Math.ceil(dt/.01)), h=dt/steps;
+      hs.pies=hs.pies.filter(a=>{
+        const owner=hs.pl[a[0]];
+        if (!owner) return false;
+        for (let i=0;i<steps;i++) {
+          a[1]+=a[4]*h; a[2]+=a[5]*h-1.5*h*h; a[3]+=a[6]*h; a[5]-=3*h;
+          if (Math.abs(a[1])>8 || Math.abs(a[3])>11 || a[2]<.12 || a[2]>8) return false;
+          for (const id of ids) {
+            const p=hs.pl[id];
+            if (!p.al || p.t===owner.t) continue;
+            const w=where(hs,ros,id);
+            if (!w || Math.hypot(w[0]-a[1],w[2]-a[3])>.63 || a[2]<w[1]-.12 ||
+                a[2]>w[1]+(ros.get(id)?.cr?1.32:1.92)) continue;
+            if (p.catching>i*h) {
+              p.catching=0; p.reload=0;
+              outPie(hs,ros,a[0],id,true);
+            } else outPie(hs,ros,id,a[0],false);
+            return false;
+          }
+        }
+        return true;
+      });
+      for (const id of ids) for (const k of ['reload','catching','glove']) {
+        const p=hs.pl[id]; p[k]=Math.max(0,r2(p[k]-dt));
+      }
+    },
+    check(hs) {
+      const ids=aliveIds(hs), red=ids.filter(id=>hs.pl[id].t==='red').length, blue=ids.length-red;
+      if (red && blue && hs.rem>0) return;
+      const win=red===blue?'draw':red>blue?'red':'blue';
+      for (const p of Object.values(hs.pl)) if (p.t===win && p.on) p.sc++;
+      hs.pies=[]; end(hs,win);
+    },
+    bots(hs,ros,dt) {
+      if (hs.ph!=='play') return;
+      for (const id in hs.bots) {
+        const p=hs.pl[id], b=hs.bots[id], ai=hs._.ai[id] ||= {};
+        if (p?.al!==1) continue;
+        ai.move=(ai.move||0)-dt; ai.fire=(ai.fire??rand(.3,1.1))-dt;
+        if (ai.move<=0) { ai.x=rand(-7,7); ai.z=side(p)*rand(2,9); ai.move=rand(.5,1.4); }
+        steer(b,ai,ai.x,ai.z,5.3,dt,true);
+        if (!p.glove && hs.pies.some(a=>hs.pl[a[0]].t!==p.t && Math.hypot(a[1]-b.x,a[3]-b.z)<5) && Math.random()<.18)
+          DODGE.act(hs,id,[0,'catch'],ros);
+        if (ai.fire>0 || p.reload || p.catching) continue;
+        const target=shuffle(aliveIds(hs).filter(k=>hs.pl[k].t!==p.t))[0];
+        const w=target && where(hs,ros,target);
+        if (!w) continue;
+        b.yaw=Math.atan2(b.x-w[0]+rand(-.75,.75),b.z-w[2]);
+        throwPie(hs,id,[b.x,b.y,b.z],b.yaw,-.03,false);
+        ai.fire=rand(1.3,2.1);
+      }
+    }
   };
 
   // Flood. Each cell packs material and remaining hit points into two digits.
@@ -2114,7 +2308,7 @@
     },
   };
 
-  const M = { flood: FLOOD, ttt: TTT, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
+  const M = { dodge:DODGE, flood: FLOOD, ttt: TTT, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
 
   // ---------- bot movement ----------
   // walk toward a point, following a path around walls when there is one

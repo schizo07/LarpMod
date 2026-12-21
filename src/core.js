@@ -440,7 +440,7 @@
       sun.shadow.bias = -0.0006; sun.shadow.normalBias = .03;
     }
     root.add(sun);
-    const W = { name, def, root, col: [], solid: [], props: [], propMeshes: [], bounds: def.bounds, spawns: def.spawns, gate: null, night: !!th.night, traps: [], nav: null };
+    const W = { name, def, root, col: [], solid: [], props: [], propMeshes: [], bounds: def.bounds, spawns: def.spawns, gates: [], night: !!th.night, traps: [], nav: null };
     const groups = {};
     const add = (geo, color, kind) => { const k = color + '|' + (kind || 'none'); (groups[k] = groups[k] || []).push(geo); };
     const m4 = new T.Matrix4();
@@ -595,8 +595,7 @@
       W.props.push({ id, type, x, y: y || 0, z, rot: rot || 0, mesh: g });
       g.children.forEach(c => { W.propMeshes.push(c); W.solid.push(c); });
     });
-    if (def.gate) {
-      const [x, y, z, w, h, d, color] = def.gate;
+    for (const [x,y,z,w,h,d,color] of def.gates || []) {
       const c = { minx: x - w / 2, maxx: x + w / 2, miny: y, maxy: y + h, minz: z - d / 2, maxz: z + d / 2, gate: 1, k: 'wood' };
       W.col.push(c);
       const gm = new T.Group();
@@ -611,7 +610,7 @@
       gm.add(hl, hr); root.add(gm);
       left.userData = right.userData = { solid: 1, mk: 'wood' };
       W.solid.push(left, right);
-      W.gate = { col: c, hl, hr, open: 0, t: 0 };
+      W.gates.push({ col:c, hl, hr, open:0, t:0, side:Math.sign(z) });
     }
     if (def.campfire) {
       const [x, z] = def.campfire;
@@ -746,15 +745,16 @@
   };
 
   E.setGate = function (open) {
-    if (!world || !world.gate) return;
-    world.gate.open = open ? 1 : 0;
-    world.gate.col.off = !!open;
+    for (const g of world?.gates || []) {
+      g.open = open ? 1 : 0;
+      g.col.off = !!open;
+    }
   };
   E.updateGate = function (dt) {
-    const g = world && world.gate;
-    if (!g) return;
-    g.t += ((g.open ? 1 : 0) - g.t) * Math.min(1, dt * 2.5);
-    g.hl.rotation.y = g.t * 1.75; g.hr.rotation.y = -g.t * 1.75;
+    for (const g of world?.gates || []) {
+      g.t += (g.open - g.t) * Math.min(1, dt * 2.5);
+      g.hl.rotation.y = -g.side*g.t*1.75; g.hr.rotation.y = -g.hl.rotation.y;
+    }
   };
   E.setSlots = function (n) {
     if (!world || !world.slots) return;
@@ -946,7 +946,7 @@
     const n = navReady(), b = area || world.def.roam || world.bounds, ex = world.def.exitZ;
     for (let i = 0; i < 400; i++) {
       const x = b[0] + 1 + rand() * (b[1] - b[0] - 2), z = b[2] + 1 + rand() * (b[3] - b[2] - 2);
-      if (ex !== undefined && z < ex + 3) continue;
+      if (ex !== undefined && Math.abs(z) > -ex - 3) continue;
       const ci = Math.floor((x - n.x0) / CS), ck = Math.floor((z - n.z0) / CS);
       if (ci < 0 || ck < 0 || ci >= n.nx || ck >= n.nz) continue;
       const j = ci * n.nz + ck, cnt = n.ecs[j + 1] - n.ecs[j];
