@@ -248,7 +248,7 @@ for (const key of H.mapsFor('trash')) {
   assert.equal(hs.lt.length,0,'no instant clue respawn');
 }
 {
-  const {hs,ros,step,role}=round('gw',2,'yard');
+  const {hs,ros,step,role,act}=round('gw',2,'yard');
   hs.jobs=[[5,0,0],[10,0,0],[15,0,0],[20,0,0]];
   const local=hs._.npc[0];
   Object.assign(local,{x:5,z:0,y:0,ai:{bs:'job',goal:hs.jobs[0],tm:35}});
@@ -263,7 +263,9 @@ for (const key of H.mapsFor('trash')) {
   advance(2);
   assert.equal(local.ai.bs,'pause');
   assert.equal(hs.reports.length,0,'townsfolk do not trigger reports');
-  hs._.npc=[];
+  act(role('s'),'s','n'+local.i);
+  assert.equal(hs._.npc.length,0);
+  assert.equal(hs.ev.find(e=>e[1]==='nk')[7],local.sk,'death event retains NPC appearance');
   h.p[0]=5; advance(3);
   assert.equal(p.done,1);
   assert.equal(hs.reports[0][3],10);
@@ -278,6 +280,15 @@ for (const key of H.mapsFor('trash')) {
   assert.ok(hs.ev.some(e=>e[1]==='report' && e[2]===3));
   assert.equal(Math.round(hs.rem),hs.cfg.gw.time-48);
   advance(55); assert.equal(hs.reports[0][4],-1);
+}
+{
+  const {hs,ros,step}=round('bomb',3,'gym');
+  hs.rem=0; step(); hs.bh='p0'; hs.bt=.01;
+  ros.get('p1').p=[2,0,-1,0,0];
+  ros.get('p2').p=[-6,0,1,0,0];
+  step();
+  const blast=hs.ev.find(e=>e[1]==='x');
+  assert.deepEqual(blast.slice(6),[['p1'],[[2,0,-1]]]);
 }
 {
   window.THREE={Vector3:class {}};

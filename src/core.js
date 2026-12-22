@@ -1696,11 +1696,7 @@
     if (kind === 'tracer') E.effects.shot(a,b);
     else if (kind === 'blast' || kind === 'boom') E.effects.blast(a);
     else if (kind === 'poof') E.effects.poof(a);
-    else if (kind === 'fling') {
-      // a body thrown by the blast: a, the object; b, [vx, vy, vz, floor y]
-      scene.add(a);
-      fx.push({ o: a, t: 0, life: b[4] || 2.6, kind: 'fling', v: [b[0], b[1], b[2]], floor: b[3], spin: b[5] || [(Math.random() < .5 ? -1 : 1) * (5 + Math.random() * 5), (Math.random() - .5) * 6], keepMat: 1, noDispose: 1 });
-    } else if (kind === 'note') {
+    else if (kind === 'note') {
       const s = E.label('♪', '#ffe066', true); s.position.set(a[0], a[1], a[2]); s.scale.set(1.2, .3, 1);
       scene.add(s); fx.push({ o: s, t: 0, life: 1.6, kind });
     } else if (kind === 'blood') E.effects.blood(a);
@@ -1713,30 +1709,10 @@
       const k = f.t / f.life;
       if (k >= 1) {
         scene.remove(f.o);
-        if (!f.noDispose) {
-          if (f.o.geometry) f.o.geometry.dispose();
-          if (f.o.material) { if (f.o.material.map) f.o.material.map.dispose(); if (!f.keepMat) f.o.material.dispose(); }
-        }
+        E.disposeLabel(f.o);
         fx.splice(i, 1); continue;
       }
-      if (f.kind === 'fling') {
-        f.o.position.x += f.v[0] * dt; f.o.position.y += f.v[1] * dt; f.o.position.z += f.v[2] * dt;
-        f.v[1] -= 20 * dt;
-        f.o.rotation.x += f.spin[0] * dt; f.o.rotation.z += f.spin[1] * dt;
-        const fy = f.floor || 0;
-        if (f.o.position.y < fy && f.v[1] < 0) {
-          f.o.position.y = fy; f.v[1] = -f.v[1] * .35; f.v[0] *= .55; f.v[2] *= .55; f.spin[0] *= .5; f.spin[1] *= .5;
-          if (f.kind === 'fling' && Math.abs(f.v[1]) < 2.2) {
-            // settle lying on the back or the front
-            f.v = [0, 0, 0]; f.spin = [0, 0]; f.rest = 1;
-            f.o.rotation.x = Math.sin(f.o.rotation.x) >= 0 ? Math.PI / 2 : -Math.PI / 2; f.o.rotation.z = 0;
-          }
-        }
-        if (f.rest) f.o.position.y = fy;
-        if (k > .75) f.o.scale.setScalar(Math.max(.01, (1 - k) * 4));
-      }
-      else if (f.kind === 'note') { f.o.position.y += dt * .9; f.o.material.opacity = 1 - k; }
-      else if (f.o.material) f.o.material.opacity = 1 - k;
+      f.o.position.y += dt * .9; f.o.material.opacity = 1 - k;
     }
   };
 })();

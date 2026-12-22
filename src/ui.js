@@ -471,7 +471,7 @@
   function inPlay() { const s = G.st; return !!s && s.ph !== 'lobby' && s.ph !== 'over'; }
   function plName(id) { const s = G.st; const p = s && s.pl && s.pl[id]; return p ? clean(p.nm) || 'Player' : (id === pid ? G.name : 'Someone'); }
 
-  let lastMode = '', lastPh = '', lastMap = '';
+  let lastMode = '', lastPh = '', lastMap = '', lastBodyRound = -1;
   function onState() {
     const s = G.st;
     if (!s) return;
@@ -492,6 +492,7 @@
       renderBoard();
     }
     if (s.ph === 'lobby') renderLobby();
+    if (s.rd!==lastBodyRound) { E.ragdolls.clear(); lastBodyRound=s.rd; }
     // events
     const evs = Array.isArray(s.ev) ? s.ev : [];
     const maxN = evs.reduce((a, e) => Math.max(a, e[0] | 0), 0);
@@ -589,6 +590,15 @@
     renderHud(true);
   }
 
+  function fallen(id,at,source,kind) {
+    const s=G.st, pl=s.pl[id], v=views.get(id);
+    if (!pl || !at) return false;
+    const look=charLook({id,cl:pl.cl|0},pl,s);
+    const yaw=id===pid?G.me.yaw:v?.cur.yaw || 0;
+    E.ragdolls.spawn(id,look,at,yaw,source,kind,s.mode==='mur' || s.mode==='ttt',v?.char);
+    if (v) v.root.visible=false;
+    return true;
+  }
   function onEv(e) {
     const k = e[1], s = G.st, mine = meP();
     const posOf = (id) => { if (id === pid) return [G.me.x, G.me.y, G.me.z]; const v = views.get(id); return v ? [v.cur.x, v.cur.y, v.cur.z] : null; };
@@ -632,15 +642,7 @@
       const [, , vic, by, x, y, z, how] = e;
       const gy = fin(y) ? y : 0;
       { const dm = Math.hypot(x - G.me.x, z - G.me.z); if (vic === pid) G.shake = Math.max(G.shake || 0, .9); else if (dm < 6) G.shake = Math.max(G.shake || 0, .35 * (1 - dm / 6)); }
-      // the body falls over where they died (props just vanish in a puff)
-      let body = false;
-      { const cv = views.get(vic), pl = s.pl[vic];
-        if (s.mode !== 'ttt' && cv && cv.char && pl && pl.t !== 'p' && how !== 'fall') {
-          const bd = cv.char.clone(true), kv = by && posOf(by), ang = kv ? Math.atan2(cv.cur.x - kv[0], cv.cur.z - kv[2]) : Math.random() * 6.28;
-          bd.position.set(cv.cur.x, cv.cur.y, cv.cur.z); bd.rotation.y = cv.char.rotation.y; bd.visible = true;
-          E.fx('fling', bd, [Math.sin(ang) * 1.2, 1.6, Math.cos(ang) * 1.2, cv.cur.y, s.mode === 'mur' ? 25 : 7]);
-          cv.root.visible = false; body = true;
-        } }
+      const body=fallen(vic,[x,gy,z],by && posOf(by),how);
       const bloody = s.mode === 'ttt' || s.mode === 'slash' || s.mode === 'mur' || s.mode === 'gw' || how === 'trap';
       if (bloody) {
         E.fx('blood', [x, gy + 1.2, z]);
@@ -650,7 +652,6 @@
       // a dying sound, and the thud of the body landing (your own death is the flatline instead)
       if (vic !== pid && how !== 'fall' && (body || bloody)) {
         SND.at('die', x, gy + 1.2, z, .9, 'kd' + vic);
-        setTimeout(() => SND.at('thud', x, gy + .2, z, .9, 'kt' + vic), 480);
       }
       let line;
       if (s.mode === 'mur') line = how === 'g' ? codeOf(by) + ' shot ' + codeOf(vic) : how === 'ww' ? 'The sheriff ' + codeOf(vic) + ' shot an innocent and died' : codeOf(vic) + ' was killed';
@@ -717,18 +718,9 @@
       const [, , id, x, y, z, caught] = e;
       const gy = y || 0, list = Array.isArray(caught) ? caught : [];
       E.fx('blast', [x, gy + 1, z]);
-      // Let the fire and smoke obscure the carrier.
-      const hv = views.get(id);
-      if (hv && hv.root) hv.root.visible = false;
-      for (const cid of list) {
-        const cv = views.get(cid);
-        if (!cv || !cv.char) continue;
-        const body = cv.char.clone(true), dx = cv.cur.x - x, dz = cv.cur.z - z, d = Math.hypot(dx, dz) || .5, f = 6 + (4.5 - Math.min(4.5, d)) * 2.2;
-        body.position.set(cv.cur.x, cv.cur.y, cv.cur.z); body.rotation.y = cv.char.rotation.y; body.visible = true;
-        E.fx('fling', body, [dx / d * f, 5 + Math.random() * 3, dz / d * f, cv.cur.y]);
-        cv.root.visible = false;
-        setTimeout(() => SND.at('thud', cv.cur.x, cv.cur.y + .2, cv.cur.z, .9, 'kt' + cid), 900);
-      }
+      fallen(id,[x,gy,z],null,'blast');
+      list.forEach((cid,i)=>fallen(cid,e[7]?.[i] || posOf(cid),null,'blast'));
+      E.ragdolls.blast(x,gy+1,z,new Set([id,...list]));
       const dm = Math.hypot(x - G.me.x, z - G.me.z);
       SND.at('blast', x, gy + 1, z, .8, 'blast');
       if (dm < 7) SND.play('ring', 1 - dm / 9);
@@ -821,6 +813,8 @@
     }
     else if (k === 'nk') {
       const ny = fin(e[6]) ? e[6] : 0;
+      const npc=crowd.get(e[2]);
+      E.ragdolls.spawn('npc:'+e[0],npcLook(e[7]|0),[e[4],ny,e[5]],e[8] || npc?.cur.yaw || 0,posOf(e[3]),'g',false,npc?.char);
       E.fx('blood', [e[4], ny + 1.2, e[5]]); SND.at('impact_flesh', e[4], ny + 1.2, e[5], 1, 'nk');
       if (e[3] === pid) { toastNo('That was a townsperson: -10 health, stunned'); G.shake = Math.max(G.shake || 0, .5); G.me.pitch += .06; }
     }
@@ -1532,6 +1526,7 @@
 
   function clearViews() {
     bombView.reset();
+    E.ragdolls.clear();
     clearFlood();
     clearRoundItems();
     G.feet = {};
@@ -1825,6 +1820,10 @@
       return g;
     }, guns.length);
     guns.forEach(([x,z,y],i) => { rifles[i].position.set(x,y+.32,z); rifles[i].rotation.y += dt; });
+    // Restore searchable remains on late join or after missed events.
+    if (s?.mode==='ttt' || s?.mode==='mur') for (const [id,x,z,y] of s.bd || []) {
+      if (!E.ragdolls.has(id)) fallen(id,[x,y,z],null,'body');
+    }
     const corpses = s?.mode === 'ttt' ? s.bd || [] : [];
     for (const [id,g] of bodies) if (!corpses.some(b=>b[0]===id)) {
       E.scene.remove(g); E.disposeLabel(g.userData.tag); bodies.delete(id);
@@ -1833,9 +1832,7 @@
       let g = bodies.get(id);
       if (!g) {
         g = new T.Group();
-        const body = E.makeChar(COLORS[s.pl[id]?.cl] || 0x908b78,{skin:id.charCodeAt(1)||0});
-        body.rotation.x = Math.PI/2; body.position.set(0,.28,-.85);
-        g.add(body); E.scene.add(g); bodies.set(id,g);
+        E.scene.add(g); bodies.set(id,g);
       }
       g.position.set(x,y,z);
       const text = found ? ttRole(s.pl[id]?.t) : 'Unidentified';
@@ -2997,6 +2994,7 @@
       listen(dt);
       if (E.world() && E.world().fire) { const f = E.world().fire; f.light.intensity = 1.4 + Math.random() * .5; f.mesh.scale.y = .85 + Math.random() * .3; }
       E.updateGate(dt);
+      E.ragdolls.update(dt);
       E.updateFx(dt);
       E.render();
     } catch (e) { console.error(e); }

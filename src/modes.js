@@ -448,7 +448,7 @@
         holder.al = 0;
         const w = where(hs, ros, hs.bh) || [0, 0, 0];
         // the blast takes out everyone close by who isn't behind a wall
-        const caught = [];
+        const caught = [], positions=[];
         for (const id in hs.pl) {
           const q = hs.pl[id];
           if (id === hs.bh || q.al !== 1) continue;
@@ -457,9 +457,9 @@
           const dist = Math.hypot(o[0] - w[0], o[2] - w[2]), dy = (o[1] || 0) - (w[1] || 0);
           if (dist > BLAST || Math.abs(dy) > 2.6) continue;
           if (!E.los([w[0], (w[1] || 0) + 1.1, w[2]], [o[0], (o[1] || 0) + 1.1, o[2]])) continue;
-          q.al = 0; caught.push(id);
+          q.al = 0; caught.push(id); positions.push(o.slice(0,3).map(r2));
         }
-        ev(hs, ['x', hs.bh, Math.round(w[0] * 100) / 100, Math.round((w[1] || 0) * 100) / 100, Math.round(w[2] * 100) / 100, caught]);
+        ev(hs, ['x', hs.bh, Math.round(w[0] * 100) / 100, Math.round((w[1] || 0) * 100) / 100, Math.round(w[2] * 100) / 100, caught, positions]);
         hs.bh = ''; hs.bt = 0; hs._.gap = 2.5;
         hs.dn = (hs.dn | 0) + 1; hs.nf = fuseRange(hs);
         const left = Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
@@ -1797,7 +1797,7 @@
       const n = hs._.npc[k];
       hs._.npc.splice(k, 1);
       if (n.ai && n.ai.seat && hs._.seatUse) delete hs._.seatUse[n.ai.seat.k];
-      ev(hs, ['nk', i, by, Math.round(n.x * 10) / 10, Math.round(n.z * 10) / 10, Math.round((n.y || 0) * 10) / 10]);
+      ev(hs, ['nk', i, by, Math.round(n.x * 10) / 10, Math.round(n.z * 10) / 10, Math.round((n.y || 0) * 10) / 10, n.sk, r2(n.yaw)]);
       // a wrong shot costs 10 health and stuns the seeker for a moment: no shooting, slowed
       p.hp -= 10; p.st = STUN;
       if (p.hp <= 0) { p.hp = 0; p.al = 0; const w = where(hs, ros, by) || [0, 0, 0]; ev(hs, ['k', by, '', w[0], w[1], w[2], 'npc']); }

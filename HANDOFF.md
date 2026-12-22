@@ -20,6 +20,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 14 maps, and which maps each mode uses (`LM.MAP_MODES`). |
 | `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park, two Trash Compactor arenas and two Flood arenas. |
 | `src/effects.js` | Pooled particles, light flashes, impact decals, trap fire and smoke. |
+| `src/ragdoll.js` | Local joint simulation for player and NPC deaths. Search and disguise coordinates remain host-controlled. Test with `node tests/ragdoll.js /absolute/path/to/three.min.js` using Three.js r128. |
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
 | `src/core.js` | Engine, exported as `LM.E`: the world, colliders, movement, characters and animation, weapons, effects. |
@@ -41,7 +42,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 
 Event formats worth knowing:
 - **Death:** `['k', victim, killer or '', x, y, z, how]`.
-- **Bomb blast:** `['x', holder, x, y, z, caught[]]`.
+- **Bomb blast** uses `['x', holder, x, y, z, caught[], positions[]]`. Each caught player has a matching XYZ position for the radial impulse.
 - **Others:** `sp` spotted, `kb` knockback, `sr` swap refused.
 
 ## The ten games
