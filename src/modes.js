@@ -13,7 +13,6 @@
     mur: { name: 'Murder', map: 'manor', min: 3 },
     dr: { name: 'Deathrun', map: 'lava', min: 2 },
     ttt: { name: 'TTT', map: 'office', min: 3 },
-    flood: { name: 'Flood', map: 'tideway', min: 2 },
     dodge: { name:'Dodgeball', map:'bakery', min:2 },
     trash: { name: 'Trash Compactor', map: 'scrapyard', min: 2 },
     gw: { name: 'Guess Who', map: 'plaza', min: 2 },
@@ -24,7 +23,7 @@
   H.MODES = MODES;
   H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
-  const CFG = { flood: { rounds: 4, time: 120, build: 30 }, ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 300 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 4, time: 240, blind: 30 } };
+  const CFG = { ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 300 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 4, time: 240, blind: 30 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
   const clone = o => JSON.parse(JSON.stringify(o));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -151,7 +150,7 @@
     startRound(hs, ros);
   };
   H.toLobby = function (hs) {
-    delete hs.pies; delete hs.rafts; delete hs.jobs; delete hs.reports;
+    delete hs.pies; delete hs.jobs; delete hs.reports;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
     hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.sm = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;
@@ -684,6 +683,40 @@
     p.active=power.duration; p.cooldown=power.cd;
     ev(hs,['power',id,p.power]);
   }
+  // Each repair is an independent sweep, even when sharing a generator.
+  const dial=H.repairDial={seconds:3, width:.105, perfect:.034};
+  function nextSweep(hs,p,key) {
+    p.task=['repair',key,hs.rem,r2(rand(.4,.84))];
+  }
+  function resolveSweep(hs,id,ros,stamp,phase) {
+    const p=hs.pl[id], task=p.task;
+    if (task?.[0]!=='repair' || stamp!==task[2] || !Number.isFinite(phase)) return;
+    const key=task[1], f=hs.fz[key], w=where(hs,ros,id);
+    if (!canRepair(hs,w,f)) { delete p.task; return; }
+    // Grade the frame shown on the client within a bounded transit allowance.
+    const age=stamp-hs.rem;
+    if (phase<0 || phase>1 || Math.abs(phase*dial.seconds-age)>.45) return;
+    const error=Math.abs(phase-task[3]);
+    if (error>dial.width) return shortCircuit(hs,id,key);
+    const great=error<=dial.perfect;
+    f.progress=Math.min(12,f.progress+(great?4:3)*(p.active && p.power==='Focus'?2:1));
+    ev(hs,['tune',id,key,great?2:1]);
+    if (f.progress<12) return nextSweep(hs,p,key);
+    f.in=1; p.sc++; ev(hs,['f',id,key]);
+    if (hs.fz.filter(x=>x.in).length>=hs.need) { hs.gate=1; ev(hs,['g']); }
+    for (const q of Object.values(hs.pl)) {
+      if (q.task?.[0]==='repair' && (hs.gate || q.task[1]===key)) delete q.task;
+    }
+  }
+  function canRepair(hs,w,f) {
+    return w && f && !f.in && !hs.gate && Math.hypot(w[0]-f.x,w[2]-f.z)<=2.6 &&
+      Math.abs(w[1]-f.y)<=1.8 && sight(w,[f.x,f.y,f.z]);
+  }
+  function shortCircuit(hs,id,key) {
+    delete hs.pl[id].task;
+    hs.fz[key].progress=Math.max(0,hs.fz[key].progress-1);
+    ev(hs,['tune',id,key,0]);
+  }
   const SL = {
     pre: () => 10,
     play: hs => hs.cfg.slash.time,
@@ -726,8 +759,11 @@
         const wt = where(hs, ros, tgt);
         if (!w || !wt || q.down || q.guard>0 || Math.abs(w[1]-wt[1])>2 || d2(w,wt)>2.9**2 || !sight(w,wt)) return;
         killSurvivor(hs, ros, tgt, pid);
-      } else if (p.t==='s' && !p.down && (a[1]==='repair'||a[1]==='rescue')) {
-        p.task=[a[1],a[2]];
+      } else if (p.t==='s' && !p.down) {
+        if (a[1]==='rescue') p.task=['rescue',a[2]];
+        if (a[1]==='repair' && Number.isInteger(a[2]) && p.task?.[0]!=='repair' && canRepair(hs,w,hs.fz[a[2]]))
+          nextSweep(hs,p,a[2]);
+        if (a[1]==='tune') resolveSweep(hs,pid,ros,a[2],a[3]);
       }
     },
     tick(hs, ros, dt) {
@@ -760,12 +796,11 @@
           }
         } else {
           const f=hs.fz[key];
-          if (!Number.isInteger(key) || !f || f.in || hs.gate || Math.hypot(w[0]-f.x,w[2]-f.z)>2.6 || Math.abs(w[1]-f.y)>1.8 || !sight(w,[f.x,f.y,f.z])) { delete p.task; continue; }
-          f.progress=Math.min(12,r2(f.progress+work));
-          if (f.progress>=12) {
-            f.in=1; delete p.task; p.sc++; ev(hs,['f',id,key]);
-            if (hs.fz.filter(x=>x.in).length>=hs.need) { hs.gate=1; ev(hs,['g']); }
-          }
+          if (!canRepair(hs,w,f)) { delete p.task; continue; }
+          const age=p.task[2]-hs.rem;
+          if (age>dial.seconds+.45) shortCircuit(hs,id,key);
+          else if (hs.bots[id] && age>=p.task[3]*dial.seconds)
+            resolveSweep(hs,id,ros,p.task[2],p.task[3]+rand(-.12,.12));
         }
       }
       for (const [id,p] of Object.entries(hs.pl)) if (p.down && !helped.has(id)) p.help=0;
@@ -839,7 +874,10 @@
         else {
           const dist=f=>Math.hypot(f.x-b.x,f.z-b.z,f.y-b.y);
           const f=hs.fz.filter(f=>!f.in).sort((a,c)=>dist(a)-dist(c))[0];
-          if (f && dist(f)<2 && sight([b.x,b.y,b.z],[f.x,f.y,f.z])) { p.task=['repair',hs.fz.indexOf(f)]; idle(b,dt); }
+          if (f && dist(f)<2 && sight([b.x,b.y,b.z],[f.x,f.y,f.z])) {
+            if (p.task?.[0]!=='repair') nextSweep(hs,p,hs.fz.indexOf(f));
+            idle(b,dt);
+          }
           else if (f) steer(b,ai,f.x,f.z,4.4,dt,false,f.y);
         }
       }
@@ -885,10 +923,10 @@
     const q = hs.pl[tgt];
     hs._.kc=1.8; q.active=0; delete q.task;
     if (q.hp>50) {
-      q.hp=50; q.guard=2; ev(hs,['wound',tgt]); return;
+      q.hp=50; q.guard=2; ev(hs,['wound',tgt,by]); return;
     }
     if (q.revives) return eliminate(hs,ros,tgt,by);
-    q.down=35; q.by=by; q.hp=0; q.help=0; ev(hs,['down',tgt]);
+    q.down=35; q.by=by; q.hp=0; q.help=0; ev(hs,['down',tgt,by]);
   }
   function eliminate(hs,ros,tgt,by) {
     const q=hs.pl[tgt]; q.al=0; q.down=0;
@@ -1886,7 +1924,7 @@
       const damage = Math.round((knife ? 100 : (p.gn ? 23 : 34) * (head ? 2 : 1) * (q.br ? .7 : 1)) * multiplier);
       if (friendly) p.penalty += Math.round(Math.min(q.hp,damage) * q.karma / 1000);
       q.hp=Math.max(0,q.hp-damage);
-      if (q.hp) return;
+      if (q.hp) { ev(hs,['hd',id,victim,q.hp,head?1:0]); return; }
       q.al=0;
       const weapon=knife?'knife':p.gn?'rifle':'pistol';
       hs.bd.push([victim,r2(v[0]),r2(v[2]),r2(v[1]),0,id,r1(hs.rem),weapon]);
@@ -2173,142 +2211,7 @@
     }
   };
 
-  // Flood. Each cell packs material and remaining hit points into two digits.
-  const F = H.flood = {
-    parts: [{name:'Empty',cost:0,hp:0}, {name:'Pallet',cost:1,hp:3},
-      {name:'Drums',cost:2,hp:5}, {name:'Steel',cost:3,hp:8}],
-    spare: cells => 14 - cells.reduce((sum,c)=>sum+F.parts[Math.floor(c/10)].cost,0),
-    level: s => s.ph==='pre' ? 0 : s.ph==='end' ? 2 : Math.min(2,Math.max(0,(s.cfg.flood.time-s.rem)*.5)),
-    cell(s,id,i) {
-      const [x,z,yaw]=s.pl[id].sp, dx=(i%3-1)*2, dz=(Math.floor(i/3)-1)*2;
-      return [x+Math.cos(yaw)*dx+Math.sin(yaw)*dz,z-Math.sin(yaw)*dx+Math.cos(yaw)*dz];
-    },
-    support(s,id,x,z) {
-      const [cx,cz,yaw]=s.pl[id].sp;
-      const dx=(x-cx)*Math.cos(yaw)-(z-cz)*Math.sin(yaw);
-      const dz=(x-cx)*Math.sin(yaw)+(z-cz)*Math.cos(yaw);
-      return s.rafts[id].some((c,i)=>c && Math.abs(dx-(i%3-1)*2)<1.14 && Math.abs(dz-(Math.floor(i/3)-1)*2)<1.14);
-    },
-    // Select the closest panel under the sight, allowing a small angular tolerance.
-    aim(s,id,x,y,z,yaw,pitch) {
-      let best=null, score=Infinity;
-      for (const k in s.rafts) {
-        if (id===k || s.pl[k].al!==1) continue;
-        s.rafts[k].forEach((c,i)=>{
-          if (!c) return;
-          const [tx,tz]=F.cell(s,k,i), dx=tx-x,dz=tz-z;
-          const d=-dx*Math.sin(yaw)-dz*Math.cos(yaw);
-          if (d<1) return;
-          const side=Math.abs(dx*Math.cos(yaw)-dz*Math.sin(yaw));
-          const up=Math.abs((F.level(s)-.16-y)*Math.cos(pitch)-d*Math.sin(pitch));
-          const error=Math.hypot(side,up*1.5);
-          if (side>1.1+d*.016 || up>.53+d*.022 || error>=score) return;
-          score=error; best=[k,i,tx,tz];
-        });
-      }
-      return best;
-    },
-  };
-  function crack(hs,id,target) {
-    if (!target) return;
-    const [k,i,x,z]=target, cells=hs.rafts[k];
-    if (!cells[i]) return;
-    if (cells[i]%10===1) {
-      cells[i]=0; hs.pl[id].sc++;
-      ev(hs,['sink',k,r2(x),r2(z),id]);
-    } else cells[i]--;
-  }
-  const FLOOD = {
-    rounds:hs=>hs.cfg.flood.rounds, pre:hs=>hs.cfg.flood.build, play:hs=>hs.cfg.flood.time,
-    assign(hs,ids) {
-      hs.rafts={};
-      // Leave clearance between adjacent 6 m decks, including their inward corners.
-      const clearance=3+3.2/Math.tan(Math.PI/ids.length);
-      const radius=Math.min(19,Math.max(clearance,E.world().def.baseRadius+ids.length*.75));
-      shuffle(ids).forEach((id,n)=>{
-        const a=n*2*Math.PI/ids.length, x=r2(Math.sin(a)*radius), z=r2(Math.cos(a)*radius);
-        const p=hs.pl[id], b=hs.bots[id];
-        p.t='sail'; p.sp=[x,z,r2(a)]; p.gn=b?1:0;
-        hs.rafts[id]=b ? (n%2 ? [13,25,13,25,38,25,13,13,13] : [0,25,0,38,38,38,0,38,0])
-          : [0,13,0,13,38,13,0,13,0];
-        if (b) Object.assign(b,{x,z,y:0,yaw:a,vy:0});
-      });
-    },
-    act(hs,id,a,ros) {
-      const p=hs.pl[id], cells=hs.rafts[id];
-      if (!cells || p.al!==1) return;
-      if (hs.ph==='pre') {
-        if (a[1]==='ready') p.gn=p.gn?0:1;
-        if (a[1]!=='build' || p.gn) return;
-        const i=a[2], type=a[3], part=F.parts[type];
-        if (!Number.isInteger(i)||i<0||i>8||!Number.isInteger(type)||!part||(!type&&i===4)) return;
-        if (F.spare(cells)+F.parts[Math.floor(cells[i]/10)].cost>=part.cost) cells[i]=10*type+part.hp;
-        return;
-      }
-      const w=where(hs,ros,id);
-      if (a[1]!=='blast'||!w||!Number.isFinite(a[2])||!Number.isFinite(a[3])||hs._.gcd[id]>0) return;
-      hs._.gcd[id]=.18;
-      const target=F.aim(hs,id,w[0],w[1]+(ros.get(id)?.cr?1:1.6),w[2],a[2],a[3]);
-      if (target) ev(hs,['volley',id,r2(target[2]),r2(target[3])]);
-      crack(hs,id,target);
-    },
-    tick(hs,ros,dt) {
-      if (hs.ph==='pre') {
-        if (aliveIds(hs).every(id=>hs.pl[id].gn)) hs.rem=Math.min(1,hs.rem);
-        return;
-      }
-      for (const id of aliveIds(hs)) {
-        const p=hs.pl[id], w=where(hs,ros,id);
-        hs._.gcd[id]=(hs._.gcd[id]||0)-dt;
-        if (!w) continue;
-        if (hs.rafts[id].some(Boolean) && (F.support(hs,id,w[0],w[2]) || w[1]>F.level(hs)+.05)) continue;
-        p.hp=Math.max(0,r2(p.hp-32*dt));
-        if (!p.hp) {
-          p.al=0; ev(hs,['k',id,'',r1(w[0]),F.level(hs)-.6,r1(w[2]),'water']);
-        }
-      }
-    },
-    check(hs) {
-      const ids=aliveIds(hs);
-      if (ids.length>1 && hs.rem>0) return;
-      const strength=id=>hs.rafts[id].reduce((a,c)=>a+c%10,0);
-      ids.sort((a,b)=>strength(b)-strength(a));
-      const winner=ids.length && (ids.length===1 || strength(ids[0])>strength(ids[1])) ? ids[0] : '';
-      if (winner) hs.pl[winner].sc+=5;
-      end(hs,'f:'+winner);
-    },
-    bots(hs,ros,dt) {
-      if (hs.ph!=='play') return;
-      for (const id in hs.bots) {
-        const b=hs.bots[id], p=hs.pl[id], ai=hs._.ai[id]||(hs._.ai[id]={});
-        if (!p.al) continue;
-        const tiles=hs.rafts[id];
-        let nearest, dist=Infinity;
-        tiles.forEach((c,i)=>{
-          if (!c) return;
-          const [x,z]=F.cell(hs,id,i), d=Math.hypot(b.x-x,b.z-z);
-          if (d<dist) { dist=d; nearest=[x,z]; }
-        });
-        if (nearest) {
-          const k=Math.min(1,dt*3.8/(dist||1));
-          b.x+=(nearest[0]-b.x)*k; b.z+=(nearest[1]-b.z)*k;
-        }
-        b.y=F.level(hs)-(F.support(hs,id,b.x,b.z)?0:.85);
-        ai.next=(ai.next??rand(2,4))-dt;
-        if (!nearest || ai.next>0) continue;
-        ai.next=rand(.45,.9);
-        const k=shuffle(aliveIds(hs).filter(k=>k!==id && hs.rafts[k].some(Boolean)))[0];
-        if (!k) continue;
-        const i=shuffle(hs.rafts[k].map((_,i)=>i).filter(i=>hs.rafts[k][i]))[0];
-        const [x,z]=F.cell(hs,k,i);
-        b.yaw=Math.atan2(b.x-x,b.z-z);
-        ev(hs,['volley',id,r2(x),r2(z)]);
-        crack(hs,id,[k,i,x,z]);
-      }
-    },
-  };
-
-  const M = { dodge:DODGE, flood: FLOOD, ttt: TTT, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
+  const M = { dodge:DODGE, ttt: TTT, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
 
   // ---------- bot movement ----------
   // walk toward a point, following a path around walls when there is one

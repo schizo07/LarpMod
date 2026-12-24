@@ -380,7 +380,7 @@
   // Environmental sounds use natural pauses between individual clips.
   const places = {
     house:'garden', school:'garden', manor:'pines', camp:'pines', farm:'pines',
-    tideway:'wharf', gorge:'draft', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft',
+    shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft',
     depot:'boiler', lava:'boiler', mall:'boiler', office:'street', plaza:'street'
   };
   // Pack, filename, gain, minimum and maximum silence in seconds.

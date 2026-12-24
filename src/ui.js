@@ -37,7 +37,7 @@
     },
     slash: {
       blurb: 'Repair the power stations, rescue downed teammates and escape through either gate before the Slasher catches you.',
-      how: ['Everyone draws a random power each round. Press Q or tap its name to activate it.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E once and stay nearby for 12 seconds. Work together to go faster. Progress stays if you flee.',
+      how: ['Everyone draws a random power each round. Press Q or tap its name to activate it.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E to start. Press again when the needle crosses green. Gold gives bonus progress. Missing makes noise and costs progress. Work together or step away to flee.',
         '<b>Survive</b> — Sprint with Shift and switch your light with F. The first hit gives a short escape burst. The next knocks you down. A teammate can rescue you once in 4 seconds before you bleed out.',
         '<b>Slasher</b> — Patrol the generators and strike at close range. Stop everyone from escaping before time runs out.'],
     },
@@ -59,12 +59,6 @@
         '<b>Innocents:</b> identify bodies with <kbd>E</kbd> or Search. Protect the blue detective (4+ players). Detectives can scan fresh bodies for a 10-second DNA trail. Eliminate all traitors or survive the clock.',
         '<b>Traitors:</b> eliminate everyone else. Red tags mark allies. Each enemy kill earns a credit. Detectives gain one when a traitor dies. Friendly kills cost two points. Friendly damage lowers next round’s karma and damage. Clean rounds restore karma.',
         '<b>Equipment:</b> F cycles items, Q buys for one credit. On touch use Next and Buy. Armor cuts bullet damage, radar tracks the closest non-ally, medkits heal 50. A knife replaces your next close attack.'],
-    },
-    flood: {
-      blurb: 'Build a raft before the water rises. Shoot out the deck beneath your rivals and stay afloat.',
-      how: ['<b>Build</b> with 14 credits. Tap a material and a square to fit it. Tap the same part again for a refund. Your starter raft launches automatically when the clock runs out.',
-        '<b>Fight</b> with a rifle. Aim at enemy rafts and hold Shoot. Yellow outlines mark your target. Green strips show the strength of your own deck.',
-        'Move onto a surviving panel if yours breaks. Water drains health. Earn a point per broken panel and five for winning. The strongest remaining raft wins at timeout.'],
     },
     dodge: {
       blurb: 'Red versus Blue. Dodge cream pies or catch one to knock out the thrower.',
@@ -149,7 +143,7 @@
   const locked = () => document.pointerLockElement === canvas;
   canvas.addEventListener('mousedown', (e) => {
     LM.sfx.init();
-    if (G.screen !== 'room' || IN.touch || !inPlay() || (G.st.mode==='flood' && G.st.ph==='pre')) return;
+    if (G.screen !== 'room' || IN.touch || !inPlay()) return;
     if (!locked()) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (x) { } return; }
     if (e.button === 0) { IN.fire = true; press('a'); }
     if (e.button === 2) press('b');
@@ -492,7 +486,7 @@
       renderBoard();
     }
     if (s.ph === 'lobby') renderLobby();
-    if (s.rd!==lastBodyRound) { E.ragdolls.clear(); lastBodyRound=s.rd; }
+    if (s.rd!==lastBodyRound) { E.ragdolls.clear(); E.effects.clear(); lastBodyRound=s.rd; }
     // events
     const evs = Array.isArray(s.ev) ? s.ev : [];
     const maxN = evs.reduce((a, e) => Math.max(a, e[0] | 0), 0);
@@ -510,10 +504,9 @@
       m.buffer = m.grace = m.hvx = m.hvz = 0; m.crouch = false; G.dcam = null; G.free = null; G.punch = G.punchR = 0; G.hpSeen = undefined;
       G.specId = ''; G.kbT = 0; clearPrints();
       G.choice = 0;
-      if (s.mode === 'flood') { m.pitch=-.1; material=1; G.msg=null; resetControls(); }
       if (s.mode === 'trash' && me.t === 'boss') m.pitch = -.6;
       if (s.mode === 'ttt') { m.ammo = 12; m.tttGun = false; say('Preparation', 'You have a pistol. Look for a spare rifle.'); }
-      else if (me.t && s.mode!=='flood') roleBanner(me.t);
+      else if (me.t) roleBanner(me.t);
       applyNight();
       renderBoard();
     }
@@ -561,7 +554,7 @@
     else SND.at(name, x, y + .05, z, .85 * k, o.key);
   }
   // reverb per map: [outside, under a roof]
-  const ROOMS = { house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], tideway: ['outdoor','outdoor'], gorge: ['outdoor','outdoor'], scrapyard: ['outdoor','hall'], crusher: ['hall','hall'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
+  const ROOMS = { house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], scrapyard: ['outdoor','hall'], crusher: ['hall','hall'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
   function roomFor(W, x, y, z) {
     const r = ROOMS[W.name] || (W.night ? ['dark', 'dark'] : ['outdoor', 'indoor']);
     return r[0] === r[1] ? r[0] : (E.roofAbove(x, y, z) ? r[1] : r[0]);
@@ -603,26 +596,14 @@
     const k = e[1], s = G.st, mine = meP();
     const posOf = (id) => { if (id === pid) return [G.me.x, G.me.y, G.me.z]; const v = views.get(id); return v ? [v.cur.x, v.cur.y, v.cur.z] : null; };
     const up = (p, h) => p ? [p[0], p[1] + h, p[2]] : null;
-    if (k === 'volley' || k === 'sink') {
-      const point=[e[3],F.level(s),e[4]];
-      if (k==='sink') {
-        E.fx('poof',point); snd3('thud',point,.9,'break'+e[0]);
-        if (e[2]===pid) feed('Deck panel lost!');
-        if (e[5]===pid) feed('Panel destroyed +1');
-      } else {
-        const p=posOf(e[2]);
-        if (p && e[2]!==pid) { E.fx('tracer',up(p,1.45),point); snd3('shot',up(p,1.45),.85,'g'+e[2]); }
-        if (e[2]===pid) hitMark(false);
-      }
-    } else if (k === 'r') { /* handled by the round change */ }
+    if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
       SND.play('go', .66);
       if (s.mode === 'ph') say(mine && mine.t === 'h' ? 'Go find them!' : 'The hunters are coming', mine && mine.t === 'h' ? 'Shooting furniture costs you health' : 'Stay still and blend in');
-      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Guard the generators and hunt survivors' : 'Search for amber lamps on generators. Start repairs and stay close.');
+      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Guard the generators and hunt survivors' : 'Search for amber lamps on generators. Time your repairs in the green zone.');
       if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
       if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Inspect bodies and watch for witnesses. Survive until time runs out.');
-      if (s.mode === 'flood') say('Water rising!', 'Aim at the enemy decks', 1600);
       if (s.mode==='dodge') say('Dodge!',IN.touch?'Throw or time a catch':'Click to throw. F to catch.');
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
       if (s.mode === 'gw') say(mine && mine.t === 's' ? 'Find the hiders' : 'The seekers can see now', mine && mine.t === 's' ? 'Each townsperson you hit costs 10 health and stuns you' : 'Stand at a job for 3 seconds. Red jobs alert seekers instantly.');
@@ -643,11 +624,11 @@
       const gy = fin(y) ? y : 0;
       { const dm = Math.hypot(x - G.me.x, z - G.me.z); if (vic === pid) G.shake = Math.max(G.shake || 0, .9); else if (dm < 6) G.shake = Math.max(G.shake || 0, .35 * (1 - dm / 6)); }
       const body=fallen(vic,[x,gy,z],by && posOf(by),how);
-      const bloody = s.mode === 'ttt' || s.mode === 'slash' || s.mode === 'mur' || s.mode === 'gw' || how === 'trap';
+      const bloody = s.mode!=='dodge' && how!=='fall' && how!=='water';
       if (bloody) {
-        E.fx('blood', [x, gy + 1.2, z]);
+        E.fx('blood', [x, gy + 1.2, z], {from:by && posOf(by)});
         if (how === 'g') SND.at('impact_flesh', x, gy + 1.2, z, 1, 'kf' + vic);
-        else if (how !== 'trap' && how !== 'npc') SND.at('stab', x, gy + 1.2, z, 1, 'kf' + vic);
+        else if (s.mode==='slash' || ['knife','k','kt'].includes(how)) SND.at('stab', x, gy + 1.2, z, 1, 'kf' + vic);
       } else E.fx('poof', [x, gy + .4, z]);
       // a dying sound, and the thud of the body landing (your own death is the flatline instead)
       if (vic !== pid && how !== 'fall' && (body || bloody)) {
@@ -658,7 +639,6 @@
       else if (s.mode === 'dr') line = how === 'fall' ? plName(vic) + ' fell' : how === 'trap' || !by ? plName(vic) + ' was caught by a trap' : plName(by) + ' won the duel against ' + plName(vic);
       else if (s.mode === 'gw') line = how === 'npc' ? plName(vic) + ' shot too many townsfolk' : plName(by) + ' found ' + plName(vic);
       else if (s.mode==='dodge') { line=plName(by)+(how==='catch'?' caught a pie from ':' pied ')+plName(vic); SND.play('thud',.65); }
-      else if (s.mode === 'flood') line = plName(vic)+' sank';
       else line = by ? plName(by) + ' got ' + plName(vic) : plName(vic) + ' shot too much furniture';
       if (s.mode !== 'mur' && s.mode !== 'ttt') feed(line); // Murder keeps deaths secret, like the original
       if (vic === pid) {
@@ -666,7 +646,6 @@
         else if (s.mode === 'mur') say(how === 'g' ? 'You were shot' : how === 'kt' ? 'A thrown knife got you' : 'You were killed', 'You can watch the others now');
         else if (s.mode === 'dr') say(how === 'fall' ? 'You fell' : how === 'trap' || !by ? 'A trap got you' : 'You lost the duel', 'You can watch the others now');
         else if (s.mode === 'ttt') say('You were killed', 'Living players cannot see spectator chat');
-        else if (s.mode === 'flood') say('Overboard!', 'Your raft went under');
         else if (s.mode==='dodge') say(how==='catch'?'They caught your pie!':'Splattered!', 'Watch your team');
         else if (s.mode === 'trash') say('Crushed!', 'Watch the remaining victims');
         else if (s.mode === 'gw') say(how === 'npc' ? 'Out of health' : 'You were found!', 'You can watch the others now');
@@ -719,7 +698,11 @@
       const gy = y || 0, list = Array.isArray(caught) ? caught : [];
       E.fx('blast', [x, gy + 1, z]);
       fallen(id,[x,gy,z],null,'blast');
-      list.forEach((cid,i)=>fallen(cid,e[7]?.[i] || posOf(cid),null,'blast'));
+      list.forEach((cid,i)=>{
+        const at=e[7]?.[i] || posOf(cid);
+        if (fallen(cid,at,null,'blast')) E.fx('blood',up(at,1),{from:[x,gy,z],minor:true});
+      });
+      E.fx('blood',[x,gy+1,z]);
       E.ragdolls.blast(x,gy+1,z,new Set([id,...list]));
       const dm = Math.hypot(x - G.me.x, z - G.me.z);
       SND.at('blast', x, gy + 1, z, .8, 'blast');
@@ -731,12 +714,28 @@
       if (id === pid) say('Boom!', 'You are out this round');
       else if (list.includes(pid)) say('Caught in the blast', 'You were too close to ' + plName(id));
       if (id === pid || list.includes(pid)) startDcam('', 'The bomb', [x, gy + .6, z]);
-    } else if (k==='wound' && e[2]===pid) say('Injured','Run! Your next hit will drop you.',1600);
-    else if (k==='down') {
+    } else if (k==='wound' || k==='down') {
+      const at=posOf(e[2]);
+      if (at) E.fx('blood',up(at,1.15),{from:posOf(e[3]),minor:k==='wound'});
+      if (k==='wound') {
+        if (e[2]===pid) say('Injured','Run! Your next hit will drop you.',1600);
+        return;
+      }
       feed(plName(e[2])+' needs rescue');
       if (e[2]===pid) say('Downed','Crawl toward a teammate for rescue.');
     }
     else if (k==='saved') feed(plName(e[3])+' rescued '+plName(e[2]));
+    else if (k==='tune') {
+      const f=s.fz[e[3]];
+      if (!e[4] && f) {
+        SND.at('install',f.x,f.y+1,f.z,1,'fault'+e[3]);
+        SND.at('thud',f.x,f.y+1,f.z,1,'faultThud'+e[3]);
+      }
+      if (e[2]===pid) {
+        if (e[4]) { SND.play('ui_tick',.8); toast(e[4]===2?'Perfect repair':'Good repair'); }
+        else toastNo('Short circuit! Restart the generator.');
+      }
+    }
     else if (k==='f') {
       const f=s.fz?.[e[3]];
       if (f) SND.at('install',f.x,f.y+1,f.z,1,'gen');
@@ -781,6 +780,7 @@
     }
     else if (k === 'hd') {
       const p = posOf(e[3]);
+      if (p) E.fx('blood',up(p,e[5]?1.6:1.15),{from:posOf(e[2]),minor:true});
       if (p) SND.at('impact_flesh', p[0], p[1] + 1.2, p[2], .9, 'hd' + e[3]);
       if (e[2] === pid) hitMark(false);
       if (e[3] === pid) G.shake = Math.max(G.shake || 0, .35);
@@ -815,7 +815,7 @@
       const ny = fin(e[6]) ? e[6] : 0;
       const npc=crowd.get(e[2]);
       E.ragdolls.spawn('npc:'+e[0],npcLook(e[7]|0),[e[4],ny,e[5]],e[8] || npc?.cur.yaw || 0,posOf(e[3]),'g',false,npc?.char);
-      E.fx('blood', [e[4], ny + 1.2, e[5]]); SND.at('impact_flesh', e[4], ny + 1.2, e[5], 1, 'nk');
+      E.fx('blood', [e[4], ny + 1.2, e[5]], {from:posOf(e[3])}); SND.at('impact_flesh', e[4], ny + 1.2, e[5], 1, 'nk');
       if (e[3] === pid) { toastNo('That was a townsperson: -10 health, stunned'); G.shake = Math.max(G.shake || 0, .5); G.me.pitch += .06; }
     }
     else if (k === 'l') feed(plName(e[2]) + ' left');
@@ -864,7 +864,6 @@
       return;
     }
     else if (s.mode === 'dr') { title = w === 'r' ? 'Runners win' : 'Death wins'; good = mine && ((w === 'r' && mine.t === 'r') || (w === 'd' && mine.t === 'd')); }
-    else if (s.mode === 'flood') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Draw'; good=id===pid; }
     else if (s.mode==='dodge') { title=w==='draw'?'Draw':w==='red'?'Red wins':'Blue wins'; good=mine?.t===w; }
     else if (s.mode === 'trash') { title = w === 'boss' ? 'Trashman wins' : 'Victims win'; good = mine?.t === w; }
     else if (s.mode === 'ttt') {
@@ -957,8 +956,7 @@
     const wasAir = !m.og;
     // a bomb tag shove flies faster than you can run for a moment
     G.kbT = Math.max(0, (G.kbT || 0) - dt);
-    if (mode==='flood') moveFlood(s,m,wx,wz,dt,jump);
-    else if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
+    if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
     else E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: G.kbT > 0 ? Math.max(sp, 12) : mode === 'dr' ? sp * 1.32 : sp });
     if (!m.og && !wasAir && m.vy > 6) SND.play(STEP_OF[E.surfaceAt(m.x, m.z, m.y)] || 'step_concrete', .18);
     // your own footsteps (quiet, 2D)
@@ -1081,16 +1079,6 @@
           if (--m.ammo <= 0) { m.reload = 1.6; SND.play('reload'); }
         }
       }
-    } else if (mode==='flood' && s.ph==='play') {
-      if (IN.edge.c && m.reload<=0 && m.ammo<30) { m.reload=1.6; SND.play('reload'); }
-      if ((IN.fire||IN.edge.a) && m.cool<=0 && m.reload<=0) {
-        m.cool=.23; G.kick=1; SND.play('shot',.65);
-        pushAct(['blast',m.yaw,m.pitch]);
-        const muzzle=phGuns[0].localToWorld(phGuns[0].userData.muzzle.clone());
-        const target=floodAim(s,m), end=target?[target[2],F.level(s),target[3]]:E.camera.getWorldDirection(lookDir).multiplyScalar(50).add(E.camera.position).toArray();
-        E.fx('tracer',muzzle.toArray(),end);
-        if (--m.ammo<=0) { m.reload=1.6; SND.play('reload'); }
-      }
     } else if (mode==='dodge' && s.ph==='play') {
       if (IN.edge.b && !me.glove && me.reload<=.95 && m.useCd<=0) {
         pushAct(['catch']); m.useCd=.32;
@@ -1153,7 +1141,13 @@
       }
       if (IN.edge.a && live && m.useCd <= 0) {
         const u = survivorUse();
-        if (u) { m.useCd = .5; pushAct(u); }
+        if (me.task?.[0]==='repair' && gauge.stamp===me.task[2]) {
+          if (!gauge.sent) {
+            gauge.sent=true;
+            pushAct(['tune',gauge.stamp,gauge.phase]);
+            m.useCd=.15;
+          }
+        } else if (u) { m.useCd=.25; pushAct(u); }
       }
     }
   }
@@ -1295,6 +1289,32 @@
     const r = (v) => Math.round(v * 100) / 100;
     pushAct(['s', tgt, -1, r(end.x), r(end.y), r(end.z)]);
   }
+  const gauge={el:$('#repair'),needle:$('#needle'),zone:$('#repairZone'),stamp:null};
+  function repairMeter() {
+    const s=G.st, p=meP(), t=p?.task;
+    const f=s.mode==='slash' && s.ph==='play' && p?.al===1 && t?.[0]==='repair' && s.fz[t[1]];
+    if (!f || f.in || s.gate) {
+      if (gauge.stamp!==null) { gauge.stamp=null; gauge.el.classList.add('hide'); }
+      return;
+    }
+    const dial=H.repairDial;
+    if (gauge.stamp!==t[2]) {
+      gauge.stamp=t[2]; gauge.start=performance.now(); gauge.sent=false;
+      gauge.zone.style.left=t[3]*100+'%';
+      gauge.zone.style.width=dial.width*200+'%';
+      gauge.zone.firstElementChild.style.width=dial.perfect/dial.width*100+'%';
+      $('#repairKey').textContent=(IN.touch?'Tap Sync':'E / click')+' in green';
+      gauge.el.classList.remove('hide');
+    }
+    if (!gauge.sent) {
+      gauge.phase=Math.min(1,(performance.now()-gauge.start)/(dial.seconds*1000));
+      gauge.needle.style.left=gauge.phase*100+'%';
+    }
+    if (gauge.progress!==f.progress) {
+      gauge.progress=f.progress;
+      $('#repairPct').textContent=Math.floor(f.progress/12*100)+'%';
+    }
+  }
   function survivorUse() {
     const s = G.st, m = G.me;
     if (!s.fz) return null;
@@ -1401,133 +1421,11 @@
     const killer = pl.t === 'k';
     return { key: killer ? 'k' : 'n' + e.cl, color: COLORS[e.cl] || 0xffffff, opts: { killer, skin: sk, hat: COLORS[(e.cl + 3) % 10] } };
   }
-  // Flood uses a grid for building so touch and mouse players can place the same parts.
-  const F = H.flood, yard = $('#shipyard');
-  let yardKey = '', material = 1, sea, focus;
-  const pontoons = new Map(), boxGeo = new T.BoxGeometry(1,1,1);
-  function builder(s) {
-    const cells = s?.mode === 'flood' && s.ph === 'pre' && s.rafts?.[pid];
-    yard.classList.toggle('hide', !cells);
-    if (!cells) { yardKey=''; return; }
-    const ready=s.pl[pid].gn, key=[cells,ready,material].join('/');
-    if (key===yardKey) return;
-    yardKey=key;
-    if (document.pointerLockElement) document.exitPointerLock();
-    yard.innerHTML = `<div><h2>Build your raft</h2><p>${F.spare(cells)} credits left · Bow ↑</p>
-      <div class="tiles">${cells.map((c,i)=>`<button data-tile="${i}" data-kind="${Math.floor(c/10)}" ${ready?'disabled':''}>${c?F.parts[Math.floor(c/10)].name:'+'}</button>`).join('')}</div></div>
-      <div class="parts"><p>${ready?'Waiting for the other builders':'Pick a part, then a square'}</p>
-      ${F.parts.slice(1).map((p,i)=>`<button data-part="${i+1}" aria-pressed="${material===i+1}" ${ready?'disabled':''}>${p.name} · ${p.cost} CR <small>${p.hp} hits</small></button>`).join('')}
-      <p>Tap the same part to refund it.<br>Keep the centre occupied.</p>
-      <button class="launchRaft" data-ready>${ready?'Edit raft':'Ready'}</button></div>`;
-  }
-  yard.addEventListener('click', e=>{
-    const b=e.target.closest('button'), s=G.st;
-    if (!b || s?.mode!=='flood' || s.ph!=='pre') return;
-    if (b.hasAttribute('data-ready')) pushAct(['ready']);
-    else if (b.dataset.part) { material=+b.dataset.part; builder(s); }
-    else {
-      const i=+b.dataset.tile, cells=s.rafts[pid], old=Math.floor(cells[i]/10);
-      const type=old===material ? 0 : material;
-      if (!type && i===4) return toastNo('Choose another part for the centre');
-      if (F.spare(cells)+F.parts[old].cost<F.parts[type].cost) return toastNo('Refund another part first');
-      pushAct(['build',i,type]);
-    }
-    SND.play('ui_tick',.6);
-  });
 
-  function raftPart(type,color) {
-    const g=new T.Group();
-    function box(x,y,z,w,h,d,c) {
-      const m=new T.Mesh(boxGeo,E.mat(c));
-      m.scale.set(w,h,d); m.position.set(x,y,z); g.add(m);
-    }
-    const deck=[0,0xc38c55,0x3276a4,0x566677][type];
-    box(0,-.13,0,1.97,.23,1.97,deck);
-    if (type===2) {
-      for (const x of [-.57,.57]) {
-        const drum=E.makeProp('barrel');
-        drum.rotation.x=Math.PI/2; drum.scale.set(1,2,1);
-        drum.position.set(x,-.48,-.9); g.add(drum);
-      }
-    } else box(0,-.41,0,1.88,.34,1.88,type===1?0x825638:0x323e48);
-    for (const z of [-.93,.93]) box(0,-.2,z,1.98,.16,.13,color);
-    for (const x of [-.93,.93]) box(x,-.2,0,.13,.16,1.72,color);
-    if (type===1) for (let z=-.6;z<.7;z+=.4) box(0,-.008,z,1.96,.016,.035,0x644125);
-    const health=new T.Mesh(boxGeo,E.mat(0x9fea9c));
-    health.position.y=.004; g.add(health); g.userData.health=health;
-    return g;
-  }
-  function clearFlood() {
-    builder(null);
-    for (const g of pontoons.values()) E.scene.remove(g);
-    pontoons.clear();
-    if (sea) { E.scene.remove(sea); sea.geometry.dispose(); sea.material.dispose(); sea=null; }
-    if (focus) focus.visible=false;
-  }
-  function floodAim(s,m) {
-    return F.aim(s,pid,m.x,m.y+(m.crouch?1:1.6),m.z,m.yaw,m.pitch);
-  }
-  function drawFlood(s) {
-    builder(s);
-    if (!s?.rafts || s.mode!=='flood' || s.ph==='lobby') { if (sea) clearFlood(); return; }
-    const y=F.level(s);
-    if (!sea) {
-      const geo=new T.PlaneGeometry(50,50,48,48);
-      geo.rotateX(-Math.PI/2);
-      sea=new T.Mesh(geo,new T.MeshPhongMaterial({color:E.world().def.water,flatShading:true,shininess:65,side:T.DoubleSide}));
-      E.scene.add(sea);
-    }
-    const pos=sea.geometry.attributes.position;
-    for (let i=0;i<pos.count;i++) pos.setY(i,.06*Math.sin(pos.getX(i)*1.4+G.gt*2)+.04*Math.cos(pos.getZ(i)*2-G.gt*3));
-    pos.needsUpdate=true; sea.position.y=y-.4;
-    const keep=new Set();
-    for (const id in s.rafts) {
-      const p=s.pl[id];
-      if (p.al!==1) continue;
-      s.rafts[id].forEach((c,i)=>{
-        if (!c) return;
-        const kind=Math.floor(c/10), key=id+'-'+i+'-'+kind;
-        keep.add(key);
-        let g=pontoons.get(key);
-        if (!g) {
-          g=raftPart(kind,COLORS[p.cl]||0xffb500);
-          E.scene.add(g); pontoons.set(key,g);
-        }
-        const [x,z]=F.cell(s,id,i);
-        g.position.set(x,y,z); g.rotation.y=p.sp[2];
-        const ratio=(c%10)/F.parts[kind].hp;
-        g.userData.health.scale.set(1.55*ratio,.018,.12);
-        g.userData.health.material=E.mat(ratio>.5?0x96df9c:0xff6249);
-      });
-    }
-    for (const [key,g] of pontoons) if (!keep.has(key)) { E.scene.remove(g); pontoons.delete(key); }
-    const target=s.ph==='play' && meP()?.al===1 && floodAim(s,G.me);
-    if (target) {
-      if (!focus) {
-        focus=new T.LineSegments(new T.EdgesGeometry(boxGeo),new T.LineBasicMaterial({color:0xffda45,depthTest:false}));
-        focus.scale.set(2,.55,2); focus.renderOrder=5; E.scene.add(focus);
-      }
-      focus.position.set(target[2],y-.24,target[3]); focus.rotation.y=s.pl[target[0]].sp[2];
-    }
-    if (focus) focus.visible=!!target;
-  }
-  function moveFlood(s,m,wx,wz,dt,jump) {
-    if (s.ph!=='play') return;
-    const level=F.level(s), [x,z]=s.pl[pid].sp;
-    const speed=m.sprint?4.8:3;
-    m.x=x+Math.max(-4,Math.min(4,m.x-x+wx*dt*speed));
-    m.z=z+Math.max(-4,Math.min(4,m.z-z+wz*dt*speed));
-    const onDeck=F.support(s,pid,m.x,m.z);
-    if (jump && m.og && onDeck) m.vy=5;
-    m.vy-=22*dt; m.y+=m.vy*dt;
-    m.og=onDeck && m.y<=level;
-    if (m.og || m.y<level-.85) { m.y=level-(onDeck?0:.85); m.vy=0; }
-  }
-
+  const boxGeo = new T.BoxGeometry(1,1,1);
   function clearViews() {
     bombView.reset();
     E.ragdolls.clear();
-    clearFlood();
     clearRoundItems();
     G.feet = {};
     clearPrints();
@@ -1613,8 +1511,8 @@
         v.char.rotation.y = v.cur.yaw;
         v.swing = Math.max(0, v.swing - dt * 3);
         const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' ? s.fn : null;
-        const armed = (s.mode==='flood' && s.ph==='play') || s.mode === 'ttt' || (s.mode === 'gw' && pl.t === 's') || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
-        const hw = s.mode==='flood' ? 0 : s.mode === 'ttt' && pl.gn ? 0 : s.mode === 'ph' ? (v.hw | 0) : -1;
+        const armed = s.mode === 'ttt' || (s.mode === 'gw' && pl.t === 's') || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
+        const hw = s.mode === 'ttt' && pl.gn ? 0 : s.mode === 'ph' ? (v.hw | 0) : -1;
         if (v.hgun && v.hgunW !== hw) { if (v.hgun.parent) v.hgun.parent.remove(v.hgun); v.hgun = null; }
         if (armed && !v.hgun) { v.hgunW = hw; v.hgun = hw >= 0 ? E.makeWeapon(hw, 1.2) : E.makeGun(1.1); v.hgun.rotation.x = -Math.PI / 2; v.hgun.position.set(0, -.35, -.06); (v.char.userData.handR || v.char.userData.armR).add(v.hgun); }
         if (v.hgun) v.hgun.visible = !!armed;
@@ -1665,8 +1563,10 @@
         const fk = beam ? flick((fin(e.fb) ? e.fb : 100) / 100, performance.now() / 1000, (e.id.charCodeAt(1) || 0) * .37) : 0;
         if (beam && fk < .5 && (v.flk === undefined || v.flk >= .5)) snd3('flashlight_flicker', [v.cur.x, v.cur.y + 1.4, v.cur.z], .5, 'fk' + e.id);
         v.flk = fk;
-        v.beam.visible = beam && fk > .02; v.beam.material.opacity = .09 * fk;
-        v.beam.position.set(0, 1.5, 0); v.beam.rotation.set(v.cur.pitch, v.cur.yaw, 0, 'YXZ');
+        v.beam.visible = beam && !fp && fk > .02; v.beam.material.opacity = .09 * fk;
+        v.beam.rotation.set(v.cur.pitch, v.cur.yaw, 0, 'YXZ');
+        v.beam.position.set(0, e.cr || pl.down ? .95 : 1.45, 0);
+        v.beam.translateX(.24); v.beam.translateZ(-.3);
       }
       const rescue=night && me?.t==='s' && pl.down;
       // slasher's sense: a mark you can see through walls
@@ -1940,7 +1840,6 @@
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
-    drawFlood(play ? s : null);
     drawJobs(play ? s : null);
     drawThrow(play && s.mode==='bomb' && s.bh===pid && G.charge>0);
     const showBomb = bombView.frame(s,performance.now()/1000);
@@ -2204,7 +2103,7 @@
       G.kick = Math.max(0, (G.kick || 0) - dt * 10);
       const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn.m : '';
       const stabbing = s.mode === 'ttt' && G.gt < G.knifeTime;
-      const hasGun = (s.mode==='flood' && s.ph==='play') || (s.mode === 'ttt' && !stabbing) || (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's') || fnd === 'pistol';
+      const hasGun = (s.mode === 'ttt' && !stabbing) || (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's') || fnd === 'pistol';
       const swX = Math.sin(G.bobP) * .012 * G.bobA, swY = Math.abs(Math.cos(G.bobP)) * .012 * G.bobA - (m.sprint && spd > 3 ? .05 : 0);
       if (s.mode==='dodge' && !me.reload && !me.catching && m.useCd<=0) {
         handPie.visible=true;
@@ -2226,9 +2125,9 @@
         previews.forEach((model,i) => { model.visible = ready && i === G.choice; model.rotation.y += dt; });
       }
       if (hasGun) {
-        const hg = s.mode==='flood' ? phGuns[0] : s.mode === 'ttt' && me.gn ? phGuns[0] : s.mode === 'ph' ? phGuns[m.w | 0] : gun;
+        const hg = s.mode === 'ttt' && me.gn ? phGuns[0] : s.mode === 'ph' ? phGuns[m.w | 0] : gun;
         G.swapT = Math.max(0, (G.swapT || 0) - dt);
-        const reload = (s.mode==='ttt' || s.mode==='flood') ? Math.max(0,m.reload/1.6) : s.mode==='ph' && m.reload>0 ? m.reload/WEAPONS[m.w].rl : s.mode==='mur' ? Math.min(1,m.cool/3) : 0;
+        const reload = (s.mode==='ttt') ? Math.max(0,m.reload/1.6) : s.mode==='ph' && m.reload>0 ? m.reload/WEAPONS[m.w].rl : s.mode==='mur' ? Math.min(1,m.cool/3) : 0;
         const tilt = Math.sin(Math.PI*reload), lower = G.swapT/.35;
         hg.visible = true;
         hg.position.set(.204+swX, -.189+swY-.072*tilt-.18*lower, -.507+G.kick*.032);
@@ -2316,6 +2215,7 @@
       if (G.specMode === 1) {
         // first person: through their own eyes
         G.fpId = v.id;
+        if (s.mode==='slash' && v.pl?.t==='s') spot.intensity=2.4*(v.flk || 0);
         const eye = v.pl && v.pl.t === 'p' ? E.propInfo(v.propType || 'smallbox').h * .6 + .25 : v.charKind === 'k' ? 1.8 : 1.6;
         cam.position.set(v.cur.x, v.cur.y + eye, v.cur.z);
         cam.rotation.set(v.cur.pitch + shakeY, v.cur.yaw + shakeX, shakeR, 'YXZ');
@@ -2413,7 +2313,7 @@
     $('#chat').classList.toggle('lob', lobby);
     $('#chatopen').classList.toggle('hide', !lobby || G.chatOpen);
     if (!room && G.chatOpen) closeChat();
-    $('#touch').classList.toggle('hide', !(play && IN.touch && !G.chatOpen && s.ph !== 'over' && !(s.mode==='flood' && s.ph==='pre')));
+    $('#touch').classList.toggle('hide', !(play && IN.touch && !G.chatOpen && s.ph !== 'over'));
     if (!play) { $('#blind').classList.add('hide'); $('#vig').style.opacity = 0; }
     if (!lobby && locked() === false && document.pointerLockElement) document.exitPointerLock();
     if (lobby && document.pointerLockElement) document.exitPointerLock();
@@ -2490,7 +2390,6 @@
     else if (mode === 'bomb') sets = `<label class="field">Rounds ${sel('rounds', [[5, '5'], [8, '8'], [12, '12']], cfg.rounds)}</label><label class="field">Fuse ${sel('fuse', [[0, '15 s'], [1, '20 s'], [2, '30 s']], cfg.fuse)}</label>`;
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[240, '4 min'], [300, '5 min'], [360, '6 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
-    else if (mode === 'flood') sets = `<label class="field">Rounds ${sel('rounds',[[2,'2'],[4,'4'],[6,'6']],cfg.rounds)}</label><label class="field">Build time ${sel('build',[[20,'20 s'],[30,'30 s'],[60,'60 s']],cfg.build)}</label><label class="field">Battle ${sel('time',[[60,'1 min'],[120,'2 min'],[180,'3 min']],cfg.time)}</label>`;
     else if (mode==='trash' || mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (['ttt','dr'].includes(mode)) sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Blind time ${sel('blind', [[20, '20 s'], [30, '30 s'], [45, '45 s']], cfg.blind)}</label>`;
@@ -2550,8 +2449,7 @@
     const me = meP(), m = G.me, mode = s.mode;
     const round = `Round ${s.rd}/${(s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?'}`;
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
-    if (mode !== 'bomb') top += `<span class="tm">${s.ph === 'pre' ? (mode === 'flood' ? 'Build ' : mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${fmt(remLeft())}</span>`;
-    if (mode === 'flood' && s.ph==='play') top += '<span>'+Object.values(s.pl).filter(p=>p.al===1).length+' afloat</span>';
+    if (mode !== 'bomb') top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${fmt(remLeft())}</span>`;
     if (mode==='dodge') {
       const count=t=>Object.values(s.pl).filter(p=>p.al===1 && p.t===t).length;
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
@@ -2583,21 +2481,7 @@
     // stats
     let st = '';
     if (me && me.al === 1) {
-      if (mode === 'flood' && s.ph==='play') {
-        const cells=s.rafts[pid], safe=F.support(s,pid,m.x,m.z);
-        let nearest=Infinity, dir='';
-        const diagram=cells.map((c,i)=>{
-          if (!c) return '<i></i>';
-          const [x,z]=F.cell(s,pid,i), dx=x-m.x, dz=z-m.z, d=Math.hypot(dx,dz);
-          if (d<nearest) { nearest=d; dir=bearing(dx,dz); }
-          const health=(c%10)/F.parts[Math.floor(c/10)].hp;
-          return `<i style="background:${health>.6?'#76cda2':health>.3?'#ffb500':'#ff7765'}"></i>`;
-        });
-        st += `<div class="stat raftStatus"><span class="deck">${diagram.join('')}</span>${Math.ceil(me.hp)} HP · ${cells.filter(Boolean).length} panels</div>`;
-        const target=floodAim(s,m);
-        if (!safe && m.y<F.level(s)) st+='<div class="stat" style="color:#ff7765">'+(dir?'Swim to deck '+dir:'Raft destroyed')+'</div>';
-        else if (target) st+='<div class="stat">'+esc(plName(target[0]))+' · '+(s.rafts[target[0]][target[1]]%10)+' hits left</div>';
-      } else if (mode === 'ttt') {
+      if (mode === 'ttt') {
         const gear = H.gear[me.t], color = me.t === 't' ? '#ff685c' : me.t === 'd' ? '#56ceff' : '#9dea80';
         st += `<div class="stat" style="color:${color}">${me.t ? ttRole(me.t) : 'Preparing'} · ${me.hp|0} HP${me.br?' · Armor':''}${me.sl?' · Knife':''}${trackingText(me,s)}</div>`;
         if (me.karma < 1000) st += '<div class="stat" style="font-size:13px">Karma ' + (me.karma|0) + ' · ' + Math.round(me.karma/10) + '% damage</div>';
@@ -2673,14 +2557,13 @@
     // ammo, bottom right, while you hold a gun
     let ammo = '';
     if (me && me.al === 1 && inPlay()) {
-      if (mode==='flood' && s.ph==='play') ammo = `<b>${m.ammo|0}</b><span>/ 30</span><em>${m.reload>0?'Reloading':'Rifle'}</em>`;
-      else if (mode === 'ttt') ammo = `<b>${m.ammo|0}</b><span>/ ${me.gn?30:12}</span><em>${m.reload>0?'Reloading':me.gn?'Rifle':'Pistol'}</em>`;
+      if (mode === 'ttt') ammo = `<b>${m.ammo|0}</b><span>/ ${me.gn?30:12}</span><em>${m.reload>0?'Reloading':me.gn?'Rifle':'Pistol'}</em>`;
       else if (mode === 'ph' && me.t === 'h') { const wn = WEAPONS[m.w | 0]; ammo = `<b>${m.ammo | 0}</b><span>/ ${wn.mag}</span><em>${m.reload > 0 ? 'Reloading' : esc(wn.n)}</em>`; }
       else if (mode === 'mur' && me.t !== 'm' && me.gn) ammo = `<b>${m.cool > 0 ? 0 : 1}</b><span>/ 1</span><em>${m.cool > 0 ? 'Reloading' : 'Revolver'}</em>`;
       else if (mode === 'dr' && s.fn && s.fn.st === 'duel' && s.fn.m === 'pistol' && (s.fn.w === pid || s.fn.d === pid)) ammo = `<b>${m.reload > 0 ? 0 : m.ammo | 0}</b><span>/ 6</span><em>${m.reload > 0 ? 'Reloading' : 'Pistol'}</em>`;
     }
     const am = $('#ammo');
-    am.classList.toggle('ttt',mode === 'ttt' || mode==='flood');
+    am.classList.toggle('ttt',mode === 'ttt');
     if (am.innerHTML !== ammo) am.innerHTML = ammo;
     am.classList.toggle('hide', !ammo);
     // death cam, then the spectator bar
@@ -2707,7 +2590,7 @@
         if (a) hint = (IN.touch ? 'Tap ' : 'E · ') + (a[0] === 'take' ? 'Take rifle' : 'Search body');
       }
       if (mode === 'ph' && me.t === 'p') { const p = aimProp(); if (p && p.type !== m.m) hint = 'Become ' + (LM.PROPS[p.type] || {}).n; }
-      if (mode === 'slash' && me.t === 's') { const u = survivorUse(); if (u) hint = me.task?.[1]===u[1] ? (u[0]==='repair'?'Repairing':'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+u[0]; }
+      if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = me.task?.[1]===u[1] ? (u[0]==='repair'?'Repairing':'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+u[0]; }
       if (mode === 'gw' && me.t === 'h' && !m.sit) { const S = nearSeat(); if (S) hint = (IN.touch ? 'Sit' : 'X: sit') + ' here'; }
       if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
         if (s.bs === 2) hint = IN.touch ? 'Walk to the bomb, or hold Recall' : 'Walk to the bomb, or hold R';
@@ -2727,7 +2610,7 @@
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode === 'ttt' || (mode==='flood' && s.ph==='play') || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode === 'ttt' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k') || (mode === 'gw' && me.t === 's'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2766,7 +2649,6 @@
       b = me.lo ? 'Next' : '';
       c = action ? (action[0] === 'take' ? 'Take' : 'Search') : me.lo ? 'Buy' : s.ph === 'play' ? 'Reload' : '';
     }
-    else if (mode==='flood' && s.ph==='play') { a='Shoot'; c='Reload'; }
     else if (mode==='dodge' && s.ph==='play') { a='Throw'; b='Catch'; }
     else if (mode === 'trash' && me.t === 'boss' && s.ph !== 'end') { a = s.ph === 'play' ? 'Throw' : ''; b = 'Next'; }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
@@ -2781,7 +2663,7 @@
       else if (me.t === 'd') a = 'Trap';
     }
     else if (mode === 'gw') { if (me.t === 's') a = 'Shoot'; else { const i = G.abSel | 0; a = AB_NAMES[i]; b = G.me.sit ? 'Stand' : 'Sit'; c = 'Next'; } }
-    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':survivorUse()?.[0]==='rescue'?'Rescue':'Repair'; b = 'Light'; } }
+    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':me.task?.[0]==='repair'?'Sync':survivorUse()?.[0]==='rescue'?'Rescue':'Repair'; b = 'Light'; } }
     const throwing = mode === 'bomb' && !!a && alive;
     A.classList.toggle('bomb-throw', throwing);
     A.classList.toggle('charging', throwing && G.charge > 0);
@@ -2805,7 +2687,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='flood' ? {sail:'Builder'} : s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Seeker', '': 'Watching' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Seeker', '': 'Watching' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const identified = new Set((s.bd || []).filter(b => b[4]).map(b => b[0]));
     const roleOf = (r) => s.mode === 'ttt' ? (s.ph === 'end' || r.id === pid || identified.has(r.id) || r.t === 'd' || (r.t === 't' && meP()?.t === 't') ? ttRole(r.t) : 'Unknown') : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
@@ -2987,6 +2869,7 @@
         updateLocal(dt);
         updateViews(dt);
         updateFuses();
+        repairMeter();
         loops(dt);
         renderHud();
       }
@@ -3005,7 +2888,7 @@
   // Keep night fog and narrow trap corridors out of aerial previews.
   function homeMap() {
     const pool = Object.keys(LM.MAPS).filter(n =>
-      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...LM.MAP_MODES.flood, E.world()?.name].includes(n));
+      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash, E.world()?.name].includes(n));
     E.loadMap(pool[Math.floor(Math.random()*pool.length)]);
   }
 

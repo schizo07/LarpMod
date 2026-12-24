@@ -25,12 +25,15 @@ function testWorld(name) {
   const col=def.boxes.filter(b=>b[7]!==1).map(([x,y,z,w,h,d])=>({
     minx:x-w/2,maxx:x+w/2,miny:y,maxy:y+h,minz:z-d/2,maxz:z+d/2
   }));
-  if (['foundry','shift','farm','camp'].includes(name)) {
+  if (['foundry',...LM.MAP_MODES.slash].includes(name)) {
     for (const [type,x,z,rot,y=0] of def.props) {
       const info=LM.E.propInfo(type);
       const [a,b,c,d]=LM.rotBox(info,rot||0);
       col.push({minx:x+a,maxx:x+b,minz:z+c,maxz:z+d,miny:y,maxy:y+info.maxy});
     }
+  }
+  if (name==='timber') for (const [x,z,s] of def.trees) {
+    col.push({minx:x-.25*s,maxx:x+.25*s,minz:z-.25*s,maxz:z+.25*s,miny:0,maxy:4*s});
   }
   LM.setWorld({def,col,bounds:def.bounds,props:[]});
   return def;
@@ -43,7 +46,7 @@ function testWorld(name) {
     assert.ok(p.z*sign>=.38 && p.z*sign<.5,'cannot jump the centre stripe');
   }
 }
-for (const name of ['foundry','shift']) {
+for (const name of ['foundry','shift','abbey','timber']) {
   const def=testWorld(name);
   for (const [x,z,y=0] of def.spawns) assert.ok(LM.E.navOk(x,z,y),name+' spawn '+[x,z,y]);
   for (const [x,z,tx,tz,y] of def.climbs) assert.ok(LM.E.path(x,z,tx,tz,0,y),name+' stairs '+[x,z]);
@@ -51,6 +54,13 @@ for (const name of ['foundry','shift']) {
 for (const name of LM.MAP_MODES.slash) {
   const def=testWorld(name);
   assert.equal(def.gates.length,2);
+  if (name==='shift') assert.ok(def.bounds[1]-def.bounds[0]>58);
+  if (['shift','abbey','timber'].includes(name)) {
+    for (const [x,z,y=0] of [...def.fuseSpots,...def.killerSpawn]) {
+      assert.ok(LM.E.navOk(x,z,y),name+' objective '+[x,z,y]);
+      assert.ok(LM.E.path(0,2,x,z,0,y),name+' route '+[x,z,y]);
+    }
+  }
   for (const [x,,z] of def.gates) assert.ok(LM.E.path(0,2,x,z+Math.sign(z)*4,0,0),name+' gate '+z);
   for (const [x,z,y] of def.fuseSpots) if (y) {
     assert.ok(LM.E.navOk(x,z,y),name+' station floor '+[x,z,y]);

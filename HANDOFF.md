@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has ten games and 27 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 27 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
 
 The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -17,9 +17,9 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | File | What it does |
 | --- | --- |
 | `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, modes, ui. |
-| `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 14 maps, and which maps each mode uses (`LM.MAP_MODES`). |
-| `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park, two Trash Compactor arenas and two Flood arenas. |
-| `src/effects.js` | Pooled particles, light flashes, impact decals, trap fire and smoke. |
+| `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 16 maps, and which maps each mode uses (`LM.MAP_MODES`). |
+| `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park and two Trash Compactor arenas. |
+| `src/effects.js` | Pooled particles, flashes, blood spray, surface decals, trap fire and smoke. Test decal placement and torch alignment with `node tests/effects.js /absolute/path/to/three.min.js` using Three.js r128. |
 | `src/ragdoll.js` | Local joint simulation for player and NPC deaths. Search and disguise coordinates remain host-controlled. Test with `node tests/ragdoll.js /absolute/path/to/three.min.js` using Three.js r128. |
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
@@ -45,7 +45,7 @@ Event formats worth knowing:
 - **Bomb blast** uses `['x', holder, x, y, z, caught[], positions[]]`. Each caught player has a matching XYZ position for the radial impulse.
 - **Others:** `sp` spotted, `kb` knockback, `sr` swap refused.
 
-## The ten games
+## The nine games
 
 The settings for each mode are in `CFG` at the top of `modes.js`.
 
@@ -53,11 +53,10 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 | --- | --- | --- |
 | Prop Hunt | `ph` | Mono sound during play. Rotation uses Ravenhill Manor and Pinecrest School. 30 s blind time. Prop HP scales with size. Rotation lock. Taunts on F, plus auto taunts. 12 taunts with a 4 s cooldown checked by the host. The host refuses a prop swap within 2 s. Hunters have Rifle, SMG and Shotgun. Shooting furniture costs the hunter 6, 5 or 10 HP, capped at a 20 burst plus 20 per second. |
 | Bomb Tag | `bomb` | The holder is about 15% faster. Beeps and glow speed up as the fuse runs down. Passing has a short pass-back immunity and shoves the receiver about 4 m. Hold to charge for up to 0.65 seconds. The dotted arc follows your aim. Hold Recall or R for 0.85 seconds to retrieve a miss. Switchyard, Sunken Court and Skyline Gym are 30 m square. The fuse stays at 20 seconds by default. Hosts can choose 15 or 30 seconds. The blast kills everyone within 4.5 m. |
-| Slasher | `slash` | Repair two to four generators to open both gates. Explore to find amber lamps and exit lanes. Every map has an elevated generator. Each needs 12 seconds of work shared across survivors. One hit injures, the next incapacitates. A teammate has 35 seconds to make a four-second rescue. Each survivor can be rescued once. The flashlight battery drains in 90 s and flickers below 25%. The heartbeat and the `#terror` edge glow point toward the killer. A "spotted" sting plays when the killer sees you. Stamina is for survivors only. Q or the named touch button activates a random power. Survivors draw Burst, Focus or Mend. The killer draws Rush, Sense or Shroud. |
+| Slasher | `slash` | Repair two to four generators to open both gates. Explore to find amber lamps and exit lanes. Every map has an elevated generator. Each needs 12 points shared across survivors. Press E or tap Repair to start, then time each input in green for three points or gold for four. Focus doubles the gain. Misses and timeouts cause a noisy short circuit and cost one point. Walking away keeps progress. One hit injures, the next incapacitates. A teammate has 35 seconds to make a four-second rescue. Each survivor can be rescued once. The flashlight battery drains in 90 s and flickers below 25%. The heartbeat and the `#terror` edge glow point toward the killer. A "spotted" sting plays when the killer sees you. Stamina is for survivors only. Q or the named touch button activates a random power. Survivors draw Burst, Focus or Mend. The killer draws Rush, Sense or Shroud. |
 | Murder | `mur` | Code names and colours. No kill feed. One bystander has a single-shot revolver with a 3 s reload. The clue cap is four plus the living player count, up to 14. Every 4 to 10 seconds a missing clue returns, favoring floors with fewer clues. Seven give an unarmed bystander a revolver. Armed players and the murderer get a point instead. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The murderer starts with the knife hidden. Press R or tap Draw or Hide to toggle it. A thrown knife must be retrieved. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
 | Deathrun | `dr` | Molten Run, Sky Run, Neon Relay and Breakwater. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death works from a raised corridor with a window over each trap. Each trap works once per round. The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. Duels end after 90 s. |
 | Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. One rifle spawns per three players, rounded down with a minimum of one. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
-| Flood | `flood` | Minimum 2 players. On Tideway Docks or Copper Gorge, spend 14 credits on a moored 3×3 raft. Choose a part and tap a square to replace it or tap a matching part to refund it. Ready shortens the countdown once everyone agrees. Shoot enemy panels for one point per break. The last player afloat earns five points. At timeout the strongest remaining deck wins, with ties drawn. |
 | Dodgeball | `dodge` | Red and Blue throw pies across the stripe at Pastry Park. F or Catch opens a 0.32 second window to eliminate the thrower. Each elimination and team win earns one point. Most players standing wins at timeout. |
 | Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Rounds default to 60 seconds with 45 and 90 second options. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
 | Guess Who | `gw` | Townsfolk and hiders visit four jobs. Stand at each for 3 seconds. Regular jobs remove 8 seconds and report the location after 10 seconds. The alarm removes 20 seconds and reports immediately. Hiders have 55 seconds between jobs before their position is reported every 20 seconds. Players sit with X. Hitting a townsperson costs the seeker 10 HP and stuns them for 1.5 s. Hider abilities on keys 1–4: Speed, Smoke, Disguise, Decoy. Stamina is for hiders only. |
@@ -66,7 +65,7 @@ The host selects the first map or leaves it random. Rooms with at most five play
 
 On touchscreens, push the joystick to the edge to sprint. The in-game menu offers button-only sprint.
 
-Every mode has bots. Flood uses custom swimming and deck movement. Elsewhere, bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
+Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
 
 ## Sound
 
@@ -100,7 +99,7 @@ Keep these unless the owner asks otherwise:
 - **Touch:** hold Crouch on phones. It hides while seated, disguised as a prop or spectating. Desktop crouch is Ctrl or C. A page can't block Ctrl+W, so a leave-site prompt shows during online games.
 - **Guns:** Murder and duel guns use line of sight, not bullet travel.
 - **Slasher:** the killer's red "spotted" glow shows only on the screen of the survivor who was spotted.
-- Run `npm test` for transport, Deathrun route, TTT, Trash Compactor and Flood checks.
+- Run `npm test` for transport, Deathrun route, TTT, Trash Compactor and Slasher checks.
 - **Earlier tests** were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
 - **Self-hosted server:** it holds everyone in one shared lobby, has no accounts and no persistence, and allows up to 64 players (`MAX_PEERS`). Behind a proxy, `/ws` needs WebSocket upgrade passed through.
 

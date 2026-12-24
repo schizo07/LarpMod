@@ -1180,12 +1180,27 @@
   LM.PROPS = PROPS;
   // A loading hall with two sorting galleries and overhead conveyors.
   function foundry(night=false) {
-    const B=[], P=[], S=18, iron=0x425564, rust=0xad572d;
-    B.push([0,-.25,0,36,.25,36,0x797b76,0,'concrete']);
+    const B=[], P=[], S=night?30:18, iron=0x425564, rust=0xad572d;
+    B.push([0,-.25,0,2*S,.25,2*S,0x797b76,0,'concrete']);
     if (night) {
       fence(B,S,0x533b30,-S,10);
-      // The galleries are higher than the yard fence. Keep jumps inside.
-      for (const d of [-1,1]) B.push([d*S,3,0,.3,5,36,iron,2]);
+      // Loading bays around the original factory. Each side has a second
+      // approach to the upper gallery and a sheltered route to the gates.
+      for (const d of [-1,1]) {
+        const paint=d<0?rust:0x28797e;
+        stairs(B,d*21.4,0,0,d>0?'-x':'+x',2,.3,11,paint,'metal',.4);
+        for (const z of [-14,14]) {
+          B.push([21*d,0,z,3,3,9,paint,0,'metal'],[26*d,0,z+5*d,2,2.6,6,iron,0,'metal']);
+          P.push(['barrel',23.5*d,z,0],['crate',19*d,z+6,0],['pallet',25*d,z-3*d,0]);
+        }
+        for (const x of [-10,10]) {
+          B.push([x,0,d*20,10,2.8,.5,iron,0,'metal']);
+          for (const a of [-1,1]) B.push([x+4*a,0,25*d,.4,3.2,.4,iron,0,'metal']);
+          B.push([x,3.2,d*23,10,.24,7,paint,0,'metal']);
+          P.push(['dumpster',x,22*d,0],['crate',x+2,24*d,0]);
+        }
+        B.push([25*d,0,0,2,2.5,6,paint,0,'metal']);
+      }
     }
     else for (const d of [-1,1]) B.push([0,0,d*S,36,7,.3,iron,0,'metal'],[d*S,0,0,.3,7,36,iron,0,'metal']);
     for (const d of [-1,1]) {
@@ -1205,21 +1220,94 @@
         ['pallet',9*d,1,0,3.3],['radio',9*d,1,0,3.44],['gascan',15*d,-1,0,3.3],['crate',4*d,8*d,0,3.3]);
     }
     const def={title:night?'Night Shift':'The Foundry', boxes:B,props:P,levels:[0,3.3],climbs:B.climbs,
-      bounds:[-17.6,17.6,night?-27.6:-17.6,night?27.6:17.6],
+      bounds:[.4-S,S-.4,.4-S-(night?10:0),S-.4+(night?10:0)],
       spawns:[[-10,0],[10,0],[-6,6],[6,-6],[0,0],[0,12],[0,-12],[-9,8,3.3],[9,-8,3.3],[0,8,3.3],[0,-8,3.3],[12,0,3.3]],
       theme:{bg:0x99bfd2,sky:[0x4772a0,0xffd59a,0x798790],fog:[0xcedbea,30,80],hemi:[0xffffff,0x88919a,1],sun:[0xffe3ad,.85,[12,18,7]],floor:'concrete'}};
     if (night) Object.assign(def,{
       theme:{night:1,bg:0x080d19,sky:[0x02030a,0x182438,0x080d19],fog:[0x080d19,3,21],hemi:[0x91a4da,0x151426,.55],sun:[0x94aaff,.25,[8,20,9]],floor:'concrete'},
       lamps:[[-10,0,2.6],[10,0,2.6],[0,-8,5.8],[0,8,5.8]],
       gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
-      killerSpawn:[[-15,-15],[15,15]], spawns:[[-2,-1],[2,1],[0,0],[0,2],[0,-2],[-2,0],[2,0],[-1,-3],[1,3],[-1,1],[1,-1],[-1,2]],
-      fuseSpots:[[-15,2],[15,-2],[6,6],[-6,-6],[12,15],[-12,-15],[0,8,3.3],[0,-8,3.3],[-15,-9,3.3],[15,9,3.3]]});
+      killerSpawn:[[-27,-26],[27,26],[-27,26],[27,-26]], spawns:[[-2,-1],[2,1],[0,0],[0,2],[0,-2],[-2,0],[2,0],[-1,-3],[1,3],[-1,1],[1,-1],[-1,2]],
+      fuseSpots:[[24,-6],[-24,6],[7,23],[-7,-23],[17,-23],[-17,23],[-15,2],[15,-2],[6,6],[-6,-6],[12,15],[-12,-15],[0,8,3.3],[0,-8,3.3],[-15,-9,3.3],[15,9,3.3]]});
     return def;
   }
 
-  LM.MAPS = { foundry:()=>foundry(), shift:()=>foundry(true), house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
-  LM.MAP_MODES = { ph: ['manor','foundry'], bomb: [], slash: ['camp', 'farm','shift'], mur: ['manor','foundry', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
-  LM.MAP_TITLES = { foundry:'The Foundry', shift:'Night Shift', house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
+  function huntingGround(timber) {
+    const B=[], P=[], trees=[], S=timber?36:33, stone=0x66616b, oak=0x855437;
+    const box=(x,y,z,w,h,d,color,kind)=>B.push([x,y,z,w,h,d,color,0,kind||(timber?'wood':'stone')]);
+    box(0,-.25,0,S*2,.25,S*2,timber?0x544731:0x343c37,'grass');
+    fence(B,S,0x43342c,-S,10);
+    const spots=[], lamps=[];
+    if (timber) {
+      // Sawmill with parallel log racks, an open underpass and a high transfer bridge.
+      for (const d of [-1,1]) {
+        box(14*d,3,0,12,.3,15,oak);
+        for (const x of [9,19]) for (const z of [-6,6]) box(x*d,0,z,.6,3,.6,0x4d392f);
+        for (const z of [-7.5,7.5]) {
+          stairs(B,13*d,0,z+Math.sign(z)*4.4,z>0?'-z':'+z',2,.3,11,oak,'wood',.4);
+          box(17*d,3.3,z*.96,5,2.5,.3,0x6b402b);
+        }
+        box(15*d,0,0,8,2.6,.45,oak);
+        box(17*d,3.3,1,1,2.4,6,0x51443b);
+        cabin(B,d*23,d*22,9,8,d>0?'n':'s',oak);
+        for (const x of [-10,6,16]) {
+          const z=d*(17+(x===6?6:0));
+          box(x,0,z,7,1.8,2.4,0x67452e);
+          for (let j=-2;j<=2;j++) P.push(['log',x+j*1.35,z,1,1.8]);
+          P.push(['stump',x+4,z+2,0],['barrel',x-4,z-1,0]);
+        }
+        P.push(['spool',10*d,4,0,3.3],['crate',15*d,-4,0,3.3],['tractor',d*26,-9*d,1]);
+        spots.push([13*d,2,3.3],[23*d,23*d],[26*d,6],[9*d,-4],[5*d,28*d],[20*d,-22*d]);
+        lamps.push([13*d,0,6],[23*d,22*d,2]);
+      }
+      box(0,3,0,16,.3,3.5,oak);
+      for (const z of [-1.7,1.7]) box(0,3.3,z,12,.8,.12,0x583e30);
+      forest(trees,60,719,[-34,34,-34,34],[[-28,28,-28,28],[-5,5,-36,36],[-34,-26,-34,-26],[26,34,26,34]]);
+    } else {
+      // A ruined nave. Stairs at both ends lead to the choir galleries.
+      for (const d of [-1,1]) {
+        box(0,3,12*d,21,.3,6,stone);
+        for (const x of [-8,8]) {
+          stairs(B,x,0,4.6*d,d>0?'+z':'-z',1.8,.3,11,stone,'stone',.4);
+          box(x,0,13*d,1,3,1,stone);
+        }
+        for (const z of [-12,-4,4,12]) {
+          box(11*d,0,z,1.2,6.5,4,stone);
+          box(11*d,6.5,z,1.6,.35,4.4,0x949080);
+          box(5*d,0,z,1,6,1,0x89847b);
+        }
+        for (const z of [-8,0,8]) box(11*d,4.8,z,1,1.3,4,stone);
+        box(0,0,15*d,14,6,.6,stone);
+        box(0,3.3,12*d,4,1.3,1,0x989188);
+        for (const x of [-19,19]) {
+          box(x,0,18*d,8,2.6,.5,stone);
+          box(x+3*d,0,21*d,.5,2.6,6,stone);
+          box(x,0,24*d,6,1.2,1.5,0x86827e);
+        }
+        for (let i=0;i<4;i++) {
+          const x=(16+i*3)*d;
+          for (const z of [-10,-3,5,12]) {
+            box(x,0,z,1.45,1.2+(i%2)*.6,.5,0x817e78);
+            box(x,0,z-1,1.45,.3,1.6,stone);
+          }
+        }
+        P.push(['bench',3*d,6,0],['bench',3*d,-6,0],['crate',6*d,13*d,0,3.3],['rock',9*d,22*d,0]);
+        spots.push([4*d,12*d,3.3],[0,12*d],[19*d,21*d],[22*d,1],[7*d,27*d],[14*d,-14*d]);
+        lamps.push([0,10*d,5.5],[18*d,20*d,2.8]);
+      }
+    }
+    const bg=timber?0x151413:0x100e20;
+    return {title:timber?'Last Cut Mill':'Ashfall Abbey',boxes:B,props:P,trees,lamps,climbs:B.climbs,levels:[0,3.3],
+      bounds:[.4-S,S-.4,-S-9.6,S+9.6],gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
+      fuseSpots:spots,killerSpawn:[[-S+3,-S+3],[S-3,S-3]],
+      spawns:Array.from({length:16},(_,i)=>[(i%4-1.5)*1.65,(Math.floor(i/4)-1.5)*1.65]),
+      theme:{night:1,moon:1,bg,sky:timber?[0x171212,0x412c23,bg]:[0x09061f,0x24243c,bg],
+        fog:[bg,4,26],hemi:[timber?0xb19b80:0x9aa4de,0x191526,.6],sun:[0xb2bfea,.28,[-9,20,6]],floor:'grass'}};
+  }
+
+  LM.MAPS = { abbey:()=>huntingGround(false), timber:()=>huntingGround(true), foundry:()=>foundry(), shift:()=>foundry(true), house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
+  LM.MAP_MODES = { ph: ['manor','foundry'], bomb: [], slash: ['camp', 'farm','shift','abbey','timber'], mur: ['manor','foundry', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
+  LM.MAP_TITLES = { abbey:'Ashfall Abbey', timber:'Last Cut Mill', foundry:'The Foundry', shift:'Night Shift', house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
   LM.rng = rng;
   // building kit for other map files (signatures stay stable; new params are optional and go last)
   LM.MAPKIT = { rng, seg, building, furnish, cabin, forest, fence, stairs, slab, cutRect, bx, railHole, mound, watchtower, rd, PROPS, FURN };

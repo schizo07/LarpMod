@@ -9,8 +9,7 @@ let world, visible = true;
 LM.E = {
   propInfo:LM.E.propInfo,
   loadMap(key) {
-    // TTT uses a clear test floor. Trash and Flood use the actual arena dimensions.
-    const def = ['trash','flood','dr','slash','bomb','dodge'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
+    const def = ['trash','dr','slash','bomb','dodge'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
     world = { def, props:[], spawns: def.spawns || [[0,0],[4,0],[0,4],[4,4]] };
   },
   world: () => world,
@@ -66,6 +65,7 @@ function round(mode, n, map) {
   assert.equal(snapshot.bd.length,1);
   assert.equal(snapshot.pl[d].st[0],t);
   for (let n=0;n<5 && hs.ph==='play';n++) { act(d,'s',t); step(.4); }
+  assert.ok(hs.ev.some(e=>e[1]==='hd' && e[2]===d && e[3]===t && e[4]>0));
   assert.equal(hs.win,'i');
   assert.equal(hs.pl[d].lo,2);
   assert.equal(ros.size,4);
@@ -364,9 +364,40 @@ for (const key of H.mapsFor('trash')) {
   const f=hs.fz[0];
   ros.get(tech).p=[f.x,f.y,f.z,0,0];
   act(tech,'power'); act(tech,'repair',0);
-  for(let i=0;i<120;i++) step();
+  for (let n=0;n<2;n++) {
+    const [,,stamp,target]=hs.pl[tech].task;
+    while (stamp-hs.rem<target*H.repairDial.seconds) step();
+    act(tech,'tune',stamp,target);
+    assert.equal(f.progress,n?12:8,'Focus doubles timed repair points');
+  }
+  for(let i=0;i<40;i++) step();
   assert.equal(f.in,1);
   assert.equal(hs.pl[runner].active,0);
+}
+{
+  const {hs,ros,step,act,role}=round('slash',3,'timber');
+  hs.rem=0; step();
+  const id=role('s'), p=hs.pl[id], f=hs.fz[0];
+  ros.get(id).p=[f.x,f.y,f.z,0,0];
+  act(id,'repair',0);
+  const [,,stamp,target]=p.task;
+  act(id,'tune',stamp,target);
+  assert.equal(f.progress,0,'cannot submit a future hit');
+  while (stamp-hs.rem<(target-.07)*H.repairDial.seconds) step();
+  act(id,'tune',stamp,target-.07);
+  assert.equal(f.progress,3,'ordinary hit');
+  act(id,'tune',stamp,target);
+  assert.equal(f.progress,3,'expired sweep cannot score twice');
+  act(id,'tune',p.task[2],.05);
+  assert.equal(f.progress,2,'miss loses one point');
+  assert.ok(!p.task && hs.ev.some(e=>e[1]==='tune' && e[4]===0));
+  act(id,'repair',0);
+  for (let i=0;i<72;i++) step();
+  assert.equal(f.progress,1,'idle repair times out');
+  act(id,'repair',0);
+  ros.get(id).p=[0,0,0,0,0]; step();
+  assert.ok(!p.task,'leaving stops the sweep');
+  assert.equal(f.progress,1);
 }
 for (const map of H.mapsFor('slash')) {
   const {hs,ros,step,act,role}=round('slash',3,map);
@@ -387,6 +418,7 @@ for (const map of H.mapsFor('slash')) {
   ros.get(a).p=[0,0,0,0,0];
   act(killer,'k',a);
   assert.equal(hs.pl[a].hp,50);
+  assert.ok(hs.ev.some(e=>e[1]==='wound' && e[2]===a && e[3]===killer));
   wait(2); act(killer,'k',a);
   assert.ok(hs.pl[a].down);
   act(b,'rescue',a); wait(4);
@@ -398,8 +430,22 @@ for (const map of H.mapsFor('slash')) {
       ros.get(id).p=[f.x,f.y,f.z,0,0];
       act(id,'repair',i);
     }
-    wait(6);
+    const contributions=new Set();
+    for(let j=0;j<160 && !f.in;j++) {
+      step();
+      for (const id of [a,b]) {
+        const task=hs.pl[id].task;
+        if (!task) continue;
+        const [,,stamp,target]=task;
+        if (stamp-hs.rem>=target*H.repairDial.seconds+.15) {
+          act(id,'tune',stamp,target);
+          contributions.add(id);
+        }
+      }
+    }
+    assert.equal(contributions.size,2);
     assert.equal(f.in,1,'cooperative repairs');
+    assert.ok(!hs.pl[a].task && !hs.pl[b].task);
   }
   assert.equal(hs.gate,1);
   ros.get(a).p=[5,0,world.def.exitZ-1,0,0];
@@ -413,58 +459,4 @@ for (const map of H.mapsFor('slash')) {
   for(let i=0;i<2;i++) { duel.act(duel.role('k'),'k',duel.role('s')); duel.step(2.1); }
   assert.equal(duel.hs.win,'k');
 }
-const ranges=[];
-for (const key of H.mapsFor('flood')) {
-  const full=round('flood',12,key);
-  const corners=Object.keys(full.hs.rafts).map(id=>[0,2,6,8].map(i=>H.flood.cell(full.hs,id,i)));
-  corners.forEach((deck,n)=>deck.forEach(([x,z])=>{
-    for (const other of corners.slice(n+1)) for (const [u,v] of other)
-      assert.ok(Math.hypot(x-u,z-v)>2,'adjacent rafts need clearance');
-  }));
-  const {hs,ros,step,act}=round('flood',2,key);
-  const F=H.flood, deck=hs.rafts.p0;
-  assert.equal(F.spare(deck),7);
-  act('p0','build',0,3);
-  act('p0','build',2,3);
-  act('p0','build',6,3);
-  assert.equal(deck[6],0,'over budget');
-  act('p0','build',0,0);
-  assert.equal(F.spare(deck),4);
-  act('p0','build',4,0);
-  assert.equal(deck[4],38,'centre is required');
-  act('p0','ready');
-  act('p0','build',0,1);
-  assert.equal(deck[0],0,'ready locks the deck');
-  for (const [id,r] of ros) {
-    const [x,z]=F.cell(hs,id,4);
-    r.p=[x,0,z,0,0];
-  }
-  act('p1','ready');
-  step(1.1);
-  assert.equal(hs.ph,'play');
-  assert.equal(F.level(hs),0);
-  step(4.1);
-  assert.equal(F.level(hs),2);
-  for (const r of ros.values()) r.p[1]=2;
-  const [x,z]=F.cell(hs,'p0',4), [tx,tz]=F.cell(hs,'p1',4);
-  ranges.push(Math.hypot(x-tx,z-tz));
-  const shoot=()=>act('p0','blast',Math.atan2(x-tx,z-tz),-Math.atan2(1.76,Math.hypot(x-tx,z-tz)));
-  shoot(); shoot();
-  assert.equal(hs.rafts.p1[4],37,'cooldown blocks immediate second shot');
-  const migrated=H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
-  assert.deepEqual(migrated.rafts,hs.rafts);
-  for (let i=0;i<7;i++) { step(.25); shoot(); }
-  assert.equal(hs.rafts.p1[4],0);
-  assert.equal(hs.pl.p0.sc,1);
-  step(3.2);
-  assert.equal(hs.pl.p1.al,0);
-  assert.equal(hs.ph,'end');
-  assert.equal(hs.pl.p0.sc,6);
-  const timed=round('flood',2,key);
-  timed.act('p1','build',0,1);
-  timed.hs.rem=0; timed.step();
-  timed.hs.rem=0; timed.step();
-  assert.equal(timed.hs.pl.p1.sc,5,'strongest deck wins on timeout');
-}
-assert.equal(new Set(ranges).size,2,'Flood arenas have distinct shooting distances');
-console.log('Passed Slasher, Murder, TTT, Blend In, Bomb Tag, Dodgeball, Deathrun, Trash Compactor and Flood checks.');
+console.log('Passed Slasher, Murder, TTT, Blend In, Bomb Tag, Dodgeball, Deathrun, and Trash Compactor checks.');

@@ -14,7 +14,11 @@
     const c=document.createElement('canvas'), n=128;
     c.width=c.height=n;
     const ctx=c.getContext('2d'), pixels=ctx.createImageData(n,n);
-    const rng=LM.rng(5402), field=Array.from({length:4096},rng);
+    const rng=window.LM.rng(5402), field=Array.from({length:4096},rng);
+    const drops=type==='splat' ? Array.from({length:35},()=>{
+      const angle=rng()*Math.PI*2, d=.25+rng()*.63;
+      return [Math.cos(angle)*d,Math.sin(angle)*d,(1-d)*(.04+rng()*.11)];
+    }) : null;
     const at=(x,y)=>field[(x&63)+64*(y&63)];
     function noise(x,y) {
       const a=Math.floor(x), b=Math.floor(y), u=x-a, v=y-b;
@@ -42,6 +46,11 @@
       } else if(type==='flare') {
         const rays=Math.pow(Math.abs(Math.cos(3*a+f*.8)),12);
         alpha=(.18+.58*rays+.13*f-r)*6;
+      } else if(type==='splat') {
+        alpha=(.35-r+.25*f+.13*Math.sin(15*a+f*4))*18;
+        for (const [dx,dy,radius] of drops)
+          if ((x-dx)**2+(y-dy)**2<radius*radius) alpha=1;
+        tone=207+f*65;
       } else if(type==='mark') {
         alpha=(.46-r+.24*f+.105*Math.sin(13*a))*7;
         tone=r<.24+f*.09 ? 29 : 154+f*120;
@@ -60,7 +69,7 @@
     active.splice(i,1); pool.push(p);
   }
   function spawn(type,pos,velocity,size,life,color,opacity,add=false) {
-    const flat=type==='mark'||type==='streak';
+    const flat=type==='mark'||type==='streak'||type==='splat';
     if(active.length >= (E.mobile?80:166)) release(0);
     const i=pool.findIndex(p=>p.flat===flat);
     let p=i>=0 ? pool.splice(i,1)[0] : null;
@@ -97,10 +106,31 @@
     if(kind==='crush'||kind==='drop'||kind==='push') cloud(p,up,9,1.75,0xb7b1a7);
     if(kind==='fire') fragments(p,up,16,7,0xffac37,true);
   }
-  function blood(a) {
-    const p=new V(...a);
-    fragments(p,up,7,3,0x741b14,false);
-    spawn('vapor',p,new V(0,.22,0),.62,.31,0x992c1d,.65);
+  function blood(a,{from,minor=false}={}) {
+    const p=new V(...a), dir=new V();
+    if (from) dir.set(p.x-from[0],0,p.z-from[2]).normalize();
+    const size=minor ? .62 : 1;
+    const count=E.mobile?7:13;
+    for(let i=0;i<count*size;i++) {
+      const v=new V(rand(-1.9,1.9),rand(-.8,3.1),rand(-1.9,1.9));
+      v.addScaledVector(dir,rand(.9,4)).multiplyScalar(size);
+      const drop=spawn('streak',p,v,rand(.045,.105)*size,rand(.28,.58),i%2?0x980c16:0xd51c20,1);
+      drop.gravity=15; drop.drag=1.6;
+    }
+    spawn('vapor',p,dir.clone().multiplyScalar(1.5),.87*size,.32,0xac0f19,.87);
+    // Cast only at impact time. Decals stay on the first solid surface.
+    function stain(ray,range,diameter,delay) {
+      const hit=E.ray(p,ray,range,E.world().solid);
+      if (!hit?.face) return;
+      const normal=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      const mark=spawn('splat',hit.point,zero,diameter,minor?6:14,0x970d14,.94);
+      mark.o.quaternion.setFromUnitVectors(forward,normal);
+      mark.o.rotateZ(rand(0,Math.PI*2));
+      mark.o.position.addScaledVector(normal,.012);
+      mark.delay=delay; mark.o.visible=false;
+    }
+    if (dir.lengthSq()) stain(dir,2.3*size,.86*size,.09);
+    stain(new V(dir.x*.24,-1,dir.z*.24).normalize(),3,1.24*size,.28);
   }
   function flash(pos,size,strength) {
     spawn('halo',pos,zero,size,.119,0xff9c41,.68,true);
@@ -203,6 +233,9 @@
           m.color.setRGB(1-k*k,.97*(1-k)**2,.35*(1-k)**3);
           m.opacity=Math.min(1,(1-k)*2);
         }
+      } else if(p.type==='splat') {
+        o.scale.setScalar(p.size*(.6+.4*Math.min(1,p.t*4)));
+        m.opacity=p.opacity*Math.min(1,5*(1-k));
       } else if(p.type==='mark') m.opacity=p.opacity*Math.min(1,4*(1-k));
       else if(p.type==='streak') {
         // Orient in the camera plane along the projected velocity.

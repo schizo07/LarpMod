@@ -1635,7 +1635,8 @@
     return g;
   };
   E.makeBeam = function () {
-    const geo = new T.ConeGeometry(1.3, 7, 14, 1, true); geo.translate(0, -3.5, 0); geo.rotateX(-Math.PI / 2);
+    // Put the tip at the torch and expand along camera-forward (-Z).
+    const geo = new T.ConeGeometry(1.3, 7, 14, 1, true); geo.translate(0, -3.5, 0); geo.rotateX(Math.PI / 2);
     return new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xfff1c2, transparent: true, opacity: .09, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending }));
   };
 
@@ -1699,7 +1700,7 @@
     else if (kind === 'note') {
       const s = E.label('♪', '#ffe066', true); s.position.set(a[0], a[1], a[2]); s.scale.set(1.2, .3, 1);
       scene.add(s); fx.push({ o: s, t: 0, life: 1.6, kind });
-    } else if (kind === 'blood') E.effects.blood(a);
+    } else if (kind === 'blood') E.effects.blood(a,b);
   };
   E.updateFx = function (dt) {
     E.effects.update(dt);
