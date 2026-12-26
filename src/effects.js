@@ -272,5 +272,7 @@
     while(active.length) release(active.length-1);
     if(light) light.intensity=energy=0;
   }
-  E.effects={update,clear,shot,impact,blast,jet,trap,blood,fault,exhaust,poof:a=>cloud(new V(...a),up,8,1.19,0xe0dcd1)};
+  E.effects={update,clear,shot,impact,blast,jet,trap,blood,fault,exhaust,snow:(a,n)=>{ const p=new V(a[0],a[1],a[2]); cloud(p,up,3+n,.45+n*.17,0xf4faff); fragments(p,up,5+n*3,3.5+n*.6,0xffffff,false); },
+    crumbs:(a,n)=>{ const p=new V(a[0],a[1],a[2]); fragments(p,up,n,1.5,0xffffff,false); if(n>5) cloud(p,up,2,.35,0xf4faff); },
+    poof:a=>cloud(new V(...a),up,8,1.19,0xe0dcd1)};
 })();

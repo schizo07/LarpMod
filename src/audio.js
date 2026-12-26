@@ -98,6 +98,15 @@
     ['disguise', 'ctx', 'disguise1', 0.27, 0.06, 1, 25, 200, 'sfx'],
     ['round_start', 'ctx', 'round_start1', 0.43, 0, 0, 45, 1000, 'ui'],
     ['round_end', 'ctx', 'round_end1', 0.9, 0, 0, 45, 1000, 'ui'],
+    ['party_pop', 'ctx', 'party_pop1', 0.75, 0.04, 1, 95, 60, 'sfx'],
+    ['can_open', 'ctx', 'can_open1', 0.4, 0.03, 1, 18, 200, 'sfx'],
+    ['cork_pop', 'ctx', 'cork_pop1', 0.42, 0.04, 1, 18, 200, 'sfx'],
+    ['gulp', 'ctx', 'gulp1 gulp2 gulp3', 0.4, 0.05, 1, 16, 120, 'sfx'],
+    ['snow_dig', 'ctx', 'snow_dig1 snow_dig2 snow_dig3', 0.42, 0.05, 1, 22, 120, 'sfx'],
+    ['snow_press', 'ctx', 'snow_press1 snow_press2 snow_press3', 0.4, 0.06, 1, 20, 60, 'sfx'],
+    ['snow_hit', 'ctx', 'snow_hit1 snow_hit2 snow_hit3', 0.72, 0.06, 1, 45, 25, 'sfx'],
+    ['snow_smash', 'ctx', 'snow_smash1 snow_smash2 snow_smash3', 0.92, 0.05, 1, 60, 25, 'sfx'],
+    ['snow_splat', 'ctx', 'snow_splat1 snow_splat2 snow_splat3', 0.5, 0.1, 1, 35, 30, 'sfx'],
   ];
   TAUNTS.forEach((t, i) => ROWS.push(['taunt' + i, 'taunts', t[0], .5, 0, 1, 160, 250, 'taunts']));
   const MANIFEST = ROWS.map(([id,pack,names,gain,jitter,spatial,maxDistance,cooldownMs,bus]) => ({
@@ -535,7 +544,7 @@
   // Environmental sounds use natural pauses between individual clips.
   const places = {
     house:'garden', school:'garden', manor:'pines', camp:'pines', farm:'pines',
-    shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft',
+    shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
     depot:'boiler', lava:'boiler', mall:'boiler', office:'street', plaza:'street'
   };
   // Pack, filename, gain, minimum and maximum silence in seconds.

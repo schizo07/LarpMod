@@ -1,6 +1,6 @@
 # LarpMod audio
 
-The game plays 135 edited effects and 3 ambience beds in `audio/ctx/`, 15 taunts in `audio/taunts/`, plus a few Kenney and SoundBible files listed below. Everything is Ogg Vorbis.
+The game plays 156 edited effects and 3 ambience beds in `audio/ctx/`, 15 taunts in `audio/taunts/`, plus a few Kenney and SoundBible files listed below. Everything is Ogg Vorbis.
 
 ## CTX audio pack
 
@@ -84,8 +84,17 @@ The project owner supplied this pack as "CTX AUDIO". It came without a license o
 | `trap_push` | `Madness-related/New Official/MC11/spoikhydraulic.wav` |
 | `decoy` | `Madness-related/New Official/MC12/Despawn.wav` |
 | `round_end` | `Madness-related/Old official/Project Nexus SFX/Menu_MainOpen.mp3` |
+| `snow_dig` | `Scrapbook!/Debris & Earthies/StepCrumble1.wav`<br>`Scrapbook!/Debris & Earthies/StepCrumble2.wav`<br>`Scrapbook!/Debris & Earthies/StepCrumble4.wav`<br>`Scrapbook!/Debris & Earthies/Crumblelight.wav` |
+| `snow_press` | `Scrapbook!/Debris & Earthies/StepCrumble1.wav`<br>`Scrapbook!/Debris & Earthies/StepCrumble3.wav`<br>`Scrapbook!/Debris & Earthies/StepCrumble4.wav`<br>`Scrapbook!/Movement/foley1.wav`<br>`Scrapbook!/Movement/foley4.wav` |
+| `snow_hit` | `Scrapbook!/Weapons/Bullet FX/dirt/8.wav`<br>`Scrapbook!/Weapons/Bullet FX/dirt/1.wav`<br>`Scrapbook!/Weapons/Bullet FX/dirt/10.wav`<br>`Scrapbook!/Gore & Ouchies/Fist_Norm_Impact1.wav`<br>`Scrapbook!/Gore & Ouchies/Fist_Norm_Impact2.wav` |
+| `snow_smash` | `Scrapbook!/Weapons/Bullet FX/dirt/9.wav`<br>`Scrapbook!/Weapons/Bullet FX/dirt/11.wav`<br>`Scrapbook!/Weapons/Bullet FX/dirt/3.wav`<br>`Scrapbook!/Debris & Earthies/hank_groundslam.wav`<br>`Scrapbook!/Debris & Earthies/Crumblelight.wav`<br>`Scrapbook!/Gore & Ouchies/Fist_Norm_Impact1.wav`<br>`Scrapbook!/Gore & Ouchies/Fist_Norm_Impact2.wav` |
+| `snow_splat` | `Scrapbook!/Weapons/Bullet FX/dirt/11.wav`<br>`Scrapbook!/Weapons/Bullet FX/dirt/8.wav`<br>`Scrapbook!/Weapons/Bullet FX/dirt/3.wav`<br>`Madness-related/Old official/Impact - Dull1.wav` |
+| `gulp` | `Madness-related/Old official/Impact - wpn_small_water1.wav`<br>`Madness-related/Old official/Impact - wpn_small_water2.wav` |
+| `can_open` | `Madness-related/Old official/SodaCan.wav` |
+| `cork_pop` | `Madness-related/New Official/EXPERIMENT II/grenade_pop.wav` |
+| `party_pop` | `Madness-related/Old official/grenadelaunch.wav`<br>`Madness-related/New Official/EXPERIMENT II/grenade_pop.wav`<br>`Madness-related/Old official/Cloth Rip.wav`<br>`Scrapbook!/Debris & Earthies/Crumblelight.wav` |
 
-`seen` and the `gen_` clips are built by `tools/generator-audio.py`. They are layered only from the recordings listed above, which were trimmed, filtered, faded, level matched and in places slowed down.
+`seen` and the `gen_` clips are built by `tools/generator-audio.py`. The `snow_`, drink and party popper clips are built by `tools/snow-audio.py`. They are layered only from the recordings listed above, which were trimmed, filtered, faded, level matched and in places slowed down.
 
 ## Taunts
 

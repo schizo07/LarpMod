@@ -70,6 +70,16 @@
         'Click or tap <b>Throw</b> to send it across the stripe. Aim ahead of moving players. Every throw means another trip to the table.',
         'One hit puts you out. Eliminate the other team or have more players standing when time runs out. Each knockout and team win earns a point.'],
     },
+    snow: {
+      blurb: 'Pack snow, throw it at your friends and stay ahead of the storm. Last one standing wins.',
+      how: ['Stand by snow and press <kbd>E</kbd> (or <b>Scoop</b>) to pack one stack. Up to four stacks: 10, 15, 20 or 25 damage. Big drifts hold 10 and slowly fill up again. Small piles hold up to 4 and appear around the map.',
+        'Hold click (or <b>Throw</b>) to wind up and let go to throw. The longer you hold, the faster and farther it flies. The line shows its path. Right click cancels. A full charge flies by itself after 5 seconds.',
+        'A hit heals you for 2, 3, 4 or 5 health and knocks the other player over. Bigger and harder throws push farther and keep them down longer. They can’t be hurt while down or just after, then they are icy and slow for a moment.',
+        'You can carry one drink, a cola or a potion. Press <kbd>1</kbd> to take it out or put it away, then click to drink. It takes 3 seconds and a hit interrupts it. Cola gives back 10 health. A potion is a surprise for 15 seconds: almost invisible, tiny (hard to hit, but hits hurt more) or huge (easy to hit, but hits hurt less).',
+        'The zone stays still for the first minute, then shrinks without stopping until nothing is left. Watch the blue wall and stay inside it. Outside, you slowly lose health, faster the smaller the zone gets.',
+        'Lifts wait at the bottom. Step in and press <kbd>E</kbd>: it goes up, waits 3 seconds and comes back down.',
+        '<b>Points:</b> 0.5 for a hit, 1 for a hit with a full snowball, 3 for a knockout, 1 for an assist and 5 for surviving the round. If you hit someone and the storm finishes them within 10 seconds, the knockout is yours.'],
+    },
     trash: {
       blurb: 'Trash Compactor. One player gets the loading deck. Everyone else gets a very close look at the junk.',
       how: ['<b>Trashman:</b> move along the deck. Aim down into the bin and click or tap Throw. The ring marks the first landing. Use F, scroll or Next to change props.',
@@ -97,7 +107,7 @@
     me: { x: 0, y: 0, z: 0, vy: 0, og: true, yaw: 0, pitch: 0, m: '', r: 0, rlock: false, fl: true, ammo: 30, w: 0, ammoW: [30, 45, 6], reload: 0, cool: 0, stam: 1, sprint: false, swing: 0, tauntCd: 0, useCd: 0, stabCd: 0, hvx: 0, hvz: 0, crouch: false, bat: 1, flDead: false, sit: 0, seat: null },
     specMode: 0, dcam: null, feet: {}, punch: 0, punchR: 0,
     chat: { n: 0, l: [] }, chatSeen: {}, chatLog: [], chatOpen: false,
-    specIdx: 0, specId: '', lastPub: 0, msgUntil: 0, feed: [], board: false, menu: false, autoRun: store.get('lm-autoRun') !== false, third: store.get('lm-third') === true, sens: store.get('lm-sens') || 1, hb: 0, beep: 0,
+    specIdx: 0, specId: '', lastPub: 0, msgUntil: 0, feed: [], board: false, menu: false, autoRun: store.get('lm-autoRun') !== false, slot: 0, third: store.get('lm-third') === true, sens: store.get('lm-sens') || 1, hb: 0, beep: 0,
   };
 
   // ---------- input ----------
@@ -179,6 +189,13 @@
 
   // touch: left side moves, right side looks, buttons act
   const touchEl = $('#touch'), joyEl = $('#joy'), knob = $('#knob');
+  // Snowball Fight: what you are holding. 0 snow, 1 cola, 2 potion
+  function setSlot(i) {
+    const me=meP();
+    if (!me || i===G.slot || me.rag>0 || LM.snow.digging()) return;
+    if (i && !(me[i===1?'cola':'potion']>0)) { toastNo(i===1?'You have no cola':'You have no potion'); return; }
+    G.slot=i; G.charge=0; LM.snow.stopDrink(); pushAct(['hold',i]); SND.play('swap',.5); renderHud(true);
+  }
   function resetControls() {
     G.charge = 0;
     Object.assign(IN, { keys: {}, edge: {}, fire: false, tap: 0, held: 0, run: false, crouch: false,
@@ -469,7 +486,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, pie:q.pie,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -528,7 +545,7 @@
       m.m = me.t === 'p' ? 'smallbox' : '';
       m.buffer = m.grace = m.hvx = m.hvz = 0; m.crouch = false; G.dcam = null; G.free = null; G.punch = G.punchR = 0; G.hpSeen = undefined;
       G.specId = ''; G.kbT = 0; clearPrints();
-      G.choice = 0;
+      G.choice = 0; G.slot = 0;
       if (s.mode === 'trash' && me.t === 'boss') m.pitch = -.6;
       if (s.mode === 'ttt') { m.ammo = 12; m.tttGun = false; say('Preparation', 'You have a pistol. Look for a spare rifle.'); }
       else if (me.t) roleBanner(me.t);
@@ -548,7 +565,7 @@
   // ---------- sound helpers ----------
   // 3D sounds go through LM.sfx.at (HRTF, distance muffling, per-key rate limits); your own sounds stay 2D.
   const SND = LM.sfx;
-  const STEP_OF = { wood: 'step_wood', carpet: 'step_carpet', tile: 'step_tile', metal: 'step_metal', grass: 'step_grass', dirt: 'step_grass' };
+  const STEP_OF = { wood: 'step_wood', carpet: 'step_carpet', tile: 'step_tile', metal: 'step_metal', snow: 'step_grass', grass: 'step_grass', dirt: 'step_grass' };
   const IMPACT_OF = { wood: 'impact_wood', carpet: 'impact_wood', metal: 'impact_metal' };
   function snd3(name, p, vol, key) { if (p && fin(p[0]) && fin(p[1]) && fin(p[2])) SND.at(name, p[0], p[1], p[2], vol === undefined ? 1 : vol, key); }
   // a bullet hitting something: kind is the surface kind if known, flesh for people
@@ -579,7 +596,7 @@
     else SND.at(name, x, y + .05, z, .85 * k, o.key);
   }
   // reverb per map: [outside, under a roof]
-  const ROOMS = { house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], scrapyard: ['outdoor','hall'], crusher: ['hall','hall'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
+  const ROOMS = { house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], scrapyard: ['outdoor','hall'], crusher: ['hall','hall'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
   function roomFor(W, x, y, z) {
     const r = ROOMS[W.name] || (W.night ? ['dark', 'dark'] : ['outdoor', 'indoor']);
     return r[0] === r[1] ? r[0] : (E.roofAbove(x, y, z) ? r[1] : r[0]);
@@ -597,6 +614,7 @@
     const s = G.st, mode = s && s.mode;
     if (mode === 'mur' || mode === 'ttt') return 'Unknown attacker';
     if (mode === 'dr') return how === 'fall' ? 'The fall' : how === 'trap' || !by ? 'A trap' : plName(by);
+    if (how === 'storm') return by ? plName(by)+' and the storm' : 'The snowstorm';
     if (mode === 'ph' && !by) return 'The furniture';
     return by && by !== vic ? plName(by) : 'The world';
   }
@@ -630,26 +648,38 @@
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
       if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Inspect bodies and watch for witnesses. Survive until time runs out.');
       if (s.mode==='dodge') say('Grab a pie!',IN.touch?'Tap Take pie at the table behind you, then Throw':'E at the table behind you, then click to throw');
+      if (s.mode==='snow') say('Snowball fight!',IN.touch?'Scoop snow, then hold Throw':'E to scoop. Hold click to throw. Walk over drinks to pocket them.');
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
     } else if (k === 'found') {
       feed(plName(e[2]) + ' identified ' + plName(e[3]) + ' · ' + ttRole(s.pl[e[3]]?.t) + ' · ' + e[4]);
       SND.play('ui_tick', .6);
     } else if (k === 'gear' && e[2] === pid) { toast(e[3] + ' purchased'); SND.play('pick'); }
     else if (k === 'scan' && e[2] === pid) { toast('DNA trace active for 10 seconds'); SND.play('sense'); }
+    else if (k === 'sb') {
+      // a snowball landed: thrower, victim, stacks, health the thrower got back
+      if (e[2] === pid) { if (e[6]) hitMark(false); if (e[6]) feed('+' + (e[4]>=4 ? 1 : .5) + ' point' + (e[4]>=4 ? '' : 's') + (e[5] >= 1 ? ' · +' + Math.round(e[5]) + ' health' : '')); }
+      LM.snow.struck(e, pid, SND);
+      if (e[3] === pid && e[6]) { G.charge = 0; G.shake = Math.max(G.shake || 0, .25 + .1 * e[4]); }
+    }
+    else if (k === 'it') LM.snow.took(e, pid, { say, toast, snd: SND, at: posOf(e[2]), touch: IN.touch });
+    else if (k === 'dk') { LM.snow.drank(e, pid, { say, toast, snd: SND, at: posOf(e[2]) }); if (e[2]===pid && !(mine?.[e[3]?'potion':'cola']>0)) G.slot = 0; }
     else if (k === 'toss') { SND.play('swing', .7); }
     else if (k === 'k') {
       const [, , vic, by, x, y, z, how] = e;
       const gy = fin(y) ? y : 0;
       { const dm = Math.hypot(x - G.me.x, z - G.me.z); if (vic === pid) G.shake = Math.max(G.shake || 0, .9); else if (dm < 6) G.shake = Math.max(G.shake || 0, .35 * (1 - dm / 6)); }
+      if (s.mode==='snow') LM.snow.release(vic);
       const body=fallen(vic,[x,gy,z],by && posOf(by),how);
-      const bloody = s.mode!=='dodge' && how!=='fall' && how!=='water';
+      if (s.mode==='snow' && how==='snow') LM.snow.died(vic);
+      const bloody = s.mode!=='dodge' && s.mode!=='snow' && how!=='fall' && how!=='water';
       if (bloody) {
         E.fx('blood', [x, gy + 1.2, z], {from:by && posOf(by)});
         if (how === 'g') SND.at('impact_flesh', x, gy + 1.2, z, 1, 'kf' + vic);
         else if (s.mode==='slash' || ['knife','k','kt'].includes(how)) SND.at('stab', x, gy + 1.2, z, 1, 'kf' + vic);
-      } else E.fx('poof', [x, gy + .4, z]);
+      } else if (s.mode==='snow') LM.snow.party(x,gy,z,SND);
+      else E.fx('poof', [x, gy + .4, z]);
       // a dying sound, and the thud of the body landing (your own death is the flatline instead)
-      if (vic !== pid && how !== 'fall' && (body || bloody)) {
+      if (vic !== pid && how !== 'fall' && s.mode!=='snow' && (body || bloody)) {
         SND.at('die', x, gy + 1.2, z, .9, 'kd' + vic);
       }
       let line;
@@ -657,6 +687,7 @@
       else if (s.mode === 'dr') line = how === 'fall' ? plName(vic) + ' fell' : how === 'trap' || !by ? plName(vic) + ' was caught by a trap' : plName(by) + ' won the duel against ' + plName(vic);
       else if (s.mode === 'gw') line = plName(by) + ' found ' + plName(vic);
       else if (s.mode==='dodge') { line=plName(by)+' pied '+plName(vic); SND.play('thud',.65); }
+      else if (s.mode==='snow') { line = !by ? plName(vic)+' froze in the storm' : how==='storm' ? plName(by)+' knocked '+plName(vic)+' into the storm' : plName(by)+' snowballed '+plName(vic); if (by===pid) line+=' · +'+LM.snow.S.score.knockout+' points'; else if (Array.isArray(e[8]) && e[8].includes(pid)) line+=' · Assist +'+LM.snow.S.score.assist; }
       else line = by ? plName(by) + ' got ' + plName(vic) : plName(vic) + ' shot too much furniture';
       if (s.mode !== 'mur' && s.mode !== 'ttt') feed(line); // Murder keeps deaths secret, like the original
       if (vic === pid) {
@@ -665,6 +696,7 @@
         else if (s.mode === 'dr') say(how === 'fall' ? 'You fell' : how === 'trap' || !by ? 'A trap got you' : 'You lost the duel', 'You can watch the others now');
         else if (s.mode === 'ttt') say('You were killed', 'Living players cannot see spectator chat');
         else if (s.mode==='dodge') say('Splattered!', 'Watch your team');
+        else if (s.mode==='snow') say(how==='storm'?'Frozen solid':'Snowed under','You can watch the others now');
         else if (s.mode === 'trash') say('Crushed!', 'Watch the remaining victims');
         else if (s.mode === 'gw') say('You were found!', 'You are a ghost now. Hunters cannot see you.');
         else say('You were caught', 'You can watch the others now');
@@ -879,6 +911,7 @@
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
     else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
     else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Pies are on the tables behind you. One hit puts you out.');
+    else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode === 'trash') say(t === 'boss' ? 'You are the Trashman' : 'You are in the bin', t === 'boss' ? 'Aim down at the floor and throw' : 'Stay clear of the falling junk');
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
   }
@@ -901,6 +934,7 @@
     }
     else if (s.mode === 'dr') { title = w === 'r' ? 'Runners win' : 'Death wins'; good = mine && ((w === 'r' && mine.t === 'r') || (w === 'd' && mine.t === 'd')); }
     else if (s.mode==='dodge') { title=w==='draw'?'Draw':w==='red'?'Red wins':'Blue wins'; good=mine?.t===w; }
+    else if (s.mode==='snow') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Nobody survived'; good=id===pid; }
     else if (s.mode === 'trash') { title = w === 'boss' ? 'Trashman wins' : 'Victims win'; good = mine?.t === w; }
     else if (s.mode === 'ttt') {
       good = mine?.t && (mine.t === 't') === (w === 't');
@@ -924,12 +958,13 @@
     if (mode === 'mur') { const me = meP(); return (run ? 7.2 : 5.0) * (me && me.sl > 0 ? .6 : 1); }
     if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return H.DR_SPEED[t === 'd' ? 'd' : 'r'] * (run ? 1.32 : 1); }
     if (mode === 'gw') return gwc.speed(t, run);
+    if (mode==='snow') return 5.2*(run?1.4:1)*LM.snow.pace(meP());
     return (t === 'p' ? 5.0 : 5.2) * (run ? 1.4 : 1);
   }
   function frozen() {
     const s = G.st, me = meP();
     if (!s || !me || me.al !== 1) return true;
-    return (s.ph==='pre' && H.startLocked(s.mode,me.t)) || gwc.rooted();
+    return (s.mode==='snow' && me.rag>0) || (s.ph==='pre' && H.startLocked(s.mode,me.t)) || gwc.rooted();
   }
   function myDims() {
     if (G.me.m) {
@@ -941,6 +976,10 @@
     return [.35, G.me.crouch ? 1.2 : 1.8];
   }
 
+  // seconds a snowball has been held at full charge
+  function snowHeld() { return G.charge>=1 ? (performance.now()-G.chargeT)/1000-LM.snow.S.charge : 0; }
+  // the waiting lift you are standing on, or -1
+  function snowLift(m,s) { const L=LM.snow.lifts(LM.snow.roundTime(s,remLeft()),s.lifts), i=LM.snow.liftUnder(m,L); return i>=0 && !L[i].busy ? i : -1; }
   function bombTarget() {
     return nearestAhead(1.9, 1.25, v => v.pl && v.pl.al === 1);
   }
@@ -1043,8 +1082,10 @@
     const wasAir = !m.og;
     // a bomb tag shove flies faster than you can run for a moment
     G.kbT = Math.max(0, (G.kbT || 0) - dt);
+    if (mode==='snow') LM.snow.ride(m,LM.snow.lifts(LM.snow.roundTime(s,remLeft()),s.lifts));
     if (m.vault) vaultStep(dt);
     else if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
+    else if (mode==='snow' && me.rag>0) LM.snow.drag(pid,m,dt,rad,hgt);
     else {
       const ox = m.x, oz = m.z;
         E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: G.kbT > 0 ? Math.max(sp, 12) : mode === 'dr' ? sp * 1.32 : sp });
@@ -1186,6 +1227,49 @@
           if (G.host) netStep(true);
         }
       }
+    } else if (mode==='snow') {
+      const down=me.rag>0, busy=me.dig>0 || me.drink>0 || LM.snow.digging() || LM.snow.drinks(), live=s.ph==='play' && !down;
+      const scoop=IN.edge.e || (IN.touch && IN.edge.c), click=(IN.edge.a || IN.edge.throwBomb) && !IN.edge.e;
+      // 1 (or the drink button) takes your drink out, and puts it away again
+      if (live && !G.charge && (IN.pick===0 || (IN.touch && IN.edge.b))) {
+        if (G.slot) setSlot(0);
+        else if (me.cola || me.potion) setSlot(me.cola?1:2);
+        else toastNo('You have no drink');
+      }
+      const lift=scoop && live ? snowLift(m,s) : -1;
+      if (lift>=0) { pushAct(['lift',lift]); SND.play('install',.7); m.useCd=.4; if (G.host) netStep(true); }
+      else if (live && scoop && !busy && !G.charge && m.useCd<=0) {
+        const pile=LM.snow.near(s,m);
+        if (me.ball>=LM.snow.S.max) toastNo('Your snowball is as big as it gets');
+        else if (pile) {
+          G.slot=0; LM.snow.stopDrink(); pushAct(['scoop',pile[0]]); LM.snow.startDig(); m.useCd=.3;
+          if (G.host) netStep(true);
+        } else toastNo('Stand next to a snow pile');
+      }
+      // hold to wind up, let go to throw, right click to cancel
+      if (live && click && !busy && G.slot) {
+        if (G.slot===1 && me.hp+(me.soda||0)>=100) toastNo('You are at full health');
+        else { pushAct(['drink',G.slot]); LM.snow.startDrink(G.slot); if (G.host) netStep(true); }
+      } else if (live && click && !busy && !G.charge && m.cool<=0) {
+        if (!me.ball) toastNo('No snow. Scoop some from a pile');
+        else { G.charge=.001; G.chargeT=performance.now(); }
+      }
+      if (G.charge>0) {
+        if (!live || !me.ball || IN.edge.b) G.charge=0;
+        else if (IN.fire && snowHeld()<LM.snow.S.hold) {
+          const was=G.charge;
+          G.charge=Math.max(.001,Math.min(1,(performance.now()-G.chargeT)/1000/LM.snow.S.charge));
+          if (was<1 && G.charge===1) SND.play('ui_tick',.8);
+          // the last three seconds tick
+          const tick=Math.floor(snowHeld()); if (tick!==G.heldTick && tick>=2) SND.play('ui_tick',.6); G.heldTick=tick;
+        } else {
+          const power=Math.round(G.charge*100)/100;
+          pushAct(['snow',Math.round(m.yaw*1e4)/1e4,Math.round(m.pitch*1e4)/1e4,power]); G.charge=0; G.aimOn=false; m.swing=.8; m.cool=.35; SND.play('swing',.5+power*.4);
+          if (power>.6) G.shake=Math.max(G.shake || 0,.1+power*.15);
+          if (G.host) netStep(true);
+        }
+      }
+      if (!!G.aimOn!==G.charge>0) { G.aimOn=G.charge>0; pushAct(['aim',G.aimOn?1:0]); }
     } else if (mode === 'trash' && t === 'boss') {
       if (IN.edge.b || IN.wheel) { G.choice = (G.choice + (IN.wheel < 0 ? -1 : 1) + H.junk.length) % H.junk.length; IN.wheel = 0; }
       if (IN.edge.a && s.ph === 'play' && !s.cool) {
@@ -1535,6 +1619,7 @@
       const color=pl.t==='red'?0xff4039:0x229aff;
       return {key:pl.t,color,opts:{skin:sk,hat:color}};
     }
+    if (md==='snow') return { key:'s'+e.cl, color:COLORS[e.cl] || 0xffffff, opts:{ skin:sk, santa:true } };
     if (md === 'gw' && pl.t === 'h') { const L = gwc.look(pl.sk | 0); return { key: 'g' + (pl.sk | 0), color: L.color, opts: L.opts }; }
     if (md === 'mur') { const c = pl.cn | 0; return { key: 'm' + c, color: COLORS[c % 10], opts: { skin: c, hat: -1, hair: c % 5 } }; }
     if (md === 'dr' && pl.t === 'd') return { key: 'k', color: 0, opts: { killer: true } };
@@ -1654,7 +1739,8 @@
           (v.char.userData.handR || v.char.userData.armR).add(v.pie);
         }
         if (v.pie) v.pie.visible=carrying;
-        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down, sit: v.sit });
+        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
+        if (s.mode==='snow') LM.snow.pose(v,pl,dt,SND);
         // Slasher: the killer glows faint red for 2 s for a survivor they have just spotted
         if (pl.t === 'k' && (v.char.userData.glow || (G.glow && G.glow.id === e.id))) {
           const left = G.glow && G.glow.id === e.id ? (G.glow.until - Date.now()) / 2000 : 0;
@@ -1920,6 +2006,7 @@
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
+    LM.snow.frame({ held: snowHeld(), slot: G.slot, touch: IN.touch, s: play ? s : null, me: meP(), m: G.me, views, dt, rem: remLeft(), age: (Date.now()-G.stAt)/1000, alive: meP()?.al===1, say, snd: SND, id: pid, charge: G.charge || 0, look: id => ({ ...charLook({ id, cl: s.pl[id].cl | 0 }, s.pl[id], s), size: LM.snow.sizeOf(s.pl[id]), ghost: s.pl[id].fx==='ghost' }) });
     drawThrow(play && s.mode==='bomb' && s.bh===pid && G.charge>0);
     const showBomb = bombView.frame(s,performance.now()/1000);
     if (showBomb && !worldBomb) {
@@ -2217,11 +2304,20 @@
     G.crK = (G.crK || 0) + ((alive && m.crouch ? 1 : 0) - (G.crK || 0)) * Math.min(1, dt * 12);
     // sitting: the eye drops to about 1.15 m on a seat and 0.8 m on the floor
     G.sitE = (G.sitE || 0) + ((alive && m.sit === 1 ? .45 : alive && m.sit === 2 ? .8 : 0) - (G.sitE || 0)) * Math.min(1, dt * 7);
+    // knocked over by a snowball: tumble with your own head, then get back up
+    const floored = alive && s.mode==='snow' ? LM.snow.downed() : null;
+    if (floored) {
+      LM.snow.headCam(cam, m, dt, G.reduce, !G.floored); G.floored = true;
+      (G.riseFrom ||= new T.Vector3()).copy(cam.position); (G.riseQ ||= new T.Quaternion()).copy(cam.quaternion); G.riseT = .45; G.camSnap = true;
+      return;
+    }
+    G.floored = false;
     if (alive && !isProp) {
-      const eye = (me.t === 'k' || (s.mode === 'dr' && me.t === 'd') ? 1.8 : 1.6) - .6 * G.crK - G.sitE;
+      const eye = (s.mode==='snow' ? -LM.snow.dip() : 0) + (me.t === 'k' || (s.mode === 'dr' && me.t === 'd') ? 1.8 : 1.6) - .6 * G.crK - G.sitE;
       const cy = Math.cos(m.yaw), sy = Math.sin(m.yaw);
-      cam.position.set(m.x + cy * bobX, G.eyeY + eye + bobY, m.z - sy * bobX);
-      cam.rotation.set(m.pitch + shakeY, m.yaw + shakeX, shakeR + bobR, 'YXZ');
+      cam.position.set(m.x + cy * bobX, G.eyeY + (s.mode==='snow' ? LM.snow.eye(me,m,eye,dt) : eye) + bobY, m.z - sy * bobX);
+      cam.rotation.set(m.pitch + shakeY + (s.mode==='snow' ? LM.snow.nod() : 0), m.yaw + shakeX, shakeR + bobR, 'YXZ');
+      if (G.riseT>0) { G.riseT-=dt; const k=Math.max(0,G.riseT/.45)**2; cam.position.lerp(G.riseFrom,k); cam.quaternion.slerp(G.riseQ,k); }
       G.camSnap = false;
       if (thirdOn()) return thirdPerson(dt, s, spd, shakeX, shakeY, shakeR);
       const sw = m.swing;
@@ -2235,6 +2331,7 @@
         handPie.position.set(.22+swX,-.21+swY,-.46);
         handPie.rotation.set(.22,0,-.12);
       }
+      LM.snow.hand(vm, s, me, m, swX, swY, fists, G.charge || 0, G.slot, snowHeld());
       if (s.mode === 'trash' && me.t === 'boss') {
         loader.visible = true;
         loader.position.set(.235+swX,-.25+swY,-.48+Math.min(.06,s.cool*.025));
@@ -2259,7 +2356,7 @@
         hg.rotation.set(.06+G.kick*.083-.28*lower,.119+.28*tilt,(m.sprint && spd>3 ? .48 : 0)-tilt*.92);
       }
       const reach=Math.sin(sw*Math.PI)**2;
-      if (s.mode==='dodge' && sw>0) {
+      if ((s.mode==='dodge' || s.mode==='snow') && sw>0) {
         const hand=fists[1];
         hand.visible=true;
         hand.position.set(.23-.12*reach,-.21+.14*reach,-.4-.22*reach);
@@ -2310,7 +2407,8 @@
       selfProp.position.set(m.x, m.y - Math.max(0, E.propInfo(type).miny), m.z); selfProp.rotation.y = m.r;
       const h = E.propInfo(type).h;
       tx = m.x; ty = G.eyeY + h * .6 + .35; tz = m.z;
-    } else {
+    }
+    else {
       // spectating: left click / A next, right click / B previous, Space / Jump changes the view
       const alivev = [...views.values()].filter(v => v.vis);
       let i = alivev.findIndex(v => v.id === G.specId);
@@ -2608,6 +2706,7 @@
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[300, '5 min'], [420, '7 min'], [540, '9 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode==='trash' || mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
+    else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (['ttt','dr'].includes(mode)) sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Head start ${sel('blind', [[5, '5 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s']], cfg.blind)}</label>`;
     const maps = H.mapsFor(mode), pick = s.mp || s.map;
@@ -2658,6 +2757,7 @@
       const count=t=>Object.values(s.pl).filter(p=>p.al===1 && p.t===t).length;
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
     }
+    if (mode==='snow') top+=LM.snow.top(s,remLeft());
     if (mode === 'trash') top += '<span>' + Object.values(s.pl).filter(p => p.t === 'v' && p.al === 1).length + ' left in the bin</span>';
     if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
     if (mode === 'dr') {
@@ -2693,7 +2793,8 @@
       } else if (mode==='dodge') {
         st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / '+(me.pie?'Pie in hand':'No pie')+'</div>';
         st+='<div class="stat" style="font-size:13px">'+(me.pie?(IN.touch?'Tap Throw':'Click to throw'):IN.touch?'Table behind you':'Take one from a table behind you')+'</div>';
-      } else if (mode === 'trash') {
+      } else if (mode==='snow') st+=LM.snow.stats(me);
+      else if (mode === 'trash') {
         if (me.t === 'boss') {
           const j = H.junk[G.choice];
           st += `<div class="stat">Trashman · ${LM.PROPS[j[0]].n} × ${s.stock[G.choice]} · ${s.cool > 0 ? Number(s.cool).toFixed(1)+' s' : 'Ready'}</div>`;
@@ -2794,6 +2895,16 @@
           else hint = IN.touch ? 'Hold Throw · Drag to aim · Release' : 'Hold click to charge a throw';
         }
       }
+      if (mode==='snow' && s.ph==='play') {
+        const z=LM.snow.zone(s,remLeft());
+        if (LM.snow.outside(z,m.x,m.z)) hint=z.r>.3?'You are in the storm':'No safe zone left. Outlast them!';
+        else if (snowLift(m,s)>=0) hint=IN.touch?'Tap Lift to go up':'Press E to go up';
+        else if (G.slot && !LM.snow.drinks()) hint=(IN.touch?'Tap Drink':'Click to drink')+' · 3 seconds';
+        else if (me.ball<LM.snow.S.max && !G.charge && !LM.snow.digging() && !(me.rag>0)) {
+          const pile=LM.snow.near(s,m);
+          if (pile) hint=(IN.touch?'Tap Scoop':'Press E')+' to pack snow · '+Math.floor(pile[4])+' left';
+        }
+      }
       if (mode === 'dr' && me.t === 'd' && s.ph === 'play') { if (nearTrap() >= 0) hint = IN.touch ? 'Tap Trap' : 'Press E to set off the trap'; }
       if (mode === 'mur' && me.t === 'm' && s.ph === 'play') {
         const bv = nearBody();
@@ -2803,7 +2914,7 @@
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode === 'ttt' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode==='snow' || mode === 'ttt' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2846,6 +2957,7 @@
       c = action ? (action[0] === 'take' ? 'Take' : 'Search') : me.lo ? 'Buy' : s.ph === 'play' ? 'Reload' : '';
     }
     else if (mode==='dodge' && s.ph==='play') { a='Throw'; c='Take pie'; } // both stay put, so a double tap on one never lands on the other
+    else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':'Scoop'; }
     else if (mode === 'trash' && me.t === 'boss' && s.ph !== 'end') { a = s.ph === 'play' ? 'Throw' : ''; b = 'Next'; }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = G.tauntMenu ? 'Close' : 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
     else if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
@@ -2860,11 +2972,11 @@
     }
     else if (mode === 'gw') [a, b, c] = gwc.buttons();
     else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':me.task?.[0]==='repair'?'Sync':({rescue:'Rescue',vault:'Vault',drop:'Drop',gate:'Open'})[survivorUse()?.[0]]||'Repair'; b = 'Light'; } }
-    const throwing = mode === 'bomb' && !!a && alive;
+    const throwing = (mode === 'bomb' || mode === 'snow') && !!a && alive;
     A.classList.toggle('bomb-throw', throwing);
     A.classList.toggle('charging', throwing && G.charge > 0);
     if (throwing) A.style.setProperty('--power', Math.round((G.charge || 0) * 100) + '%');
-    B.classList.toggle('unavailable', throwing && (G.charge > 0 || !bombTarget()));
+    B.classList.toggle('unavailable', throwing && mode === 'bomb' && (G.charge > 0 || !bombTarget()));
     B.classList.toggle('knife-throw', b === 'Throw knife');
     const pies = c === 'Take pie';
     A.classList.toggle('unavailable', pies && !pieHeld());
@@ -2885,12 +2997,13 @@
     if (hideDuck) { IN.crouch = false; duck.classList.remove('on'); }
     const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k'));
   }
+  const points = v => Math.round((+v || 0) * 10) / 10; // Snowball Fight gives half points
   function renderBoard() {
     const s = G.st, el = $('#board');
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='snow'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const identified = new Set((s.bd || []).filter(b => b[4]).map(b => b[0]));
     const roleOf = (r) => s.mode === 'ttt' ? (s.ph === 'end' || r.id === pid || identified.has(r.id) || r.t === 'd' || (r.t === 't' && meP()?.t === 't') ? ttRole(r.t) : 'Unknown') : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
@@ -2901,12 +3014,12 @@
         row.sc = null; // live score changes would identify the shooter
       }
       return row;
-    }).sort((a, b) => (b.sc | 0) - (a.sc | 0));
+    }).sort((a, b) => (b.sc || 0) - (a.sc || 0));
     el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 class="logo" style="font-size:26px">Scores</h2><button class="btn alt" data-a="board">Close</button></div>
       ${scoreTable(rows, s.mode, roleOf)}</div>`;
   }
   function finalScores({ mode, rows }, expanded) {
-    const top = rows.length ? rows[0].sc | 0 : 0, champs = rows.filter(r => (r.sc | 0) === top).map(r => r.id === pid ? 'You' : clean(r.nm) || 'Player');
+    const top = rows.length ? points(rows[0].sc) : 0, champs = rows.filter(r => points(r.sc) === top).map(r => r.id === pid ? 'You' : clean(r.nm) || 'Player');
     const champ = rows.length ? `<p style="margin:6px 0 0;font-weight:800">${champs.length > 2 ? 'A tie at the top' : esc(champs.join(' and ')) + (champs.length > 1 || champs[0] === 'You' ? ' win' : ' wins')} with ${top} ${top === 1 ? 'point' : 'points'}</p>` : '';
     return `<div class="card">${champ}
       <details id="last-scores" ${expanded ? 'open' : ''}>
@@ -2916,7 +3029,7 @@
   }
   function scoreTable(rows, mode, roleOf) {
     return `<table style="margin-top:10px"><thead><tr><th>Player</th><th>${!roleOf || mode === 'bomb' ? '' : 'Role'}</th><th style="text-align:right">Score</th></tr></thead><tbody>
-      ${rows.map(r => `<tr class="${r.al === 1 || !roleOf ? '' : 'dead'}"><td><span class="dot" style="display:inline-block;vertical-align:-3px;background:${hex(COLORS[r.cl | 0] || 0xffffff)}"></span> ${esc(clean(r.nm) || 'Player')}${r.id === pid ? ' (you)' : ''}</td><td>${roleOf ? esc(roleOf(r)) : ''}</td><td class="n">${r.sc === null ? '—' : r.sc | 0}</td></tr>`).join('')}
+      ${rows.map(r => `<tr class="${r.al === 1 || !roleOf ? '' : 'dead'}"><td><span class="dot" style="display:inline-block;vertical-align:-3px;background:${hex(COLORS[r.cl | 0] || 0xffffff)}"></span> ${esc(clean(r.nm) || 'Player')}${r.id === pid ? ' (you)' : ''}</td><td>${roleOf ? esc(roleOf(r)) : ''}</td><td class="n">${r.sc === null ? '—' : points(r.sc)}</td></tr>`).join('')}
       </tbody></table>`;
   }
   let voteUntil=0, voteNotice='', noticeTimeout;
@@ -3161,7 +3274,7 @@
             const q=n.peers().find(p=>p.peer===change.peer)?.presence;
             if (q?.gc===G.code) {
               const thrown = G.st?.mode==='bomb' && q.pid===G.st.bh && ['th','z'].includes(change.p?.a?.l?.at?.(-1)?.[1]);
-              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || (G.st?.mode==='trash' && G.st.pl[q.pid]?.t==='boss') || thrown)) netStep(true);
+              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || (G.st?.mode==='trash' && G.st.pl[q.pid]?.t==='boss') || thrown)) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();
               }

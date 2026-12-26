@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 36 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has ten games and 38 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
 
 The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -16,7 +16,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 
 | File | What it does |
 | --- | --- |
-| `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, modes, ui. |
+| `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, ragdoll, modes, snow, ui. |
 | `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 16 maps, and which maps each mode uses (`LM.MAP_MODES`). |
 | `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park, two Trash Compactor arenas, three Bomb Tag courses and four Guess Who towns. |
 | `src/maps3.js` | Prop Hunt maps: Frostpeak Lodge, Halloway Museum, Route 9 Stopover and Tinkerwick Toyworks. |
@@ -26,9 +26,10 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
 | `src/core.js` | Engine, exported as `LM.E`: the world, colliders, movement, characters and animation, weapons, effects. |
-| `src/modes.js` | Host-run game rules for all nine modes, exported as `LM.H`. |
+| `src/modes.js` | Host-run game rules for every mode except Snowball Fight, exported as `LM.H`. `H.addMode` lets a mode live in its own file. |
 | `src/guesswho.js` | Guess Who rules, bots, villagers and shared helpers, exported as `LM.GW`. Timers are stored as the `hs.rem` value at which they expire. Test with `node tests/guesswho.js`. |
 | `src/guesswho-ui.js` | Guess Who client, created by `ui.js` with `LM.GW.client(kit)`: crowd, job outlines, sabotage effects, ghosts, revolver, gamepad and HUD panel. |
+| `src/snow.js` | Snowball Fight: rules, bots, the Mistletoe Village and Whiteout Station maps and their drawing (`LM.snow`). Tuning numbers are in `S` at the top. Test with `node tests/snow.js`. |
 | `src/ui.js` | The client: input, camera, HUD, menus, chat, event handling and the main loop. |
 | `audio/ctx/`, `audio/taunts/` | Effects, ambience and taunts in use. |
 | `audio/kenney/` | Original CC0 clips with pack licenses. Only the Go, You win and You lose lines and two ambience clips are used. |
@@ -50,7 +51,7 @@ Event formats worth knowing:
 - **Bomb blast** uses `['x', holder, x, y, z, caught[], positions[]]`. Each caught player has a matching XYZ position for the radial impulse.
 - **Others:** `sp` spotted, `kb` knockback, `sr` swap refused.
 
-## The nine games
+## The ten games
 
 The settings for each mode are in `CFG` at the top of `modes.js`.
 
@@ -63,6 +64,7 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 | Deathrun | `dr` | Nine courses. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death starts at the first button and moves at twice the runner speed (`H.DR_SPEED`), so button to button takes half as long as trap to trap. Each trap works once per round. Runners send the trap age they see with their position, and the host judges hits with it (at most 0.5 s behind). The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. The arena is mirrored on both axes. Its pistol is the Murder revolver: one shot, one hit, 3 s reload. Duels end after 90 s. |
 | Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. One rifle spawns per three players, rounded down with a minimum of one. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
 | Dodgeball | `dodge` | Red and Blue throw pies across the stripe at Pastry Park. Everyone starts empty-handed (`pl.pie`). E or Take pie picks up one pie at a table on your own side, and click or Throw uses it. There is no catching and no refill, so every throw needs another trip. Tables are `pieTables` in the map (`[x, z, w, d, team]`), drawn by `pieStall` in `core.js`. The host and the prompt share the `H.pieTable` reach check. Bots walk to a table and use the same `take` action. Test with `node tests/dodgeball.js`. Each elimination and team win earns one point. Most players standing wins at timeout. |
+| Snowball Fight | `snow` | First person, free for all, last one standing. Press E at snow to scoop one stack (1.15 s), up to four: 10, 15, 20 or 25 damage, and 2, 3, 4 or 5 health back to the thrower. Fixed drifts hold 10 stacks and refill one every 8 s. Small piles hold up to 4. Hold click up to 0.95 s to throw at 24 to 76 m/s. A full charge flies by itself after 5 s. The aiming line uses the host's own flight maths and ignores players on purpose. A hit knocks the target over for 0.6 to 2.1 s, then they are protected for 0.9 s and icy and slow a little longer. Drinks appear indoors or by walls (`hideout`), are carried one at a time, are taken out or put away with 1 and take 3 s to drink. Cola heals 10 over 5 s. A potion rolls its effect when it is finished: ghost (10% visible), tiny (1.5 times the damage taken) or huge (0.6 times) for 15 s. The zone holds for 60 s, then shrinks at one steady speed to nothing, without stopping. The storm costs 2 health a second at first and 6 at the end. Whiteout Station has two levels (`def.levels`), three stairs, two holes and two lifts. A lift rises when someone inside presses E, stays 3 s and returns (`hs.lifts` holds the round time it was sent). Its zones close in on one of the lifts. Points: 0.5 a hit, 1 a hit with four stacks, 3 a knockout, 1 an assist (hit them in the last 20 s), 5 for surviving. A storm death within 10 s of a hit is that player's knockout. |
 | Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Rounds default to 60 seconds with 45 and 90 second options. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
 | Guess Who | `gw` | Hunter chance increases after each Hider round. Hiders get an eight-second head start and four minutes to score points in Refreshed or turn in assignments in Deposit. Each mistake blinds the Hunter for ten seconds until the third gets them fired. White task reports arrive after six seconds, sabotage after two. The rules and client are in `src/guesswho.js` and `src/guesswho-ui.js`. |
 
@@ -87,7 +89,7 @@ Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which h
 
 The manifest at the top of `src/audio.js` defines every cue. Gameplay and the `#soundboard` use the same samples. Late cues expire. There is no alternate generator in the browser. `LM.sfx.status()` lists playback counts, late cues and failed loads.
 
-The six environment clips load on demand outside the effects manifest. The listener calls `ambience(mapName, roomKind)` and indoor and hall areas attenuate the sound. Passing false fades it out. Audio requires an Ogg Vorbis capable browser. Use the pack paths in `src/audio.js` when changing clips. `python tools/generator-audio.py "path/to/CTX AUDIO (1)"` rebuilds the generator clips and `seen` from pack recordings only. `python tools/taunt-audio.py "path/to/taunt_audios"` rebuilds the taunts, each at most 5.5 seconds. After changing a clip or the manifest, run `node tools/local-audio.js`. It rebuilds `audio/local-bank.js` and updates the `?bank=` hash in `index.html`, which clip requests carry so hosted players do not keep old cached copies. `tests/audio.js` fails if it is out of date.
+The six environment clips load on demand outside the effects manifest. The listener calls `ambience(mapName, roomKind)` and indoor and hall areas attenuate the sound. Passing false fades it out. Audio requires an Ogg Vorbis capable browser. Use the pack paths in `src/audio.js` when changing clips. `python tools/generator-audio.py "path/to/CTX AUDIO (1)"` rebuilds the generator clips and `seen` from pack recordings only, and `python tools/snow-audio.py "path/to/CTX AUDIO (1)"` does the same for Snowball Fight. `python tools/taunt-audio.py "path/to/taunt_audios"` rebuilds the taunts, each at most 5.5 seconds. After changing a clip or the manifest, run `node tools/local-audio.js`. It rebuilds `audio/local-bank.js` and updates the `?bank=` hash in `index.html`, which clip requests carry so hosted players do not keep old cached copies. `tests/audio.js` fails if it is out of date.
 
 Taunts are chosen during the round, not in the lobby. The wheel (`showTaunts` in `ui.js`) works with the mouse still grabbed: hold G, point and let go, or tap G and click. The middle plays a random taunt. On touch, tap Taunt and then a sound; sliding off the wheel cancels. The wheel stays open if the cooldown is still running, and closes on death, the menu, chat or the end of the round. Every client, including the player who taunted, starts the sound on the host's `u` event. Automatic taunts still use the host rotation.
 

@@ -21,7 +21,7 @@
   const mapsFor = (mode) => (LM.MAP_MODES && LM.MAP_MODES[mode]) || [MODES[mode].map];
   H.mapsFor = mapsFor;
   H.MODES = MODES;
-  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' ||
+  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
   const CFG = { ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
@@ -81,6 +81,7 @@
     out.bp = hs.bs && Array.isArray(hs.bp) ? hs.bp.map(r2) : 0;
     if (hs.bs === 1 && hs._?.bv) out.bv = [...hs._.bv.map(r2), hs._.roll || 0, Math.round(hs._.bft * 1000) / 1000];
     if (hs.mode==='dodge' && hs.pies) out.pies=hs.pies.map(([id,...v])=>[id,...v.map(r2)]);
+    if (M[hs.mode].pub) M[hs.mode].pub(hs, out);
     if (hs.mode === 'gw') out.odds = GW.odds(hs);
     else { delete out.np; delete out.gw; }
     if (hs.mode === 'trash' && hs.ph !== 'lobby') out.junk = (hs.junk || []).map(a => a.map(r2));
@@ -154,6 +155,7 @@
     startRound(hs, ros);
   };
   H.toLobby = function (hs) {
+    delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
     delete hs.pies; delete hs.gw;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
@@ -2262,6 +2264,9 @@
       ai.st = 0; ai.lx = b.x; ai.lz = b.z;
     }
   }
+  // Lets a mode live in its own file (see snow.js): its menu entry, default settings and rules.
+  H.addMode = function (key, info, cfg, rules) { MODES[key] = info; CFG[key] = cfg; M[key] = rules; };
+  H.kit = { ev, end, where, steer, idle, aliveIds, rand, shuffle, r1, r2 };
   function idle(b, dt) { b.vy = b.vy || 0; E.move(b, 0, 0, dt, .35, 1.8); }
   // pause sometimes, like a person (wait > 0 gives pauses)
   function wander(b, ai, dt, speed, wait) {
@@ -2332,7 +2337,7 @@
       else {
         // Keep the standings independent of later joins, departures and mode changes.
         hs.results = { mode: hs.mode, rows: Object.entries(hs.pl).map(([id, p]) =>
-          ({ id, nm: p.nm, cl: p.cl, sc: p.sc | 0 })).sort((a, b) => b.sc - a.sc) };
+          ({ id, nm: p.nm, cl: p.cl, sc: Math.round((p.sc || 0) * 10) / 10 })).sort((a, b) => b.sc - a.sc) };
         H.toLobby(hs);
       }
     }

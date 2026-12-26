@@ -126,14 +126,14 @@
       x.beginPath(); x.moveTo(u,v); x.lineTo(u+w,v+slope);
       x.lineTo(u+w*.23,v+1.6+slope*.23); x.fill();
     }
-    noise(185,243,300,1);
+    if (kind === 'snow') { noise(236,255,900,3); noise(222,244,160,2); } else noise(185,243,300,1);
     t = new T.CanvasTexture(c);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = 4;
     texCache.set(kind, t);
     return t;
   }
-  const TEX_SCALE = { wood: 2, tile: 2, brick: 2.4, metal: 2, plaster: 3, concrete: 4, carpet: 2, grass: 3, dirt: 3, stone: 3, panel: 2 };
+  const TEX_SCALE = { wood: 2, tile: 2, brick: 2.4, metal: 2, plaster: 3, concrete: 4, carpet: 2, grass: 3, dirt: 3, stone: 3, panel: 2, snow: 5 };
 
   // Bake ceiling pools and wall contact shading into one overhead texture.
   // Separate ground and upper-storey channels keep upstairs lights off the street.
@@ -1782,6 +1782,14 @@
         part(cg('copcap', () => new T.CylinderGeometry(.188, .174, .152, 12)), 0x16213e, 0, H(2.03), 0, neck);
         part(cg('copbrim', () => new T.BoxGeometry(.3, .03, .16)), 0x16213e, 0, H(1.99), -.16, neck);
         part(cg('badge', () => new T.BoxGeometry(.06, .06, .02)), 0xffd23f, -.11, .5, -.16, waist);
+      } else if (opts.santa) {
+        // red felt that flops to one side, a fluffy white band and a bobble
+        const red=0xd0202c, fluff=0xf8fbff;
+        part(cg('santa1', () => new T.CylinderGeometry(.128,.186,.15,12)), red, 0, H(2.03), .01, neck);
+        const mid=part(cg('santa2', () => new T.CylinderGeometry(.075,.13,.15,12)), red, .035, H(2.15), .035, neck); mid.rotation.set(.3,0,-.42);
+        const tip=part(cg('santa3', () => new T.ConeGeometry(.078,.22,12)), red, .135, H(2.17), .09, neck); tip.rotation.set(.45,0,-1.85);
+        const band=part(cg('santaBand', () => new T.TorusGeometry(.172,.042,8,18)), fluff, 0, H(1.965), .005, neck); band.rotation.x=Math.PI/2;
+        part(cg('santaBob', () => new T.IcosahedronGeometry(.058,1)), fluff, .25, H(2.12), .135, neck);
       } else if (opts.hat === -1 || opts.outfit === 'npc') {
         const hairColor=HAIR[(opts.hair||0)%HAIR.length];
         part(profile('hair',[[.038,.166,.18,.01],[.096,.179,.187,.008],[.17,.163,.173,.014],[.206,.118,.119,.014],[.22,.067,.086,.012]],12),hairColor,0,0,0,neck);

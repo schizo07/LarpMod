@@ -10,9 +10,9 @@ const dom=new Map();
 function element() {return {style:{setProperty:noop},classList:{add:noop,remove:noop,toggle:noop,contains:()=>false},dataset:{},value:'',
   get firstChild(){return this.first ||= element();}, get firstElementChild(){return this.firstChild;}, get lastChild(){return this.last ||= element();},
   children:[],textContent:'',on:{},getContext:()=>ctx,
-  addEventListener(k,f){(this.on[k] ||= []).push(f);},contains:()=>false,closest:()=>null,getBoundingClientRect:()=>({left:440,top:160,width:400,height:400}),remove:noop,setAttribute:noop,appendChild:noop,append:noop,querySelector:select,querySelectorAll:()=>[]};}
+  addEventListener(k,f){(this.on[k] ||= []).push(f);},contains:()=>false,closest:()=>null,getBoundingClientRect:()=>({left:440,top:160,width:400,height:400}),remove:noop,setAttribute:noop,appendChild:noop,append:noop,insertBefore:noop,querySelector:select,querySelectorAll:()=>[]};}
 function select(k){if(!dom.has(k)) dom.set(k,element());return dom.get(k);}
-const document={...element(),querySelectorAll:k=>k==='.tb'?['a','b','c'].map(t=>Object.assign(select('#tb-'+t),{dataset:{t}})):[],exitPointerLock(){this.pointerLockElement=null;},createElement:element,body:element(),documentElement:element(),getElementById:select};
+const document={...element(),head:element(),querySelectorAll:k=>k==='.tb'?['a','b','c'].map(t=>Object.assign(select('#tb-'+t),{dataset:{t}})):[],exitPointerLock(){this.pointerLockElement=null;},createElement:element,body:element(),documentElement:element(),getElementById:select};
 const win={THREE:{...THREE,WebGLRenderer:class {
   constructor(){this.shadowMap={};}
   setPixelRatio(){} setSize(){} render(){}
@@ -32,7 +32,7 @@ for(const [,file] of html.matchAll(/<script src="(src\/[\w-]+\.js)/g)){
 const {test,G,H,E,IN,sfx}=win.LM;
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','ttt','dodge','trash'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','ttt','dodge','trash','snow'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep(); H.start(G.hs,G.ros); test.netStep();
   test.frame(t+=50);
