@@ -324,7 +324,7 @@
         if (p<0 || this.atlases[p].cells.size===64) { this.atlases.push(new Printer()); p++; }
         slot = [p,this.atlases[p].cell(id,draw)]; this.designs.set(id,slot);
       }
-      this.add(plane,matrix(x,y,z,w,h,1,rx,ry,rz),0xffffff,(lit?'screen':'print')+slot[0],slot[1]);
+      this.add(plane,matrix(x,y,z,w,h,1,rx,ry,rz),0xffffff,(lit==='pool'?'pool':lit?'screen':'print')+slot[0],slot[1]);
     }
     sign(x,y,z,w,h,text,bg,fg=0xfff1d0,ry=0,lit=true,rx=0) {
       const key = 's'+[text,bg,fg,lit].join('/');
@@ -360,11 +360,13 @@
         return mat;
       }
       if (style==='lit' || style==='distant') return new T.MeshBasicMaterial({vertexColors:true,fog:style==='lit'});
-      if (style.startsWith('screen') || style.startsWith('print')) {
-        const atlas=this.atlases[+style.slice(-1)];
+      if (/^(screen|print|pool)/.test(style)) {
+        const atlas=this.atlases[parseInt(style.match(/\d+$/)[0],10)];
         if (!atlas.map) {
           atlas.map=new T.CanvasTexture(atlas.page); atlas.map.anisotropy=4;
         }
+        if (style.startsWith('pool')) return new T.MeshBasicMaterial({map:atlas.map,
+          transparent:true,depthWrite:false,blending:T.AdditiveBlending});
         const opts={map:atlas.map,alphaTest:.37};
         return style.startsWith('screen') ? new T.MeshBasicMaterial(opts) : E.ink(new T.MeshLambertMaterial(opts));
       }

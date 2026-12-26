@@ -75,7 +75,7 @@
         if(mode==='lit'||mode==='out'){
           const col=mode==='lit'?0xffac55:0xffe5b4;
           this.spill(0,-.34,.54,col,.66,w*.67+1.2,h+.82,3.212);
-          this.halo(0,.094,.183,col,w+.23,.297);
+          this.halo(0,.094,.183,col,w+.23,mode==='out'?.099:.297);
         }
       });
     },

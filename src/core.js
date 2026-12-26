@@ -727,17 +727,6 @@
       // Keep the original ray surface when a stock shape gets a fitted shell.
       if (finish) add(g, finish[0], finish[1], v.kind);
       else add(g, 0, 'proxy', v.kind);
-      if (name==='school' && v.kind==='metal' && Math.abs(c[2]+9.6)<.02 && c[0]-a[0]>1) {
-        const count=Math.round((c[0]-a[0])/.56), span=(c[0]-a[0])/count;
-        for(let i=0;i<count;i++) {
-          const x=a[0]+(i+.5)*span;
-          const plate=(dx,y,w,h,color)=>add(new T.BoxGeometry(w,h,.012).toNonIndexed().translate(x+dx,a[1]+y,c[2]+.008),color,'none');
-          plate(-span/2,.95,.014,1.87,0x153541);
-          plate(span*.33,.98,.041,.182,0x18262f);
-          plate(0,1.68,.159,.069,0xe4dbbc);
-          for(let j=0;j<3;j++) plate(0,1.43+j*.055,span*.56,.022,0x172a3c);
-        }
-      }
     }
     for (const t of def.trees || []) {
       const [x, z, s, leaf] = t;
