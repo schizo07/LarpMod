@@ -765,11 +765,19 @@
       if (!v.ceil) continue;
       const [cy, cc, x1, x2, z1, z2] = v.ceil;
       const cg = new T.PlaneGeometry(x2 - x1, z2 - z1); cg.rotateX(Math.PI / 2);
-      const cm = new T.Mesh(cg, new T.MeshLambertMaterial({ color: cc, map: tex('panel'), emissive: new T.Color(cc).multiplyScalar(.55) }));
+      // Room-scale UVs keep panel joints equally spaced over stair cutouts
+      // and broad open halls. The light bake supplies the warm pools.
+      const uv=cg.attributes.uv;
+      for(let i=0;i<uv.count;i++) uv.setXY(i,(x1+(x2-x1)*uv.getX(i))/2.62,(z1+(z2-z1)*uv.getY(i))/2.62);
+      const timber=['house','manor','camp','lodge','farm'].includes(name);
+      const cm = new T.Mesh(cg,ink(new T.MeshLambertMaterial({
+        color:new T.Color(cc).multiplyScalar(timber?.871:.732),map:tex(timber?'wood':'panel'),
+        emissive:new T.Color(cc).multiplyScalar(timber?.158:.141)
+      })));
       cm.position.set((x1 + x2) / 2, v.vlo[1], (z1 + z2) / 2); root.add(cm); cm.userData = { solid: 1, mk: 'concrete' }; W.solid.push(cm);
       W.col.push({ minx: x1, maxx: x2, miny: cy, maxy: cy + .3, minz: z1, maxz: z2, ceil: 1, k: th.upper || 'wood' });
     }
-    for (const [x, y, z] of def.lights || []) {
+    if (!LM.Art?.ceilingLights) for (const [x, y, z] of def.lights || []) {
       const fixture = assembly('ceiling-grid',box=>{
         box(.97,.036,.97,0x32313a,0,-.021,0);
         for(let i=-2;i<=2;i++) box(.013,.016,.9,0x756f6b,i*.15,-.071,0);

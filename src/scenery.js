@@ -326,6 +326,10 @@
       }
       this.add(plane,matrix(x,y,z,w,h,1,rx,ry,rz),0xffffff,(lit==='pool'?'pool':lit?'screen':'print')+slot[0],slot[1]);
     }
+    picture(x,y,z,w,h,key,ry=0,offset=.5,rx=0) {
+      const frac=Math.min(1,w/h*.36);
+      this.add(plane,matrix(x,y,z,w,h,1,rx,ry,0),0xffffff,'picture/'+key,[offset*(1-frac),.035,frac,.93]);
+    }
     sign(x,y,z,w,h,text,bg,fg=0xfff1d0,ry=0,lit=true,rx=0) {
       const key = 's'+[text,bg,fg,lit].join('/');
       this.print(x,y,z,w,h,key,ctx=>{
@@ -347,6 +351,15 @@
       this.glints.push([p.x,p.y,p.z,tint.r,tint.g,tint.b,r*this.frame.getMaxScaleOnAxis()]);
     }
     material(style) {
+      if(style.startsWith('picture/')){
+        const blank=document.createElement('canvas');
+        blank.width=blank.height=4;
+        const ctx=blank.getContext('2d');
+        ctx.fillStyle='#536577';ctx.fillRect(0,0,4,4);
+        const map=new T.CanvasTexture(blank);
+        paint(map,style.slice(8),E.mobile?512:1024);
+        return E.ink(new T.MeshLambertMaterial({map,emissive:0x161117}));
+      }
       if (style==='botany') {
         const mat=E.ink(new T.MeshLambertMaterial({map:E.surfaceTexture('botany'),vertexColors:true,
           alphaTest:.69,side:T.DoubleSide}));
@@ -445,6 +458,9 @@
   Art.prepare = (name,def) => {
     const plan=Art.worlds[name] || {};
     const th = Object.assign({},def.theme,plan.light);
+    // With shadow maps disabled the sun reaches floors under roofs. Keep
+    // the warmth of the fixtures without washing out the indoor paint.
+    if(!E.high && def.lights?.length && !th.night) th.sun=[th.sun[0],th.sun[1]*.59,th.sun[2]];
     const kit = new SetBuilder(name,def,th);
     return {
       theme:th, sky:plan.sky && panorama(plan.sky), pit:plan.pit,

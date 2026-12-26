@@ -289,6 +289,9 @@
     }
     const ceilings = [];
     if (!o.noCeil) for (const [a, b, c, d] of cutRect([o.x1, X2, o.z1, Z2], o.holesAbove)) ceilings.push([rd(Y + CY), o.ceil || 0xf4efe6, rd(a), rd(b), rd(c), rd(d)]);
+    // Optional presentation metadata. Keep it outside the networked map
+    // and the seeded furniture plan, including for generators built in Node.
+    LM.Art?.recordBuilding?.(B,rooms,[o.x1,X2,o.z1,Z2],Y,H);
     return { rooms, x1: o.x1, x2: X2, z1: o.z1, z2: Z2, H, y0: Y, top: rd(Y + H + .25), lights, ceiling: [rd(Y + CY), o.ceil || 0xf4efe6, o.x1, X2, o.z1, Z2], ceilings };
   }
 
