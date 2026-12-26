@@ -1652,7 +1652,6 @@
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
   const add = (mode, keys) => { LM.MAP_MODES[mode] = LM.MAP_MODES[mode] || []; for (const k of keys) if (!LM.MAP_MODES[mode].includes(k)) LM.MAP_MODES[mode].push(k); };
-  add('ttt', ['office','house','manor','mall','school','ship','depot','castle']);
   add('dodge',['bakery']);
   add('trash', ['scrapyard','crusher']);
   add('ph', ['school']); add('mur', ['mall', 'school']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship']);

@@ -32,7 +32,7 @@ for(const [,file] of html.matchAll(/<script src="(src\/[\w-]+\.js)/g)){
 const {test,G,H,E,IN,sfx}=win.LM;
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','ttt','dodge','trash','snow'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep(); H.start(G.hs,G.ros); test.netStep();
   test.frame(t+=50);

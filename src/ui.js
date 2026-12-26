@@ -57,13 +57,6 @@
         '<b>Death:</b> walk along your corridor and tap <b>Trap</b> (<kbd>E</kbd>) at a window to set off the trap below. Every trap works once a round.',
         'The first runner into the end room picks the finale (<kbd>1</kbd>-<kbd>4</kbd>): Freerun (survive 20 seconds), or a Knife, Pistol or Brawl duel with Death in the arena. The pistol holds one shot, kills in one hit and takes 3 seconds to reload. The duel winner\'s side wins the round.'],
     },
-    ttt: {
-      blurb: 'Trouble in Terrorist Town. Everyone has a gun. Only the traitors know who to trust.',
-      how: ['<b>Prepare:</b> you start with a pistol. Rifles are scarce. To pick one up, press <kbd>E</kbd> or tap Take. Roles are dealt after 15 seconds. Click to shoot. Pistols and rifles reload automatically when empty.',
-        '<b>Innocents:</b> identify bodies with <kbd>E</kbd> or Search. Protect the blue detective (4+ players). Detectives can scan fresh bodies for a 10-second DNA trail. Eliminate all traitors or survive the clock.',
-        '<b>Traitors:</b> eliminate everyone else. Red tags mark allies. Each enemy kill earns a credit. Detectives gain one when a traitor dies. Friendly kills cost two points. Friendly damage lowers next round’s karma and damage. Clean rounds restore karma.',
-        '<b>Equipment:</b> F cycles items, Q buys for one credit. On touch use Next and Buy. Armor cuts bullet damage, radar tracks the closest non-ally, medkits heal 50. A knife replaces your next close attack.'],
-    },
     dodge: {
       blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
       how: ['You start empty-handed. Go to a pie table at the back of your half and press <kbd>E</kbd> or tap <b>Take pie</b>. You can carry one at a time.',
@@ -295,7 +288,7 @@
   function chatLine(id, text, fallback) {
     const s = G.st, p = s && s.pl && s.pl[id], live = s && (s.ph === 'play' || s.ph === 'pre');
     const dead = !!(live && p && p.al !== 1 && s.pl[id]);
-    if (s && (s.mode === 'mur' || s.mode === 'ttt') && live && dead) { const me = meP(); if (me && me.al === 1) return; }
+    if (s && s.mode === 'mur' && live && dead) { const me = meP(); if (me && me.al === 1) return; }
     const w = chatWho(id, fallback);
     G.chatLog.push({ n: w.n, c: w.c, t: text, dead, at: Date.now() });
     const dropped = G.chatLog.length > 50;
@@ -486,7 +479,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -547,8 +540,7 @@
       G.specId = ''; G.kbT = 0; clearPrints();
       G.choice = 0; G.slot = 0;
       if (s.mode === 'trash' && me.t === 'boss') m.pitch = -.6;
-      if (s.mode === 'ttt') { m.ammo = 12; m.tttGun = false; say('Preparation', 'You have a pistol. Look for a spare rifle.'); }
-      else if (me.t) roleBanner(me.t);
+      if (me.t) roleBanner(me.t);
       applyNight();
       renderBoard();
     }
@@ -612,7 +604,7 @@
   // what killed you, for the death cam
   function deathCause(vic, by, how) {
     const s = G.st, mode = s && s.mode;
-    if (mode === 'mur' || mode === 'ttt') return 'Unknown attacker';
+    if (mode === 'mur') return 'Unknown attacker';
     if (mode === 'dr') return how === 'fall' ? 'The fall' : how === 'trap' || !by ? 'A trap' : plName(by);
     if (how === 'storm') return by ? plName(by)+' and the storm' : 'The snowstorm';
     if (mode === 'ph' && !by) return 'The furniture';
@@ -630,7 +622,7 @@
     if (!pl || !at) return false;
     const look=charLook({id,cl:pl.cl|0},pl,s);
     const yaw=id===pid?G.me.yaw:v?.cur.yaw || 0;
-    E.ragdolls.spawn(id,look,at,yaw,source,kind,s.mode==='mur' || s.mode==='ttt',v?.char);
+    E.ragdolls.spawn(id,look,at,yaw,source,kind,s.mode==='mur',v?.char);
     if (v) v.root.visible=false;
     return true;
   }
@@ -646,16 +638,10 @@
       if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Markers show every generator. Watch for windows and pallets' : 'Find generators with amber lamps. Two are spares');
       if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
-      if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Inspect bodies and watch for witnesses. Survive until time runs out.');
       if (s.mode==='dodge') say('Grab a pie!',IN.touch?'Tap Take pie at the table behind you, then Throw':'E at the table behind you, then click to throw');
       if (s.mode==='snow') say('Snowball fight!',IN.touch?'Scoop snow, then hold Throw':'E to scoop. Hold click to throw. Walk over drinks to pocket them.');
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
-    } else if (k === 'found') {
-      feed(plName(e[2]) + ' identified ' + plName(e[3]) + ' · ' + ttRole(s.pl[e[3]]?.t) + ' · ' + e[4]);
-      SND.play('ui_tick', .6);
-    } else if (k === 'gear' && e[2] === pid) { toast(e[3] + ' purchased'); SND.play('pick'); }
-    else if (k === 'scan' && e[2] === pid) { toast('DNA trace active for 10 seconds'); SND.play('sense'); }
-    else if (k === 'sb') {
+    } else if (k === 'sb') {
       // a snowball landed: thrower, victim, stacks, health the thrower got back
       if (e[2] === pid) { if (e[6]) hitMark(false); if (e[6]) feed('+' + (e[4]>=4 ? 1 : .5) + ' point' + (e[4]>=4 ? '' : 's') + (e[5] >= 1 ? ' · +' + Math.round(e[5]) + ' health' : '')); }
       LM.snow.struck(e, pid, SND);
@@ -689,18 +675,17 @@
       else if (s.mode==='dodge') { line=plName(by)+' pied '+plName(vic); SND.play('thud',.65); }
       else if (s.mode==='snow') { line = !by ? plName(vic)+' froze in the storm' : how==='storm' ? plName(by)+' knocked '+plName(vic)+' into the storm' : plName(by)+' snowballed '+plName(vic); if (by===pid) line+=' · +'+LM.snow.S.score.knockout+' points'; else if (Array.isArray(e[8]) && e[8].includes(pid)) line+=' · Assist +'+LM.snow.S.score.assist; }
       else line = by ? plName(by) + ' got ' + plName(vic) : plName(vic) + ' shot too much furniture';
-      if (s.mode !== 'mur' && s.mode !== 'ttt') feed(line); // Murder keeps deaths secret, like the original
+      if (s.mode !== 'mur') feed(line); // Murder keeps deaths secret, like the original
       if (vic === pid) {
         if (s.mode === 'ph') say(mine && mine.t === 'h' ? 'You ran out of health' : 'You were found!', 'You can watch the others now');
         else if (s.mode === 'mur') say(how === 'g' ? 'You were shot' : how === 'kt' ? 'A thrown knife got you' : 'You were killed', 'You can watch the others now');
         else if (s.mode === 'dr') say(how === 'fall' ? 'You fell' : how === 'trap' || !by ? 'A trap got you' : 'You lost the duel', 'You can watch the others now');
-        else if (s.mode === 'ttt') say('You were killed', 'Living players cannot see spectator chat');
         else if (s.mode==='dodge') say('Splattered!', 'Watch your team');
         else if (s.mode==='snow') say(how==='storm'?'Frozen solid':'Snowed under','You can watch the others now');
         else if (s.mode === 'trash') say('Crushed!', 'Watch the remaining victims');
         else if (s.mode === 'gw') say('You were found!', 'You are a ghost now. Hunters cannot see you.');
         else say('You were caught', 'You can watch the others now');
-        const hidden=s.mode==='mur' || s.mode==='ttt';
+        const hidden=s.mode==='mur';
         startDcam(!hidden && by && by !== pid ? by : '', deathCause(vic, by, how), null);
       }
       if (by === pid && vic !== pid) hitMark(true);
@@ -936,12 +921,6 @@
     else if (s.mode==='dodge') { title=w==='draw'?'Draw':w==='red'?'Red wins':'Blue wins'; good=mine?.t===w; }
     else if (s.mode==='snow') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Nobody survived'; good=id===pid; }
     else if (s.mode === 'trash') { title = w === 'boss' ? 'Trashman wins' : 'Victims win'; good = mine?.t === w; }
-    else if (s.mode === 'ttt') {
-      good = mine?.t && (mine.t === 't') === (w === 't');
-      endSound(good);
-      say(w === 't' ? 'Traitors win' : 'Innocents win', 'Traitors · ' + Object.keys(s.pl).filter(id => s.pl[id].t === 't').map(plName).join(', ') + ' · ' + follow, 6500);
-      return;
-    }
     else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Hunters win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
     else { title = w === 's' ? 'Survivors escaped' : 'The slasher wins'; good = mine && ((w === 's' && mine.t === 's') || (w === 'k' && mine.t === 'k')); }
     endSound(good);
@@ -1097,7 +1076,7 @@
     // timers
     m.cool -= dt; m.tauntCd -= dt; m.useCd -= dt; m.stabCd -= dt; m.swing = Math.max(0, m.swing - dt * 3);
     if (mode === 'slash' && t === 's') battery(dt);
-    if (m.reload > 0) reloadStep(dt, mode === 'ph' && t === 'h' ? WEAPONS[m.w] : null, mode === 'ttt' && !me.gn ? 12 : 30);
+    if (m.reload > 0) reloadStep(dt, mode === 'ph' && t === 'h' ? WEAPONS[m.w] : null, 30);
     if (IN.fire) IN.held += dt;
     if (IN.tap > 0) { if (s.ph !== 'play') IN.tap = 0; else if (!IN.fire) IN.tap -= dt; }
     // actions
@@ -1189,27 +1168,6 @@
         m.cool = 3; shootChar('revolver');
         setTimeout(() => { const q = meP(); if (q && q.al === 1 && q.gn) SND.play('revolver_reload', .7); }, 1700);
       } else if (me.gn && IN.edge.a && s.ph === 'play' && m.cool > 0) SND.play('dryfire', .6);
-    } else if (mode === 'ttt') {
-      if (me.gn && !m.tttGun) { m.tttGun = true; m.ammo = 30; m.reload = 0; SND.play('pick'); }
-      const action = investigation();
-      if (IN.edge.b) G.choice = (G.choice + 1) % 3;
-      if (IN.edge.e || IN.edge.c || IN.edge.q) {
-        if (action && !IN.edge.q) pushAct(action);
-        else if (me.lo > 0 && (IN.edge.q || (IN.touch && IN.edge.c))) {
-          const gear = H.gear[t]?.[G.choice];
-          if ((gear === 'Armor' && me.br) || (gear === 'Radar' && me.sk) || (gear === 'Knife' && me.sl)) toastNo('Already equipped');
-          else if (gear === 'Medkit' && me.hp >= 100) toastNo('Already at full health');
-          else pushAct(['buy', G.choice]);
-        } else if (IN.edge.c && m.reload <= 0 && m.ammo < (me.gn ? 30 : 12)) { m.reload = 1.6; SND.play('reload'); }
-      } else if (s.ph === 'play' && trigger(true) && m.cool <= 0 && m.reload <= 0) {
-        IN.tap = 0;
-        const target = me.sl && nearestAhead(2.3,.85,v => v.id !== pid && Math.abs(v.cur.y-m.y)<1.6);
-        if (target) { G.knifeTime = G.gt + .35; pushAct(['blade',target]); m.cool = .75; m.swing = 1; SND.play('swing'); }
-        else {
-          m.cool = me.gn ? .17 : .36; shootChar('shot');
-          if (--m.ammo <= 0) { m.reload = 1.6; SND.play('reload'); }
-        }
-      }
     } else if (mode==='dodge' && s.ph==='play') {
       // E (or Take pie) only picks up. Click (or Throw) only throws.
       if ((IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd<=0) {
@@ -1421,33 +1379,6 @@
     return best;
   }
   // Murder: an untouched body the murderer stands over, to take its identity
-  const ttRole = t => ({ t: 'Traitor', d: 'Detective', i: 'Innocent' }[t] || 'Unassigned');
-  function investigation() {
-    const s = G.st, m = G.me, me = meP();
-    if (s.ph !== 'pre' && s.ph !== 'play') return null;
-    const close = (x,z,y) => Math.hypot(x-m.x,z-m.z,y-m.y)<2 &&
-      E.los([m.x,m.y+1.35,m.z],[x,y+1,z]);
-    const b = s.bd?.find(b => (!b[4] || (me.t === 'd' && !b[8] && b[6]-s.rem<45)) && close(b[1],b[2],b[3]));
-    if (b) return ['inspect', b[0]];
-    return !me.gn && s.gd?.some(g => close(...g)) ? ['take'] : null;
-  }
-  function bearing(dx,dz) {
-    const a = Math.atan2(-dx,-dz)-G.me.yaw;
-    return ['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(a*4/Math.PI)%8+8)%8];
-  }
-  function trackingText(me,s) {
-    const dna = me.st && s.rem > me.st[1];
-    if (!dna && !me.sk) return '';
-    let best = Infinity, dir = '';
-    for (const [id,v] of views) {
-      if (!v.vis || id === pid || (dna ? id !== me.st[0] : me.t === 't' && s.pl[id]?.t === 't')) continue;
-      const dx = v.cur.x-G.me.x, dz = v.cur.z-G.me.z, d = Math.hypot(dx,dz);
-      if (d >= best) continue;
-      best = d;
-      dir = bearing(dx,dz);
-    }
-    return ' · ' + (dna ? 'DNA ' : 'Radar ') + (dir ? dir + ' ' + Math.round(best) + ' m' : 'no signal');
-  }
   function nearBody() {
     const s = G.st, m = G.me;
     if (!s || !Array.isArray(s.bd)) return '';
@@ -1467,8 +1398,7 @@
     const end = h ? h.point : cam.position.clone().addScaledVector(lookDir, 90);
     let tgt = '';
     if (h) { const u = h.object.userData; if (u.pp) tgt = u.pp; else if (u.np !== undefined) tgt = 'n' + u.np; }
-    const model = G.st.mode === 'ttt' && meP()?.gn ? phGuns[0] : gun;
-    const mz = model.localToWorld(model.userData.muzzle.clone());
+    const mz = gun.localToWorld(gun.userData.muzzle.clone());
     E.fx('tracer', [mz.x, mz.y, mz.z], [end.x, end.y, end.z]);
     SND.play(snd || 'shot', .7);
     if (h) {
@@ -1675,7 +1605,7 @@
       const pl = s.pl ? s.pl[e.id] : null;
       v.pl = pl;
       if (pl && fin(pl.cl)) e.cl = ((pl.cl | 0) % 10 + 10) % 10;
-      const vis = inPlay() && pl && pl.al === 1 && (!!pl.t || s.mode === 'ttt');
+      const vis = inPlay() && pl && pl.al === 1 && !!pl.t;
       v.vis = vis;
       v.root.visible = vis;
       // other people's moves, for sounds and tracers
@@ -1719,8 +1649,8 @@
         v.char.rotation.y = v.cur.yaw;
         v.swing = Math.max(0, v.swing - dt * 3);
         const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' ? s.fn : null;
-        const armed = s.mode === 'ttt' || (s.mode === 'gw' && pl.t === 's' && !!pl.g?.aim) || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
-        const hw = s.mode === 'ttt' && pl.gn ? 0 : s.mode === 'ph' ? (v.hw | 0) : -1;
+        const armed = (s.mode === 'gw' && pl.t === 's' && !!pl.g?.aim) || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
+        const hw = s.mode === 'ph' ? (v.hw | 0) : -1;
         if (v.hgun && v.hgunW !== hw) { if (v.hgun.parent) v.hgun.parent.remove(v.hgun); v.hgun = null; }
         if (armed && !v.hgun) { v.hgunW = hw; v.hgun = hw >= 0 ? E.makeWeapon(hw, 1.2) : E.makeGun(1.1); v.hgun.rotation.x = -Math.PI / 2; v.hgun.position.set(0, -.35, -.06); (v.char.userData.handR || v.char.userData.armR).add(v.hgun); }
         if (v.hgun) v.hgun.visible = !!armed;
@@ -1757,13 +1687,8 @@
         tagCol=pl.t==='red'?'#ff786a':'#65caff';
         tagText=(pl.t==='red'?'RED':'BLUE')+' / '+e.name;
       }
-      if (s.mode === 'ttt') {
-        if (pl.t === 'd') { tagText = 'D · ' + e.name; tagCol = '#55c9ff'; }
-        else if (pl.t === 't' && me?.t === 't') { tagText = 'T · ' + e.name; tagCol = '#ff544f'; }
-        else tagCol = '#fff0c8';
-      }
       if (s.mode === 'mur') { tagText = CODE_NAMES[(pl.cn | 0) % CODE_NAMES.length]; tagCol = hex(COLORS[(pl.cn | 0) % 10]); }
-      const showTag = !(s.mode === 'ttt' && Math.hypot(v.cur.x-G.me.x,v.cur.z-G.me.z)>16) && !isProp && !(s.mode === 'gw' && !gwc.tag(pl)) && !(night && ((me && me.t === 's' && pl.t === 'k') || Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 8)) && !(s.mode === 'mur' && Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 14);
+      const showTag = !isProp && !(s.mode === 'gw' && !gwc.tag(pl)) && !(night && ((me && me.t === 's' && pl.t === 'k') || Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 8)) && !(s.mode === 'mur' && Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 14);
       if (!v.tag || v.tagName !== tagText + tagCol) { if (v.tag) { v.root.remove(v.tag); E.disposeLabel(v.tag); } v.tag = E.label(tagText, tagCol); v.tagName = tagText + tagCol; v.root.add(v.tag); }
       v.tag.visible = showTag && !fp;
       v.tag.position.set(0, pl.t === 'k' || v.charKind === 'k' ? 2.35 : 2.15, 0);
@@ -1869,7 +1794,7 @@
   let worldBomb = null, bombRing = null, worldKnife = null;
   const lootMeshes = [], gunMeshes = [];
   function pool(arr, make, n) { while (arr.length < n) { const m = make(); E.scene.add(m); arr.push(m); } for (let i = 0; i < arr.length; i++) arr[i].visible = i < n; }
-  const bodies = new Map(), flying = new Map(), rifles = [];
+  const flying = new Map();
   let landingRing;
   const junkShadows = [], pies=[];
   function creamPie() {
@@ -1884,46 +1809,16 @@
     return g;
   }
   function clearRoundItems() {
-    for (const g of bodies.values()) { E.scene.remove(g); E.disposeLabel(g.userData.tag); }
     for (const g of flying.values()) E.scene.remove(g);
-    bodies.clear(); flying.clear();
-    for (const g of rifles) g.visible = false;
+    flying.clear();
     for (const pie of pies) pie.visible=false;
     for (const g of junkShadows) g.visible = false;
     if (landingRing) landingRing.visible = false;
   }
   function roundItems(s,dt) {
-    const guns = s?.mode === 'ttt' ? s.gd || [] : [];
-    pool(rifles, () => {
-      const g = E.makeWeapon(0,1.6);
-      const label = E.label('RIFLE','#ffe484');
-      label.position.y = .32; g.add(label);
-      return g;
-    }, guns.length);
-    guns.forEach(([x,z,y],i) => { rifles[i].position.set(x,y+.32,z); rifles[i].rotation.y += dt; });
     // Restore searchable remains on late join or after missed events.
-    if (s?.mode==='ttt' || s?.mode==='mur') for (const [id,x,z,y] of s.bd || []) {
+    if (s?.mode==='mur') for (const [id,x,z,y] of s.bd || []) {
       if (!E.ragdolls.has(id)) fallen(id,[x,y,z],null,'body');
-    }
-    const corpses = s?.mode === 'ttt' ? s.bd || [] : [];
-    for (const [id,g] of bodies) if (!corpses.some(b=>b[0]===id)) {
-      E.scene.remove(g); E.disposeLabel(g.userData.tag); bodies.delete(id);
-    }
-    for (const [id,x,z,y,found] of corpses) {
-      let g = bodies.get(id);
-      if (!g) {
-        g = new T.Group();
-        E.scene.add(g); bodies.set(id,g);
-      }
-      g.position.set(x,y,z);
-      const text = found ? ttRole(s.pl[id]?.t) : 'Unidentified';
-      if (g.userData.text !== text) {
-        const old = g.userData.tag;
-        if (old) { g.remove(old); E.disposeLabel(old); }
-        const tag = E.label(text, found ? '#ded6bc' : '#ffe385');
-        tag.position.y = .85; g.add(tag); g.userData.tag = tag; g.userData.text = text;
-      }
-      g.userData.tag.visible = Math.hypot(x-G.me.x,z-G.me.z)<6;
     }
     const shots=s?.mode==='dodge'?s.pies||[]:[];
     pool(pies,creamPie,shots.length);
@@ -2234,6 +2129,10 @@
   }
 
   const DCAM_MS = 3000;
+  function bearing(dx,dz) {
+    const a = Math.atan2(-dx,-dz)-G.me.yaw;
+    return ['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(a*4/Math.PI)%8+8)%8];
+  }
   // Guess Who draws and reads its own controls (guesswho-ui.js)
   const gwc = LM.GW.client({ G, IN, E, H, SND, pid, meP, inPlay, remLeft, plName, bearing, esc, views, entities, charLook, hitGeo, hitMat, feet, snd3, lerpAng, pushAct, netStep, say, toast, toastNo, feed, press, gun,
     hitMeshes: () => hitMeshes, renderHud: () => renderHud(true) });
@@ -2323,8 +2222,7 @@
       const sw = m.swing;
       G.kick = Math.max(0, (G.kick || 0) - dt * 10);
       const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn.m : '';
-      const stabbing = s.mode === 'ttt' && G.gt < G.knifeTime;
-      const hasGun = (s.mode === 'ttt' && !stabbing) || (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's' && !!m.aim) || fnd === 'pistol';
+      const hasGun = (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's' && !!m.aim) || fnd === 'pistol';
       const swX = Math.sin(G.bobP) * .012 * G.bobA, swY = Math.abs(Math.cos(G.bobP)) * .012 * G.bobA - (m.sprint && spd > 3 ? .05 : 0);
       if (s.mode==='dodge' && pieHeld()) {
         handPie.visible=true;
@@ -2347,9 +2245,9 @@
         previews.forEach((model,i) => { model.visible = ready && i === G.choice; model.rotation.y += dt; });
       }
       if (hasGun) {
-        const hg = s.mode === 'ttt' && me.gn ? phGuns[0] : s.mode === 'ph' ? phGuns[m.w | 0] : gun;
+        const hg = s.mode === 'ph' ? phGuns[m.w | 0] : gun;
         G.swapT = Math.max(0, (G.swapT || 0) - dt);
-        const reload = (s.mode==='ttt') ? Math.max(0,m.reload/1.6) : s.mode==='ph' && m.reload>0 ? m.reload/WEAPONS[m.w].rl : s.mode==='mur' ? Math.min(1,m.cool/3) : 0;
+        const reload = s.mode==='ph' && m.reload>0 ? m.reload/WEAPONS[m.w].rl : s.mode==='mur' ? Math.min(1,m.cool/3) : 0;
         const tilt = Math.sin(Math.PI*reload), lower = G.swapT/.35;
         hg.visible = true;
         hg.position.set(.204+swX, -.189+swY-.072*tilt-.18*lower, -.507+G.kick*.032);
@@ -2368,7 +2266,7 @@
         hand.position.set((i?1:-1)*(.22-.16*jab)+swX,-.16+.13*jab+swY,-.36-.38*jab);
         hand.rotation.set(.3-.44*jab,(i?1:-1)*.28,.18);
       });
-      if ((s.mode === 'slash' && me.t === 'k') || (s.mode === 'mur' && me.t === 'm' && !me.hidden && !s.kf) || fnd === 'knife' || stabbing) {
+      if ((s.mode === 'slash' && me.t === 'k') || (s.mode === 'mur' && me.t === 'm' && !me.hidden && !s.kf) || fnd === 'knife') {
         blade.visible=true;
         blade.position.set(.226+swX-.28*reach,-.211+swY+.14*reach,-.403-.21*reach);
         blade.rotation.set(.39-reach*1.6,.14+reach*.6,-.32-reach*.7);
@@ -2707,7 +2605,7 @@
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode==='trash' || mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
-    else if (['ttt','dr'].includes(mode)) sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
+    else if (mode === 'dr') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Head start ${sel('blind', [[5, '5 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s']], cfg.blind)}</label>`;
     const maps = H.mapsFor(mode), pick = s.mp || s.map;
     const mapName = (k) => k === '?' ? 'Random start' : (LM.MAP_TITLES && LM.MAP_TITLES[k]) || k;
@@ -2785,12 +2683,7 @@
     // stats
     let st = '';
     if (me && me.al === 1) {
-      if (mode === 'ttt') {
-        const gear = H.gear[me.t], color = me.t === 't' ? '#ff685c' : me.t === 'd' ? '#56ceff' : '#9dea80';
-        st += `<div class="stat" style="color:${color}">${me.t ? ttRole(me.t) : 'Preparing'} · ${me.hp|0} HP${me.br?' · Armor':''}${me.sl?' · Knife':''}${trackingText(me,s)}</div>`;
-        if (me.karma < 1000) st += '<div class="stat" style="font-size:13px">Karma ' + (me.karma|0) + ' · ' + Math.round(me.karma/10) + '% damage</div>';
-        if (s.ph === 'play' && gear && me.lo > 0) st += `<div class="stat" style="font-size:13px">${me.lo|0} CR · ${gear[G.choice]} · ${IN.touch?'Next / Buy':'F cycle · Q buy'}</div>`;
-      } else if (mode==='dodge') {
+      if (mode==='dodge') {
         st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / '+(me.pie?'Pie in hand':'No pie')+'</div>';
         st+='<div class="stat" style="font-size:13px">'+(me.pie?(IN.touch?'Tap Throw':'Click to throw'):IN.touch?'Table behind you':'Take one from a table behind you')+'</div>';
       } else if (mode==='snow') st+=LM.snow.stats(me);
@@ -2849,13 +2742,11 @@
     // ammo, bottom right, while you hold a gun
     let ammo = '';
     if (me && me.al === 1 && inPlay()) {
-      if (mode === 'ttt') ammo = `<b>${m.ammo|0}</b><span>/ ${me.gn?30:12}</span><em>${m.reload>0?'Reloading':me.gn?'Rifle':'Pistol'}</em>`;
-      else if (mode === 'ph' && me.t === 'h') { const wn = WEAPONS[m.w | 0]; ammo = `<b>${m.ammo | 0}</b><span>/ ${wn.mag}</span><em>${m.reload > 0 ? 'Reloading' : esc(wn.n)}</em>`; }
+      if (mode === 'ph' && me.t === 'h') { const wn = WEAPONS[m.w | 0]; ammo = `<b>${m.ammo | 0}</b><span>/ ${wn.mag}</span><em>${m.reload > 0 ? 'Reloading' : esc(wn.n)}</em>`; }
       else if (mode === 'mur' && me.t !== 'm' && me.gn) ammo = `<b>${m.cool > 0 ? 0 : 1}</b><span>/ 1</span><em>${m.cool > 0 ? 'Reloading' : 'Revolver'}</em>`;
       else if (mode === 'dr' && s.fn && s.fn.st === 'duel' && s.fn.m === 'pistol' && (s.fn.w === pid || s.fn.d === pid)) ammo = `<b>${m.cool > 0 ? 0 : 1}</b><span>/ 1</span><em>${m.cool > 0 ? 'Reloading' : 'Revolver'}</em>`;
     }
     const am = $('#ammo');
-    am.classList.toggle('ttt',mode === 'ttt');
     if (am.innerHTML !== ammo) am.innerHTML = ammo;
     am.classList.toggle('hide', !ammo);
     // death cam, then the spectator bar
@@ -2877,10 +2768,6 @@
     // hint near the crosshair
     let hint = '';
     if (me && me.al === 1 && inPlay()) {
-      if (mode === 'ttt') {
-        const a = investigation();
-        if (a) hint = (IN.touch ? 'Tap ' : 'E · ') + (a[0] === 'take' ? 'Take rifle' : 'Search body');
-      }
       if (mode==='dodge' && pieNear()) hint = IN.touch ? 'Tap Take pie' : 'E · Take a pie';
       if (mode === 'ph' && me.t === 'p') { const p = aimProp(); if (p && p.type !== m.m) hint = 'Become ' + (LM.PROPS[p.type] || {}).n; }
       if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = u[0]==='vault' ? (IN.touch?'Tap Vault':'Space · vault') : u[0]==='drop' ? (IN.touch?'Tap Drop':'Space · drop pallet') : me.task?.[0]===u[0] && me.task[1]===u[1] ? ({repair:'Repairing',gate:'Opening exit'}[u[0]]||'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+(u[0]==='gate'?'open exit':u[0]); }
@@ -2914,7 +2801,7 @@
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode==='snow' || mode === 'ttt' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode==='snow' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2950,12 +2837,6 @@
     let a = '', b = '', c = '';
     const alive = me && me.al === 1;
     if (!alive) { if (mode !== 'gw') { a = 'Next'; b = 'Prev'; } }
-    else if (mode === 'ttt' && s.ph !== 'end') {
-      const action = investigation();
-      a = s.ph === 'play' ? 'Shoot' : '';
-      b = me.lo ? 'Next' : '';
-      c = action ? (action[0] === 'take' ? 'Take' : 'Search') : me.lo ? 'Buy' : s.ph === 'play' ? 'Reload' : '';
-    }
     else if (mode==='dodge' && s.ph==='play') { a='Throw'; c='Take pie'; } // both stay put, so a double tap on one never lands on the other
     else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':'Scoop'; }
     else if (mode === 'trash' && me.t === 'boss' && s.ph !== 'end') { a = s.ph === 'play' ? 'Throw' : ''; b = 'Next'; }
@@ -3004,13 +2885,11 @@
     el.classList.toggle('hide', !show);
     if (!show) return;
     const role = s.mode==='snow'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
-    const identified = new Set((s.bd || []).filter(b => b[4]).map(b => b[0]));
-    const roleOf = (r) => s.mode === 'ttt' ? (s.ph === 'end' || r.id === pid || identified.has(r.id) || r.t === 'd' || (r.t === 't' && meP()?.t === 't') ? ttRole(r.t) : 'Unknown') : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
+    const roleOf = (r) => s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
       const row = { id, ...s.pl[id] };
-      if ((s.mode === 'ttt' || s.mode === 'mur') && s.ph !== 'end') {
-        if (s.mode === 'mur') { row.cn=undefined; row.cl=0; }
-        if (s.mode === 'mur' || !identified.has(id)) row.al = 1;
+      if (s.mode === 'mur' && s.ph !== 'end') {
+        row.cn=undefined; row.cl=0; row.al=1;
         row.sc = null; // live score changes would identify the shooter
       }
       return row;

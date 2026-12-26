@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has ten games and 38 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 36 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
 
 The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -51,7 +51,7 @@ Event formats worth knowing:
 - **Bomb blast** uses `['x', holder, x, y, z, caught[], positions[]]`. Each caught player has a matching XYZ position for the radial impulse.
 - **Others:** `sp` spotted, `kb` knockback, `sr` swap refused.
 
-## The ten games
+## The nine games
 
 The settings for each mode are in `CFG` at the top of `modes.js`.
 
@@ -62,7 +62,6 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 | Slasher | `slash` | Two to four generators power the exits, and two spares are always on the map. Each needs 60 points: one a second per survivor on it, plus two for a green skill check or four for gold. Checks come every 1.4 to 3.4 seconds and the needle takes 1.35 seconds. A miss or timeout costs five points, stops the repair and throws sparks and black smoke. Fixed generators keep running and give off light grey exhaust. Focus doubles the gain. Powered gates stay shut until a survivor spends 12 seconds opening one; progress is kept. Survivors then see both gates through walls. The killer always sees every generator with its charge. Space or E vaults windows (0.5 s, killer 1.65 s) and drops pallets. A pallet that lands on the killer stuns for 2.6 seconds, blocks strikes and takes 2.4 seconds to break. A lit torch held on the killer's face for 1.1 seconds within 11 m blinds them for 3 seconds, costs a quarter of the battery and gives 9 seconds of immunity from the moment it lands. The battery lasts 60 s and flickers below 25%. One hit injures, the next incapacitates. A teammate has 35 seconds to make a four-second rescue, once per survivor. The heartbeat and the `#terror` edge glow point toward the killer. Stamina is for survivors only. Q or the named touch button activates a random power. Survivors draw Burst, Focus or Mend. The killer draws Rush, Shroud or Surge, which drains 20% from every machine being worked on, interrupts the crew and marks them and anyone within 14 m for 5 seconds. Maps list openings in `vaults` and `pallets`, built by `chaseCover` in `maps.js`. Every generator site needs two walkable ways out, so give `cabin` two door letters; the map check in `tests/slasher.js` blocks each doorway and stair in turn. `node tests/slasher.js camp` checks one map; `rules` checks the rules. |
 | Murder | `mur` | Code names and colours. Everyone is the murderer once before anyone repeats, across matches, lobbies, mode changes and host changes (`hs.killers`). No kill feed. One bystander has a single-shot revolver with a 3 s reload. The clue cap is four plus the living player count, up to 14. Every 4 to 10 seconds a missing clue returns, favoring floors with fewer clues. Seven give an unarmed bystander a revolver. Armed players and the murderer get a point instead. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The murderer starts with the knife hidden. Press R or tap Draw or Hide to toggle it. A thrown knife must be retrieved. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
 | Deathrun | `dr` | Nine courses. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death starts at the first button and moves at twice the runner speed (`H.DR_SPEED`), so button to button takes half as long as trap to trap. Each trap works once per round. Runners send the trap age they see with their position, and the host judges hits with it (at most 0.5 s behind). The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. The arena is mirrored on both axes. Its pistol is the Murder revolver: one shot, one hit, 3 s reload. Duels end after 90 s. |
-| Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. One rifle spawns per three players, rounded down with a minimum of one. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
 | Dodgeball | `dodge` | Red and Blue throw pies across the stripe at Pastry Park. Everyone starts empty-handed (`pl.pie`). E or Take pie picks up one pie at a table on your own side, and click or Throw uses it. There is no catching and no refill, so every throw needs another trip. Tables are `pieTables` in the map (`[x, z, w, d, team]`), drawn by `pieStall` in `core.js`. The host and the prompt share the `H.pieTable` reach check. Bots walk to a table and use the same `take` action. Test with `node tests/dodgeball.js`. Each elimination and team win earns one point. Most players standing wins at timeout. |
 | Snowball Fight | `snow` | First person, free for all, last one standing. Press E at snow to scoop one stack (1.15 s), up to four: 10, 15, 20 or 25 damage, and 2, 3, 4 or 5 health back to the thrower. Fixed drifts hold 10 stacks and refill one every 8 s. Small piles hold up to 4. Hold click up to 0.95 s to throw at 24 to 76 m/s. A full charge flies by itself after 5 s. The aiming line uses the host's own flight maths and ignores players on purpose. A hit knocks the target over for 0.6 to 2.1 s, then they are protected for 0.9 s and icy and slow a little longer. Drinks appear indoors or by walls (`hideout`), are carried one at a time, are taken out or put away with 1 and take 3 s to drink. Cola heals 10 over 5 s. A potion rolls its effect when it is finished: ghost (10% visible), tiny (1.5 times the damage taken) or huge (0.6 times) for 15 s. The zone holds for 60 s, then shrinks at one steady speed to nothing, without stopping. The storm costs 2 health a second at first and 6 at the end. Whiteout Station has two levels (`def.levels`), three stairs, two holes and two lifts. A lift rises when someone inside presses E, stays 3 s and returns (`hs.lifts` holds the round time it was sent). Its zones close in on one of the lifts. Points: 0.5 a hit, 1 a hit with four stacks, 3 a knockout, 1 an assist (hit them in the last 20 s), 5 for surviving. A storm death within 10 s of a hit is that player's knockout. |
 | Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Rounds default to 60 seconds with 45 and 90 second options. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
@@ -72,7 +71,9 @@ The host selects the first map or leaves it random. Rooms with at most five play
 
 On touchscreens, push the joystick to the edge to sprint. The in-game menu offers button-only sprint.
 
-Guns in Prop Hunt and TTT use `trigger(auto)` in `ui.js`. One press is one shot. Automatic guns start repeating after 0.25 s of held game time (`HOLD`), counted in capped frame steps so a stall cannot add a shot. The Prop Hunt shotgun fires once per press. It reloads one shell every 0.32 s and then pumps. `reloadStep` adds each round and plays its sound on the same frame, so switching guns, dying or a new round stops the rest.
+Guns in Prop Hunt use `trigger(auto)` in `ui.js`. One press is one shot. Automatic guns start repeating after 0.25 s of held game time (`HOLD`), counted in capped frame steps so a stall cannot add a shot. The Prop Hunt shotgun fires once per press. It reloads one shell every 0.32 s and then pumps. `reloadStep` adds each round and plays its sound on the same frame, so switching guns, dying or a new round stops the rest.
+
+Trouble in Terrorist Town was removed at the owner's request. `depot` and `castle` were only in its pool, so they are built but not in rotation; add them to a mode's list in `maps2.js` to use them again.
 
 Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
 
@@ -96,8 +97,8 @@ Taunts are chosen during the round, not in the lobby. The wheel (`showTaunts` in
 ## Choices the owner made
 
 Keep these unless the owner asks otherwise:
-- Murder and TTT hide the kill feed and keep dead chat away from living players. Both modes conceal the attacker on the death camera and hide live scores. Murder hides deaths and the name-to-alias mapping. TTT shows confirmed deaths. The shared presence protocol still sends roles to each client, so use trusted groups.
-- TTT evidence records store victim, x, z, y, identification flag, attacker, time remaining, weapon and scan flag. Trash projectiles store serial, type, position, velocity and age. Both are published for host migration.
+- Murder hides the kill feed, deaths, live scores and the name-to-alias mapping, conceals the attacker on the death camera and keeps dead chat away from living players. The shared presence protocol still sends roles to each client, so use trusted groups.
+- Trash projectiles store serial, type, position, velocity and age, and are published for host migration.
 - The stamina bar is only in Slasher (survivors) and Guess Who (hiders). Other modes get free sprint.
 - The WebSocket server echoes a timestamp every two seconds for the lobby and match ping display.
 - Only the sheriff's body or a dropped gun gives a gun. There's no crafting.
@@ -111,7 +112,7 @@ Keep these unless the owner asks otherwise:
 - **Guns:** Murder and duel guns use line of sight, not bullet travel.
 - **Slasher:** the killer's red "spotted" glow shows only on the screen of the survivor who was spotted.
 - Run `node tests/client.js path/to/three.js [mode]` (r128) for the real client in a stub page, including taps, held fire, reloads and the taunt wheel.
-- Run `npm test` for transport, Deathrun route, TTT, Trash Compactor and Slasher checks.
+- Run `npm test` for transport, Deathrun route, Murder, Trash Compactor and Slasher checks.
 - **Earlier tests** were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
 - **Self-hosted server:** it holds everyone in one shared lobby, has no accounts and no persistence, and allows up to 64 players (`MAX_PEERS`). Behind a proxy, `/ws` needs WebSocket upgrade passed through.
 

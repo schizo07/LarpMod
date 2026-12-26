@@ -12,7 +12,6 @@
     slash: { name: 'Slasher', map: 'camp', min: 2 },
     mur: { name: 'Murder', map: 'manor', min: 3 },
     dr: { name: 'Deathrun', map: 'lava', min: 2 },
-    ttt: { name: 'TTT', map: 'office', min: 3 },
     dodge: { name:'Dodgeball', map:'bakery', min:2 },
     trash: { name: 'Trash Compactor', map: 'scrapyard', min: 2 },
     gw: { name: 'Guess Who', map: 'gwbeach', min: 2 },
@@ -23,7 +22,7 @@
   H.MODES = MODES;
   H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
-  const CFG = { ttt: { rounds: 4, time: 300 }, trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
+  const CFG = { trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
   const clone = o => JSON.parse(JSON.stringify(o));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -86,7 +85,7 @@
     else { delete out.np; delete out.gw; }
     if (hs.mode === 'trash' && hs.ph !== 'lobby') out.junk = (hs.junk || []).map(a => a.map(r2));
     else { delete out.junk; delete out.cool; delete out.serial; delete out.stock; }
-    if (hs.mode !== 'mur' && hs.mode !== 'ttt') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
+    if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
     if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
     if (hs.mode !== 'bomb') { delete out.bs; delete out.bp; delete out.nf; delete out.dn; }
     if (hs.mode !== 'ph') delete out.ps;
@@ -1848,145 +1847,8 @@
   // ---------- Guess Who: the rules are in guesswho.js ----------
   const GW = LM.GW.host({ ev, end, spawnAll, where, rand, shuffle });
 
-  // Trouble in Terrorist Town. Deal roles only after the preparation clock.
   const aliveIds = hs => Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
   const sight = (a,b) => E.los([a[0],a[1]+1.35,a[2]], [b[0],b[1]+1,b[2]]);
-  H.gear = { t: ['Armor','Radar','Knife'], d: ['Armor','Radar','Medkit'] };
-  const TTT = {
-    rounds: hs => hs.cfg.ttt.rounds,
-    pre: () => 15,
-    play(hs) {
-      const ids = shuffle(aliveIds(hs)), n = ids.length;
-      ids.forEach((id,i) => {
-        const p = hs.pl[id];
-        p.t = i < Math.max(1, Math.floor(n/4)) ? 't' : n >= 4 && i === n-1 ? 'd' : 'i';
-        p.lo = p.t === 'i' ? 0 : 1;
-      });
-      return hs.cfg.ttt.time;
-    },
-    assign(hs, ids) {
-      for (const id of ids) {
-        const p = hs.pl[id];
-        p.t = '';
-        p.karma = p.karma ?? 1000;
-        p.penalty = 0;
-      }
-      spawnAll(hs,ids,E.world().spawns,false);
-      for (let i=0; i<Math.max(1,Math.floor(ids.length/3)); i++) hs.gd.push(E.freeSpot(Math.random,.5).map(r2));
-    },
-    act(hs,id,a,ros) {
-      const p=hs.pl[id], w=where(hs,ros,id);
-      if (!w || p.al!==1) return;
-      if (a[1]==='take' && !p.gn) {
-        const i=hs.gd.findIndex(([x,z,y])=>Math.hypot(x-w[0],z-w[2],y-w[1])<2 && sight(w,[x,y,z]));
-        if (i>=0) { hs.gd.splice(i,1); p.gn=1; }
-      }
-      if (hs.ph!=='play') return;
-      if (a[1]==='buy' && p.lo>0) {
-        const gear=H.gear[p.t]?.[a[2]|0];
-        if (gear==='Armor' && !p.br) p.br=1;
-        else if (gear==='Radar' && !p.sk) p.sk=1;
-        else if (gear==='Knife' && !p.sl) p.sl=1;
-        else if (gear==='Medkit' && p.hp<100) p.hp=Math.min(100,p.hp+50);
-        else return;
-        p.lo--; ev(hs,['gear',id,gear]);
-      }
-      if (a[1]==='inspect') {
-        const b=hs.bd.find(q=>q[0]===a[2]);
-        if (!b || Math.hypot(w[0]-b[1],w[2]-b[2],w[1]-b[3])>2.2 || !sight(w,[b[1],b[3],b[2]])) return;
-        if (!b[4]) { b[4]=1; ev(hs,['found',id,b[0],b[7]]); }
-        if (p.t==='d' && !b[8] && b[6]-hs.rem<45) {
-          b[8]=1; p.st=[b[5],r1(hs.rem-10)]; ev(hs,['scan',id]);
-        }
-      }
-      if (a[1]!=='s' && a[1]!=='blade') return;
-      if ((hs._.gcd[id]||0)>0) return;
-      const knife=a[1]==='blade';
-      if (knife && !p.sl) return;
-      hs._.gcd[id]=knife ? .7 : p.gn ? .14 : .32;
-      const victim=a[2], q=hs.pl[victim], v=where(hs,ros,victim);
-      if (!v || !q || q.al!==1 || victim===id || !sight(w,v)) return;
-      if (knife) {
-        if (d2(w,v)>2.3**2 || Math.abs(w[1]-v[1])>1.6) return;
-        delete p.sl;
-      }
-      if (hs.bots[id] && !knife) ev(hs,['s',id,r2(v[0]),r2(v[1]+1),r2(v[2])]);
-      // Witnesses react to visible attacks, never to a hidden team flag alone.
-      for (const bot in hs.bots) {
-        const o=where(hs,ros,bot);
-        if (bot===victim || (d2(o,w)<400 &&
-            (w[0]-o[0])*-Math.sin(o[3])+(w[2]-o[2])*-Math.cos(o[3])>0 && sight(o,w) && sight(o,v) && hs._.known[bot]!==victim))
-          hs._.known[bot]=id;
-      }
-      const head=!knife && Number.isFinite(a[5]) && a[5]>v[1]+1.48;
-      const friendly = (q.t==='t') === (p.t==='t');
-      const multiplier = Math.max(.5, p.karma / 1000);
-      const damage = Math.round((knife ? 100 : (p.gn ? 23 : 34) * (head ? 2 : 1) * (q.br ? .7 : 1)) * multiplier);
-      if (friendly) p.penalty += Math.round(Math.min(q.hp,damage) * q.karma / 1000);
-      q.hp=Math.max(0,q.hp-damage);
-      if (q.hp) { ev(hs,['hd',id,victim,q.hp,head?1:0]); return; }
-      q.al=0;
-      const weapon=knife?'knife':p.gn?'rifle':'pistol';
-      hs.bd.push([victim,r2(v[0]),r2(v[2]),r2(v[1]),0,id,r1(hs.rem),weapon]);
-      if (q.gn) hs.gd.push([r2(v[0]),r2(v[2]),r2(v[1])]);
-      if (friendly) { p.sc-=2; p.penalty+=100; }
-      else { p.sc++; if (p.t==='t') p.lo++; }
-      if (q.t==='t') for (const k of aliveIds(hs)) if (hs.pl[k].t==='d') hs.pl[k].lo++;
-      ev(hs,['k',victim,id,r2(v[0]),r2(v[1]),r2(v[2]),knife?'knife':'g']);
-    },
-    tick(hs,ros,dt) {
-      for (const id in hs._.gcd) hs._.gcd[id]-=dt;
-    },
-    check(hs) {
-      const live=aliveIds(hs), traitors=live.filter(id=>hs.pl[id].t==='t');
-      const win=!traitors.length ? 'i' : live.length===traitors.length ? 't' : hs.rem<=0 ? 'i' : '';
-      if (!win) return;
-      for (const p of Object.values(hs.pl)) {
-        if (!p.t) continue;
-        if ((p.t==='t')===(win==='t')) p.sc+=2;
-        p.karma = Math.max(500, Math.min(1000, p.karma + (p.penalty ? -p.penalty : 75)));
-      }
-      end(hs,win);
-    },
-    bots(hs,ros,dt) {
-      for (const id in hs.bots) {
-        const p=hs.pl[id], b=hs.bots[id], ai=hs._.ai[id]||(hs._.ai[id]={});
-        if (p.al!==1 || hs.ph==='end') continue;
-        const w=where(hs,ros,id);
-        if (!p.gn) TTT.act(hs,id,[0,'take'],ros);
-        if (p.lo && !p.br) TTT.act(hs,id,[0,'buy',0],ros);
-        const body=hs.bd.find(q=>!q[4] && Math.hypot(q[1]-b.x,q[2]-b.z,q[3]-b.y)<2);
-        if (body) TTT.act(hs,id,[0,'inspect',body[0]],ros);
-        let target, pos, best=32**2;
-        for (const k of aliveIds(hs)) {
-          if (k===id || (p.t==='t' ? hs.pl[k].t==='t' : hs._.known[id]!==k)) continue;
-          const v=where(hs,ros,k);
-          if (v && d2(v,w)<best && sight(w,v)) { target=k; pos=v; best=d2(v,w); }
-        }
-        // Look for a quieter opening before starting a public firefight.
-        if (target && p.t==='t' && !ai.exposed && !hs._.known[id] &&
-            hs.rem > 30) {
-          const watched = aliveIds(hs).some(k => {
-            if (k===target || hs.pl[k].t==='t') return false;
-            const o=where(hs,ros,k);
-            return o && d2(o,w)<400 && sight(o,w) && sight(o,pos);
-          });
-          if (watched || hs.cfg.ttt.time-hs.rem < (ai.cover ??= rand(6,14))) target=null;
-        }
-        if (!target) { ai.delay=rand(.7,1.6); wander(b,ai,dt,3.7,1); continue; }
-        b.yaw=Math.atan2(b.x-pos[0],b.z-pos[2]);
-        idle(b,dt);
-        ai.delay=(ai.delay??1)-dt;
-        if (ai.delay<=0) {
-          ai.exposed=true;
-          ai.delay=rand(.45,.95);
-          if (Math.random()<.68) TTT.act(hs,id,[0,'s',target],ros);
-          else ev(hs,['s',id,r1(pos[0]+1),r1(pos[1]+1),r1(pos[2])]);
-        }
-      }
-    },
-  };
-
   // Type, half width, half height, half depth, starting supply, recovery time.
   H.junk = [['barrel',.34,.45,.34,38,.9],['washer',.36,.43,.35,24,1.1],
     ['sofa',.9,.45,.46,15,1.5],['dumpster',.9,.65,.55,12,1.8],['car',1, .85,2,6,2.6]];
@@ -2225,7 +2087,7 @@
     }
   };
 
-  const M = { dodge:DODGE, ttt: TTT, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
+  const M = { dodge:DODGE, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
 
   // ---------- bot movement ----------
   // walk toward a point, following a path around walls when there is one

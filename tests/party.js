@@ -37,78 +37,6 @@ function round(mode, n, map) {
   step();
   return { hs,ros,step,act,role };
 }
-{
-  const {hs,ros,step,act,role} = round('ttt',4,'office');
-  assert.ok(Object.values(hs.pl).every(p=>!p.t));
-  act('p0','take');
-  assert.equal(hs.pl.p0.gn,1);
-  assert.equal(hs.gd.length,0,'four players share one starting rifle');
-  act('p0','s','p1');
-  assert.equal(hs.pl.p1.hp,100);
-  hs.rem=0; step();
-  const t=role('t'), d=role('d'), i=role('i');
-  assert.ok(t && d && i);
-  act(i,'buy',0);
-  assert.ok(!hs.pl[i].br);
-  act(t,'buy',2);
-  assert.equal(hs.pl[t].lo,0);
-  visible=false;
-  act(t,'blade',i);
-  assert.equal(hs.pl[i].hp,100);
-  visible=true; step(.8);
-  act(t,'blade',i);
-  assert.equal(hs.bd[0][4],0);
-  assert.equal(hs.pl[t].lo,1);
-  act(d,'inspect',i);
-  assert.equal(hs.bd[0][4],1);
-  assert.equal(hs.pl[d].st[0],t);
-  const snapshot=H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
-  assert.equal(snapshot.bd.length,1);
-  assert.equal(snapshot.pl[d].st[0],t);
-  for (let n=0;n<5 && hs.ph==='play';n++) { act(d,'s',t); step(.4); }
-  assert.ok(hs.ev.some(e=>e[1]==='hd' && e[2]===d && e[3]===t && e[4]>0));
-  assert.equal(hs.win,'i');
-  assert.equal(hs.pl[d].lo,2);
-  assert.equal(ros.size,4);
-}
-{
-  const {hs,step,act,role} = round('ttt',3,'house');
-  hs.rem=0; step();
-  assert.equal(role('d'),undefined);
-  for (const id of Object.keys(hs.pl).filter(id=>id!==role('t'))) {
-    for (let n=0;n<3;n++) { act(role('t'),'s',id); step(.4); }
-  }
-  assert.equal(hs.win,'t');
-}
-{
-  const {hs,step,act,role} = round('ttt',8,'office');
-  hs.rem=0; step();
-  assert.equal(Object.values(hs.pl).filter(p=>p.t==='t').length,2);
-  const d=role('d'), i=role('i');
-  act(i,'s',d);
-  assert.equal(hs.pl[d].hp,66);
-  hs.rem=0; step();
-  assert.equal(hs.win,'i');
-  assert.equal(hs.pl[i].karma,966);
-  hs.rem=0; step();
-  assert.equal(hs.pl[i].karma,966);
-  assert.equal(hs.pl[i].penalty,0);
-}
-{
-  const {hs,ros,step,role} = round('ttt',4,'office');
-  hs.rem=0; step();
-  const t=role('t');
-  ros.delete(t);
-  hs.bots[t]={x:1,y:0,z:0,yaw:0};
-  for (let i=0;i<50;i++) step();
-  assert.ok(!hs._.ai[t].exposed, 'traitor waits while everyone is watching');
-  hs.rem=hs.cfg.ttt.time-26;
-  for (let i=0;i<40;i++) step();
-  assert.ok(!hs._.ai[t].exposed,'no predictable public attack at 25 seconds');
-  hs.rem=29;
-  for (let i=0;i<40;i++) step();
-  assert.ok(hs._.ai[t].exposed, 'traitor eventually attacks even in a crowd');
-}
 function court(n=2) {
   const game=round('dodge',n,'bakery'), {hs,ros,act,step,role}=game;
   for (const [id,r] of ros) {
@@ -477,4 +405,4 @@ for (const key of H.mapsFor('trash')) {
   while(turns.length<8) { H.toLobby(hs); H.start(hs,ros); turns.push(Object.keys(hs.pl).find(id=>hs.pl[id].t==='m')); }
   assert.equal(new Set(turns).size,8);
 }
-console.log('Passed Murder, TTT, Bomb Tag, Dodgeball, Deathrun, and Trash Compactor checks.');
+console.log('Passed Murder, Bomb Tag, Dodgeball, Deathrun, and Trash Compactor checks.');
