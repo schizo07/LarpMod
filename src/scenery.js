@@ -136,7 +136,12 @@
     shader.uniforms.lmPractical = light;
     shader.uniforms.lmRegion = bounds;
     shader.vertexShader = 'varying vec3 lmPlace;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
-      '#include <worldpos_vertex>\nlmPlace = (modelMatrix * vec4(transformed,1.)).xyz;');
+      `#include <worldpos_vertex>
+      vec4 lmWorld = vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        lmWorld = instanceMatrix * lmWorld;
+      #endif
+      lmPlace = (modelMatrix * lmWorld).xyz;`);
     shader.fragmentShader = `
       varying vec3 lmPlace;
       uniform sampler2D lmPractical;
@@ -182,8 +187,10 @@
       const {position:p,normal:n,uv} = geo.attributes, index = geo.index;
       const start = this.p.length/3, dir = p === unit.attributes.position;
       normal.getNormalMatrix(transform);
-      tint.set(color);
+      const colors=color===null && geo.attributes.color;
+      if(!colors) tint.set(color);
       for (let i=0;i<p.count;i++) {
+        if(colors) tint.fromBufferAttribute(colors,i);
         tmp.fromBufferAttribute(p,i);
         if (taper!==undefined && tmp.y>0) { tmp.x*=taper; tmp.z*=taper; }
         tmp.applyMatrix4(transform);

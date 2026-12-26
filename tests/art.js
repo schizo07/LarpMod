@@ -48,6 +48,13 @@ for(const key of Object.keys(MAPS)) {
   w.root.traverse(check);
   const set=w.root.getObjectByName('Scenery / '+key);
   const hit=new Set([...w.solid,...w.propMeshes]);
+  assert.equal(w.propMeshes.length,w.props.length,key+' tagged prop count');
+  for(const [i,target] of w.propMeshes.entries()) {
+    assert.equal(target.userData.wp,i);
+    assert.equal(target.parent,w.props[i].mesh);
+    assert(w.solid.includes(target));
+    assert(!target.visible);
+  }
   assert(set,key+' needs a world-owned set');
   set.traverse(o=>{
     assert(!hit.has(o),key+' decoration intercepts a shot or disguise');
@@ -93,9 +100,30 @@ for(const key of Object.keys(MAPS)) {
   }
 }
 for(const key of Object.keys(PROPS)) {
-  const prop=E.makeProp(key,{wp:1}),copy=E.makeProp(key);
+  const prop=E.makeProp(key,{wp:1}),copy=E.makeProp(key,{pp:'player'});
   assert.equal(prop.children.length,copy.children.length);
-  prop.children.forEach((m,i)=>{assert.equal(m.geometry,copy.children[i].geometry);assert.equal(m.userData.wp,1);});
+  prop.children.forEach((m,i)=>{
+    assert.equal(m.geometry,copy.children[i].geometry);
+    assert.equal(m.material,copy.children[i].material);
+    assert.equal(m.userData.wp,1);
+    assert.equal(copy.children[i].userData.pp,'player');
+    assert(m.geometry.attributes.position.array.every(Number.isFinite),key+' invalid vertices');
+  });
+  prop.position.set(1.32,.017,-3.04); copy.position.copy(prop.position);
+  prop.rotation.y=copy.rotation.y=Math.PI/2;
+  prop.updateMatrixWorld(true); copy.updateMatrixWorld(true);
+  // Aim at the centre of every catalogue part in turn. The raycaster has
+  // to select the same triangle and return the correct owner through gaps.
+  for(const [,,,,x,y,z] of PROPS[key].p){
+    const centre=new T.Vector3(x,y,z).applyMatrix4(prop.matrixWorld);
+    const dir=new T.Vector3(.193,-.333,-1).normalize();
+    const eye=centre.clone().addScaledVector(dir,-5);
+    const real=E.ray(eye,dir,9,prop.children), actor=E.ray(eye,dir,9,copy.children);
+    assert(real && actor,key+' missed prop');
+    assert.equal(real.object.userData.wp,1);
+    assert.equal(actor.object.userData.pp,'player');
+    assert.equal(real.distance,actor.distance,key+' actor/prop sightlines');
+  }
 }
 for(const opts of [{},{killer:true},{outfit:'npc'}]) E.makeChar(0x234553,opts).traverse(check);
 assert(types.size>=2);

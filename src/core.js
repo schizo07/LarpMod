@@ -405,6 +405,10 @@
   E.makeProp = function (type, tag) {
     const def = LM.PROPS[type] || LM.PROPS.smallbox;
     const g = new T.Group(), geos = propGeos(LM.PROPS[type] ? type : 'smallbox', def);
+    if (LM.Art?.prop) {
+      const oldTrim = Object.prototype.hasOwnProperty.call(trim,type) ? () => assembly('trim:'+type,trim[type]).geometry : null;
+      return LM.Art.prop(type,tag,def,geos,oldTrim);
+    }
     for (let pi = 0; pi < def.p.length; pi++) {
       const p = def.p[pi];
       const m = new T.Mesh(geos[pi], p[9] === 'glow' ? new T.MeshBasicMaterial({ color: p[7] }) : p[9] ? texMat(p[7], p[9]) : mat(p[7]));
@@ -630,11 +634,12 @@
     const sharedMats = new Set([enamel,lampFace,...matCache.values()]);
     const sharedMaps = new Set(texCache.values()), owned = new Set();
     root.traverse(o => {
+      if (o.isInstancedMesh) owned.add(o); // per-map instance buffers
       if (o.customDepthMaterial) owned.add(o.customDepthMaterial);
       if (o.shadow?.map) owned.add(o.shadow.map);
       if (o.isSprite) return; // ceiling halos and fire jets use shared sprites
-      if (o.geometry && !sharedGeo.has(o.geometry)) owned.add(o.geometry);
-      if (o.material && !sharedMats.has(o.material)) {
+      if (o.geometry && !sharedGeo.has(o.geometry) && !LM.Art?.shared?.has(o.geometry)) owned.add(o.geometry);
+      if (o.material && !sharedMats.has(o.material) && !LM.Art?.shared?.has(o.material)) {
         if (o.material.map && !sharedMaps.has(o.material.map)) owned.add(o.material.map);
         owned.add(o.material);
       }
@@ -860,8 +865,11 @@
       root.add(g);
       W.col.push({ minx: x + bb[0], maxx: x + bb[1], miny: (y || 0) + Math.max(0, info.miny), maxy: (y || 0) + info.maxy, minz: z + bb[2], maxz: z + bb[3], wp: id, k: 'wood' });
       W.props.push({ id, type, x, y: y || 0, z, rot: rot || 0, mesh: g });
-      g.children.forEach(c => { W.propMeshes.push(c); W.solid.push(c); });
+      g.children.forEach(c => {
+        if (!c.userData.renderOnly) { W.propMeshes.push(c); W.solid.push(c); }
+      });
     });
+    LM.Art?.instanceProps?.(W);
     for (const [x,z,,,team] of def.pieTables || []) {
       const stall=pieStall(team);
       stall.position.set(x,0,z); stall.rotation.y=z>0?0:Math.PI;

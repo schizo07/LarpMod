@@ -1637,7 +1637,7 @@
           v.prop.position.y = -Math.max(0, E.propInfo(type).miny); // sit exactly like the real prop
         }
         v.prop.rotation.y = e.r; v.prop.visible = !fp;
-        if (pl.al === 1) for (const c of v.prop.children) ppMeshes.push(c);
+        if (pl.al === 1) for (const c of v.prop.children) if (!c.userData.renderOnly) ppMeshes.push(c);
       } else {
         if (v.prop) { v.root.remove(v.prop); v.prop = null; v.propType = ''; }
         const look = charLook(e, pl, s);
