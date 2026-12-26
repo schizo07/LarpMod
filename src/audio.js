@@ -55,6 +55,15 @@
     ['impact_metal', 'impact-sounds', 'impactMetal_light_000 impactMetal_light_001 impactMetal_light_002', 0.42, 0.10, 1, 40, 25, 'sfx'],
     ['impact_concrete', 'edits', 'impact_concrete1 impact_concrete2 impact_concrete3', 0.39, 0.075, 1, 35, 25, 'sfx'],
     ['impact_flesh', 'impact-sounds', 'impactPunch_heavy_000 impactPunch_heavy_001 impactPunch_heavy_002', 0.39, 0.10, 1, 30, 25, 'sfx'],
+    ['party_pop', 'edits', 'party_pop', 0.75, 0.04, 1, 95, 60, 'sfx'],
+    ['can_open', 'edits', 'can_open', 0.4, 0.03, 1, 18, 200, 'sfx'],
+    ['cork_pop', 'edits', 'cork_pop', 0.42, 0.04, 1, 18, 200, 'sfx'],
+    ['gulp', 'edits', 'gulp1 gulp2 gulp3', 0.4, 0.05, 1, 16, 120, 'sfx'],
+    ['snow_dig', 'edits', 'snow_dig1 snow_dig2 snow_dig3', 0.42, 0.05, 1, 22, 120, 'sfx'],
+    ['snow_press', 'edits', 'snow_press1 snow_press2 snow_press3', 0.4, 0.06, 1, 20, 60, 'sfx'],
+    ['snow_hit', 'edits', 'snow_hit1 snow_hit2 snow_hit3', 0.72, 0.06, 1, 45, 25, 'sfx'],
+    ['snow_smash', 'edits', 'snow_smash1 snow_smash2 snow_smash3', 0.92, 0.05, 1, 60, 25, 'sfx'],
+    ['snow_splat', 'edits', 'snow_splat1 snow_splat2 snow_splat3', 0.5, 0.1, 1, 35, 30, 'sfx'],
     ['thud', 'impact-sounds', 'impactWood_heavy_000 impactWood_heavy_001 impactWood_heavy_002', 0.67, 0.08, 1, 40, 60, 'sfx'],
     ['die', 'impact-sounds', 'impactSoft_heavy_002 impactSoft_heavy_003', 0.37, 0.08, 1, 40, 100, 'sfx'],
     ['flatline', 'edits', 'flatline', 0.42, 0, 0, 45, 1000, 'sfx'],
@@ -380,7 +389,7 @@
   // Environmental sounds use natural pauses between individual clips.
   const places = {
     house:'garden', school:'garden', manor:'pines', camp:'pines', farm:'pines',
-    shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft',
+    shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
     depot:'boiler', lava:'boiler', mall:'boiler', office:'street', plaza:'street'
   };
   // Pack, filename, gain, minimum and maximum silence in seconds.

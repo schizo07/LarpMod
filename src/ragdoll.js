@@ -16,7 +16,9 @@
 
   function spawn(id,look,origin,yaw,source,kind,keep=false,live=null) {
     if (dolls.has(id) || !origin.every(Number.isFinite)) return;
-    const model=E.makeChar(look.color,look.opts), u=model.userData, scale=u.body.scale.x;
+    const model=E.makeChar(look.color,look.opts), u=model.userData;
+    if (look.size) u.body.scale.multiplyScalar(look.size); // a shrunk or giant player
+    const scale=u.body.scale.x;
     const nodes=[], links=[], bones=[];
     // Sample the last animation frame before detaching the render bones.
     // Use a fresh model so weapons, hit meshes and name tags stay behind.
@@ -191,5 +193,21 @@
       pose(d);
     }
   }
-  E.ragdolls={spawn,blast,update,clear,has:id=>dolls.has(id)};
+  // Set a whole body moving, a little faster at the top so it tips over.
+  function push(id,vx,vy,vz) {
+    const d=dolls.get(id);
+    if (!d) return;
+    d.quiet=0;
+    for (const n of d.nodes) {
+      const k=1+.45*(n.p.y-d.pelvis.p.y);
+      n.prev.set(n.p.x-step*vx*k,n.p.y-step*vy,n.p.z-step*vz*k);
+    }
+  }
+  // Slide a body without changing its speed.
+  function shift(id,x,z) {
+    const d=dolls.get(id);
+    if (d) for (const n of d.nodes) { n.p.x+=x; n.prev.x+=x; n.p.z+=z; n.prev.z+=z; }
+  }
+  E.ragdolls={spawn,blast,update,clear,push,shift,has:id=>dolls.has(id),remove:id=>{ if (dolls.has(id)) remove(id); },
+    at:id=>dolls.get(id)?.pelvis.p || null, model:id=>dolls.get(id)?.model};
 })();

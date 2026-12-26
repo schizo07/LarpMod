@@ -1,6 +1,6 @@
 # LarpMod audio
 
-The 156 Ogg Vorbis files include 110 originals in `audio/kenney/` and 46 mixes and edits in `audio/edits/`. The edits use trimmed excerpts, fades, filtering, level adjustments, speed changes and layering.
+The 177 Ogg Vorbis files include 110 originals in `audio/kenney/` and 67 mixes and edits in `audio/edits/`. The edits use trimmed excerpts, fades, filtering, level adjustments, speed changes and layering. The drink and party popper sounds are synthesized for this game. The snowball sounds (`snow_*`) mix Kenney Impact Sounds with synthesized thumps and snow grains made for this game.
 
 ## Kenney
 
