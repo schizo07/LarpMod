@@ -268,6 +268,7 @@
       this.close=old;
     }
     add(g, transform, color, style='paint', rect, taper) {
+      if (typeof style!=='string') throw new TypeError('Invalid scenery style in '+this.name+' / '+style);
       const world = this.worldMatrix.multiplyMatrices(this.frame,transform);
       const v=world.elements;
       let key = this.far ? style+'|far' : style;

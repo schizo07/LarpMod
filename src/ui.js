@@ -1944,23 +1944,6 @@
     gd.forEach((l, i) => { const m = gunMeshes[i]; m.position.set(l[0], fin(l[2]) ? l[2] : E.groundAt(l[0], l[1], .2, 2.2), l[1]); m.rotation.y = t * .8; });
   }
   // Portable generators, with a status lamp and a filling strip.
-  function stationModel() {
-    const g=new T.Group();
-    const add=(x,y,z,w,h,d,c)=>{
-      const part=new T.Mesh(boxGeo,E.mat(c)); part.scale.set(w,h,d); part.position.set(x,y,z); g.add(part); return part;
-    };
-    add(0,.16,0,1.2,.32,.82,0x26282b);
-    add(0,.61,0,1.08,.72,.74,0xab5224);
-    for (const side of [-1,1]) {
-      add(.55*side,.62,0,.08,1,.85,0x454f50);
-      for (let j=0;j<5;j++) add(-.31+j*.15,.61,side*.38,.065,.44,.04,0x232627);
-    }
-    add(.38,1.07,0,.17,.4,.2,0x393f40);
-    g.userData.light=add(-.28,1.07,0,.23,.22,.23,0xffb030);
-    g.userData.bar=add(0,1.32,0,1,.055,.09,0x52fac5);
-    return g;
-  }
-
   const fuseMeshes = [];
   // What each generator was doing last frame, for the cue when work starts. A new round, room or late join
   // only takes note of the current state.
@@ -1982,7 +1965,7 @@
       if (f.in) G.machines.push({ key: id + '|' + i, name: 'gen_run', pos });
       else if (work) G.machines.push({ key: id + '|' + i, name: 'gen_whir', pos, rate: .78 + .5 * f.progress / H.genWork });
       let m = fuseMeshes[n];
-      if (!m) { m=stationModel(); fuseMeshes.push(m); E.scene.add(m); }
+      if (!m) { m=LM.Art.generator(); fuseMeshes.push(m); E.scene.add(m); }
       const shake = f.in ? .007 : work ? .0035 : 0; // it rattles on its feet
       m.visible=true; m.position.set(f.x + shake * Math.sin(G.gt * 83 + i), f.y, f.z + shake * Math.sin(G.gt * 67 + i * 2));
       if (f.in && G.gt >= (m.userData.puff || 0) && Math.hypot(f.x - cam.x, f.z - cam.z) < 26) {

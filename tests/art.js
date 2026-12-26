@@ -59,6 +59,28 @@ for(const key of Object.keys(MAPS)) {
     }
     assert(o.matrix.elements.every(Number.isFinite),key+' invalid local transform');
   });
+  if (MAP_MODES.slash.includes(key)) {
+    assert.deepEqual(E.scene.fog.near,w.def.theme.fog[1]);
+    assert.deepEqual(E.scene.fog.far,w.def.theme.fog[2]);
+    for(const state of [0,1,2,0]) {
+      E.setPallets(w.pallets.map(()=>state));
+      E.setGate([state===1,state===2]);
+      E.updateGate(1);
+      for(const p of w.pallets) {
+        assert.equal(p.col.off,state!==1);
+        assert.equal(p.g.visible,state!==2);
+      }
+      for(const [i,g] of w.gates.entries()) {
+        assert.equal(g.col.off,i+1===state);
+        assert.equal(g.hl.rotation.y,-g.hr.rotation.y);
+        assert(g.hl.getObjectByName('Set / paint') && g.hr.getObjectByName('Set / paint'));
+      }
+    }
+    const first=Art.generator(),other=Art.generator();
+    assert.notEqual(first.userData.bar,other.userData.bar);
+    assert.notEqual(first.userData.light,other.userData.light);
+    assert.equal(first.children[0].geometry,other.children[0].geometry);
+  }
   if (MAP_MODES.dr.includes(key)) {
     assert(Art.worlds[key].sky,key+' missing a panorama');
     for(const t of w.traps){
