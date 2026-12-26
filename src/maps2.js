@@ -236,6 +236,7 @@
         const doors = [];
         for (let u = 0; u < 7; u++) {
           const t = types[u], x1 = U[u], x2 = U[u + 1], wid = x2 - x1;
+          LM.Art?.recordShop?.(K.B,t,x1,x2,s,y);
           const food = t === 'food', open = food || t === 'entry';
           if (u < 6 && !(food && types[u + 1] === 'food')) box(x2 - .1, x2 + .1, y, y + h, zIn, zOut, WALL, 0, 'plaster');
           if (!open) doors.push([(x1 + x2) / 2, wid > 12 ? 8 : 4.4, 3.0]);

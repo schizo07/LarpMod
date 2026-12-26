@@ -331,6 +331,9 @@
       const frac=Math.min(1,w/h*.36);
       this.add(plane,matrix(x,y,z,w,h,1,rx,ry,0),0xffffff,'picture/'+key,[offset*(1-frac),.035,frac,.93]);
     }
+    illustration(x,y,z,w,h,key,rect,ry=0,rx=0) {
+      this.add(plane,matrix(x,y,z,w,h,1,rx,ry,0),0xffffff,'picture/'+key,rect);
+    }
     sign(x,y,z,w,h,text,bg,fg=0xfff1d0,ry=0,lit=true,rx=0) {
       const key = 's'+[text,bg,fg,lit].join('/');
       this.print(x,y,z,w,h,key,ctx=>{
@@ -358,7 +361,8 @@
         const ctx=blank.getContext('2d');
         ctx.fillStyle='#536577';ctx.fillRect(0,0,4,4);
         const map=new T.CanvasTexture(blank);
-        paint(map,style.slice(8),E.mobile?512:1024);
+        const atlas=style==='picture/shops';
+        paint(map,style.slice(8),(E.mobile?512:1024)*(atlas?2:1));
         return E.ink(new T.MeshLambertMaterial({map,emissive:0x161117}));
       }
       if (style==='botany') {
