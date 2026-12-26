@@ -41,7 +41,9 @@
   };
   E.render = function () {
     if (sky) sky.position.copy(camera.position);
-    renderer.render(scene, camera);
+    if (world?.animateSet) world.animateSet(camera,performance.now()*.001);
+    if (E.drawFrame) E.drawFrame(renderer,scene,camera);
+    else renderer.render(scene, camera);
   };
 
   // ---------- textures drawn in code: soft patterns that the colour tints ----------
@@ -130,6 +132,7 @@
     t = new T.CanvasTexture(c);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = 4;
+    LM.Art?.texture(t,kind);
     texCache.set(kind, t);
     return t;
   }
@@ -203,6 +206,7 @@
         `}
         #include <envmap_fragment>
       `);
+      LM.Art?.lightShader(shader);
     };
     return material;
   }
@@ -225,6 +229,8 @@
     }
     return m;
   }
+  E.ink = ink;
+  E.surfaceTexture = tex;
   E.mat = mat;
   E.texMat = texMat;
   function panelMaterial(color,kind) {
@@ -615,6 +621,25 @@
     plates.userData={merged:true,atlas:true}; root.add(plates);
   }
 
+  // Dispose world-owned geometry, materials, shadow targets and atlases exactly
+  // once. Parts from the character/prop and surface caches live across rounds.
+  function releaseMap(root) {
+    const sharedGeo = new Set(Object.values(GEO));
+    for (const parts of propGeoCache.values()) for (const geo of parts) sharedGeo.add(geo);
+    const sharedMats = new Set([enamel,lampFace,...matCache.values()]);
+    const sharedMaps = new Set(texCache.values()), owned = new Set();
+    root.traverse(o => {
+      if (o.shadow?.map) owned.add(o.shadow.map);
+      if (o.isSprite) return; // ceiling halos and fire jets use shared sprites
+      if (o.geometry && !sharedGeo.has(o.geometry)) owned.add(o.geometry);
+      if (o.material && !sharedMats.has(o.material)) {
+        if (o.material.map && !sharedMaps.has(o.material.map)) owned.add(o.material.map);
+        owned.add(o.material);
+      }
+    });
+    for (const resource of owned) resource.dispose();
+  }
+
   // seed: Prop Hunt's prop layout for this round (0: the map's own)
   E.loadMap = function (name, force, seed = 0) {
     if (!LM.MAPS[name]) name = Object.keys(LM.MAPS)[0];
@@ -624,33 +649,21 @@
       for (const f of fx) f.t = f.life;
       E.updateFx(0);
       scene.remove(world.root);
-      world.root.traverse(o => {
-        if (o.isMesh && o.userData.merged) o.geometry.dispose();
-        if (o.userData.atlas) { o.material.map.dispose(); o.material.dispose(); }
-      });
+      releaseMap(world.root);
     }
-    if (sky) {
-      scene.remove(sky);
-      sky.traverse(o => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          if (o.material.map) o.material.map.dispose();
-          o.material.dispose();
-        }
-      });
-      sky = null;
-    }
+    if (sky) { scene.remove(sky); releaseMap(sky); sky = null; }
     const def = LM.MAPS[name]();
     if (seed) LM.PH.layout(def, seed);
     bakeLighting(def);
-    phong = !!def.theme.phong;
+    const set = LM.Art?.prepare(name,def);
+    const th = set?.theme || def.theme;
+    phong = !!th.phong;
     const root = new T.Group();
     scene.add(root);
-    const th = def.theme;
     if (def.signs?.length) wayfinding(root,def.signs);
     scene.background = new T.Color(th.bg);
     scene.fog = new T.Fog(th.fog[0], th.fog[1], th.fog[2]);
-    sky = makeSky(th, name); scene.add(sky);
+    sky = set?.sky || makeSky(th, name); scene.add(sky);
     root.add(new T.HemisphereLight(th.hemi[0], th.hemi[1], th.hemi[2]));
     const sun = new T.DirectionalLight(th.sun[0], th.sun[1]);
     const b = def.bounds, cx = (b[0] + b[1]) / 2, cz = (b[2] + b[3]) / 2, ext = Math.max(b[1] - b[0], b[3] - b[2]) / 2 + 6;
@@ -667,7 +680,7 @@
     root.add(sun);
     const W = { name, seed, def, root, col: [], solid: [], props: [], propMeshes: [], bounds: def.bounds, spawns: def.spawns, gates: [], night: !!th.night, traps: [], nav: null };
     const groups = {};
-    const add = (geo, color, kind) => { const k = color + '|' + (kind || 'none'); (groups[k] = groups[k] || []).push(geo); };
+    const add = (geo, color, kind, hit=kind) => { const k = color + '|' + (kind || 'none') + '|' + (hit || 'none'); (groups[k] = groups[k] || []).push(geo); };
     const m4 = new T.Matrix4();
     // boxes and ceilings first become plain extents, so faces that would flicker can be pulled apart
     const vis = [];
@@ -685,7 +698,7 @@
       // k: the surface kind, for footsteps and bullet impacts
       if (flag !== 1 || cover) W.col.push({ minx: x - w / 2, maxx: x + w / 2, miny: y, maxy: y + h, minz: z - d / 2, maxz: z + d / 2, k: kind && kind !== 'none' ? kind : (th.floor || 'concrete') });
       if (flag === 2 || w <= 0 || h <= 0 || d <= 0) continue;
-      vis.push({ i: vis.length, lo: [x - w / 2, y, z - d / 2], hi: [x + w / 2, y + h, z + d / 2], k: color + '|' + kind, color, kind });
+      vis.push({ i: vis.length, lo: [x - w / 2, y, z - d / 2], hi: [x + w / 2, y + h, z + d / 2], k: color + '|' + kind, color, kind, bx });
     }
     (def.ceilings || []).forEach((cl, n) => {
       const [cy, cc, x1, x2, z1, z2] = cl;
@@ -703,7 +716,10 @@
       const g = new T.BoxGeometry(c[0] - a[0], c[1] - a[1], c[2] - a[2]).toNonIndexed();
       m4.makeTranslation((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2); g.applyMatrix4(m4);
       g.userData.panel = true;
-      add(g, v.color, v.kind);
+      const finish = set ? set.panel(v.bx,v.kind) : [v.color,v.kind];
+      // Keep the original ray surface when a stock shape gets a fitted shell.
+      if (finish) add(g, finish[0], finish[1], v.kind);
+      else add(g, 0, 'proxy', v.kind);
       if (name==='school' && v.kind==='metal' && Math.abs(c[2]+9.6)<.02 && c[0]-a[0]>1) {
         const count=Math.round((c[0]-a[0])/.56), span=(c[0]-a[0])/count;
         for(let i=0;i<count;i++) {
@@ -738,9 +754,10 @@
       W.col.push({ minx: x - .25 * s, maxx: x + .25 * s, miny: 0, maxy: 4 * s, minz: z - .25 * s, maxz: z + .25 * s, k: 'wood' });
     }
     for (const k in groups) {
-      const [color, kind] = k.split('|');
-      const mesh = new T.Mesh(mergeGeos(groups[k], TEX_SCALE[kind] || 2,true), panelMaterial(+color,kind));
-      mesh.userData = { solid: 1, merged: 1, mk: kind === 'none' ? (th.floor || 'concrete') : kind };
+      const [color, kind, hit] = k.split('|');
+      const mesh = new T.Mesh(mergeGeos(groups[k], LM.Art?.scales[kind] || TEX_SCALE[kind] || 2,true), kind==='proxy' ? mat(0) : panelMaterial(+color,kind));
+      mesh.visible = kind!=='proxy';
+      mesh.userData = { solid: 1, merged: 1, mk: hit === 'none' ? (th.floor || 'concrete') : hit };
       mesh.castShadow = true; mesh.receiveShadow = true;
       root.add(mesh); W.solid.push(mesh);
     }
@@ -920,12 +937,13 @@
       W.col.push({ minx: x - .8, maxx: x + .8, miny: 0, maxy: 1.25, minz: z - .5, maxz: z + .5, k: 'metal' });
       W.genMesh = gg;
     }
-    if (def.pit) {
+    if (def.pit && !set?.pit) {
       const [py, pc, glow] = def.pit;
       const pm = new T.Mesh(new T.PlaneGeometry(b[1] - b[0] + 200, b[3] - b[2] + 200), glow ? new T.MeshBasicMaterial({ color: pc }) : mat(pc));
       pm.rotation.x = -Math.PI / 2; pm.position.set(cx, py, cz); root.add(pm);
     }
     (def.traps || []).forEach((tr, i) => W.traps.push(buildTrap(tr, i, root, W)));
+    if (set) W.animateSet = set.mount(W);
     world = W;
     W.spawnsGiven = !!(def.spawns && def.spawns.length);
     if (!W.spawnsGiven) {
@@ -963,16 +981,19 @@
       W.col.push(t.col); t.slab = m; t.stripes = [s1, s2];
     } else if (tr.kind === 'spike') {
       const geo = new T.ConeGeometry(.12, .9, 6), m = mat(0xc9ced6);
-      const sp = new T.Group();
-      for (let x = x1 + .3; x < x2; x += .6) for (let z = z1 + .3; z < z2; z += .6) { const c = new T.Mesh(geo, m); c.position.set(x, .45, z); sp.add(c); }
+      const spikes = [];
+      for (let x = x1 + .3; x < x2; x += .6) for (let z = z1 + .3; z < z2; z += .6)
+        spikes.push(geo.toNonIndexed().translate(x, .45, z));
+      const sp = new T.Mesh(mergeGeos(spikes,1),m);
       sp.position.y = -.985; t.g.add(sp); t.sp = sp;
       const grate = new T.Mesh(new T.BoxGeometry(w, .01, d), mat(0x3a3a3a)); grate.position.set(cx, top + .005, cz); t.g.add(grate);
     } else if (tr.kind === 'fire') {
-      const fl = new T.Group();
+      const fl = new T.Group(), nozzles=[];
       for (let x = x1 + .4; x < x2; x += .8) for (let z = z1 + .4; z < z2; z += .8) {
         fl.add(E.effects.jet(x,z));
-        const n = new T.Mesh(new T.CylinderGeometry(.12, .12, .06, 8), mat(0x222222)); n.position.set(x, .03, z); t.g.add(n);
+        nozzles.push(new T.CylinderGeometry(.12, .12, .06, 8).toNonIndexed().translate(x,.03,z));
       }
+      t.g.add(new T.Mesh(mergeGeos(nozzles,1),mat(0x222222)));
       fl.visible = false; t.g.add(fl); t.fl = fl;
     } else if (tr.kind === 'crush') {
       const blk = new T.Mesh(new T.BoxGeometry(w - .1, 1.2, d - .1), texMat(0x5d6670, 'metal')); blk.position.set(cx, 5, cz); blk.castShadow = true; t.g.add(blk); t.blk = blk;
