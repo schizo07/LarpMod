@@ -50,8 +50,40 @@
 
   // Each panorama overlaps itself by 7%. Sample both ends through that strip
   // and fade vertically into solid zenith/nadir colours before reaching a pole.
+  Art.skySample=`
+        uniform sampler2D skyMap;
+        #ifdef SECOND_SKY
+          uniform sampler2D skyBack;
+          uniform float rearOffset;
+        #endif
+        uniform vec3 pole, base;
+        uniform vec4 shape;
+        uniform float exposure;
+        vec3 paintSky(vec3 d) {
+          float a=atan(-d.x,d.z)/6.2831853;
+          float turn=(a-shape.x)*shape.y+.5;
+          float u=fract(turn);
+          float v=asin(clamp(d.y,-1.,1.))/shape.z+shape.w;
+          vec2 uv=vec2(.93*u,v),prev=uv+vec2(.93,0.);
+          vec3 sky;
+          #ifdef SECOND_SKY
+            bool back=mod(turn,2.)>=1.;
+            sky=back?texture2D(skyBack,uv+vec2(0.,rearOffset)).rgb:texture2D(skyMap,uv).rgb;
+            if(u<.076){
+              vec3 seam=back?texture2D(skyMap,prev).rgb:texture2D(skyBack,prev+vec2(0.,rearOffset)).rgb;
+              sky=mix(seam,sky,smoothstep(0.,.075,u));
+            }
+          #else
+            sky=texture2D(skyMap,uv).rgb;
+            if(u<.076) sky=mix(texture2D(skyMap,prev).rgb, sky, smoothstep(0.,.075,u));
+          #endif
+          sky=mix(base,sky*exposure,smoothstep(0.,.2,v));
+          sky=mix(sky,pole,smoothstep(.76,1.,v));
+          return sky;
+        }
+  `;
   function panorama(plan) {
-    const [key, top, bottom, yaw=.18, across=2, height=1.19, line=.44, gain=1] = plan;
+    const [key, top, bottom, yaw=.18, across=2, height=1.19, line=.44, gain=1, rear, rearOffset=-.071] = plan;
     const c = document.createElement('canvas'); c.width = c.height = 4;
     const ctx = c.getContext('2d'), gradient = ctx.createLinearGradient(0,0,0,4);
     gradient.addColorStop(0, css(top)); gradient.addColorStop(1, css(bottom));
@@ -59,9 +91,12 @@
     const map = new T.CanvasTexture(c);
     map.generateMipmaps = false; map.minFilter = T.LinearFilter;
     paint(map, key, E.mobile ? 1536 : 2048);
+    const back=rear&&map.clone();
+    if(back)paint(back,rear,E.mobile?1536:2048);
     const mat = new T.ShaderMaterial({
       side:T.BackSide, depthWrite:false, fog:false,
-      uniforms: { skyMap:{value:map}, pole:{value:new T.Color(top)}, base:{value:new T.Color(bottom)},
+      defines:back?{SECOND_SKY:1}:{},
+      uniforms: { skyMap:{value:map}, ...(back?{skyBack:{value:back},rearOffset:{value:rearOffset}}:{}), pole:{value:new T.Color(top)}, base:{value:new T.Color(bottom)},
         shape:{value:new T.Vector4(yaw,across,height,line)}, exposure:{value:gain} },
       vertexShader:`
         varying vec3 ray;
@@ -70,25 +105,11 @@
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
           gl_Position.z=gl_Position.w;
         }`,
-      fragmentShader:`
-        uniform sampler2D skyMap;
-        uniform vec3 pole, base;
-        uniform vec4 shape;
-        uniform float exposure;
+      fragmentShader:Art.skySample+`
         varying vec3 ray;
-        void main() {
-          vec3 d=normalize(ray);
-          float a=atan(-d.x,d.z)/6.2831853;
-          float u=fract((a-shape.x)*shape.y+.5);
-          float v=asin(clamp(d.y,-1.,1.))/shape.z+shape.w;
-          vec3 sky=texture2D(skyMap,vec2(.93*u,v)).rgb;
-          if(u<.076) sky=mix(texture2D(skyMap,vec2(.93*u+.93,v)).rgb, sky, smoothstep(0.,.075,u));
-          sky=mix(base,sky*exposure,smoothstep(0.,.2,v));
-          sky=mix(sky,pole,smoothstep(.76,1.,v));
-          gl_FragColor=vec4(sky,1.);
-        }`
+        void main(){gl_FragColor=vec4(paintSky(normalize(ray)),1.);}`
     });
-    mat.addEventListener('dispose', () => map.dispose());
+    mat.addEventListener('dispose', () => {map.dispose();if(back)back.dispose();});
     const mesh = new T.Mesh(new T.SphereGeometry(290,48,32),mat);
     mesh.renderOrder = 1000;
     return mesh;
@@ -346,6 +367,9 @@
       const frac=Math.min(1,w/h*.36);
       this.add(plane,matrix(x,y,z,w,h,1,rx,ry,0),0xffffff,'picture/'+key,[offset*(1-frac),.035,frac,.93]);
     }
+    glazing(x,y,z,w,h) {
+      this.add(plane,matrix(x,y,z,w,h,1),0xffffff,'glazing',[0,0,1,1]);
+    }
     illustration(x,y,z,w,h,key,rect,ry=0,rx=0) {
       this.add(plane,matrix(x,y,z,w,h,1,rx,ry,0),0xffffff,'picture/'+key,rect);
     }
@@ -370,6 +394,32 @@
       this.glints.push([p.x,p.y,p.z,tint.r,tint.g,tint.b,r*this.frame.getMaxScaleOnAxis()]);
     }
     material(style) {
+      if(style==='glazing'){
+        // Frosted view in a sealed opening. Glass is still opaque to players,
+        // incoming fire and shafts of sunlight. The horizon follows the eye.
+        return new T.ShaderMaterial({
+          uniforms:this.horizon,defines:this.horizon.skyBack?{SECOND_SKY:1}:{},
+          vertexShader:`
+            varying vec2 coord;
+            varying vec3 pos;
+            void main(){
+              coord=uv;pos=(modelMatrix*vec4(position,1.)).xyz;
+              gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+            }`,
+          fragmentShader:Art.skySample+`
+            varying vec2 coord;
+            varying vec3 pos;
+            void main(){
+              vec3 d=pos-cameraPosition;
+              d.y*=.686;
+              vec3 sky=paintSky(normalize(d));
+              float u=fract(pos.x*.57+pos.z*.57-pos.y*.314);
+              float shine=.108*(1.-smoothstep(.126,.174,abs(u-.34)))+.072*(1.-smoothstep(.011,.019,abs(u-.66)));
+              float lip=smoothstep(.017,.095,min(coord.y,1.-coord.y));
+              gl_FragColor=vec4((mix(vec3(.116,.277,.355),sky,.753)+shine)*(.72+.28*lip),1.);
+            }`
+        });
+      }
       if(style.startsWith('picture/')){
         const blank=document.createElement('canvas');
         blank.width=blank.height=4;
@@ -483,11 +533,12 @@
     // With shadow maps disabled the sun reaches floors under roofs. Keep
     // the warmth of the fixtures without washing out the indoor paint.
     if(!E.high && def.lights?.length && !th.night) th.sun=[th.sun[0],th.sun[1]*.59,th.sun[2]];
-    const kit = new SetBuilder(name,def,th);
+    const kit = new SetBuilder(name,def,th),sky=plan.sky&&panorama(plan.sky);
+    kit.horizon=sky?.material.uniforms;
     if(Art.visibility && def.props.length>=32)kit.visibility=Art.visibility(def,th);
     return {
       visibility:kit.visibility,
-      theme:th, sky:plan.sky && panorama(plan.sky), pit:plan.pit,
+      theme:th, sky, pit:plan.pit,
       panel(bx,kind) {
         for (const fn of Art.surfaces) {
           const paint=fn(name,def,bx,kind);

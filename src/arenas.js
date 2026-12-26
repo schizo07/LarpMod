@@ -564,7 +564,7 @@
     court:{sky:['shore',0x55abe0,0x5e949b,.281,2,1.544,.39,.982],light:{hemi:[0xffedce,0xb0a58c,.94],sun:[0xffcf91,.874,[-16,23,9]],fog:[0xf6d7ad,26,86]},build:bazaar},
     gym:{sky:['midnight',0x1e153b,0x130d26,.542,2,1.38,.438,1.16],light:{hemi:[0xb1beff,0x783d7e,.716],sun:[0xffaae5,.618,[-15,21,11]],fog:[0x362655,20,92]},build:skyline},
     bakery:{sky:['borough',0x589eda,0x7ab794,.29,2,1.298,.371,1.035],light:{hemi:[0xfff2db,0x99a4cb,.939],sun:[0xffdf9b,.931,[7,19,13]],fog:[0xffe3bf,26,94]},build:pastry},
-    scrapyard:{sky:['seaport',0x6894ba,0xa28374,.211,2,1.378,.271,1],light:{hemi:[0xffe5c7,0x998768,.903],sun:[0xffc777,.935,[11,22,8]],fog:[0xf4c291,29,97]},build:transfer},
+    scrapyard:{sky:['seaport',0x6894ba,0xa28374,.211,2,1.378,.271,1,'inland'],light:{hemi:[0xffe5c7,0x998768,.903],sun:[0xffc777,.935,[11,22,8]],fog:[0xf4c291,29,97]},build:transfer},
     crusher:{sky:['nightfall',0x07182d,0x14112c,.363,2,1.37,.259,1.094],light:{hemi:[0xb0c9fb,0x595079,.706],sun:[0x82b4ff,.583,[-7,16,13]],fog:[0x263752,28,106]},build:transfer}
   });
 })();

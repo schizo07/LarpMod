@@ -57,7 +57,8 @@
       this.at(x,y,z,ry,()=>{
         const variant=Math.floor(this.r()*4);
         this.box(0,0,.016,w+.132,h+.129,.046,ink);
-        this.print(0,0,.044,w,h,'glass/'+mode+variant,c=>panes(c,mode,variant),0,0,true);
+        if(mode==='glazing')this.glazing(0,0,.044,w,h);
+        else this.print(0,0,.044,w,h,'glass/'+mode+variant,c=>panes(c,mode,variant),0,0,true);
         for(const s of sides){
           this.box(w*.5*s,0,.079,.078,h+.102,.131,frame);
           this.box(0,s*h*.5,.077,w+.087,.078,.129,frame);
