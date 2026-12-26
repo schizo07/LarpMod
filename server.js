@@ -23,15 +23,50 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.ts': 'text/plain; charset=utf-8',
 };
+
+// ---------- asset listing ----------
+// GET /__files?dir=assets/brawl lists the files under assets/ or sfx/ with a size and time stamp,
+// so a page can spot newly added models and sounds with one quiet request instead of many probes.
+function listFiles(rel) {
+  if (!/^(assets|sfx)(\/[\w.-]+)*$/.test(rel) || rel.split('/').some(s => s.startsWith('.'))) return null;
+  const out = {}, base = path.join(ROOT, rel);
+  const walk = (dir, depth) => {
+    let names = [];
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const d of names) {
+      if (d.name.startsWith('.')) continue;
+      const full = path.join(dir, d.name);
+      if (d.isDirectory() && depth < 4) walk(full, depth + 1);
+      else if (d.isFile() && TYPES[path.extname(d.name).toLowerCase()]) {
+        try { const st = fs.statSync(full); out[path.relative(ROOT, full).split(path.sep).join('/')] = st.size + '-' + Math.round(st.mtimeMs); } catch (e) { }
+      }
+    }
+  };
+  walk(base, 0);
+  return out;
+}
 
 // ---------- static files ----------
 const server = http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]); } catch (e) { res.writeHead(400); return res.end(); }
+  if (p === '/__files') {
+    const dir = new URLSearchParams((req.url || '').split('?')[1] || '').get('dir') || '';
+    const files = listFiles(dir);
+    if (!files) { res.writeHead(400); return res.end(); }
+    const body = JSON.stringify({ files });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+    return res.end(body);
+  }
   if (p.endsWith('/')) p += 'index.html';
   const file = path.normalize(path.join(ROOT, p));
   const ext = path.extname(file).toLowerCase();
+  // a folder address without its slash, like /dev/brawl-tuner, goes to the folder's page
+  if (!ext && file.startsWith(ROOT + path.sep) && !path.basename(file).startsWith('.')) {
+    try { if (fs.statSync(path.join(file, 'index.html')).isFile()) { res.writeHead(301, { Location: '/' + path.relative(ROOT, file).split(path.sep).map(encodeURIComponent).join('/') + '/' }); return res.end(); } } catch (e) { }
+  }
   if (!file.startsWith(ROOT + path.sep) || !TYPES[ext] || path.basename(file).startsWith('.')) { res.writeHead(404); return res.end('Not found'); }
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
