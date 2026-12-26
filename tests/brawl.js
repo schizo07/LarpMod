@@ -53,6 +53,30 @@ const run = (sim, n, fn) => { for (let i = 0; i < n; i++) { if (fn) fn(i); sim.s
     assert.ok(b.bodies[0].translation().z < z0 - .8, 'grabbed fighter is dragged');
   }
 
+  for (const out of [false, true]) { // two hands and Space carry somebody overhead, awake or out cold on the floor, and letting go throws them
+    const sim = world(), a = sim.addFighter('a'), b = sim.addFighter('b', { z: .8, yaw: Math.PI }), at = i => b.bodies[i].translation();
+    const yaw = () => Math.atan2(at(1).x - a.bodies[0].translation().x, at(1).z - a.bodies[0].translation().z);
+    run(sim, 60);
+    if (out) {
+      sim.damage(b, 200, null); b.s.ko = b.s.koDur = 20; run(sim, 80);
+      run(sim, 120, () => { const d = Math.hypot(at(1).x - a.bodies[0].translation().x, at(1).z - a.bodies[0].translation().z), w = yaw(), k = d > .45 ? .6 : 0; sim.setInput(a, { yaw: w, mx: Math.sin(w) * k, mz: Math.cos(w) * k }); });
+    }
+    const y = yaw();
+    run(sim, 40, () => sim.setInput(a, { yaw: y, pitch: out ? -1 : .1, gl: 1, gr: 1, mx: 0, mz: 0 }));
+    run(sim, 100, () => sim.setInput(a, { pitch: .1, jump: 1 }));
+    assert.ok(a.s.lifting, 'lifting'); assert.ok(at(1).y > 1.4, 'carried above the shoulders'); assert.ok(a.bodies[0].translation().y < .9, 'without taking off');
+    const x0 = at(1).x, z0 = at(1).z;
+    run(sim, 90, () => sim.setInput(a, { gl: 0, gr: 0, jump: 0 }));
+    assert.ok(Math.hypot(at(1).x - x0, at(1).z - z0) > 1.4, 'thrown');
+    assert.ok(sim.events.some(e => e.t === 'throw'));
+  }
+
+  { // whoever is being carried can be eliminated at any moment
+    const sim = world(), a = sim.addFighter('a'), b = sim.addFighter('b', { z: .8, yaw: Math.PI });
+    run(sim, 60); run(sim, 40, () => sim.setInput(a, { yaw: 0, pitch: .1, gl: 1, gr: 1 })); run(sim, 40, () => sim.setInput(a, { jump: 1 }));
+    assert.ok(a.s.lifting); sim.eliminate(b, 'fall'); run(sim, 20); assert.ok(!a.s.lifting);
+  }
+
   { // falling off the platform eliminates
     const sim = world(), a = sim.addFighter('a');
     run(sim, 420, () => sim.setInput(a, { mz: 1 }));

@@ -1,5 +1,6 @@
 // Wobble Brawl bots. A bot only produces the same inputs a player would, so it never touches physics
 // directly. Bots punch, grab, headbutt, dropkick, and try to carry a knocked-out fighter to an edge.
+// In the arenas they feel for the floor with rays, so they cope with ground that moves, tips or falls away.
 (function (root) {
   'use strict';
   const LM = root.LM = root.LM || {};
@@ -13,6 +14,36 @@
       this.sim = sim; this.f = f; this.bounds = opt.bounds || null; this.skill = opt.skill === undefined ? .6 : opt.skill;
       this.target = null; this.retarget = 0; this.next = rnd(.2, .6); this.hold = 0; this.holdSide = 'l';
       this.jumpAt = -1; this.kickAt = -1; this.mash = 0; this.wander = rnd(0, 6.28); this.carry = false;
+      this.probe = 0; this.bad = []; this.leap = 0; this.flee = null; this.edge = null; this.mind = rnd(.5, 1.1);
+    }
+
+    // Is there safe ground under this spot, near height y? sim.risky knows what is about to give way.
+    floor(x, z, y) {
+      const sim = this.sim, how = sim.hazard && sim.hazard(x, y, z);
+      if (how || (sim.risky && sim.risky(x, z))) return false;
+      const hit = sim.world.castRay(new sim.R.Ray({ x, y: y + .35, z }, { x: 0, y: -1, z: 0 }), 2, true, undefined, undefined, undefined, undefined, c => !sim.parts.has(c.handle));
+      return !!hit;
+    }
+    // Looks around in eight directions about ten times a second.
+    sense(p) {
+      const s = this.f.s;
+      this.bad = [];
+      let gone = 0;
+      const look = 1 + Math.min(1.6, Math.hypot(s.gvx, s.gvz) * .5);   // look further along a moving belt
+      for (let k = 0; k < 8; k++) {
+        const x = Math.sin(k * Math.PI / 4), z = Math.cos(k * Math.PI / 4), along = (x * s.gvx + z * s.gvz) > .3 ? look : .95;
+        if (!this.floor(p.x + x * along, p.z + z * along, p.y)) { this.bad.push([x, z]); gone++; }
+      }
+      const here = this.floor(p.x + s.gvx * .7, p.z + s.gvz * .7, p.y);
+      this.flee = null;
+      if (!here || gone > 5) {   // standing on something that is going: find the nearest place that isn't
+        let best = null;
+        for (let k = 0; k < 12; k++) for (const d of [1.4, 2.2, 3, 4, 5.2]) {
+          const a = k / 12 * Math.PI * 2, x = Math.sin(a), z = Math.cos(a), score = d + (x * s.gvx + z * s.gvz) * .6 + Math.random() * .4;
+          if ((!best || score < best.score) && this.floor(p.x + x * d, p.z + z * d, p.y)) best = { x, z, d, score };
+        }
+        this.flee = best;
+      }
     }
 
     think(dt) {
@@ -29,10 +60,28 @@
         let best = null, bd = 1e9;
         for (const g of sim.fighters) {
           if (g === f || !g.s.alive) continue;
-          const q = g.bodies[0].translation(), d = Math.hypot(q.x - p.x, q.z - p.z) + (g.s.ko > 0 ? 1.5 : 0) + Math.random() * 1.5;
+          const q = g.bodies[0].translation(), d = Math.hypot(q.x - p.x, q.z - p.z) + (g.s.ko > 1 ? (this.bounds ? 1.5 : -1.2) : 0) + (Math.abs(q.y - p.y) > 1.2 ? 4 : 0) + Math.random() * 1.5;
           if (d < bd) { bd = d; best = g; }
         }
         this.target = best; this.retarget = rnd(1.5, 3);
+      }
+      if (!this.bounds) {
+        this.probe -= dt; this.leap -= dt;
+        if (this.probe <= 0) { this.probe = rnd(.08, .14); this.sense(p); }
+        // over nothing: grab the edge and climb back up
+        const holds = (s.arms.l.mode === 'held' && !s.arms.l.otherF) || (s.arms.r.mode === 'held' && !s.arms.r.otherF);
+        if (!s.grounded && this.leap <= 0 && (holds || s.ground > 1.2)) {
+          if (!this.edge) { const c = this.sim.boxes.filter(b => b.kind !== 'crate' && b.kind !== 'map').map(b => { const q = b.body.translation(); return { x: q.x, z: q.z, d: Math.hypot(Math.max(0, Math.abs(q.x - p.x) - b.hx), Math.max(0, Math.abs(q.z - p.z) - b.hz)) + Math.abs(q.y - p.y) * .2 }; }).sort((a, b) => a.d - b.d)[0]; this.edge = c || { x: 0, z: 0 }; }
+          const ex = this.edge.x - p.x, ez = this.edge.z - p.z, L = Math.hypot(ex, ez) || 1;
+          i.gl = i.gr = 1; i.yaw = Math.atan2(ex, ez); i.pitch = .7; i.mx = ex / L; i.mz = ez / L; i.jump = holds ? 1 : 0;
+          return i;
+        }
+        this.edge = null;
+        if (this.flee) {
+          i.mx = this.flee.x; i.mz = this.flee.z; i.yaw = Math.atan2(i.mx, i.mz);
+          if (s.grounded && this.leap <= 0 && !this.floor(p.x + i.mx * .7, p.z + i.mz * .7, p.y)) { i.jump = 1; this.leap = .9; }
+          return i;
+        }
       }
       const t = this.target;
       let mx = Math.cos(this.wander), mz = Math.sin(this.wander);
@@ -46,13 +95,22 @@
       const holding = (L.mode === 'held' && L.otherF === t) || (R.mode === 'held' && R.otherF === t);
 
       // carrying a knocked-out fighter: lift and walk to the nearest edge, then let go
-      if (holding && t.s.ko > 0 && this.bounds) {
-        const e = this.nearestEdge(p);
+      if (holding && t.s.ko > 0) {
+        const e = this.bounds ? this.nearestEdge(p) : this.nearestDrop(p);
         i.gl = 1; i.gr = 1; i.jump = 1;
         i.mx = e.x; i.mz = e.z;
         i.yaw = Math.atan2(e.x, e.z); i.pitch = .4;
-        if (e.d < .6) { i.gl = 0; i.gr = 0; this.hold = 0; }
+        if (e.d < .6) { i.gl = 0; i.gr = 0; this.hold = 0; if (!this.bounds) { this.leap = 0; this.retarget = 0; } }
         return i;
+      }
+      // someone is out cold: take hold with both hands
+      if (!this.bounds && t.s.ko > .8 && dist < 1.3) {
+        const c = t.bodies[1].translation();
+        i.yaw = Math.atan2(c.x - p.x, c.z - p.z);
+        i.pitch = Math.max(-1.3, Math.min(.4, Math.atan2(c.y - p.y - .45, Math.max(.2, Math.hypot(c.x - p.x, c.z - p.z)))));
+        i.gl = i.gr = 1;
+        if (dist > .35) { i.mx = dx / dist * .8; i.mz = dz / dist * .8; }
+        return this.avoid(i, p);
       }
 
       if (dist > .75) { i.mx = dx / dist; i.mz = dz / dist; }
@@ -88,13 +146,45 @@
     // keep away from edges unless carrying someone
     edges(i, p) {
       const b = this.bounds;
-      if (!b) return i;
+      if (!b) return this.avoid(i, p);
       const m = 1.1;
       if (p.x < b.minX + m) i.mx = Math.max(i.mx, .7);
       if (p.x > b.maxX - m) i.mx = Math.min(i.mx, -.7);
       if (p.z < b.minZ + m) i.mz = Math.max(i.mz, .7);
       if (p.z > b.maxZ - m) i.mz = Math.min(i.mz, -.7);
       return i;
+    }
+    // Never walks where the last look found no floor. Jumps a gap when there is ground on the far side.
+    avoid(i, p) {
+      const s = this.f.s, want = Math.hypot(i.mx, i.mz);
+      if (want > .3 && s.grounded && this.leap <= 0) {
+        const x = i.mx / want, z = i.mz / want;
+        if (!this.floor(p.x + x * .95, p.z + z * .95, p.y)) {
+          if (this.floor(p.x + x * 2.1, p.z + z * 2.1, p.y) && this.target && Math.hypot(this.target.xf[0] - p.x, this.target.xf[2] - p.z) > 1.8) { i.jump = 1; this.leap = .9; return i; }
+          i.mx = i.mz = 0;
+        }
+      }
+      if (this.leap > 0 && !s.grounded) return i;
+      for (const [x, z] of this.bad) {
+        const d = i.mx * x + i.mz * z;
+        if (d > 0) { i.mx -= x * d; i.mz -= z * d; }
+        i.mx -= x * .28 * this.mind; i.mz -= z * .28 * this.mind;
+      }
+      // a belt carries everyone the same way, so walk against it when the end is near
+      const L = Math.hypot(i.mx, i.mz); if (L > 1) { i.mx /= L; i.mz /= L; }
+      return i;
+    }
+    nearestDrop(p) {
+      let best = null;
+      for (let k = 0; k < 8; k++) {
+        const x = Math.sin(k * Math.PI / 4), z = Math.cos(k * Math.PI / 4);
+        for (let d = .5; d < 6; d += .7) {
+          const wall = this.sim.world.castRay(new this.sim.R.Ray({ x: p.x, y: p.y + .5, z: p.z }, { x, y: 0, z }), d, true, undefined, undefined, undefined, undefined, c => !this.sim.parts.has(c.handle));
+          if (wall) break;
+          if (!this.floor(p.x + x * d, p.z + z * d, p.y)) { if (!best || d < best.d) best = { x, z, d }; break; }
+        }
+      }
+      return best || { x: 0, z: 1, d: 9 };
     }
     nearestEdge(p) {
       const b = this.bounds, c = [

@@ -73,6 +73,16 @@
         'Lifts wait at the bottom. Step in and press <kbd>E</kbd>: it goes up, waits 3 seconds and comes back down.',
         '<b>Points:</b> 0.5 for a hit, 1 for a hit with a full snowball, 3 for a knockout, 1 for an assist and 5 for surviving the round. If you hit someone and the storm finishes them within 10 seconds, the knockout is yours.'],
     },
+    brawl: {
+      blurb: 'Wobbly wrestlers on a floor that won’t last. Punch, grab, lift and throw everyone else out.',
+      how: ['<b>Hands:</b> left and right mouse button are your left and right hand. A click punches. Hold to grab a person, a crate, a ledge or a rope. On a phone, tap <b>Fight</b> to punch and hold it to grab with both hands.',
+        '<b>Throw:</b> hold somebody with both hands, hold <kbd>Space</kbd> (or <b>Jump</b>) to lift them over your head, turn to the edge and let go. Out cold is easier: they can’t hold on.',
+        '<b>Balance:</b> hits wear it down. At zero you are knocked out for a few seconds. Mash your buttons to wake up sooner.',
+        '<b>More moves:</b> <kbd>E</kbd> headbutts at close range. Jump and press <kbd>Shift</kbd> for a dropkick. <kbd>Space</kbd> jumps.',
+        '<b>Climb:</b> over the edge isn’t out. Grab the ledge or somebody’s leg and hold <kbd>Space</kbd> to climb back up. Your grip gets tired after a few seconds.',
+        '<b>Arenas fall apart.</b> Cloudline Gondolas lose their cables, Gristle & Sons has a belt that runs into a grinder, and Skyhook Ring drops its floor tile by tile. Red lights and shaking come 3 seconds before.',
+        'Last one standing wins the round. First to the set number of wins takes the match.'],
+    },
     trash: {
       blurb: 'Trash Compactor. One player gets the loading deck. Everyone else gets a very close look at the junk.',
       how: ['<b>Trashman:</b> move along the deck. Aim down into the bin and click or tap Throw. The ring marks the first landing. Use F, scroll or Next to change props.',
@@ -105,7 +115,7 @@
 
   // ---------- input ----------
   try { G.reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
-  const IN = { keys: {}, lx: 0, ly: 0, fire: false, edge: {}, joy: null, look: null, jx: 0, jy: 0, touch: false, run: false, tap: 0, held: 0 };
+  const IN = { keys: {}, lx: 0, ly: 0, fire: false, alt: false, edge: {}, joy: null, look: null, jx: 0, jy: 0, touch: false, run: false, tap: 0, held: 0 };
   const press = (k) => { IN.edge[k] = true; };
   // Triggers. One press is one shot. A gun only keeps firing once the button has been down for HOLD seconds of
   // game time, so a slow click or a late button-up event never adds a second shot. A press shorter than a frame, or made just
@@ -162,9 +172,9 @@
     if (!locked()) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (x) { } return; }
     if (G.tauntMenu) { if (e.button === 0) pickTaunt(G.wheel.i); else if (e.button === 2) showTaunts(false); return; }
     if (e.button === 0) pullTrigger();
-    if (e.button === 2) press('b');
+    if (e.button === 2) { IN.alt = true; press('b'); press('alt'); }
   });
-  addEventListener('mouseup', (e) => { if (e.button === 0) IN.fire = false; });
+  addEventListener('mouseup', (e) => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.alt = false; });
   canvas.addEventListener('wheel', (e) => { if (G.screen === 'room' && inPlay()) IN.wheel = e.deltaY > 0 ? 1 : -1; }, { passive: true });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // Some browsers report one huge jump right after the mouse is grabbed or when the window
@@ -191,7 +201,7 @@
   }
   function resetControls() {
     G.charge = 0;
-    Object.assign(IN, { keys: {}, edge: {}, fire: false, tap: 0, held: 0, run: false, crouch: false,
+    Object.assign(IN, { keys: {}, edge: {}, fire: false, alt: false, tap: 0, held: 0, run: false, crouch: false,
       jhold: false, actionId: null, joy: null, look: null, lx: 0, ly: 0, jx: 0, jy: 0, wheel: 0, pick: undefined });
     joyEl.classList.add('hide'); joyEl.classList.remove('fast'); IN.outer=false;
     touchEl.querySelectorAll('.tb.on').forEach(b => b.classList.remove('on'));
@@ -412,7 +422,7 @@
         if (Array.isArray(q.p) && q.p.length >= 5 && q.p.slice(0, 5).every(fin)) pos = q.p.slice(0, q.p.length === 7 && q.p.slice(5).every(fin) ? 7 : 5);
         m.set(q.pid, {
           pid: q.pid, name: clean(q.nm) || 'Player', cl: ((q.cl | 0) % 10 + 10) % 10, j: +q.j || 0, p: pos, cr: q.cr === 1,
-          m: typeof q.m === 'string' && LM.PROPS[q.m] ? q.m : '', r: fin(q.r) ? q.r : 0, fl: !!q.fl, fb: fin(q.fb) ? Math.max(0, Math.min(100, q.fb)) : 100, si: q.si === 1 || q.si === 2 ? q.si : 0,
+          m: typeof q.m === 'string' && LM.PROPS[q.m] ? q.m : '', r: fin(q.r) ? q.r : 0, fl: !!q.fl, fb: fin(q.fb) ? Math.max(0, Math.min(100, q.fb)) : 100, si: q.si === 1 || q.si === 2 ? q.si : 0, bi: Array.isArray(q.bi) ? q.bi : null,
           a: q.a && typeof q.a === 'object' ? q.a : null, ch: q.ch && typeof q.ch === 'object' ? q.ch : null, h: q.h && typeof q.h === 'object' && q.h.v === 1 ? q.h : null, hj: +q.hj || 0, at: p.updatedAt,
         });
       }
@@ -473,13 +483,14 @@
       lm: 1, pid, nm: G.name || 'Player', cl, gc: inRoom ? G.code : null, j: inRoom ? G.jAt : null,
       p: inRoom ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
       fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : null, hj: inRoom && G.host ? G.hj : null,
+      bi: inRoom && G.st && G.st.mode === 'brawl' ? G.bi : null,
     };
     if (G.netKind==='server') return G.net.presence(p);
     let s = JSON.stringify(p);
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -540,6 +551,7 @@
       G.specId = ''; G.kbT = 0; clearPrints();
       G.choice = 0; G.slot = 0;
       if (s.mode === 'trash' && me.t === 'boss') m.pitch = -.6;
+      if (s.mode === 'brawl') m.pitch = -.24;
       if (me.t) roleBanner(me.t);
       applyNight();
       renderBoard();
@@ -588,7 +600,7 @@
     else SND.at(name, x, y + .05, z, .85 * k, o.key);
   }
   // reverb per map: [outside, under a roof]
-  const ROOMS = { house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], scrapyard: ['outdoor','hall'], crusher: ['hall','hall'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
+  const ROOMS = { gondola: ['outdoor', 'outdoor'], grinder: ['hall', 'hall'], ring: ['outdoor', 'outdoor'], house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], scrapyard: ['outdoor','hall'], crusher: ['hall','hall'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
   function roomFor(W, x, y, z) {
     const r = ROOMS[W.name] || (W.night ? ['dark', 'dark'] : ['outdoor', 'indoor']);
     return r[0] === r[1] ? r[0] : (E.roofAbove(x, y, z) ? r[1] : r[0]);
@@ -631,6 +643,7 @@
     const posOf = (id) => { if (id === pid) return [G.me.x, G.me.y, G.me.z]; const v = views.get(id); return v ? [v.cur.x, v.cur.y, v.cur.z] : null; };
     const up = (p, h) => p ? [p[0], p[1] + h, p[2]] : null;
     if (gwc.event(e)) return;
+    if (s.mode === 'brawl' && LM.brawl.event(e, brawlCtx(0))) return;
     if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
       SND.play('go', .66);
@@ -639,6 +652,7 @@
       if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
       if (s.mode==='dodge') say('Grab a pie!',IN.touch?'Tap Take pie at the table behind you, then Throw':'E at the table behind you, then click to throw');
+      if (s.mode === 'brawl') say('Brawl!', LM.Brawl.ARENAS[s.map].hint, 3000);
       if (s.mode==='snow') say('Snowball fight!',IN.touch?'Scoop snow, then hold Throw':'E to scoop. Hold click to throw. Walk over drinks to pocket them.');
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
     } else if (k === 'sb') {
@@ -896,6 +910,7 @@
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
     else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
     else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Pies are on the tables behind you. One hit puts you out.');
+    else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], IN.touch ? 'Tap Fight to punch, hold it to grab, Jump to lift' : 'Click to punch, hold both mouse buttons to grab, Space to lift');
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode === 'trash') say(t === 'boss' ? 'You are the Trashman' : 'You are in the bin', t === 'boss' ? 'Aim down at the floor and throw' : 'Stay clear of the falling junk');
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
@@ -919,6 +934,11 @@
     }
     else if (s.mode === 'dr') { title = w === 'r' ? 'Runners win' : 'Death wins'; good = mine && ((w === 'r' && mine.t === 'r') || (w === 'd' && mine.t === 'd')); }
     else if (s.mode==='dodge') { title=w==='draw'?'Draw':w==='red'?'Red wins':'Blue wins'; good=mine?.t===w; }
+    else if (s.mode === 'brawl') {
+      const id = String(w).slice(2), won = id && s.pl[id].sc >= s.cfg.brawl.rounds;
+      endSound(id === pid);
+      return say(!id ? 'Draw' : won ? plName(id) + ' wins the match' : plName(id) + ' wins the round', won ? 'Final scores coming up' : (!id ? 'Nobody gets the point · ' : '') + 'First to ' + s.cfg.brawl.rounds + ' · Next: ' + (LM.MAP_TITLES[next] || 'next round'), 7500);
+    }
     else if (s.mode==='snow') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Nobody survived'; good=id===pid; }
     else if (s.mode === 'trash') { title = w === 'boss' ? 'Trashman wins' : 'Victims win'; good = mine?.t === w; }
     else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Hunters win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
@@ -1023,6 +1043,14 @@
     m.yaw -= IN.lx * sens; m.pitch -= IN.ly * sens;
     IN.lx = IN.ly = 0;
     m.pitch = Math.max(-1.45, Math.min(1.45, m.pitch));
+    if (s.mode === 'brawl') {
+      // the host's physics moves you; only the controls are read here
+      if (!me || me.al !== 1 || !inPlay()) { G.bi = null; return; }
+      const q = LM.brawl.control({ IN, m, dt });
+      G.bi = q.a;
+      if (G.host) LM.brawl.own(G.hs, pid, q.a); else if (q.changed) publish(true);
+      return;
+    }
     if (!me || me.al !== 1 || !inPlay()) { G.charge = 0; m.vault = null; m.crouch = false; m.hvx = m.hvz = 0; m.sit = 0; m.seat = null; m.reload = m.cue = 0; IN.tap = 0; return; }
     const t = me.t, mode = s.mode;
     // view punch when you lose health
@@ -1592,11 +1620,17 @@
   }
   function lerpAng(a, b, k) { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; }
 
+  function brawlCtx(dt) {
+    return { G, s: G.st, id: pid, dt, host: G.host, hs: G.hs, rem: remLeft(), inPlay: inPlay(), touch: IN.touch, color: cl => COLORS[cl], name: plName,
+      say, toast, feed, mark: hitMark, sound: (n, p, v) => SND.at(n, p[0], p[1], p[2], v) };
+  }
   function updateViews(dt) {
     const s = G.st, me = meP();
     const seen = new Set();
     ppMeshes = []; hitMeshes = [];
+    if (s && s.mode === 'brawl' || LM.brawl.debug().key) LM.brawl.frame(brawlCtx(dt));
     if (!s) return;
+    if (s.mode === 'brawl') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
     const night = s.mode === 'slash';
     const k = 1 - Math.exp(-dt * 14);
     for (const e of entities()) {
@@ -2181,6 +2215,13 @@
     G.punch = (G.punch || 0) * pk; G.punchR = (G.punchR || 0) * pk;
     const punchK = G.reduce ? .4 : 1;
     shakeY += G.punch * punchK; shakeR += G.punchR * punchK;
+    if (s.mode === 'brawl') {
+      const next = !alive && IN.edge.a, prev = !alive && !next && IN.edge.b, was = G.specId;
+      LM.brawl.camera(Object.assign(brawlCtx(dt), { wheel: IN.wheel || 0, next, prev }), [shakeX, shakeY, shakeR]);
+      IN.wheel = 0; G.camSnap = true;
+      if (!alive && was !== G.specId) { if (next || prev) SND.play('ui_tick', .5); renderHud(true); }
+      return;
+    }
     // walking bob, a dip on landing and a wider view while sprinting (first person)
     const spd = Math.hypot(m.x - (G.lastX ?? m.x), m.z - (G.lastZ ?? m.z)) / Math.max(dt, .001);
     G.lastX = m.x; G.lastZ = m.z;
@@ -2604,6 +2645,7 @@
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[300, '5 min'], [420, '7 min'], [540, '9 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode==='trash' || mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
+    else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode === 'dr') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Head start ${sel('blind', [[5, '5 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s']], cfg.blind)}</label>`;
@@ -2648,7 +2690,7 @@
     if (!force && t - hudT < 120) return;
     hudT = t;
     const me = meP(), m = G.me, mode = s.mode;
-    const round = `Round ${s.rd}/${(s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?'}`;
+    const rounds = (s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?', round = mode === 'brawl' ? `Round ${s.rd} · First to ${rounds}` : `Round ${s.rd}/${rounds}`;
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
     if (mode !== 'bomb') top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${fmt(remLeft())}</span>`;
     if (mode==='dodge') {
@@ -2656,6 +2698,7 @@
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
     }
     if (mode==='snow') top+=LM.snow.top(s,remLeft());
+    if (mode === 'brawl') top += LM.brawl.top(s, remLeft());
     if (mode === 'trash') top += '<span>' + Object.values(s.pl).filter(p => p.t === 'v' && p.al === 1).length + ' left in the bin</span>';
     if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
     if (mode === 'dr') {
@@ -2687,6 +2730,7 @@
         st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / '+(me.pie?'Pie in hand':'No pie')+'</div>';
         st+='<div class="stat" style="font-size:13px">'+(me.pie?(IN.touch?'Tap Throw':'Click to throw'):IN.touch?'Table behind you':'Take one from a table behind you')+'</div>';
       } else if (mode==='snow') st+=LM.snow.stats(me);
+      else if (mode === 'brawl') st += LM.brawl.stats(me, pid, s);
       else if (mode === 'trash') {
         if (me.t === 'boss') {
           const j = H.junk[G.choice];
@@ -2757,7 +2801,9 @@
     if (dce.innerHTML !== dh) dce.innerHTML = dh;
     dce.classList.toggle('hide', !dcOn);
     let sh = '';
-    if (dead && !dcOn) {
+    if (dead && mode === 'brawl') {
+      if (LM.brawl.watching(G.specId) && !LM.brawl.replaying()) sh = `<small>${me.t ? 'Watching' : 'You join next round'}</small><b>${esc(plName(G.specId))}</b><span>${IN.touch ? 'Next / Prev: change player' : 'LMB / RMB: change player · Scroll: zoom'}</span>`;
+    } else if (dead && !dcOn) {
       const v = G.specId && views.get(G.specId), free = G.specMode === 2 || !v;
       const who = free ? 'Free view' : (mode === 'mur' ? codeOf(G.specId) : plName(G.specId)) + (G.specMode === 1 ? ' · eyes' : '');
       const keys = IN.touch ? 'Next / Prev: change player · View: change view' : 'LMB / RMB: change player · Space: change view' + (free ? ' · WASD: fly' : '');
@@ -2773,6 +2819,7 @@
       if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = u[0]==='vault' ? (IN.touch?'Tap Vault':'Space · vault') : u[0]==='drop' ? (IN.touch?'Tap Drop':'Space · drop pallet') : me.task?.[0]===u[0] && me.task[1]===u[1] ? ({repair:'Repairing',gate:'Opening exit'}[u[0]]||'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+(u[0]==='gate'?'open exit':u[0]); }
       if (mode === 'slash' && me.t === 'k' && !m.vault && s.ph === 'play' && me.task?.[0]!=='break') { const o = obstacleHere(); if (o) hint = (IN.touch?'Tap ':'Space · ')+(o[0]==='break'?'break pallet':'climb through'); }
       if (mode === 'gw') hint = gwc.hint();
+      if (mode === 'brawl' && s.ph === 'play') hint = LM.brawl.hint(pid, IN.touch);
       if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
         if (s.bs === 2) hint = IN.touch ? 'Tap Recall to get the bomb back' : 'Right click to recall the bomb';
         else if (!s.bs) {
@@ -2837,6 +2884,7 @@
     let a = '', b = '', c = '';
     const alive = me && me.al === 1;
     if (!alive) { if (mode !== 'gw') { a = 'Next'; b = 'Prev'; } }
+    else if (mode === 'brawl') { a = 'Fight'; b = 'Head'; c = 'Kick'; }
     else if (mode==='dodge' && s.ph==='play') { a='Throw'; c='Take pie'; } // both stay put, so a double tap on one never lands on the other
     else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':'Scoop'; }
     else if (mode === 'trash' && me.t === 'boss' && s.ph !== 'end') { a = s.ph === 'play' ? 'Throw' : ''; b = 'Next'; }
@@ -2868,15 +2916,15 @@
     C.textContent = c; C.classList.toggle('hide', !c);
     const jumpAt = alive && mode === 'slash' && s.ph === 'play' && !me.down ? obstacleHere() : null;
     J.textContent = jumpAt ? {vault:'Vault',drop:'Drop',break:'Break'}[jumpAt[0]] : alive ? 'Jump' : mode === 'gw' ? 'Up' : 'View';
-    J.classList.toggle('hide', !alive && !(me && inPlay() && !(G.dcam && Date.now() - G.dcam.t0 < DCAM_MS)));
+    J.classList.toggle('hide', !alive && mode === 'brawl' || !alive && !(me && inPlay() && !(G.dcam && Date.now() - G.dcam.t0 < DCAM_MS)));
     const V = $('#tb-v');
     V.classList.toggle('hide', !(mode === 'bomb' && alive));
     V.textContent = G.third ? '1st' : '3rd';
     const duck = $('#tb-duck');
-    const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || !!G.me.sit;
+    const hideDuck = !alive || mode === 'brawl' || (mode === 'ph' && me.t === 'p') || !!G.me.sit;
     duck.classList.toggle('hide', hideDuck);
     if (hideDuck) { IN.crouch = false; duck.classList.remove('on'); }
-    const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k'));
+    const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || mode === 'brawl' || (mode === 'slash' && me.t === 'k'));
   }
   const points = v => Math.round((+v || 0) * 10) / 10; // Snowball Fight gives half points
   function renderBoard() {
@@ -2884,7 +2932,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='snow'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const roleOf = (r) => s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
       const row = { id, ...s.pl[id] };
@@ -2979,7 +3027,7 @@
     voteUntil=0;
     G.chatLog = []; renderChat();
     G.screen = 'home'; G.code = ''; G.host = false; G.hs = null; G.st = null; G.solo = false; G.menu = false; G.board = false;
-    clearViews(); lastMode = ''; lastPh = '';
+    clearViews(); LM.brawl.close(); G.machines = []; G.bi = null; lastMode = ''; lastPh = '';
     for (const m of fuseMeshes) m.visible = false;
     homeMap();
     LM.sfx.ambience(false);
@@ -3130,7 +3178,7 @@
   // Keep night fog and narrow trap corridors out of aerial previews.
   function homeMap() {
     const pool = Object.keys(LM.MAPS).filter(n =>
-      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash, E.world()?.name].includes(n));
+      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...LM.MAP_MODES.brawl, E.world()?.name].includes(n));
     E.loadMap(pool[Math.floor(Math.random()*pool.length)]);
   }
 
@@ -3153,6 +3201,7 @@
             const q=n.peers().find(p=>p.peer===change.peer)?.presence;
             if (q?.gc===G.code) {
               const thrown = G.st?.mode==='bomb' && q.pid===G.st.bh && ['th','z'].includes(change.p?.a?.l?.at?.(-1)?.[1]);
+              if (G.host && G.st?.mode === 'brawl' && change.p?.bi) LM.brawl.heard(G.hs, q.pid, change.p.bi);
               if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || (G.st?.mode==='trash' && G.st.pl[q.pid]?.t==='boss') || thrown)) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();

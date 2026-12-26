@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 36 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has ten games and 41 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
 
 The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -10,13 +10,13 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 - **Self-hosted:** install Node.js 16+, then run `node server.js` in this folder and open http://localhost:8080. Setup for friends, ports and proxies is in `README.txt`.
 - **Any static web server with no `server.js`:** it falls back to test mode. Bots work, and tabs in the same browser can join each other through a BroadcastChannel.
 - **Opening `index.html` as a file (`file://`):** works for practice. Sounds come from `audio/local-bank.js`, because browsers block `fetch` on `file:` pages.
-- **Internet:** three.js r128 loads from cdnjs. Fonts (Barlow, Barlow Condensed, JetBrains Mono) load from Google Fonts.
+- **Internet:** three.js r128 loads from cdnjs, and Wobble Brawl's physics engine from jsDelivr (unpkg as a backup) when someone picks that mode. Fonts (Barlow, Barlow Condensed, JetBrains Mono) load from Google Fonts.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, ragdoll, modes, snow, ui. |
+| `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, ragdoll, modes, snow, the `brawl/` files, ui. |
 | `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 16 maps, and which maps each mode uses (`LM.MAP_MODES`). |
 | `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park, two Trash Compactor arenas, three Bomb Tag courses and four Guess Who towns. |
 | `src/maps3.js` | Prop Hunt maps: Frostpeak Lodge, Halloway Museum, Route 9 Stopover and Tinkerwick Toyworks. |
@@ -26,10 +26,11 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
 | `src/core.js` | Engine, exported as `LM.E`: the world, colliders, movement, characters and animation, weapons, effects. |
-| `src/modes.js` | Host-run game rules for every mode except Snowball Fight, exported as `LM.H`. `H.addMode` lets a mode live in its own file. |
+| `src/modes.js` | Host-run game rules for every mode except Snowball Fight and Wobble Brawl, exported as `LM.H`. `H.addMode` lets a mode live in its own file. |
 | `src/guesswho.js` | Guess Who rules, bots, villagers and shared helpers, exported as `LM.GW`. Timers are stored as the `hs.rem` value at which they expire. Test with `node tests/guesswho.js`. |
 | `src/guesswho-ui.js` | Guess Who client, created by `ui.js` with `LM.GW.client(kit)`: crowd, job outlines, sabotage effects, ghosts, revolver, gamepad and HUD panel. |
 | `src/snow.js` | Snowball Fight: rules, bots, the Mistletoe Village and Whiteout Station maps and their drawing (`LM.snow`). Tuning numbers are in `S` at the top. Test with `node tests/snow.js`. |
+| `src/brawl/` | Wobble Brawl. See its own section below. Test with `node tests/brawl.js` and `node tests/brawl-mode.js`. |
 | `src/ui.js` | The client: input, camera, HUD, menus, chat, event handling and the main loop. |
 | `audio/ctx/`, `audio/taunts/` | Effects, ambience and taunts in use. |
 | `audio/kenney/` | Original CC0 clips with pack licenses. Only the Go, You win and You lose lines and two ambience clips are used. |
@@ -51,7 +52,7 @@ Event formats worth knowing:
 - **Bomb blast** uses `['x', holder, x, y, z, caught[], positions[]]`. Each caught player has a matching XYZ position for the radial impulse.
 - **Others:** `sp` spotted, `kb` knockback, `sr` swap refused.
 
-## The nine games
+## The ten games
 
 The settings for each mode are in `CFG` at the top of `modes.js`.
 
@@ -64,6 +65,7 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 | Deathrun | `dr` | Nine courses. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death starts at the first button and moves at twice the runner speed (`H.DR_SPEED`), so button to button takes half as long as trap to trap. Each trap works once per round. Runners send the trap age they see with their position, and the host judges hits with it (at most 0.5 s behind). The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. The arena is mirrored on both axes. Its pistol is the Murder revolver: one shot, one hit, 3 s reload. Duels end after 90 s. |
 | Dodgeball | `dodge` | Red and Blue throw pies across the stripe at Pastry Park. Everyone starts empty-handed (`pl.pie`). E or Take pie picks up one pie at a table on your own side, and click or Throw uses it. There is no catching and no refill, so every throw needs another trip. Tables are `pieTables` in the map (`[x, z, w, d, team]`), drawn by `pieStall` in `core.js`. The host and the prompt share the `H.pieTable` reach check. Bots walk to a table and use the same `take` action. Test with `node tests/dodgeball.js`. Each elimination and team win earns one point. Most players standing wins at timeout. |
 | Snowball Fight | `snow` | First person, free for all, last one standing. Press E at snow to scoop one stack (1.15 s), up to four: 10, 15, 20 or 25 damage, and 2, 3, 4 or 5 health back to the thrower. Fixed drifts hold 10 stacks and refill one every 8 s. Small piles hold up to 4. Hold click up to 0.95 s to throw at 24 to 76 m/s. A full charge flies by itself after 5 s. The aiming line uses the host's own flight maths and ignores players on purpose. A hit knocks the target over for 0.6 to 2.1 s, then they are protected for 0.9 s and icy and slow a little longer. Drinks appear indoors or by walls (`hideout`), are carried one at a time, are taken out or put away with 1 and take 3 s to drink. Cola heals 10 over 5 s. A potion rolls its effect when it is finished: ghost (10% visible), tiny (1.5 times the damage taken) or huge (0.6 times) for 15 s. The zone holds for 60 s, then shrinks at one steady speed to nothing, without stopping. The storm costs 2 health a second at first and 6 at the end. Whiteout Station has two levels (`def.levels`), three stairs, two holes and two lifts. A lift rises when someone inside presses E, stays 3 s and returns (`hs.lifts` holds the round time it was sent). Its zones close in on one of the lifts. Points: 0.5 a hit, 1 a hit with four stacks, 3 a knockout, 1 an assist (hit them in the last 20 s), 5 for surviving. A storm death within 10 s of a hit is that player's knockout. |
+| Wobble Brawl | `brawl` | Third person, free for all, on three arenas that fall apart. The host runs the physics for everyone. Falling off or going through the grinder puts you out. The last one standing wins the round, and the first to 2, 3 or 5 round wins takes the match (`cfg.rounds`). `cfg.time` is how long the arena lasts: 60, 90 or 120 s, then 10 s of sudden death before a draw. |
 | Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Rounds default to 60 seconds with 45 and 90 second options. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
 | Guess Who | `gw` | Hunter chance increases after each Hider round. Hiders get an eight-second head start and four minutes to score points in Refreshed or turn in assignments in Deposit. Each mistake blinds the Hunter for ten seconds until the third gets them fired. White task reports arrive after six seconds, sabotage after two. The rules and client are in `src/guesswho.js` and `src/guesswho-ui.js`. |
 
@@ -73,7 +75,7 @@ On touchscreens, push the joystick to the edge to sprint. The in-game menu offer
 
 Guns in Prop Hunt use `trigger(auto)` in `ui.js`. One press is one shot. Automatic guns start repeating after 0.25 s of held game time (`HOLD`), counted in capped frame steps so a stall cannot add a shot. The Prop Hunt shotgun fires once per press. It reloads one shell every 0.32 s and then pumps. `reloadStep` adds each round and plays its sound on the same frame, so switching guns, dying or a new round stops the rest.
 
-Trouble in Terrorist Town was removed at the owner's request. `depot` and `castle` were only in its pool, so they are built but not in rotation; add them to a mode's list in `maps2.js` to use them again.
+Trouble in Terrorist Town was removed at the owner's request. Its two own maps, Lantern Cross Station (`depot`) and Duskmere Castle (`castle`), are now in Murder's pool.
 
 Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
 
@@ -116,19 +118,25 @@ Keep these unless the owner asks otherwise:
 - **Earlier tests** were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
 - **Self-hosted server:** it holds everyone in one shared lobby, has no accounts and no persistence, and allows up to 64 players (`MAX_PEERS`). Behind a proxy, `/ws` needs WebSocket upgrade passed through.
 
-## Wobble Brawl (in progress)
+## Wobble Brawl
 
-A Gang Beasts-style physics brawler, built in phases. Phase 1 is a solo sandbox; it isn't in the mode list yet.
+A Gang Beasts-style physics brawler.
 
-- **Try it:** run `node server.js` and open http://localhost:8080/dev/brawl-tuner/. You fight three bots on a test platform. Controls are listed on screen. The tuner panel (T) has live sliders, a collider wireframe and slow motion. Tuned values are saved in the browser, and Copy values puts them on the clipboard.
+- **Files:** `sim.js` is the physics and moves, with no three.js or DOM. `arenas.js` has the three arenas: a normal map for the scenery, plus the moving parts. `bots.js` makes player-style inputs. `mode.js` is the rules and the host's world. `client.js` is everything on screen: smoothing, moving scenery, camera, replay, HUD text and controls. `look.js` builds the ten costumes, one per player colour. `view.js` poses fighters and swaps in models. `audio.js` hooks the cues into `LM.sfx`. `BrawlAssetManifest.js` (types in the `.d.ts`) is the asset contract.
+- **Network:** players send `bi` (buttons, stick, aim and a press counter per button, so a quick tap is never lost). The host steps the world at 60 Hz and publishes `wb`: seconds since Go, world time, a packed pose per fighter (72 characters; see `B.packPose`), loose bodies and recent sounds. A full room of 12 is about 1.1 KB per snapshot. Other pages play it back about 85 ms late and blend between snapshots.
+- **Host changes:** a new host rebuilds the world from the last snapshot and carries on with the same round.
+- **Collapse plans:** each arena's `plan(T, seed)` turns the round time and seed (`hs.ws`) into fixed times, so every page works out the same cables, decks and tiles. Only gondolas and crates are sent. Warnings start `B.WARN` = 3 s ahead.
+- **Host loop:** the host's frame loop drives the world through `LM.brawl.pump`. When that page is hidden or slow, `RULES.bots` steps it from the 20 Hz game loop instead.
+- **Aim help:** `assist` in `mode.js` turns a player's hands toward someone within 1.5 m in front of them.
+- **Lifting:** two hands on a person plus Space carries them to a spot overhead. Letting go throws them (`throwSpeed`). Aiming at the floor makes the fighter stoop, which is how you pick up someone who is out cold.
+- **Replay:** every page keeps 9 s of snapshots. At the end of a round it replays the last elimination at 0.42 speed. It is skipped with reduced motion.
 - **Physics:** Rapier (`@dimforge/rapier3d-compat` 0.21.0) loads from cdn.jsdelivr.net on first use, and steps at a fixed 60 Hz. Each fighter has 11 bodies (pelvis, torso, head, two-part arms and legs; 1.55 m tall, 50 kg) joined by ball joints, with hinge knees and elbows. A fighter's own limbs never collide with each other.
 - **Muscles, not animations:** PD torque controllers hold the pelvis, torso and head upright and pose the limbs. A spring under the pelvis gives the bounce, and a sine gait drives the legs. Every muscle is scaled by `muscleScale`: 1 normally, 0.35 when dazed, 0.3 after a dropkick landing, and 0 when knocked out. The PD is semi-implicit and uses each limb chain's real inertia tensor, so stiff settings stay stable.
 - **Combat:** tap a mouse button to punch with that hand; hold it to reach and grab. A grab is a Rapier spring joint that lets go above the break force. Both hands on someone plus Space lifts them; a hand on a ledge plus Space climbs. E or F headbutts. Space then Shift in the air dropkicks. Hits cost hidden stability (100); at 0 the fighter is knocked out for 2.5, 4, 5.5 then 7 s. Mashing cuts up to 35% off.
-- **Files:** `src/brawl/sim.js` is the physics and rules, with no three.js or DOM, so it can run in Node for a future authoritative server. `bots.js` produces player-style inputs. `view.js` draws, interpolates and hot-swaps models. `audio.js` hooks the cues into `LM.sfx`. `tuner.js` and `sandbox.js` make the dev page. `BrawlAssetManifest.js` (types in the `.d.ts`) is the asset contract.
-- **Assets:** drop `assets/brawl/fighter.glb` (rigid parts or a skinned mesh, named after the 11 bodies, standing at the origin facing +Z), `assets/brawl/hats/{id}.glb`, `assets/brawl/arenas/{arena_id}.glb` and `sfx/brawl/{event}.ogg` (or `.wav`). The sandbox mounts them without a reload. Through `server.js` it checks with one request to `/__files` every 3 s; other hosts get backed-off HEAD checks. Until a sound exists, its stand-in from the existing library plays.
+- **Sandbox:** run `node server.js` and open http://localhost:8080/dev/brawl-tuner/. You fight three bots on a test platform. Controls are listed on screen. The tuner panel (T) has live sliders, a collider wireframe and slow motion. Tuned values are saved in the browser, and Copy values puts them on the clipboard.
+- **Assets:** drop `assets/brawl/fighter.glb` (rigid parts or a skinned mesh, named after the 11 bodies, standing at the origin facing +Z), `assets/brawl/hats/{id}.glb`, `assets/brawl/arenas/{arena_id}.glb` and `sfx/brawl/{event}.ogg` (or `.wav`). The sandbox mounts them without a reload. Through `server.js` it checks with one request to `/__files` every 3 s; other hosts get backed-off HEAD checks. Until a sound exists, its stand-in plays: the `brawl_` clips made from the CTX pack by `tools/brawl-audio.py`. The game itself looks once, on a normal web page only. Arena models aren't mounted yet, only fighters, hats and sounds.
 - **Sound engine:** `LM.sfx.define(id, def)` adds a cue with a fallback, and `LM.sfx.setFiles(id, files)` swaps in new files.
-- **Tests:** `npm install --no-save @dimforge/rapier3d-compat@0.21.0`, then `node tests/brawl.js`. Without the package, that test skips.
-- **Next phases:** host-run multiplayer (inputs packed with `LM.Brawl.packInput`; snapshots of all 11 bodies at 20 Hz, interpolated), the three arenas with hazards, the first-to-3 round loop and the kill-cam.
+- **Tests:** `npm install --no-save @dimforge/rapier3d-compat@0.21.0`, then `node tests/brawl.js` (moves) and `node tests/brawl-mode.js` (rules, snapshots, host change, bot rounds on every arena). Without the package, both skip.
 
 ## Ideas not started
 

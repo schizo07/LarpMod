@@ -1654,6 +1654,6 @@
   const add = (mode, keys) => { LM.MAP_MODES[mode] = LM.MAP_MODES[mode] || []; for (const k of keys) if (!LM.MAP_MODES[mode].includes(k)) LM.MAP_MODES[mode].push(k); };
   add('dodge',['bakery']);
   add('trash', ['scrapyard','crusher']);
-  add('ph', ['school']); add('mur', ['mall', 'school']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship']);
+  add('ph', ['school']); add('mur', ['mall', 'school']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship', 'depot', 'castle']);
   LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { gwbeach:'Classic Beach', gwredux:'Beach Redux', gwwest:'Classic Wild West', gwcliff:'Cliffside', bakery:'Pastry Park', switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

@@ -101,25 +101,13 @@
     // ---------- fighters ----------
     addFighter(f) {
       const g = new T.Group(); g.name = 'fighter_' + f.id;
-      const col = new T.Color(f.color), dark = col.clone().multiplyScalar(.62);
-      const body = new T.MeshStandardMaterial({ color: col, roughness: .7 }), limb = new T.MeshStandardMaterial({ color: dark, roughness: .75 });
-      const parts = B.PARTS.map((p, i) => {
-        const o = new T.Group(); o.matrixAutoUpdate = false; o.name = p.name;
-        const geo = p.shape[0] === 'ball' ? new T.SphereGeometry(p.shape[1], 18, 12) : capsule(p.shape[1], p.shape[2]);
-        const mesh = new T.Mesh(geo, i < 3 ? body : limb);
-        mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.graybox = true;
-        o.add(mesh); g.add(o);
-        return o;
-      });
-      // eyes on the front of the head, and dizzy stars for knockouts
-      const head = parts[2], eyeM = new T.MeshBasicMaterial({ color: '#111' }), eyes = new T.Group();
-      for (const x of [-.075, .075]) { const e = new T.Mesh(new T.SphereGeometry(.035, 8, 6), eyeM); e.position.set(x, .04, .175); e.scale.set(1, 1.4, .6); eyes.add(e); }
-      eyes.userData.graybox = true; head.add(eyes);
+      const look = B.look(f), parts = look.parts;
+      parts.forEach((o, i) => { o.matrixAutoUpdate = false; o.name = B.PART_NAMES[i]; g.add(o); });
       const stars = new T.Group(), starM = new T.MeshBasicMaterial({ color: '#ffd23f' });
-      for (let k = 0; k < 4; k++) { const s = new T.Mesh(new T.OctahedronGeometry(.06), starM); s.userData.a = k / 4 * Math.PI * 2; stars.add(s); }
+      for (let k = 0; k < 5; k++) { const s = new T.Mesh(new T.OctahedronGeometry(.055), starM); s.userData.a = k / 5 * Math.PI * 2; stars.add(s); }
       stars.visible = false; g.add(stars);
       this.scene.add(g);
-      const fv = { f, g, parts, eyes, stars, body, limb, model: null, hat: f.hat || '' };
+      const fv = { f, g, parts, eyes: look.eyes, out: look.out, stars, model: null, hat: f.hat || '' };
       this.fv.set(f, fv);
       if (this.model) this.mountModel(fv);
       return fv;
@@ -142,7 +130,10 @@
           o.updateMatrix(); o.matrixWorldNeedsUpdate = true;
         });
         const ko = f.s.ko > 0;
-        fv.eyes.visible = !ko && this.showGraybox && !fv.model;
+        // they blink now and then, and get crosses for eyes when knocked out
+        const face = this.showGraybox && !fv.model, wink = (t * .31 + f.id.length * .37 + f.id.charCodeAt(1) * .13) % 1 < .025;
+        fv.eyes.visible = !ko && face; fv.eyes.scale.y = wink ? .12 : 1;
+        fv.out.visible = ko && face;
         fv.stars.visible = ko;
         if (ko) {
           const h = fv.parts[2].position;

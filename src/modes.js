@@ -20,7 +20,7 @@
   const mapsFor = (mode) => (LM.MAP_MODES && LM.MAP_MODES[mode]) || [MODES[mode].map];
   H.mapsFor = mapsFor;
   H.MODES = MODES;
-  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' ||
+  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' || mode==='brawl' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
   const CFG = { trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
@@ -155,7 +155,7 @@
   };
   H.toLobby = function (hs) {
     delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
-    delete hs.pies; delete hs.gw;
+    delete hs.pies; delete hs.gw; delete hs.ws; delete hs.wb;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
     hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;

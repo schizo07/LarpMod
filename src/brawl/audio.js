@@ -14,6 +14,7 @@
       const A = B.ASSETS, S = LM.sfx;
       if (!S || !S.define) return;
       for (const e of A.sfx) S.define(e.id, { files: [], fallback: e.fallback, gain: e.gain, jitter: .1, range: e.range, cooldown: e.cooldown, bus: e.bus, spatial: e.bus !== 'ui' });
+      if (opt.probe === false) return;
       // look for the real files: .ogg first, then .wav
       watcher = new B.Watcher(opt.poll === false ? 0 : A.pollMs);
       for (const e of A.sfx) A.sfxExt.forEach((ext, k) => {

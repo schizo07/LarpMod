@@ -23,7 +23,7 @@ win.window=win;
 const context=vm.createContext(win);
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
 const loaded=new Set();
-for(const [,file] of html.matchAll(/<script src="(src\/[\w-]+\.js)/g)){
+for(const [,file] of html.matchAll(/<script src="(src\/[\w\/-]+\.js)/g)){
   assert(!loaded.has(file),'duplicate script '+file); loaded.add(file);
   let src=fs.readFileSync(require.resolve('../'+file),'utf8');
   if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
@@ -32,7 +32,7 @@ for(const [,file] of html.matchAll(/<script src="(src\/[\w-]+\.js)/g)){
 const {test,G,H,E,IN,sfx}=win.LM;
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow','brawl'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep(); H.start(G.hs,G.ros); test.netStep();
   test.frame(t+=50);

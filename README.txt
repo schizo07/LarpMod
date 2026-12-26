@@ -37,7 +37,7 @@ GitHub Pages and multiplayer
   share its code. Without a reachable server, chat and multiplayer only
   connect tabs in the same browser on the same site.
 
-Wobble Brawl sandbox (in development)
+Wobble Brawl sandbox (for tuning the physics)
 - With the server running, open http://localhost:8080/dev/brawl-tuner/ to try the physics brawler
   against three bots, with live tuning sliders. It needs internet the first time to load the
   physics engine from cdn.jsdelivr.net.
@@ -45,7 +45,8 @@ Wobble Brawl sandbox (in development)
   without a restart. See HANDOFF.md.
 
 Notes
-- The 3D library loads from cdnjs.cloudflare.com, so players need internet access.
+- The 3D library loads from cdnjs.cloudflare.com, so players need internet access. Wobble Brawl also
+  loads its physics engine from cdn.jsdelivr.net.
 - Opening index.html straight from the folder works for practice with bots, with sound.
   Use the server to play with friends.
 - Up to 64 players can connect at once (MAX_PEERS=100 node server.js to change it).

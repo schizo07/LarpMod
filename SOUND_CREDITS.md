@@ -93,8 +93,18 @@ The project owner supplied this pack as "CTX AUDIO". It came without a license o
 | `can_open` | `Madness-related/Old official/SodaCan.wav` |
 | `cork_pop` | `Madness-related/New Official/EXPERIMENT II/grenade_pop.wav` |
 | `party_pop` | `Madness-related/Old official/grenadelaunch.wav`<br>`Madness-related/New Official/EXPERIMENT II/grenade_pop.wav`<br>`Madness-related/Old official/Cloth Rip.wav`<br>`Scrapbook!/Debris & Earthies/Crumblelight.wav` |
+| `brawl_bop` | `Madness-related/Old official/Impact - PunchReg1.wav`<br>`Madness-related/Old official/Impact - PunchReg2.wav`<br>`Madness-related/Old official/Impact - PunchReg3.wav` |
+| `brawl_wallop` | `Madness-related/New Official/MC12/Combat_Punch_1.wav`<br>`Madness-related/New Official/MC12/Combat_Punch_2.wav`<br>`Madness-related/Old official/Impact - Punch10.wav` |
+| `brawl_bonk` | `Madness-related/Old official/Impact - Punch11.wav`<br>`Madness-related/Old official/Metal Clunk 1.wav` |
+| `brawl_tumble` | `Madness-related/Old official/bodyfall01.wav`<br>`Madness-related/Old official/bodyfall02.wav` |
+| `brawl_clutch` | `Scrapbook!/Movement/foley1.wav`<br>`Scrapbook!/Movement/foley2.wav`<br>`Scrapbook!/Movement/foley4.wav` |
+| `brawl_bell` | `Madness-related/New Official/Deadjeb/wildflower_bell.wav` |
+| `brawl_cable` | `Madness-related/Old official/Whip Crack 01.wav`<br>`Madness-related/Old official/Whip Crack 02.wav`<br>`Madness-related/Old official/Metal Clunk 1.wav`<br>`Madness-related/New Official/Deadmos Series Redub/Chain_Crash.wav` |
+| `brawl_bite` | `Madness-related/New Official/MC9.5/Saw-Clip.wav`<br>`Madness-related/Old official/Cloth Rip.wav`<br>`Scrapbook!/Debris & Earthies/Crumblelight.wav`<br>`Madness-related/Old official/bodyfall02.wav` |
+| `brawl_drop` | `Madness-related/Old official/Misc. - Swoosh1.wav`<br>`Madness-related/Old official/bodyfall02.wav` |
+| `brawl_rollers` | `Madness-related/New Official/MC9.5/Saw-Idle.wav`<br>`Madness-related/New Official/EXPERIMENT/chainreelloop.wav` |
 
-`seen` and the `gen_` clips are built by `tools/generator-audio.py`. The `snow_`, drink and party popper clips are built by `tools/snow-audio.py`. They are layered only from the recordings listed above, which were trimmed, filtered, faded, level matched and in places slowed down.
+`seen` and the `gen_` clips are built by `tools/generator-audio.py`. The `snow_`, drink and party popper clips are built by `tools/snow-audio.py`, and the `brawl_` clips by `tools/brawl-audio.py`. They are layered only from the recordings listed above, which were trimmed, filtered, faded, level matched and in places slowed down.
 
 ## Taunts
 

@@ -14,7 +14,7 @@
     ['headbuttImpulse', 'Headbutt impulse', 0, 40, .5, 'N·s on the head'],
     ['dropkickImpulse', 'Dropkick impulse', 0, 40, .5, 'N·s on each foot'],
     ['grabBreakForce', 'Grab break force', 200, 5000, 50, 'N; a hand holding harder than this lets go'],
-    ['liftBoostForce', 'Lift boost force', 0, 2500, 25, 'N of extra upward pull when lifting with both hands'],
+    ['liftBoostForce', 'Lift boost force', 0, 2500, 25, 'N used to carry someone overhead with both hands'],
     ['koThreshold', 'Knockout impact threshold', 500, 8000, 50, 'N of head or torso impact before falls and slams cost stability'],
     ['koBaseDuration', 'First knockout length', .5, 7, .1, 's; each later knockout adds 1.5 s, up to 7 s'],
     ['limbKp', 'Limb strength', 0, 500, 5, 'Arm and leg pose stiffness'],

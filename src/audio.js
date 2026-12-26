@@ -107,6 +107,16 @@
     ['snow_hit', 'ctx', 'snow_hit1 snow_hit2 snow_hit3', 0.72, 0.06, 1, 45, 25, 'sfx'],
     ['snow_smash', 'ctx', 'snow_smash1 snow_smash2 snow_smash3', 0.92, 0.05, 1, 60, 25, 'sfx'],
     ['snow_splat', 'ctx', 'snow_splat1 snow_splat2 snow_splat3', 0.5, 0.1, 1, 35, 30, 'sfx'],
+    ['brawl_bop', 'ctx', 'brawl_bop1 brawl_bop2 brawl_bop3', 0.5, 0.1, 1, 30, 40, 'sfx'],   // stand-ins for the cues in brawl/BrawlAssetManifest.js
+    ['brawl_wallop', 'ctx', 'brawl_wallop1 brawl_wallop2', 0.8, 0.08, 1, 40, 60, 'sfx'],
+    ['brawl_bonk', 'ctx', 'brawl_bonk1', 0.7, 0.08, 1, 40, 120, 'sfx'],
+    ['brawl_tumble', 'ctx', 'brawl_tumble1 brawl_tumble2 brawl_tumble3', 0.6, 0.1, 1, 40, 90, 'sfx'],
+    ['brawl_clutch', 'ctx', 'brawl_clutch1 brawl_clutch2 brawl_clutch3', 0.5, 0.1, 1, 20, 80, 'sfx'],
+    ['brawl_bell', 'ctx', 'brawl_bell1', 0.45, 0.03, 0, 60, 400, 'ui'],
+    ['brawl_cable', 'ctx', 'brawl_cable1 brawl_cable2', 0.85, 0.06, 1, 70, 150, 'sfx'],
+    ['brawl_bite', 'ctx', 'brawl_bite1', 0.75, 0.06, 1, 45, 900, 'sfx'],
+    ['brawl_drop', 'ctx', 'brawl_drop1', 0.6, 0.06, 1, 80, 300, 'sfx'],
+    ['brawl_rollers', 'ctx', 'brawl_rollers1', 0.5, 0, 1, 32, 0, 'sfx'],
   ];
   TAUNTS.forEach((t, i) => ROWS.push(['taunt' + i, 'taunts', t[0], .5, 0, 1, 160, 250, 'taunts']));
   const MANIFEST = ROWS.map(([id,pack,names,gain,jitter,spatial,maxDistance,cooldownMs,bus]) => ({
@@ -550,7 +560,7 @@
   const places = {
     house:'garden', school:'garden', manor:'pines', camp:'pines', farm:'pines',
     shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
-    depot:'boiler', lava:'boiler', mall:'boiler', office:'street', plaza:'street'
+    depot:'boiler', lava:'boiler', gondola:'draft', grinder:'boiler', ring:'draft', mall:'boiler', office:'street', plaza:'street'
   };
   // Pack, filename, gain, minimum and maximum silence in seconds.
   const environments = {
