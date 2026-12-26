@@ -287,6 +287,21 @@
         this.batches.set(key,batch=new Batch(style,this.close));
         batch.far=this.far;
       }
+      if(this.visibility && !this.close && (!rect || style==='botany')) {
+        // Record whole pieces before merging. Never split a face or a prop
+        // across visibility cells, even where it spans a cell boundary.
+        const key=Math.floor(v[12]/7)+'/'+Math.floor(v[13]/4)+'/'+Math.floor(v[14]/7);
+        const cells=batch.cells||(batch.cells=new Map());
+        let runs=cells.get(key);
+        if(!runs)cells.set(key,runs=[]);
+        const start=batch.indices.length,vert=batch.p.length/3;
+        const end=start+(g.index?.count??g.attributes.position.count),to=vert+g.attributes.position.count;
+        const n=runs.length;
+        if(n&&runs[n-3]===start){
+          runs[n-3]=end;
+          runs[n-1]=to;
+        }else runs.push(start,end,vert,to);
+      }
       batch.add(g,world,color,rect,taper);
     }
     box(x,y,z,w,h,d,c,style,rx=0,ry=0,rz=0) {
@@ -403,14 +418,16 @@
           o.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,
             side:T.DoubleSide, map:o.material.map, alphaTest:.72});
         }
+        if(b.cells)this.visibility.batch(o,b.cells);
         root.add(o);
         if (b.detail) details.push(o);
       }
       if (this.glints.length) root.add(glows(this.glints,this.theme.fog));
       this.batches.clear();
       const maxDistance = E.high?36:18;
-      const movers = this.movers;
+      const movers = this.movers, visible=this.visibility?.finish();
       return (camera,t) => {
+        if(visible)visible(camera);
         for (const o of details) {
           const sphere = o.geometry.boundingSphere;
           o.visible = sphere.center.distanceToSquared(camera.position) < (maxDistance+sphere.radius)**2;
@@ -467,7 +484,9 @@
     // the warmth of the fixtures without washing out the indoor paint.
     if(!E.high && def.lights?.length && !th.night) th.sun=[th.sun[0],th.sun[1]*.59,th.sun[2]];
     const kit = new SetBuilder(name,def,th);
+    if(Art.visibility && def.props.length>=32)kit.visibility=Art.visibility(def,th);
     return {
+      visibility:kit.visibility,
       theme:th, sky:plan.sky && panorama(plan.sky), pit:plan.pit,
       panel(bx,kind) {
         for (const fn of Art.surfaces) {

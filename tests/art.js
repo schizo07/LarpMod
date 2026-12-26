@@ -42,6 +42,44 @@ function check(mesh) {
 const {Art,MAP_MODES}=window.LM;
 const rotation=new Set(Object.values(MAP_MODES).flat());
 assert.equal(rotation.size,36);
+// Repeated furnishings use one packed transform list per model. A wall
+// can hide the whole box, but cannot drop a partly visible chair at an edge.
+{
+  const quality=E.high;
+  E.high=false;
+  const theme={sun:[0xffffff,1,[1,3,1]]};
+  const pass=Art.visibility({boxes:[]},theme);
+  pass.wall([-1.9,-2,-5.1],[1.9,2,-4.9]);
+  const geo=new T.BoxGeometry(1,1,1),mat=new T.MeshBasicMaterial();
+  const items=[[0,-10],[3.69,-10],[0,-3],[0,5]].map(([x,z])=>{
+    const o=new T.Mesh(geo,mat);o.position.set(x,0,z);o.updateMatrixWorld();return o;
+  });
+  const copies=[0,1].map(()=>{
+    const o=new T.InstancedMesh(geo,mat,items.length);
+    items.forEach((item,i)=>o.setMatrixAt(i,item.matrix));return o;
+  });
+  pass.instances(copies,items);
+  const c=new T.PerspectiveCamera(68,1,.1,100),update=pass.finish();
+  const checkCopies=ids=>{
+    update(c);
+    for(const o of copies){
+      assert.equal(o.count,ids.length);
+      assert.equal(o.visible,!!ids.length);
+      ids.forEach((id,i)=>{
+        const m=new T.Matrix4();o.getMatrixAt(i,m);
+        assert(m.elements.every((v,j)=>Math.abs(v-items[id].matrix.elements[j])<1e-5));
+      });
+    }
+  };
+  checkCopies([1,2]);
+  c.rotation.y=Math.PI;checkCopies([3]);
+  c.rotation.y=Math.PI/2;checkCopies([]);
+  c.rotation.y=0;checkCopies([1,2]);
+  c.position.z=-6;checkCopies([0]);
+  E.high=quality;
+  for(const o of copies)o.dispose();
+  geo.dispose();mat.dispose();
+}
 for(const key of Object.keys(MAPS)) {
   const w=E.loadMap(key);
   w.animateSet(E.camera,17.5);

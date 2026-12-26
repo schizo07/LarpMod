@@ -63,7 +63,7 @@
     g.userData={type,...tag};
     return g;
   };
-  Art.instanceProps=w=>{
+  Art.instanceProps=(w,visibility)=>{
     const types=new Map();
     for(const {type,mesh} of w.props){
       if(!types.has(type))types.set(type,[]);
@@ -74,6 +74,7 @@
       if(items.length<2)continue;
       // Keep individually tagged targets in world space for the raycaster.
       // Instances are opaque and all transforms are rigid and map-local.
+      const meshes=[];
       for(const g of items) g.visible=false;
       for(const src of items[0].children){
         if(!src.userData.renderOnly)continue;
@@ -81,8 +82,9 @@
         o.name='Instances / '+type;
         o.castShadow=src.castShadow;o.receiveShadow=src.receiveShadow;
         items.forEach((g,i)=>o.setMatrixAt(i,g.matrix));
-        w.root.add(o);
+        w.root.add(o);meshes.push(o);
       }
+      visibility?.instances(meshes,items);
     }
   };
 

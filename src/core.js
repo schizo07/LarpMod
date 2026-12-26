@@ -725,6 +725,7 @@
       g.userData.panel = true;
       const finish = set ? set.panel(v.bx,v.kind) : [v.color,v.kind];
       // Keep the original ray surface when a stock shape gets a fitted shell.
+      if (finish && !v.bx[7]) set?.visibility?.wall(a,c);
       if (finish) add(g, finish[0], finish[1], v.kind);
       else add(g, 0, 'proxy', v.kind);
     }
@@ -866,7 +867,7 @@
         if (!c.userData.renderOnly) { W.propMeshes.push(c); W.solid.push(c); }
       });
     });
-    LM.Art?.instanceProps?.(W);
+    LM.Art?.instanceProps?.(W,set?.visibility);
     for (const [x,z,,,team] of def.pieTables || []) {
       const stall=pieStall(team);
       stall.position.set(x,0,z); stall.rotation.y=z>0?0:Math.PI;
