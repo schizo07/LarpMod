@@ -80,6 +80,13 @@ kbd{border:1px solid #4a545e;border-bottom-width:2px;border-radius:3px;padding:0
 #repair header{display:flex;justify-content:space-between;font-size:14px;text-transform:uppercase}
 #repair b{color:#ffcd62}
 #repairTrack{position:relative;margin-top:9px;height:18px;background:repeating-linear-gradient(90deg,#38403e 0 1px,#232a29 1px 5%)}
+#repair.idle #repairZone,#repair.idle #needle{opacity:0}
+.pin{position:absolute;left:0;top:0;display:grid;justify-items:center;padding:2px 7px 3px;background:#121714cc;border-bottom:3px solid #ff9d27;font-size:12px;line-height:1.15;white-space:nowrap;pointer-events:none}
+.pin b{color:#ffcd62;letter-spacing:.04em}
+.pin.done{border-color:#3ec989;opacity:.72}
+.pin.done b{color:#7df0b4}
+.pin.exit{border-color:#65caff}
+.pin.exit b{color:#a9e0ff}
 #repairZone{position:absolute;height:100%;background:#3ec989;border-inline:2px solid #bfffe3;transform:translateX(-50%)}
 #repairZone i{display:block;height:100%;margin:auto;background:#ffcd46}
 #needle{position:absolute;top:-4px;bottom:-4px;width:4px;transform:translateX(-50%);background:white;box-shadow:0 0 0 1px black}
@@ -198,7 +205,7 @@ td.n{text-align:right;font:700 16px var(--f-mono);color:var(--acc)}
 .tb.main{width:92px;height:92px;font-size:17px;background:rgba(255,176,0,.26);border-color:rgba(255,176,0,.8);grid-row:span 2}
 .tb.on{background:rgba(255,176,0,.85);border-color:var(--acc);color:var(--accd);text-shadow:none}
 .tb:disabled,.tb.unavailable{opacity:.45}
-.tb.bomb-throw,.tb.knife-throw{border:2px solid var(--acc);background:rgba(58,40,10,.88);line-height:1.15}
+.tb.bomb-throw,.tb.knife-throw,.tb.take-pie{border:2px solid var(--acc);background:rgba(58,40,10,.88);line-height:1.15}
 .tb.bomb-throw{padding:6px;font-size:16px}
 .tb.bomb-throw.charging{background:radial-gradient(circle closest-side,#252016 86%,transparent 88%),conic-gradient(var(--acc) var(--power),#51442b 0)}
 .tb.knife-throw{font-size:13px;letter-spacing:.02em}
@@ -237,15 +244,48 @@ body.touch #hint{max-width:min(68vw,370px);white-space:normal;text-align:center;
 #lobby .card,.over .card{box-shadow:5px 5px #090a09}
 @media(max-width:980px){#home .wrap{width:440px}}
 @media(max-width:720px){#home .wrap{width:100%;margin-top:clamp(145px,32vh,330px);min-height:auto;border:0;padding:18px;gap:13px}#home h1{margin-top:-50px;-webkit-text-stroke:2px #171916;paint-order:stroke fill}#home .btn{padding:8px}#pitch{min-height:0}.cut{gap:6px;padding:12px 8px}}
-#top,#stats,#ammo,#feed div{border-radius:0;background:rgba(19,21,17,.87);border-color:#f7edca35}
-#top .tm{background:var(--acc);color:#161710;text-shadow:none}
-#stats{border-left:4px solid var(--acc)}
+#top,#stats,#ammo,#feed div,#hint{
+  border-radius:0;background:linear-gradient(110deg,rgba(16,21,31,.94),rgba(23,24,34,.83));
+  border-color:#fcf6df30;box-shadow:0 2px 0 #10131bb3,inset 0 1px #ffffff0e;text-shadow:none
+}
+#top{padding-block:0;border-bottom:2px solid #ffc543}
+#top .tm{background:#121722;color:#fffefa;font-weight:800;text-shadow:none;padding-block:5px;font-variant-numeric:tabular-nums}
+#stats{border-left:4px solid #37d9c4}
+#ammo{border-right:4px solid #ffc543}
+#stats .stat b,#ammo b{color:#fffefa}
+#ammo span,#ammo em{color:#ffd170}
+#stats .bar{height:8px;background:#525364;position:relative}
+#stats .bar:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 4px,#12182b99 4px 5px)}
+#hint{border-bottom:2px solid #37d9c4;max-width:88vw;white-space:normal;text-align:center}
+#feed div{border-right:2px solid #ffc543}
+@media(min-width:950px) and (pointer:fine){
+  #stats{left:20px;bottom:20px;min-width:228px}
+  #ammo{right:20px;bottom:20px}
+  #stats .stat b{font-size:34px}
+  #top .tm{font-size:25px}
+}
 #msg{background:none;transform:rotate(-1deg);pointer-events:none}
 #msg::before,#msg::after{display:none}
 #msg .big{width:fit-content;padding:5px 16px;color:#171916;background:#ffca39;box-shadow:5px 5px #ae381e;letter-spacing:.015em;font-weight:800;font-style:italic;text-shadow:none}
 #msg .sub{width:fit-content;background:#171916;color:#fff1cf;padding:4px 12px}
 #tb-duck{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + 181px);bottom:max(14px,env(safe-area-inset-bottom));width:57px;height:57px;font-size:12px}
+#tb-v{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + 181px);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 69px);width:57px;height:57px;font-size:12px}
+@media(max-width:520px){#tb-v{right:calc(max(14px,env(safe-area-inset-right)) + 69px);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 225px)}}
 @media(max-width:520px){#tb-duck{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 225px)}}
+#taunts{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;width:min(520px,96vw,94vh);height:min(520px,96vw,94vh);touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:none;filter:drop-shadow(0 4px 10px #0009)}
+#taunts svg{display:block;width:100%;height:100%;overflow:visible}
+#taunts .tw{pointer-events:auto;cursor:pointer}
+#taunts .tw path,#taunts .tw circle{fill:#171916eb;stroke:#fff1cf40;stroke-width:1}
+#taunts .tw:nth-child(even) path{fill:#23271feb}
+#taunts text{fill:#fff1cf;text-anchor:middle;font:700 14.5px var(--f-cond);letter-spacing:.01em}
+#taunts .tw.on path{fill:#ffca39;stroke:#fff1cf}
+#taunts .tw.on:not(.mid) text{fill:#171916}
+#taunts .mid circle{fill:#171916f5;stroke:#ffca39;stroke-width:2}
+#taunts .mid.on circle{stroke-width:4}
+#taunts #tw-name{font-size:18px;font-weight:800;fill:#ffca39}
+#taunts #tw-note{font-size:13px;font-weight:600}
+#taunts #tw-dot{fill:#fff;stroke:#171916;stroke-width:2;pointer-events:none}
+#taunts.wait .tw:not(.mid){opacity:.6}
 #reconnecting{position:fixed;top:12%;left:50%;transform:translateX(-50%);z-index:999;padding:8px 14px;background:#171916;color:#fff0c8;border-bottom:3px solid var(--acc);pointer-events:none;text-align:center}
 @media(max-width:720px){
   #home .wrap{margin-top:clamp(68px,14vh,122px);padding:14px;gap:10px;border:0}
@@ -279,6 +319,16 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 #joy.fast{border:2px solid var(--acc);background:#ffb00029}
 #joy.fast #knob{background:var(--acc)}
 #joy.fast:before{content:'SPRINT';position:absolute;bottom:100%;width:100%;text-align:center;color:var(--acc);font:800 15px var(--f-cond);text-shadow:1px 1px #111}
+#gwpanel{position:absolute;left:12px;top:calc(max(8px,env(safe-area-inset-top)) + 50px);width:min(270px,44vw);display:grid;gap:3px;padding:8px 10px;background:rgba(19,21,17,.87);border:1px solid #f7edca35;border-left:4px solid #e9edf0;font:600 14px/1.25 var(--f-cond);letter-spacing:.03em}
+#gwpanel>b{font-size:18px;text-transform:uppercase}
+#gwpanel p{margin:2px 0;color:var(--mut)}
+#gwpanel button{pointer-events:auto;display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border:0;background:none;text-align:left;font:inherit}
+#gwpanel button em{font-style:normal;color:var(--mut);white-space:nowrap}
+#gwpanel button.on{background:#f5f7ff24}#gwpanel button.on em{color:var(--acc)}
+#gwpanel button.done{opacity:.5;text-decoration:line-through}
+.gwbar{position:relative;height:20px;background:#0009}.gwbar i{position:absolute;inset:0 auto 0 0;background:#3e8f62}.gwbar span{position:relative;display:block;text-align:center;line-height:20px;color:#fff}
+#gwdark{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(circle,rgba(0,0,6,.35) 0,rgba(0,0,6,.97) 46%)}
+@media(max-width:560px),(max-height:480px){#gwpanel{font-size:12px;padding:5px 7px;width:min(210px,46vw)}#gwpanel>b{font-size:14px}}
 </style>
 </head>
 <body>
@@ -308,6 +358,7 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 
 <div id="touch" class="hide"><div id="joy" class="hide"><div id="knob"></div></div>
   <button class="tb hide" id="tb-duck" data-t="duck">Crouch</button>
+  <button class="tb hide" id="tb-v" data-t="v" aria-label="Switch between first and third person">3rd</button>
   <div id="tbtns">
     <button class="tb" id="tb-b" data-t="b">Taunt</button>
     <button class="tb main" id="tb-a" data-t="a">Shoot</button>
@@ -335,6 +386,7 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
   <div id="spec" class="hide"></div>
   <div id="rot" class="hide">Turn your phone sideways for a wider view</div>
 </div>
+<div id="taunts" class="hide" role="group" aria-label="Taunt wheel"></div>
 <div id="vig"></div>
 <div id="flash"></div>
 <div id="blind" class="hide"><div><div class="big" id="blindt">Get ready</div><div id="blinds" style="font-size:18px;margin-top:8px"></div></div></div>
@@ -354,11 +406,15 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="src/maps.js"></script>
 <script src="src/maps2.js"></script>
-<script src="src/audio.js?bank=kenney1"></script>
+<script src="src/maps3.js"></script>
+<script src="src/audio.js?bank=d4109f0ce3"></script>
 <script src="src/net.js"></script>
 <script src="src/core.js"></script>
 <script src="src/effects.js"></script>
 <script src="src/ragdoll.js"></script>
+<script src="src/prophunt.js"></script>
+<script src="src/guesswho.js"></script>
+<script src="src/guesswho-ui.js"></script>
 <script src="src/modes.js"></script>
 <script src="src/ui.js"></script>
 </body>

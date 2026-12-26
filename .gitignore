@@ -28,3 +28,6 @@ _site/
 .jekyll-cache/
 .vercel/
 .netlify/
+
+# Python
+__pycache__/

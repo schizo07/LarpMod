@@ -39,7 +39,28 @@ GitHub Pages and multiplayer
 
 Notes
 - The 3D library loads from cdnjs.cloudflare.com, so players need internet access.
-- Opening index.html straight from the folder (file://) won't load the sounds. Always use the server.
+- Opening index.html straight from the folder works for practice with bots, with sound.
+  Use the server to play with friends.
 - Up to 64 players can connect at once (MAX_PEERS=100 node server.js to change it).
 
 Audio uses Kenney and SoundBible clips. The browser must support Ogg Vorbis in Web Audio. See SOUND_CREDITS.md for credits and licenses.
+
+Optional room moderation
+------------------------
+
+Set LM_VERIFY_CODES on the server to a comma-separated list of individual
+random codes, each at least 16 characters long. Leave it unset to disable
+votekicks. Use a private environment variable and HTTPS for public hosting.
+Do not put codes in this folder or in chat. Give a separate code privately
+to each player allowed to initiate votes.
+
+In a multiplayer game, open the menu and choose Vote to remove a player.
+Verification lasts for this connection. Other players may vote without a
+code. A vote needs at least three browser sessions and a majority of the
+eligible sessions other than the target. The vote lasts 30 seconds.
+New arrivals get one minute of protection unless the host reports a kill.
+Cooldowns are one minute per room and two minutes per initiator. Removal
+lasts five minutes in that room. The server stores ballots in memory and
+recognizes guests by a session cookie. Clearing cookies or using a different
+browser can bypass a guest removal. These are private room controls, not
+persistent account bans.

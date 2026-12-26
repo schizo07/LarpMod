@@ -24,22 +24,26 @@
   const MODE_INFO = {
     ph: {
       blurb: 'Be a chair. Be a lamp. Be anywhere but in the crosshairs. Hunters lose health for shooting real furniture.',
-      how: ['<b>Props:</b> look at an object and tap <b>Disguise</b> (or press <kbd>E</kbd>) to become it. <b>Lock</b> (<kbd>R</kbd>) stops you turning. <b>Taunt</b> (<kbd>F</kbd>) plays a silly sound (once every 4 seconds), and quiet props taunt on their own every 45 seconds. You can change shape once every 2 seconds.',
-        '<b>Hunters:</b> you are blind while the props hide. Then hold <b>Shoot</b> (click). Every shot into real furniture hurts you: 6 health with the rifle, 5 a bullet with the SMG, 10 a blast with the shotgun. Finding a prop gives 25 back.',
+      how: ['<b>Props:</b> look at an object and tap <b>Disguise</b> (or press <kbd>E</kbd>) to become it. <b>Lock</b> (<kbd>R</kbd>) stops you turning. <b>Taunt</b> makes a silly noise that gives hunters a clue. On a computer, hold <kbd>G</kbd>, point at a sound on the wheel and let go. You can also tap <kbd>G</kbd> and click one. <kbd>F</kbd> plays a random one. On a phone, tap Taunt, then a sound. You can taunt every 4 seconds, and quiet props taunt on their own every 45 seconds. You can change shape once every 2 seconds.',
+        '<b>Hunters:</b> you are blind while the props hide. Then click or tap <b>Shoot</b> for one shot, or hold it to keep firing the rifle or SMG. Every shot into real furniture costs health: 6 health with the rifle, 5 a bullet with the SMG, 10 a blast with the shotgun. Finding a prop gives 25 back.',
         'Teams swap every round. Props win if anyone is still hiding when time runs out.'],
     },
     bomb: {
       blurb: 'One live bomb. Tag a friend or wind up a throw. Get clear before the fuse runs out.',
       how: ['If you have the bomb, run at someone and tap <b>Pass</b> (or click) when you are close.',
-        'Hold <b>Throw</b>, aim at chest height and release. Tilt up to lob over cover. Hold R or Recall to recover a miss. On desktop, hold and release the mouse button away from a pass target.',
+        'To throw, hold <b>Throw</b> (or click away from a pass target), aim near someone and release. The arc turns green when it has locked on, and it leads runners for you. Tilt well up to lob freely over cover.',
+        'Missed? <b>Right click</b> or tap <b>Recall</b> and the bomb is back in your hands at once.',
+        'Press <kbd>V</kbd> or tap <b>3rd</b> to switch between first and third person.',
         'The bomb carrier runs a little faster. You cannot pass it straight back to whoever just gave it to you. When the bomb blows, its holder is out and a new bomb appears.',
-        'Everyone else: keep your distance and use the crates and the stage to dodge.'],
+        'Everyone else: loop the ground lane, cut through the open middle, or take the stairs and hop between roofs to shake off a chaser. You can drop back down anywhere.'],
     },
     slash: {
-      blurb: 'Repair the power stations, rescue downed teammates and escape through either gate before the Slasher catches you.',
-      how: ['Everyone draws a random power each round. Press Q or tap its name to activate it.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E to start. Press again when the needle crosses green. Gold gives bonus progress. Missing makes noise and costs progress. Work together or step away to flee.',
-        '<b>Survive</b> — Sprint with Shift and switch your light with F. The first hit gives a short escape burst. The next knocks you down. A teammate can rescue you once in 4 seconds before you bleed out.',
-        '<b>Slasher</b> — Patrol the generators and strike at close range. Stop everyone from escaping before time runs out.'],
+      blurb: 'Restore the generators to power the exits, then open a gate and get out before the Slasher catches you.',
+      how: ['Everyone draws a random power each round. Press Q or tap its name to activate it.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E to start charging. When the needle appears, press again as it crosses green. Gold gives a bonus. Missing makes noise and costs charge. More hands charge faster.',
+        '<b>Exits</b> — Generators only power the gates. Markers then show both exits. Hold your ground at one for 12 seconds to open it.',
+        '<b>Escape a chase</b> — Press Space or E at a yellow sill to vault it. Drop a pallet on the Slasher to stun them. They must break it to follow. Shine your torch in their face for about a second to blind them.',
+        '<b>Survive</b> — Sprint with Shift and switch your torch with F. The first hit gives a short escape burst. The next knocks you down. A teammate can rescue you once in 4 seconds before you bleed out.',
+        '<b>Slasher</b> — Markers show every generator, its charge and any powered gate. Strike at close range. Space climbs windows slowly and breaks pallets. Look away from torches. Stop everyone from escaping before time runs out.'],
     },
     mur: {
       blurb: 'One knife, one revolver and a room full of alibis. Collect seven clues to arm yourself.',
@@ -51,7 +55,7 @@
       blurb: 'Race through the traps or be the one who springs them. First runner through gets to pick the finale.',
       how: ['<b>Runners:</b> wait for Go, then jump the gaps (<kbd>Space</kbd>, hold it to bunny hop and strafe in the air), cross the stones, pick a lane on split bridges and reach the end room. Watch the buttons: green is ready, yellow is going off, red is used.',
         '<b>Death:</b> walk along your corridor and tap <b>Trap</b> (<kbd>E</kbd>) at a window to set off the trap below. Every trap works once a round.',
-        'The first runner into the end room picks the finale (<kbd>1</kbd>-<kbd>4</kbd>): Freerun (survive 20 seconds), or a Knife, Pistol or Brawl duel with Death in the arena. The duel winner\'s side wins the round.'],
+        'The first runner into the end room picks the finale (<kbd>1</kbd>-<kbd>4</kbd>): Freerun (survive 20 seconds), or a Knife, Pistol or Brawl duel with Death in the arena. The pistol holds one shot, kills in one hit and takes 3 seconds to reload. The duel winner\'s side wins the round.'],
     },
     ttt: {
       blurb: 'Trouble in Terrorist Town. Everyone has a gun. Only the traitors know who to trust.',
@@ -61,9 +65,9 @@
         '<b>Equipment:</b> F cycles items, Q buys for one credit. On touch use Next and Buy. Armor cuts bullet damage, radar tracks the closest non-ally, medkits heal 50. A knife replaces your next close attack.'],
     },
     dodge: {
-      blurb: 'Red versus Blue. Dodge cream pies or catch one to knock out the thrower.',
-      how: ['Stay on your half. Click or tap Throw to send a pie across the stripe. Aim ahead of moving players. Each pie takes 1.15 seconds to reload.',
-        'Press F or tap Catch just before impact. A catch knocks out the thrower and reloads your pie. Miss and your glove takes 2.5 seconds to recover.',
+      blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
+      how: ['You start empty-handed. Go to a pie table at the back of your half and press <kbd>E</kbd> or tap <b>Take pie</b>. You can carry one at a time.',
+        'Click or tap <b>Throw</b> to send it across the stripe. Aim ahead of moving players. Every throw means another trip to the table.',
         'One hit puts you out. Eliminate the other team or have more players standing when time runs out. Each knockout and team win earns a point.'],
     },
     trash: {
@@ -73,18 +77,16 @@
         'Survive the timer or exhaust the stock. The Trashman rotates each round.'],
     },
     gw: {
-      blurb: 'Hide in the crowd and finish jobs to shorten the round. Seekers get reports of suspicious activity.',
-      how: ['<b>Jobs</b> — Stand by a marker for 3 seconds. Blue jobs cut 8 seconds and report the location 10 seconds later. Red cuts 20 seconds and alerts seekers immediately.',
-        'Complete a new job every 55 seconds or your position gets reported every 20 seconds. Finish all four to stay off the radar.',
-        '<b>Hiders:</b> act like the townsfolk: walk, stop, look around, hop now and then, and <b>Sit</b> (<kbd>X</kbd>) on a bench or the floor. Sprinting is faster, but nobody in the crowd runs. Abilities: <kbd>1</kbd> Speed burst, <kbd>2</kbd> Smoke (once), <kbd>3</kbd> Disguise swap, <kbd>4</kbd> Decoy (once). On a phone, <b>Next</b> picks one and the big button uses it.',
-        '<b>Seekers:</b> you are blindfolded while the hiders blend in. Follow reports to the marked area. Townsfolk do jobs too. Tap <b>Shoot</b> (click) on anyone you suspect. Every townsperson you hit costs you 10 health and stuns you for a moment.',
-        'Hiders win if anyone is still hidden when time runs out.'],
+      blurb: 'Same faces, same clothes, one odd shirt out. Do the villagers\' jobs without being noticed.',
+      how: ['<b>Hiders:</b> you look like every villager except for your shirt. Walk to a job and press <kbd>E</kbd> or tap Use, then stand still. <kbd>Q</kbd> or Next picks which job the arrow points to. Moving cancels it. Villagers never run, so sprint with care.',
+        '<b>Refreshed</b> — All Hiders share one goal. White jobs score 1. Red jobs score 4 or 5, but reveal you for 4 seconds, lock the hideouts and set off a sabotage: a rushing crowd, a jail, a burst vault or a blackout.',
+        '<b>Deposit</b> — Each Hider gets a list. Collect one item at a time and carry it to a purple drop. A red job clears one item.',
+        '<b>Hideouts:</b> green doors lead somewhere Hunters cannot go. Inside, you can change your shirt twice a round. It takes 5.2 seconds.',
+        '<b>Hunters:</b> hold <kbd>Shift</kbd> (L2, or tap Aim) to draw your revolver. You cannot move while aiming, and everyone nearby hears it. Click, R2 or Shoot fires. Shooting a villager blinds you for 10 seconds. The third one gets you fired. Notices arrive a few seconds after a job is done.',
+        'Hunters win if time runs out or every Hider is caught. Hiders win by finishing the jobs or outlasting the Hunters. Sit out as a ghost: blue ghosts are invisible to Hunters, red ones are fired Hunters. Every round as a Hider raises your odds of hunting next.'],
     },
   };
   const CODE_NAMES = ['Alfa', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliett', 'Kilo', 'Lima'];
-  const NPC_SHIRT = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0x16a085, 0xd35400, 0x7f8c8d, 0xecf0f1, 0x34495e, 0xe84393];
-  const NPC_PANTS = [0x2d3142, 0x3b2f2f, 0x4a5568, 0x1f3a5f, 0x5c4a3a];
-  const npcLook = (sk) => ({ color: NPC_SHIRT[sk % NPC_SHIRT.length], opts: { outfit: 'npc', skin: Math.floor(sk / 12) % 6, hair: sk % 5, pants: NPC_PANTS[Math.floor(sk / 5) % NPC_PANTS.length] } });
   function codeOf(id) { const s = G.st, p = s && s.pl && s.pl[id]; return p && p.cn !== undefined ? CODE_NAMES[p.cn % CODE_NAMES.length] : plName(id); }
 
   // ---------- state ----------
@@ -92,21 +94,27 @@
     screen: 'home', net: null, netKind: 'connecting', solo: false, code: '', host: false, hj: 0, hs: null,
     st: null, stAt: 0, hostPid: '', lastHostSeen: 0, joinedAt: 0, jAt: 0, ros: new Map(),
     name: clean(store.get('lm-name') || '') || '', evSeen: -1, myRd: -1, act: { s: rid(6), n: 0, l: [] }, fxSeen: {},
-    me: { x: 0, y: 0, z: 0, vy: 0, og: true, yaw: 0, pitch: 0, m: '', r: 0, rlock: false, fl: true, ammo: 30, w: 0, ammoW: [30, 45, 6], reload: 0, cool: 0, stam: 1, sprint: false, swing: 0, tauntCd: 0, useCd: 0, stabCd: 0, hvx: 0, hvz: 0, crouch: false, bat: 1, flDead: false, sit: 0, seat: null, ab: [0, 0, 0, 0], burst: 0 },
+    me: { x: 0, y: 0, z: 0, vy: 0, og: true, yaw: 0, pitch: 0, m: '', r: 0, rlock: false, fl: true, ammo: 30, w: 0, ammoW: [30, 45, 6], reload: 0, cool: 0, stam: 1, sprint: false, swing: 0, tauntCd: 0, useCd: 0, stabCd: 0, hvx: 0, hvz: 0, crouch: false, bat: 1, flDead: false, sit: 0, seat: null },
     specMode: 0, dcam: null, feet: {}, punch: 0, punchR: 0,
     chat: { n: 0, l: [] }, chatSeen: {}, chatLog: [], chatOpen: false,
-    specIdx: 0, specId: '', lastPub: 0, msgUntil: 0, feed: [], board: false, menu: false, autoRun: store.get('lm-autoRun') !== false, sens: store.get('lm-sens') || 1, hb: 0, beep: 0,
+    specIdx: 0, specId: '', lastPub: 0, msgUntil: 0, feed: [], board: false, menu: false, autoRun: store.get('lm-autoRun') !== false, third: store.get('lm-third') === true, sens: store.get('lm-sens') || 1, hb: 0, beep: 0,
   };
 
   // ---------- input ----------
   try { G.reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
-  const IN = { keys: {}, lx: 0, ly: 0, fire: false, edge: {}, joy: null, look: null, jx: 0, jy: 0, touch: false, sprint: false, run: false };
+  const IN = { keys: {}, lx: 0, ly: 0, fire: false, edge: {}, joy: null, look: null, jx: 0, jy: 0, touch: false, run: false, tap: 0, held: 0 };
   const press = (k) => { IN.edge[k] = true; };
-  // Prop Hunt hunter weapons: damage is per pellet; hurt is what a shot into furniture costs you
+  // Triggers. One press is one shot. A gun only keeps firing once the button has been down for HOLD seconds of
+  // game time, so a slow click or a late button-up event never adds a second shot. A press shorter than a frame, or made just
+  // before the gun is ready, waits TAP_KEEP seconds (or for as long as the button is down).
+  const HOLD = .25, TAP_KEEP = .15;
+  const pullTrigger = () => { IN.fire = true; IN.tap = TAP_KEEP; IN.held = 0; press('a'); };
+  const trigger = (auto) => IN.tap > 0 || (auto && IN.fire && IN.held >= HOLD);
+  // Prop Hunt hunter weapons. The shotgun loads one shell every `shell` seconds, then takes `rack` to pump.
   const WEAPONS = [
-    { n: 'Rifle', mag: 30, cool: .12, rl: 1.6, spread: .02, pel: 1, snd: 'shot', kick: .006 },
-    { n: 'SMG', mag: 45, cool: .07, rl: 1.4, spread: .05, pel: 1, snd: 'smg', kick: .004 },
-    { n: 'Shotgun', mag: 6, cool: .85, rl: 2.4, spread: .1, pel: 8, snd: 'shotgun', kick: .045 },
+    { n: 'Rifle', mag: 30, cool: .12, rl: 1.6, rlSnd: 'reload', spread: .02, pel: 1, snd: 'shot', kick: .006 },
+    { n: 'SMG', mag: 45, cool: .07, rl: 1.4, rlSnd: 'smg_reload', spread: .05, pel: 1, snd: 'smg', kick: .004 },
+    { n: 'Shotgun', mag: 6, cool: .85, rl: 2.4, shell: .32, rack: .48, semi: true, spread: .1, pel: 8, snd: 'shotgun', kick: .045 },
   ];
   const canvas = $('#c');
   E.init(canvas);
@@ -122,9 +130,12 @@
     if (!IN.keys[k]) {
       if (k === 'KeyE') { press('a'); press('e'); }
       if (k === 'KeyF') press('b');
+      if (k === 'KeyG' && !e.repeat) showTaunts(!G.tauntMenu);
+      if (k === 'Escape' && G.tauntMenu) showTaunts(false);
       if (k === 'KeyR') press('c');
       if (k === 'KeyQ') press('q');
       if (k === 'KeyX') press('x');
+      if (k === 'KeyV') press('v');
       if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3' || k === 'Digit4') IN.pick = +k.slice(5) - 1;
       if ((k === 'KeyT' || k === 'Enter') && !G.menu) { e.preventDefault(); openChat(); return; }
       if (k === 'Space') press('j');
@@ -135,6 +146,7 @@
   });
   addEventListener('keyup', (e) => {
     IN.keys[e.code] = false;
+    if (e.code === 'KeyG') releaseWheel();
     if (e.code === 'Tab') { G.board = false; renderBoard(); }
   });
   addEventListener('blur', resetControls);
@@ -145,7 +157,8 @@
     LM.sfx.init();
     if (G.screen !== 'room' || IN.touch || !inPlay()) return;
     if (!locked()) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (x) { } return; }
-    if (e.button === 0) { IN.fire = true; press('a'); }
+    if (G.tauntMenu) { if (e.button === 0) pickTaunt(G.wheel.i); else if (e.button === 2) showTaunts(false); return; }
+    if (e.button === 0) pullTrigger();
     if (e.button === 2) press('b');
   });
   addEventListener('mouseup', (e) => { if (e.button === 0) IN.fire = false; });
@@ -154,20 +167,21 @@
   // Some browsers report one huge jump right after the mouse is grabbed or when the window
   // regains focus. Those jumps are what made the camera snap, so they are ignored.
   addEventListener('mousemove', (e) => {
-    if (!locked()) return;
+    if (!locked()) { if (G.tauntMenu && !IN.touch) pointWheel(e.clientX, e.clientY); return; }
     if (G.skipMouse > 0) { G.skipMouse--; return; }
     const mx = e.movementX || 0, my = e.movementY || 0;
     if (Math.abs(mx) > 220 || Math.abs(my) > 220) return;
+    if (G.tauntMenu) { aimWheel(G.wheel.x + mx * .9, G.wheel.y + my * .9, true); return; }
     IN.lx += mx; IN.ly += my;
   });
-  document.addEventListener('pointerlockchange', () => { G.skipMouse = 3; });
+  document.addEventListener('pointerlockchange', () => { G.skipMouse = 3; if (!locked() && !IN.touch) showTaunts(false); });
   addEventListener('focus', () => { G.skipMouse = 3; });
 
   // touch: left side moves, right side looks, buttons act
   const touchEl = $('#touch'), joyEl = $('#joy'), knob = $('#knob');
   function resetControls() {
     G.charge = 0;
-    Object.assign(IN, { keys: {}, edge: {}, fire: false, run: false, sprint: false, crouch: false,
+    Object.assign(IN, { keys: {}, edge: {}, fire: false, tap: 0, held: 0, run: false, crouch: false,
       jhold: false, actionId: null, joy: null, look: null, lx: 0, ly: 0, jx: 0, jy: 0, wheel: 0, pick: undefined });
     joyEl.classList.add('hide'); joyEl.classList.remove('fast'); IN.outer=false;
     touchEl.querySelectorAll('.tb.on').forEach(b => b.classList.remove('on'));
@@ -228,12 +242,10 @@
         if (IN.actionId != null) return;
         const t = e.changedTouches[0];
         IN.actionId = t.identifier;
-        IN.fire = true;
-        press(b.classList.contains('bomb-throw') ? 'throwBomb' : 'a');
+        if (b.classList.contains('bomb-throw')) { IN.fire = true; press('throwBomb'); } else pullTrigger();
         // Moves bubble to the same look handler as a swipe on the playfield.
         if (!IN.look) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY };
       }
-      else if (k === 'c' && b.dataset.hold) { IN.sprint = true; b.classList.add('on'); }
       else if (k === 'duck') { IN.crouch = true; b.classList.add('on'); }
       else if (k === 's') { IN.run = true; b.classList.add('on'); }
       else { if (k === 'j') IN.jhold = true; press(k); }
@@ -245,9 +257,8 @@
         if (IN.look && IN.look.id === IN.actionId) IN.look = null;
         IN.actionId = null;
         IN.fire = false;
-        if (event === 'touchcancel') { G.charge = 0; delete IN.edge.throwBomb; }
+        if (event === 'touchcancel') { G.charge = 0; IN.tap = 0; delete IN.edge.throwBomb; }
       }
-      if (k === 'c' && b.dataset.hold) { IN.sprint = false; b.classList.remove('on'); }
       if (k === 'duck') { IN.crouch = false; b.classList.remove('on'); }
       if (k === 's') { IN.run = false; b.classList.remove('on'); }
       if (k === 'j') IN.jhold = false;
@@ -364,7 +375,20 @@
   $('#chatopen').addEventListener('click', () => openChat());
 
   // ---------- networking ----------
-  function myP() { const m = G.me, r = (v) => Math.round(v * 100) / 100; return [r(m.x), r(m.y), r(m.z), r(m.yaw), r(m.pitch)]; }
+  function myP() { const m = G.me, r = (v) => Math.round(v * 100) / 100; return [r(m.x), r(m.y), r(m.z), r(m.yaw), r(m.pitch)].concat(trapSeen()); }
+  // Trap ages as drawn right now. They keep running between snapshots so traps move smoothly.
+  function trapAges() {
+    const s = G.st, out = {}, add = s && s.ph !== 'end' ? Math.max(0, Math.min(.25, (Date.now() - G.stAt) / 1000)) : 0;
+    if (s && s.ta) for (const k in s.ta) out[k] = s.ta[k] + add;
+    return out;
+  }
+  // The trap a Deathrun runner is on, and its age on this screen, so the host judges what the runner saw.
+  function trapSeen() {
+    const s = G.st, m = G.me;
+    if (!s || s.mode !== 'dr' || s.ph !== 'play' || meP()?.t !== 'r') return [];
+    const i = (E.world()?.def.traps || []).findIndex(t => m.z > t.zone[2] - .5 && m.z < t.zone[3] + .5);
+    return i < 0 ? [-1, 0] : [i, Math.round((trapAges()[i] ?? -1) * 100) / 100];
+  }
   function roster() {
     const m = new Map();
     if (G.net && !G.solo) {
@@ -375,7 +399,7 @@
         const prev = m.get(q.pid);
         if (prev && prev.at >= p.updatedAt) continue;
         let pos = null;
-        if (Array.isArray(q.p) && q.p.length >= 5 && q.p.slice(0, 5).every(fin)) pos = q.p.slice(0, 5);
+        if (Array.isArray(q.p) && q.p.length >= 5 && q.p.slice(0, 5).every(fin)) pos = q.p.slice(0, q.p.length === 7 && q.p.slice(5).every(fin) ? 7 : 5);
         m.set(q.pid, {
           pid: q.pid, name: clean(q.nm) || 'Player', cl: ((q.cl | 0) % 10 + 10) % 10, j: +q.j || 0, p: pos, cr: q.cr === 1,
           m: typeof q.m === 'string' && LM.PROPS[q.m] ? q.m : '', r: fin(q.r) ? q.r : 0, fl: !!q.fl, fb: fin(q.fb) ? Math.max(0, Math.min(100, q.fb)) : 100, si: q.si === 1 || q.si === 2 ? q.si : 0,
@@ -445,7 +469,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, reload:q.reload,catching:q.catching,glove:q.glove,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,task:q.task,help:q.help,revives:q.revives,by:q.by,done:q.done, job:q.job, work:q.work, due:q.due }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, st: q.st, karma: q.karma, penalty: q.penalty, pie:q.pie,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -465,13 +489,14 @@
   function inPlay() { const s = G.st; return !!s && s.ph !== 'lobby' && s.ph !== 'over'; }
   function plName(id) { const s = G.st; const p = s && s.pl && s.pl[id]; return p ? clean(p.nm) || 'Player' : (id === pid ? G.name : 'Someone'); }
 
-  let lastMode = '', lastPh = '', lastMap = '', lastBodyRound = -1;
+  let lastMode = '', lastPh = '', lastMap = '', lastSeed = 0, lastBodyRound = -1;
   function onState() {
     const s = G.st;
     if (!s) return;
     const mode = H.MODES[s.mode] ? s.mode : 'ph';
     const mapName = typeof s.map === 'string' && LM.MAPS[s.map] ? s.map : H.MODES[mode].map;
-    if (mode !== lastMode || mapName !== lastMap) { lastMode = mode; lastMap = mapName; bombLightFor(mode); E.loadMap(mapName); clearViews(); applyNight(); G.camSnap = true; }
+    const seed = mode === 'ph' ? s.ps | 0 : 0;
+    if (mode !== lastMode || mapName !== lastMap || seed !== lastSeed) { lastMode = mode; lastMap = mapName; lastSeed = seed; bombLightFor(mode); E.loadMap(mapName, false, seed); clearViews(); applyNight(); G.camSnap = true; }
     if (s.ph !== lastPh) {
       lastPh = s.ph;
       if (s.ph === 'lobby') {
@@ -499,7 +524,7 @@
       G.myRd = s.rd;
       const m = G.me;
       if (Array.isArray(me.sp)) { m.x = me.sp[0]; m.z = me.sp[1]; m.yaw = me.sp[2] || 0; }
-      m.y = Array.isArray(me.sp) && me.sp.length > 3 ? me.sp[3] : 0; m.vy = 0; m.pitch = 0; m.ammo = 30; m.w = 0; m.ammoW = [30, 45, 6]; G.camSnap = true; G.recall = 0; G.charge = 0; m.reload = 0; m.stam = 1; m.fl = true; m.bat = 1; m.flDead = false; m.sit = 0; m.seat = null; m.ab = [0, 0, 0, 0]; m.burst = 0; G.abSel = 0; m.tauntCd = 0; m.useCd = 0; G.spotPulse = 0; G.glow = null; m.r = m.yaw; m.rlock = false;
+      m.y = Array.isArray(me.sp) && me.sp.length > 3 ? me.sp[3] : 0; m.vy = 0; m.pitch = 0; m.ammo = 30; m.w = 0; m.ammoW = [30, 45, 6]; G.camSnap = true; G.charge = 0; m.reload = m.cue = 0; IN.tap = 0; m.stam = 1; m.fl = s.mode !== 'slash'; m.vault = null; m.bat = 1; m.flDead = false; m.sit = 0; m.seat = null; m.aim = m.aimTap = false; G.gwTrack = -1; m.tauntCd = 0; m.useCd = 0; G.spotPulse = 0; G.glow = null; m.r = m.yaw; m.rlock = false;
       m.m = me.t === 'p' ? 'smallbox' : '';
       m.buffer = m.grace = m.hvx = m.hvz = 0; m.crouch = false; G.dcam = null; G.free = null; G.punch = G.punchR = 0; G.hpSeen = undefined;
       G.specId = ''; G.kbT = 0; clearPrints();
@@ -511,7 +536,7 @@
       renderBoard();
     }
     const W = E.world();
-    if (W) { E.setGate(s.mode === 'slash' && s.gate); E.setSlots((s.fz || []).filter(f => f.in).length); }
+    if (W) { E.setGate(s.mode === 'slash' ? (s.exits || []).map(g => g.open) : 0); E.setPallets(s.mode === 'slash' ? s.pal : null); E.setSlots((s.fz || []).filter(f => f.in).length); }
   }
   function applyNight() {
     const W = E.world(), s = G.st;
@@ -572,7 +597,6 @@
     const s = G.st, mode = s && s.mode;
     if (mode === 'mur' || mode === 'ttt') return 'Unknown attacker';
     if (mode === 'dr') return how === 'fall' ? 'The fall' : how === 'trap' || !by ? 'A trap' : plName(by);
-    if (mode === 'gw' && how === 'npc') return 'Too many wrong shots';
     if (mode === 'ph' && !by) return 'The furniture';
     return by && by !== vic ? plName(by) : 'The world';
   }
@@ -596,23 +620,17 @@
     const k = e[1], s = G.st, mine = meP();
     const posOf = (id) => { if (id === pid) return [G.me.x, G.me.y, G.me.z]; const v = views.get(id); return v ? [v.cur.x, v.cur.y, v.cur.z] : null; };
     const up = (p, h) => p ? [p[0], p[1] + h, p[2]] : null;
+    if (gwc.event(e)) return;
     if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
       SND.play('go', .66);
       if (s.mode === 'ph') say(mine && mine.t === 'h' ? 'Go find them!' : 'The hunters are coming', mine && mine.t === 'h' ? 'Shooting furniture costs you health' : 'Stay still and blend in');
-      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Guard the generators and hunt survivors' : 'Search for amber lamps on generators. Time your repairs in the green zone.');
+      if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Markers show every generator. Watch for windows and pallets' : 'Find generators with amber lamps. Two are spares');
       if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
       if (s.mode === 'ttt' && mine?.al === 1) say(ttRole(mine.t), mine.t === 't' ? 'Eliminate the others. Red tags mark allies.' : mine.t === 'd' ? 'Search fresh bodies to trace DNA' : 'Inspect bodies and watch for witnesses. Survive until time runs out.');
-      if (s.mode==='dodge') say('Dodge!',IN.touch?'Throw or time a catch':'Click to throw. F to catch.');
+      if (s.mode==='dodge') say('Grab a pie!',IN.touch?'Tap Take pie at the table behind you, then Throw':'E at the table behind you, then click to throw');
       if (s.mode === 'trash') say(mine?.t === 'boss' ? 'Clear the bin!' : 'Dodge!', 'Watch for ricochets');
-      if (s.mode === 'gw') say(mine && mine.t === 's' ? 'Find the hiders' : 'The seekers can see now', mine && mine.t === 's' ? 'Each townsperson you hit costs 10 health and stuns you' : 'Stand at a job for 3 seconds. Red jobs alert seekers instantly.');
-    } else if (k==='report' && mine?.t==='s' && mine.al===1) {
-      SND.play('sense',.7);
-      feed(e[2]===-1?'Idle hider spotted':H.jobs[e[2]]+(e[2]===3?' · Alarm now':' · Activity 10s ago'));
-    } else if (k==='work' && e[2]===pid) {
-      toast(H.jobs[e[3]]+' complete · −'+e[4]+'s · '+(e[3]===3?'Reported now':'Report in 10s'));
-      SND.play('clue_done',.75);
     } else if (k === 'found') {
       feed(plName(e[2]) + ' identified ' + plName(e[3]) + ' · ' + ttRole(s.pl[e[3]]?.t) + ' · ' + e[4]);
       SND.play('ui_tick', .6);
@@ -637,8 +655,8 @@
       let line;
       if (s.mode === 'mur') line = how === 'g' ? codeOf(by) + ' shot ' + codeOf(vic) : how === 'ww' ? 'The sheriff ' + codeOf(vic) + ' shot an innocent and died' : codeOf(vic) + ' was killed';
       else if (s.mode === 'dr') line = how === 'fall' ? plName(vic) + ' fell' : how === 'trap' || !by ? plName(vic) + ' was caught by a trap' : plName(by) + ' won the duel against ' + plName(vic);
-      else if (s.mode === 'gw') line = how === 'npc' ? plName(vic) + ' shot too many townsfolk' : plName(by) + ' found ' + plName(vic);
-      else if (s.mode==='dodge') { line=plName(by)+(how==='catch'?' caught a pie from ':' pied ')+plName(vic); SND.play('thud',.65); }
+      else if (s.mode === 'gw') line = plName(by) + ' found ' + plName(vic);
+      else if (s.mode==='dodge') { line=plName(by)+' pied '+plName(vic); SND.play('thud',.65); }
       else line = by ? plName(by) + ' got ' + plName(vic) : plName(vic) + ' shot too much furniture';
       if (s.mode !== 'mur' && s.mode !== 'ttt') feed(line); // Murder keeps deaths secret, like the original
       if (vic === pid) {
@@ -646,41 +664,36 @@
         else if (s.mode === 'mur') say(how === 'g' ? 'You were shot' : how === 'kt' ? 'A thrown knife got you' : 'You were killed', 'You can watch the others now');
         else if (s.mode === 'dr') say(how === 'fall' ? 'You fell' : how === 'trap' || !by ? 'A trap got you' : 'You lost the duel', 'You can watch the others now');
         else if (s.mode === 'ttt') say('You were killed', 'Living players cannot see spectator chat');
-        else if (s.mode==='dodge') say(how==='catch'?'They caught your pie!':'Splattered!', 'Watch your team');
+        else if (s.mode==='dodge') say('Splattered!', 'Watch your team');
         else if (s.mode === 'trash') say('Crushed!', 'Watch the remaining victims');
-        else if (s.mode === 'gw') say(how === 'npc' ? 'Out of health' : 'You were found!', 'You can watch the others now');
+        else if (s.mode === 'gw') say('You were found!', 'You are a ghost now. Hunters cannot see you.');
         else say('You were caught', 'You can watch the others now');
         const hidden=s.mode==='mur' || s.mode==='ttt';
         startDcam(!hidden && by && by !== pid ? by : '', deathCause(vic, by, how), null);
       }
       if (by === pid && vic !== pid) hitMark(true);
     } else if (k === 'u') {
-      // a taunt: e[4] is 1 for one made by hand (its maker already heard it), else an automatic one
-      const p = posOf(e[2]), name = 'taunt' + ((e[3] | 0) % SND.taunts);
+      // a taunt: e[4] is 1 for one made by hand, else an automatic one. Everyone, its maker included, starts it on this event.
+      const p = posOf(e[2]), i = (e[3] | 0) % SND.taunts;
       if (e[2] === pid) {
-        G.me.tauntCd = Math.max(G.me.tauntCd, e[4] ? 0 : 4);
-        if (!e[4]) { SND.play(name, .9); E.fx('note', [G.me.x, G.me.y + 1.6, G.me.z]); feed('You taunted on your own: you were quiet too long'); }
-      } else if (p) { snd3(name, up(p, 1.2), 1, 'u' + e[2]); E.fx('note', [p[0], p[1] + 1.6, p[2]]); }
+        G.me.tauntCd = TAUNT_CD; // count from the host's event, so the host is ready again when this page says so
+        SND.taunt(i, pid, null); E.fx('note', [G.me.x, G.me.y + 1.6, G.me.z]);
+        if (!e[4]) feed('You taunted on your own: you were quiet too long');
+      } else if (p) { SND.taunt(i, e[2], up(p, 1.2)); E.fx('note', [p[0], p[1] + 1.6, p[2]]); }
     } else if (k === 'sr') {
       // the host refused a shape change that came too soon after the last one
       if (e[2] === pid) { if (typeof e[3] === 'string' && LM.PROPS[e[3]]) G.me.m = e[3]; G.me.useCd = Math.max(G.me.useCd, .8); toastNo('Too soon: you can change shape once every 2 seconds'); }
     } else if (k === 'sp') {
       // Slasher: the killer has seen you
       if (e[2] === pid) {
-        SND.play('spotted', .9); G.spotPulse = 1; G.glow = { id: e[3], until: Date.now() + 2000 };
+        SND.play('seen', .9); G.spotPulse = 1; G.glow = { id: e[3], until: Date.now() + 2000 };
         feed('The slasher has seen you!');
       }
-    } else if (k === 'ab') {
-      // Guess Who: a hider used an ability (its user already heard it)
-      const sn = ['dash', 'smoke', 'disguise', 'decoy'][e[3] | 0], at = [e[4], e[5], e[6]].every(fin) ? [e[4], e[5], e[6]] : posOf(e[2]);
-      if (e[2] !== pid && sn && at) { snd3(sn, up(at, 1), 1, 'ab' + e[2]); if ((e[3] | 0) >= 2) E.fx('poof', [at[0], at[1] + .9, at[2]]); }
-    } else if (k === 'dp') {
-      if ([e[2], e[3], e[4]].every(fin)) { E.fx('poof', [e[2], e[3] + .9, e[4]]); E.fx('poof', [e[2], e[3] + .3, e[4]]); SND.at('decoy', e[2], e[3] + 1, e[4], .6, 'dp'); }
     } else if (k === 's') {
       const p = posOf(e[2]);
       if (p) {
         E.fx('tracer', [p[0], p[1] + 1.45, p[2]], [e[3], e[4], e[5]]);
-        snd3(s.mode === 'mur' ? 'revolver' : 'shot', up(p, 1.45), .9, 'g' + e[2]);
+        snd3(s.mode === 'mur' || s.mode === 'dr' || s.mode === 'gw' ? 'revolver' : 'shot', up(p, 1.45), .9, 'g' + e[2]);
         let flesh = false;
         for (const v of views.values()) if (v.vis && Math.hypot(v.cur.x - e[3], v.cur.z - e[5]) < .6 && e[4] > v.cur.y - .1 && e[4] < v.cur.y + 2) flesh = true;
         impactAt(e[3], e[4], e[5], null, flesh);
@@ -690,6 +703,7 @@
       if (e[2] === pid) { say('You have the bomb!', IN.touch ? 'Hold Throw, drag to aim, release to throw' : 'Tag someone to pass it'); SND.play('pass'); }
     } else if (k === 'p') {
       feed(plName(e[2]) + ' passed the bomb to ' + plName(e[3]));
+      G.bombFrom = { id: e[2], holder: e[3], until: Date.now() + 2500 }; // the host ignores an instant return
       const p = posOf(e[3]);
       if (e[3] === pid || e[2] === pid) SND.play('pass'); else snd3('pass', up(p, 1.2), 1, 'bp');
       if (e[3] === pid) say('You have the bomb!', IN.touch ? 'Hold Throw, drag to aim, release to throw' : 'Tag someone to pass it');
@@ -728,27 +742,49 @@
     else if (k==='tune') {
       const f=s.fz[e[3]];
       if (!e[4] && f) {
-        SND.at('install',f.x,f.y+1,f.z,1,'fault'+e[3]);
-        SND.at('thud',f.x,f.y+1,f.z,1,'faultThud'+e[3]);
+        SND.at('gen_fault',f.x,f.y+1,f.z,1,'g'+e[3]);
+        if (Math.hypot(f.x-E.camera.position.x,f.z-E.camera.position.z)<40) E.fx('fault',[f.x,f.y+1.05,f.z]);
       }
       if (e[2]===pid) {
         if (e[4]) { SND.play('ui_tick',.8); toast(e[4]===2?'Perfect repair':'Good repair'); }
-        else toastNo('Short circuit! Restart the generator.');
+        else feed('Short circuit! Charge lost. Restart the generator.'); // the arc is the error sound
       }
     }
     else if (k==='f') {
       const f=s.fz?.[e[3]];
-      if (f) SND.at('install',f.x,f.y+1,f.z,1,'gen');
+      if (f) SND.at('gen_catch',f.x,f.y+1,f.z,1,'g'+e[3]);
       feed(plName(e[2])+' restored a station');
     }
     else if (k==='power') {
       if (e[2]===pid) { SND.play('sense',.65); toast(e[3]+' activated'); }
-      else if (e[3]==='Sense' && mine?.t==='s' && mine.al===1) { SND.play('sense',.7); toast('The Slasher can see you for 4s'); }
+      else if (e[3]==='Surge' && mine?.al===1) SND.play('sense',.5);
     }
-    else if (k==='g') { SND.play('gate',.5); say('Both gates are open!',mine?.t==='k'?'Intercept the survivors':'Escape through either gate'); }
+    else if (k==='shown') {
+      if (e[2]===pid) { SND.play('spotted',.7); toastNo(mine?.task ? 'Surge! Repair interrupted. The Slasher can see you' : 'Surge! The Slasher can see you for 5s'); }
+    }
+    else if (k==='g') { SND.play('gate',.5); say('The exits have power',mine?.t==='k'?'Markers show both gates. Stop them opening one':'Follow the markers and open a gate'); }
+    else if (k==='open') {
+      const g=E.world()?.def.gates?.[e[3]];
+      if (g) SND.at('gate',g[0],1.5,g[2],1,'exit'+e[3]);
+      say('An exit is open!',mine?.t==='k'?'Cut them off':'Run for the open gate');
+      feed(plName(e[2])+' opened an exit');
+    }
+    else if (k==='vault') { if (e[2]!==pid) snd3('thud',posOf(e[2]),.6,'va'+e[2]); }
+    else if (k==='drop' || k==='broke') {
+      const o=E.world()?.def.pallets?.[e[3]];
+      if (o) { SND.at('thud',o[0],.8,o[1],1,'pal'+e[3]); SND.at('install',o[0],.8,o[1],.8,'palb'+e[3]); E.fx('poof',[o[0],.5,o[1]]); }
+      if (k==='drop' && e[4]) {
+        if (e[4]===pid) { G.me.vault=null; toastNo('Stunned by a pallet'); G.punch=.14; }
+        else if (e[2]===pid) toast('Slasher stunned. Run!');
+      }
+    }
+    else if (k==='dazzle') {
+      if (e[3]===pid) { blindFlash(H.torch.blind); SND.play('blind',.8); }
+      else if (e[2]===pid) { SND.play('ui_tick',.9); toast('Slasher blinded. Run!'); G.me.bat=Math.max(.02,G.me.bat-.25); }
+    }
     else if (k === 'e') { feed(plName(e[2]) + (s.mode === 'dr' ? ' reached the finish' : ' escaped')); if (e[2] === pid) say(s.mode === 'dr' ? 'You made it!' : 'You escaped!', 'Nice running'); }
     else if (k === 'th') { const p = posOf(e[2]); if (e[2] !== pid) snd3('swing', up(p, 1.3), 1, 'th' + e[2]); }
-    else if (k === 'bl') { if (e[2] === pid) say('You missed', IN.touch ? 'Pick the bomb up, or hold Recall' : 'Pick the bomb up, or hold R to call it back', 2600); }
+    else if (k === 'bl') { if (e[2] === pid) say('You missed', IN.touch ? 'Tap Recall to get the bomb back' : 'Right click to recall the bomb', 2600); }
     else if (k === 'bb') { const bp = G.st && G.st.bp; if (Array.isArray(bp)) snd3('bounce', bp, 1, 'bb'); }
     else if (k === 'bk' || k === 'bz') { if (e[2] === pid) SND.play('pick', .6); }
     else if (k === 'lo') { if (e[2] === pid) { SND.play('clue', .8); const me2 = meP(); if (me2) toast('Clue ' + (me2.lo | 0) + ' of 7'); } else { const p = posOf(e[2]); if (p) snd3('clue', up(p, .4), .5, 'lo' + e[2]); } }
@@ -773,7 +809,7 @@
       SND.play('go', .6);
       if (m === 'free') say('Freerun', plName(w) + ' picked freerun: stay alive for 20 seconds');
       else say(nm + ' duel', (w === pid ? 'You' : plName(w)) + ' against ' + (d === pid ? 'you' : plName(d) + ' (Death)'), 4500);
-      if (w === pid || d === pid) { G.me.ammo = 6; G.me.reload = 0; G.me.cool = .8; G.me.stabCd = .8; }
+      if (w === pid || d === pid) { G.me.reload = 0; G.me.cool = .8; G.me.stabCd = .8; }
     }
     else if (k === 'tp') {
       if (e[2] === pid && [e[3], e[4], e[5]].every(fin)) { const m = G.me; m.x = e[3]; m.z = e[4]; m.y = e[5]; m.yaw = fin(e[6]) ? e[6] : m.yaw; m.pitch = 0; m.vy = 0; m.hvx = m.hvz = 0; m.crouch = false; G.camSnap = true; }
@@ -813,10 +849,10 @@
     }
     else if (k === 'nk') {
       const ny = fin(e[6]) ? e[6] : 0;
-      const npc=crowd.get(e[2]);
-      E.ragdolls.spawn('npc:'+e[0],npcLook(e[7]|0),[e[4],ny,e[5]],e[8] || npc?.cur.yaw || 0,posOf(e[3]),'g',false,npc?.char);
+      const npc=gwc.crowd.get(e[2]);
+      E.ragdolls.spawn('npc:'+e[0],gwc.look(e[7]|0),[e[4],ny,e[5]],e[8] || npc?.cur.yaw || 0,posOf(e[3]),'g',false,npc?.char);
       E.fx('blood', [e[4], ny + 1.2, e[5]], {from:posOf(e[3])}); SND.at('impact_flesh', e[4], ny + 1.2, e[5], 1, 'nk');
-      if (e[3] === pid) { toastNo('That was a townsperson: -10 health, stunned'); G.shake = Math.max(G.shake || 0, .5); G.me.pitch += .06; }
+      if (e[3] === pid) { toastNo('That was an innocent villager'); G.shake = Math.max(G.shake || 0, .5); G.me.pitch += .06; }
     }
     else if (k === 'l') feed(plName(e[2]) + ' left');
     else if (k === 'w') roundEnd(e[2]);
@@ -842,9 +878,9 @@
     }
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
     else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
-    else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Stay on your half. One hit puts you out.');
+    else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Pies are on the tables behind you. One hit puts you out.');
     else if (s.mode === 'trash') say(t === 'boss' ? 'You are the Trashman' : 'You are in the bin', t === 'boss' ? 'Aim down at the floor and throw' : 'Stay clear of the falling junk');
-    else if (s.mode === 'gw') say(t === 's' ? 'You are a Seeker' : 'You are a Hider', t === 's' ? 'Wait while the hiders blend in' : 'Stand at a job for 3 seconds once the seekers are released');
+    else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
   }
   function endSound(good) { SND.play(good ? 'win' : 'lose', .72); }
   function roundEnd(w) {
@@ -872,7 +908,7 @@
       say(w === 't' ? 'Traitors win' : 'Innocents win', 'Traitors · ' + Object.keys(s.pl).filter(id => s.pl[id].t === 't').map(plName).join(', ') + ' · ' + follow, 6500);
       return;
     }
-    else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Seekers win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
+    else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Hunters win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
     else { title = w === 's' ? 'Survivors escaped' : 'The slasher wins'; good = mine && ((w === 's' && mine.t === 's') || (w === 'k' && mine.t === 'k')); }
     endSound(good);
     say(title, follow, s.mode==='dodge'?2800:6500);
@@ -884,16 +920,16 @@
     const s = G.st;
     const run = G.me.sprint;
     if (mode === 'bomb') return (s && s.bh === pid ? 6.9 : 6.0) * (run ? 1.38 : 1);
-    if (mode === 'slash') { const p=meP(); if (t === 'k') return p.active && p.power==='Rush'?8.6:5.7; if (p.active && p.power==='Burst') return 9; if (meP()?.down) return 1.1; if (meP()?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
+    if (mode === 'slash') { const p=meP(); if (t === 'k') return p.stun?.5:p.task?.[0]==='break'?0:p.blind?3:p.active && p.power==='Rush'?8.6:5.7; if (p.active && p.power==='Burst') return 9; if (meP()?.down) return 1.1; if (meP()?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
     if (mode === 'mur') { const me = meP(); return (run ? 7.2 : 5.0) * (me && me.sl > 0 ? .6 : 1); }
-    if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return (t === 'd' ? 6.5 : 5.6) * (run ? 1.32 : 1); }
-    if (mode === 'gw') { const me = meP(); if (t === 's') return (run ? 7.0 : 5.0) * (me && me.st > 0 ? .45 : 1); return (run ? 5.5 : 2.6) * (G.me.burst > 0 ? 1.8 : 1); }
+    if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return H.DR_SPEED[t === 'd' ? 'd' : 'r'] * (run ? 1.32 : 1); }
+    if (mode === 'gw') return gwc.speed(t, run);
     return (t === 'p' ? 5.0 : 5.2) * (run ? 1.4 : 1);
   }
   function frozen() {
     const s = G.st, me = meP();
     if (!s || !me || me.al !== 1) return true;
-    return s.ph==='pre' && H.startLocked(s.mode,me.t);
+    return (s.ph==='pre' && H.startLocked(s.mode,me.t)) || gwc.rooted();
   }
   function myDims() {
     if (G.me.m) {
@@ -908,14 +944,68 @@
   function bombTarget() {
     return nearestAhead(1.9, 1.25, v => v.pl && v.pl.al === 1);
   }
+  // Third person sits over the right shoulder; walls pull it in. A thin wall never comes between you and the view.
+  const thirdOn = () => G.third && G.st?.mode === 'bomb' && meP()?.al === 1 && inPlay();
+  function shoulder() {
+    const m = G.me, cp = Math.cos(m.pitch), head = new T.Vector3(m.x, (G.eyeY ?? m.y) + 1.6 - .6 * (G.crK || 0), m.z);
+    const dir = new T.Vector3(-Math.sin(m.yaw) * cp, Math.sin(m.pitch), -Math.cos(m.yaw) * cp);
+    const arm = new T.Vector3(Math.cos(m.yaw) * .9, .3, -Math.sin(m.yaw) * .9).addScaledVector(dir, -3.3);
+    return { head, dir, arm, full: arm.length() };
+  }
+  // Where a throw goes: from the crosshair to a yaw and pitch at the player, then the aim assist.
+  function bombAim(power) {
+    const s = G.st, m = G.me;
+    let yaw = m.yaw, pitch = m.pitch;
+    if (thirdOn()) {
+      const c = shoulder(), W = E.world();
+      const eye = c.head.clone().addScaledVector(c.arm, Math.min(1, (G.boom3 ?? c.full) / c.full));
+      // start level with the player, so nothing behind them is picked
+      const near = Math.max(0, c.head.clone().sub(eye).dot(c.dir)), from = eye.clone().addScaledVector(c.dir, near);
+      const hit = E.ray(from, c.dir, 40, hitMeshes.concat(W.solid));
+      const to = from.addScaledVector(c.dir, hit ? Math.max(2.5, hit.distance) : 30);
+      const dx = to.x - m.x, dy = to.y - (m.y + 1.6), dz = to.z - m.z;
+      yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    }
+    const targets = [];
+    for (const [id, v] of views) {
+      if (!v.vis || v.pl?.al !== 1 || (G.bombFrom?.id === id && G.bombFrom.holder === s.bh && Date.now() < G.bombFrom.until)) continue;
+      targets.push({ id, x: v.cur.x, y: v.cur.y, z: v.cur.z, vx: v.vx || 0, vz: v.vz || 0 });
+    }
+    return H.assistThrow([m.x, m.y, m.z], yaw, Math.max(.15, power), pitch, targets, IN.touch ? 1.25 : 1);
+  }
+  // ---------- hunter reloads ----------
+  // Every sound is played from here, on the frame it belongs to. Switching guns, dying or a new round clears
+  // m.reload and m.cue, and nothing is left on a timer to play afterwards.
+  function startReload(wpn, delay = 0) {
+    const m = G.me;
+    m.cue = 0;
+    if (wpn.shell) m.reload = (wpn.mag - m.ammo) * wpn.shell + wpn.rack;
+    else {
+      m.reload = wpn.rl;
+      if (delay) m.cue = delay; else SND.play(wpn.rlSnd, .7);
+    }
+  }
+  function reloadStep(dt, wpn, mag) {
+    const m = G.me, was = m.reload;
+    m.reload -= dt;
+    if (m.cue > 0 && (m.cue -= dt) <= 0) SND.play(wpn.rlSnd, .7);
+    if (wpn?.shell) {
+      const left = Math.max(0, Math.ceil((m.reload - wpn.rack) / wpn.shell - 1e-6));
+      while (wpn.mag - m.ammo > left) { m.ammo++; SND.play('shell', .7); }
+      const pump = wpn.rack - .2;
+      if (was > pump && m.reload <= pump) SND.play('pump', .7);
+    }
+    if (m.reload <= 0) m.ammo = wpn ? wpn.mag : mag;
+  }
   function updateLocal(dt) {
     const s = G.st, m = G.me, me = meP();
+    gwc.pad(dt);
     // look
     const sens = .0024 * G.sens;
     m.yaw -= IN.lx * sens; m.pitch -= IN.ly * sens;
     IN.lx = IN.ly = 0;
     m.pitch = Math.max(-1.45, Math.min(1.45, m.pitch));
-    if (!me || me.al !== 1 || !inPlay()) { G.charge = 0; m.crouch = false; m.hvx = m.hvz = 0; m.sit = 0; m.seat = null; return; }
+    if (!me || me.al !== 1 || !inPlay()) { G.charge = 0; m.vault = null; m.crouch = false; m.hvx = m.hvz = 0; m.sit = 0; m.seat = null; m.reload = m.cue = 0; IN.tap = 0; return; }
     const t = me.t, mode = s.mode;
     // view punch when you lose health
     if (G.hpSeen !== undefined && G.hpRd === s.rd && me.hp < G.hpSeen) { const d = G.hpSeen - me.hp; G.punch = Math.min(.14, (G.punch || 0) + .01 + d * .005); G.punchR = (Math.random() < .5 ? -1 : 1) * Math.min(.06, .006 + d * .003); }
@@ -926,19 +1016,13 @@
     const l = Math.hypot(mx, mz);
     if (l > 1) { mx /= l; mz /= l; }
     if (frozen()) { mx = mz = m.hvx = m.hvz = m.buffer = m.grace = 0; }
-    // Guess Who: sit down (X, or Sit) on a bench or chair close by, else on the floor; moving, jumping or X again stands up
-    if (mode === 'gw') {
-      const sitKey = IN.edge.x || (t === 'h' && IN.edge.b);
-      if (m.sit && (sitKey || IN.edge.j || Math.hypot(mx, mz) > .3)) { standUp(); IN.edge.j = false; }
-      else if (sitKey && !m.sit && m.og && !frozen()) sitDown();
-    } else if (m.sit) standUp();
     if (m.sit) { mx = mz = 0; m.crouch = false; }
     // crouch: hold Ctrl or C. You stay down while something is over your head. A disguised prop can't crouch.
     const wantCrouch = !!(IN.keys.ControlLeft || IN.keys.ControlRight || IN.keys.KeyC || IN.crouch) && !(mode === 'ph' && t === 'p') && !m.sit;
     if (wantCrouch || me.down) m.crouch = true;
     else if (m.crouch && E.canStand(m, .35, 1.8)) m.crouch = false;
     // sprint and stamina: everyone can sprint (hold Shift, or the Sprint button), except the slasher
-    const wantSprint = (IN.keys.ShiftLeft || IN.keys.ShiftRight || IN.run || IN.outer) && Math.hypot(mx, mz) > .3 && !m.crouch;
+    const wantSprint = (IN.keys.ShiftLeft || IN.keys.ShiftRight || IN.run || IN.outer) && Math.hypot(mx, mz) > .3 && !m.crouch && !(mode === 'gw' && t === 's');
     // stamina only matters for Slasher survivors and Guess Who hiders; everywhere else sprint is free
     const usesStam = (mode === 'slash' && t !== 'k') || (mode === 'gw' && t === 'h');
     if (!usesStam && !(mode === 'slash' && t === 'k')) { m.sprint = wantSprint; m.stam = 1; }
@@ -950,23 +1034,31 @@
     const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw);
     const wx = cy * mx - sy * mz, wz = -sy * mx - cy * mz;
     // jump: a tap, or hold it to hop again the moment you land (bunny hop). Only Deathrun lets hops build speed.
-    const jump = (IN.edge.j || IN.keys.Space || IN.jhold) && !frozen() && !m.sit && !me.down;
+    // Slasher: at a window or pallet the jump input vaults, drops or breaks instead
+    const block = mode === 'slash' && s.ph === 'play' && !me.down && !me.stun && !m.vault && me.task?.[0] !== 'break' ? obstacleHere() : null;
+    if (block && (IN.edge.j || (IN.edge.e && t === 'k')) && m.useCd <= 0) useObstacle(block);
+    const jump = (IN.edge.j || IN.keys.Space || IN.jhold) && !frozen() && !m.sit && !me.down && !block && !m.vault;
     if (t === 'p' && !m.rlock) m.r = m.yaw;
     const [rad, hgt] = myDims();
     const wasAir = !m.og;
     // a bomb tag shove flies faster than you can run for a moment
     G.kbT = Math.max(0, (G.kbT || 0) - dt);
-    if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
-    else E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: G.kbT > 0 ? Math.max(sp, 12) : mode === 'dr' ? sp * 1.32 : sp });
+    if (m.vault) vaultStep(dt);
+    else if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
+    else {
+      const ox = m.x, oz = m.z;
+        E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: G.kbT > 0 ? Math.max(sp, 12) : mode === 'dr' ? sp * 1.32 : sp });
+      if (mode === 'gw') gwc.barrier(m, ox, oz);
+    }
     if (!m.og && !wasAir && m.vy > 6) SND.play(STEP_OF[E.surfaceAt(m.x, m.z, m.y)] || 'step_concrete', .18);
     // your own footsteps (quiet, 2D)
     feet(G.feet.me || (G.feet.me = {}), dt, m.x, m.y, m.z, Math.hypot(m.hvx, m.hvz), m.og, { own: true, crouch: m.crouch, vy: m.vy, vol: t === 'p' ? .6 : 1 });
     // timers
     m.cool -= dt; m.tauntCd -= dt; m.useCd -= dt; m.stabCd -= dt; m.swing = Math.max(0, m.swing - dt * 3);
-    m.burst = Math.max(0, (m.burst || 0) - dt);
-    if (m.ab) for (let i = 0; i < 4; i++) m.ab[i] -= dt;
     if (mode === 'slash' && t === 's') battery(dt);
-    if (m.reload > 0) { m.reload -= dt; if (m.reload <= 0) m.ammo = mode === 'ph' && t === 'h' ? WEAPONS[m.w].mag : mode === 'ttt' && !me.gn ? 12 : mode === 'dr' ? 6 : 30; }
+    if (m.reload > 0) reloadStep(dt, mode === 'ph' && t === 'h' ? WEAPONS[m.w] : null, mode === 'ttt' && !me.gn ? 12 : 30);
+    if (IN.fire) IN.held += dt;
+    if (IN.tap > 0) { if (s.ph !== 'play') IN.tap = 0; else if (!IN.fire) IN.tap -= dt; }
     // actions
     const live = s.ph === 'play' || (s.ph === 'pre' && !frozen());
     if (mode==='slash' && s.ph==='play' && !me.down &&
@@ -980,16 +1072,16 @@
       let want = IN.pick !== undefined ? IN.pick : IN.edge.b ? (m.w + 1) % 3 : IN.wheel ? (m.w + IN.wheel + 3) % 3 : m.w;
       IN.pick = undefined; IN.wheel = 0;
       if (want !== m.w && want >= 0 && want < 3) {
-        m.ammoW[m.w] = m.ammo; m.w = want; m.ammo = m.ammoW[want]; m.reload = 0; m.cool = Math.max(m.cool, .35);
+        m.ammoW[m.w] = m.ammo; m.w = want; m.ammo = m.ammoW[want]; m.reload = m.cue = 0; m.cool = Math.max(m.cool, .35);
         SND.play('swap', .6); G.swapT = .35; renderHud(true);
       }
       const wpn = WEAPONS[m.w];
-      const reloadSound = ['reload','smg_reload','pump_reload'][m.w];
-      if (IN.edge.c && m.reload <= 0 && m.ammo < wpn.mag) { m.reload = wpn.rl; SND.play(reloadSound, .7); }
-      if (IN.fire && s.ph === 'play' && m.cool <= 0 && m.reload <= 0) {
-        if (m.ammo <= 0) { if (IN.edge.a) SND.play('dryfire', .8); m.reload = wpn.rl; m.cool = .25; setTimeout(() => { if (G.me.reload > 0 && G.st?.mode === 'ph') SND.play(reloadSound, .7); }, 220); }
-        else { m.ammo--; m.cool = wpn.cool; shoot(wpn, m.w); if (m.w === 2) IN.fire = IN.touch ? IN.fire : false; }
-      } else if (IN.edge.a && s.ph === 'play' && m.reload > 0 && m.ammo <= 0) SND.play('dryfire', .6);
+      if (IN.edge.c && m.reload <= 0 && m.ammo < wpn.mag) startReload(wpn);
+      if (trigger(!wpn.semi) && s.ph === 'play' && m.cool <= 0 && m.reload <= 0) {
+        if (m.ammo <= 0) { if (IN.tap > 0) SND.play('dryfire', .8); m.cool = .25; startReload(wpn, .22); }
+        else { m.ammo--; m.cool = wpn.cool; shoot(wpn, m.w); }
+        IN.tap = 0;
+      } else if (IN.edge.a && !IN.edge.e && s.ph === 'play' && m.reload > 0 && m.ammo <= 0) { IN.tap = 0; SND.play('dryfire', .6); }
     } else if (mode === 'ph' && t === 'p') {
       if (IN.edge.a) {
         const tg = aimProp();
@@ -998,19 +1090,13 @@
           else { m.m = tg.type; m.useCd = SWAP_CD; E.fx('poof', [m.x, m.y + .3, m.z]); SND.play('disguise', .6); }
         }
       }
-      if (IN.edge.b) {
-        if (m.tauntCd > 0) toastNo('Taunt again in ' + Math.ceil(m.tauntCd) + ' s');
-        else {
-          let i = sample >= 0 ? sample : Math.floor(Math.random() * SND.taunts);
-          if (sample < 0 && i === G.lastTaunt) i = (i + 1) % SND.taunts;
-          G.lastTaunt = i; m.tauntCd = TAUNT_CD; pushAct(['u', i]); SND.play('taunt' + i); E.fx('note', [m.x, m.y + 1.4, m.z]);
-        }
-      }
+      if (IN.edge.b) { if (IN.touch) showTaunts(!G.tauntMenu); else makeTaunt(-1); }
       if (IN.edge.c) { m.rlock = !m.rlock; SND.play('ui_tick', .6); toast(m.rlock ? 'Rotation locked' : 'Rotation unlocked'); }
     } else if (mode === 'bomb') {
       const mine = s.bh === pid && s.ph === 'play';
       // Touch keeps Pass and Throw separate. Desktop click still picks by range.
       const pass = IN.touch && IN.edge.b;
+      if (IN.edge.v) setThird(!G.third);
       if ((IN.edge.a || IN.edge.throwBomb || pass) && mine && !s.bs && !bombView.pending && !G.charge && m.useCd <= 0) {
         const tg = !IN.edge.throwBomb && bombTarget();
         if (tg) { m.useCd = .45; m.swing = 1; pushAct(['t', tg]); }
@@ -1023,17 +1109,20 @@
         else if (IN.fire) G.charge = Math.max(.001, Math.min(1, (performance.now() - G.chargeT) / 650));
         else {
           const pw = Math.max(.15, G.charge); G.charge = 0; m.useCd = .45; m.swing = 1;
-          const aim = [Math.round(m.yaw * 1000) / 1000, Math.round(pw * 100) / 100, Math.round(m.pitch*1000)/1000];
+          const shot = bombAim(pw), aim = [shot.yaw, shot.power, shot.pitch].map(v => Math.round(v * 1000) / 1000);
           bombView.launch(s,myP(),...aim,performance.now()/1000);
           pushAct(['th',...aim]);
           if (G.host) netStep(true);
           SND.play('swing', .4 + pw * .4);
         }
       }
-      // hold R (or Recall) to call a thrown bomb back
-      const holding = mine && s.bs && (IN.keys.KeyR || IN.sprint);
-      if (holding) { G.recall = (G.recall || 0) + dt; if (G.recall >= .85) { G.recall = -10; pushAct(['z']); } }
-      else if (!mine || !s.bs || G.recall > 0) G.recall = 0;
+      // right click (or Recall) brings a thrown bomb straight back
+      else if (mine && (s.bs || bombView.pending) && !bombView.recalled && (IN.touch ? IN.edge.c : IN.edge.b)) {
+        bombView.recall(s, performance.now() / 1000);
+        m.useCd = Math.max(m.useCd, .25);
+        pushAct(['z']);
+        if (G.host) netStep(true);
+      }
     } else if (mode === 'mur') {
       if (t === 'm') {
         const out = !!s.kf, body = s.ph === 'play' ? nearBody() : '';
@@ -1071,7 +1160,8 @@
           else if (gear === 'Medkit' && me.hp >= 100) toastNo('Already at full health');
           else pushAct(['buy', G.choice]);
         } else if (IN.edge.c && m.reload <= 0 && m.ammo < (me.gn ? 30 : 12)) { m.reload = 1.6; SND.play('reload'); }
-      } else if (s.ph === 'play' && (IN.edge.a || IN.fire) && m.cool <= 0 && m.reload <= 0) {
+      } else if (s.ph === 'play' && trigger(true) && m.cool <= 0 && m.reload <= 0) {
+        IN.tap = 0;
         const target = me.sl && nearestAhead(2.3,.85,v => v.id !== pid && Math.abs(v.cur.y-m.y)<1.6);
         if (target) { G.knifeTime = G.gt + .35; pushAct(['blade',target]); m.cool = .75; m.swing = 1; SND.play('swing'); }
         else {
@@ -1080,13 +1170,19 @@
         }
       }
     } else if (mode==='dodge' && s.ph==='play') {
-      if (IN.edge.b && !me.glove && me.reload<=.95 && m.useCd<=0) {
-        pushAct(['catch']); m.useCd=.32;
-        if (G.host) netStep(true);
-      } else if (IN.edge.a && !me.reload && !me.catching && m.useCd<=0) {
-        if (Math.cos(m.yaw)*(t==='red'?1:-1)<=0) toastNo('Face the other team');
+      // E (or Take pie) only picks up. Click (or Throw) only throws.
+      if ((IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd<=0) {
+        if (pieHeld()) toastNo('You can only carry one pie');
+        else if (!pieNear()) toastNo('Go to a pie table on your side');
         else {
-          pushAct(['pie',m.yaw,m.pitch]); m.swing=1; m.useCd=.2; SND.play('swing',.75);
+          pushAct(['take']); m.useCd=.2; m.threw=0; SND.play('pick');
+          if (G.host) netStep(true);
+        }
+      } else if (IN.edge.a && !IN.edge.e && m.useCd<=0) {
+        if (!pieHeld()) toastNo('Take a pie from your table first');
+        else if (Math.cos(m.yaw)*(t==='red'?1:-1)<=0) toastNo('Face the other team');
+        else {
+          pushAct(['pie',m.yaw,m.pitch]); m.threw=performance.now(); m.swing=1; m.useCd=.2; SND.play('swing',.75);
           if (G.host) netStep(true);
         }
       }
@@ -1105,11 +1201,11 @@
       if (duel) {
         const opp = fn.w === pid ? fn.d : fn.w;
         if (fn.m === 'pistol') {
-          if (IN.edge.c && m.reload <= 0 && m.ammo < 6) { m.reload = 2; SND.play('reload', .7); }
-          if (IN.edge.a && m.cool <= 0 && m.reload <= 0) {
-            if (m.ammo <= 0) { SND.play('dryfire', .8); m.reload = 2; SND.play('reload', .7); }
-            else { m.ammo--; m.cool = .25; shootChar('shot'); if (m.ammo <= 0) { m.reload = 2; setTimeout(() => SND.play('reload', .7), 250); } }
-          } else if (IN.edge.a && m.reload > 0) SND.play('dryfire', .6);
+          // the Murder revolver: one shot, then a slow reload
+          if (IN.edge.a && m.cool <= 0) {
+            m.cool = 3; shootChar('revolver');
+            setTimeout(() => { if (G.st?.mode === 'dr' && G.st.fn?.st === 'duel' && meP()?.al === 1) SND.play('revolver_reload', .7); }, 1700);
+          } else if (IN.edge.a) SND.play('dryfire', .6);
         } else if (IN.edge.a && m.stabCd <= 0) {
           m.stabCd = fn.m === 'knife' ? .7 : .5; m.swing = 1; m.punchSide=m.punchSide?0:1;
           const tg = nearestAhead(fn.m === 'knife' ? 2.5 : 2.3, 1.1, (v) => v.id === opp && v.vis);
@@ -1117,18 +1213,9 @@
           SND.play('swing', .7);
         }
       } else if (t === 'd' && IN.edge.a && s.ph === 'play' && m.useCd <= 0 && !(fn && fn.st === 'duel')) { const i = nearTrap(); if (i >= 0) { m.useCd = .15; SND.play('click',.8); pushAct(['tr', i]); if (G.host) netStep(true); } else toastNo('Walk up to a green button at a window'); }
-    } else if (mode === 'gw' && t === 's') {
-      if (me.st > 0) { if (IN.edge.a && s.ph === 'play') SND.play('dryfire', .6); }
-      else if ((IN.edge.a || IN.fire) && s.ph === 'play' && m.cool <= 0) { m.cool = .45; shootChar('shot'); }
-    } else if (mode === 'gw' && t === 'h') {
-      // abilities: 1-4, or on a phone Next picks one and the big button uses it
-      let k = IN.pick !== undefined ? IN.pick : -1;
-      IN.pick = undefined;
-      if (IN.touch && IN.edge.c) { G.abSel = ((G.abSel | 0) + 1) % 4; SND.play('ui_tick', .5); renderHud(true); }
-      if (IN.touch && IN.edge.a) k = G.abSel | 0;
-      if (k >= 0 && k < 4) useAbility(k);
-    } else if (mode === 'slash' && t === 'k') {
-      if (IN.edge.a && live && m.stabCd <= 0) {
+    } else if (mode === 'gw') gwc.actions(dt);
+    else if (mode === 'slash' && t === 'k') {
+      if (IN.edge.a && live && m.stabCd <= 0 && !m.vault && !me.stun && me.task?.[0] !== 'break' && !(IN.edge.e && block)) {
         m.stabCd = 1.2; m.swing = 1;
         const tg = nearestAhead(2.3, 1.05, (v) => v.pl && v.pl.t === 's' && v.pl.al === 1);
         if (tg) pushAct(['k', tg]); else { pushAct(['w']); }
@@ -1142,63 +1229,84 @@
       if (IN.edge.a && live && m.useCd <= 0) {
         const u = survivorUse();
         if (me.task?.[0]==='repair' && gauge.stamp===me.task[2]) {
-          if (!gauge.sent) {
+          if (!gauge.sent && gauge.phase>=0) {
             gauge.sent=true;
             pushAct(['tune',gauge.stamp,gauge.phase]);
             m.useCd=.15;
           }
-        } else if (u) { m.useCd=.25; pushAct(u); }
+        } else if (['vault','drop'].includes(u?.[0])) { if (!m.vault) useObstacle(u); }
+        else if (u) { m.useCd=.25; pushAct(u); }
       }
     }
   }
+  // Dodgeball: empty-handed beside one of your own pie tables, by the same test as the host
+  function pieNear() {
+    const s = G.st, me = meP(), m = G.me, W = E.world();
+    return !!W && s.mode==='dodge' && s.ph==='play' && me?.al===1 && !me.pie && H.pieTable(W.def,me.t,m.x,m.y,m.z)>=0;
+  }
+  // A thrown pie leaves the hand at once, without waiting for the host's next update.
+  const pieHeld = () => !!meP()?.pie && !(performance.now()-G.me.threw<600);
+  // Slasher windows and pallets
+  function obstacleHere() {
+    const m = G.me, W = E.world();
+    return W ? H.obstacle(W.def, G.st.pal, meP()?.t === 'k', m.x, m.y, m.z) : null;
+  }
+  function useObstacle(o) {
+    const m = G.me;
+    m.useCd = .3; pushAct(o);
+    if (o[0] !== 'vault') return;
+    const [x, z] = H.vaultEnd(E.world().def, o[1], o[2], m.x, m.z);
+    m.vault = { x0: m.x, y0: m.y, z0: m.z, x, z, t: 0, time: H.vaultTime[meP().t] };
+    m.crouch = false; SND.play('swing', .3);
+  }
+  function vaultStep(dt) {
+    const m = G.me, v = m.vault, k = Math.min(1, (v.t += dt) / v.time);
+    m.x = v.x0 + (v.x - v.x0) * k; m.z = v.z0 + (v.z - v.z0) * k; m.y = v.y0 + Math.sin(k * Math.PI) * .75;
+    m.vy = 0; m.og = true; m.hvx = m.hvz = 0;
+    if (k === 1) { m.y = v.y0; m.vault = null; SND.play('thud', .25); }
+  }
+  // Markers drawn over the picture, through walls: generators and powered gates for the Slasher,
+  // powered gates for survivors, and the nearest pie table for an empty-handed Dodgeball player. They stick to the screen's edge when their target is out of view.
+  const pins = [], pinAt = new T.Vector3();
+  function slashPins() {
+    const s = G.st, me = meP(), list = [];
+    if (G.screen === 'room' && s?.mode === 'slash' && s.ph === 'play' && me?.al === 1 && !me.down && !me.blind) {
+      if (me.t === 'k' && !s.gate) (s.fz || []).forEach((f, i) => list.push([f.x, f.y + 1.9, f.z, f.in ? 'done' : 'gen', 'GEN ' + (i + 1), f.in ? 'Running' : Math.floor(f.progress / H.genWork * 100) + '%']));
+      if (s.gate) (E.world()?.def.gates || []).forEach((g, i) => {
+        const e = s.exits?.[i] || {};
+        list.push([g[0], 2.4, g[2], e.open ? 'done' : 'exit', 'EXIT', e.open ? 'Open' : e.p > 0 ? Math.floor(e.p / H.gateTime * 100) + '%' : 'Closed']);
+      });
+    }
+    if (G.screen === 'room' && s?.mode === 'dodge' && s.ph === 'play' && me?.al === 1 && !me.pie && !pieNear()) {
+      const own = (E.world()?.def.pieTables || []).filter(q => q[4] === me.t).sort((a, b) => Math.abs(a[0] - G.me.x) - Math.abs(b[0] - G.me.x))[0];
+      if (own) list.push([own[0], 1.5, own[1], 'gen', 'PIES', 'Take one']);
+    }
+    const cam = E.camera, w = innerWidth, h = innerHeight, used = [];
+    list.forEach(([x, y, z, kind, name, state], i) => {
+      let el = pins[i];
+      if (!el) { el = pins[i] = document.createElement('div'); el.innerHTML = '<b></b><span></span>'; $('#hud').appendChild(el); }
+      const text = state + ' · ' + Math.round(Math.hypot(x - G.me.x, z - G.me.z)) + 'm';
+      if (el.className !== 'pin ' + kind) el.className = 'pin ' + kind;
+      if (el.firstChild.textContent !== name) el.firstChild.textContent = name;
+      if (el.lastChild.textContent !== text) el.lastChild.textContent = text;
+      pinAt.set(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+      const back = pinAt.z > -.1;
+      pinAt.applyMatrix4(cam.projectionMatrix);
+      let px = pinAt.x, py = pinAt.y;
+      if (back) { px = -px; py = -py; const f = Math.max(Math.abs(px), Math.abs(py), .001); px /= f; py /= f; if (Math.abs(px) < .3) px = px < 0 ? -.3 : .3; py = Math.min(py, -.4); }
+      const sx = Math.max(46, Math.min(w - 46, (px + 1) / 2 * w));
+      let sy = Math.max(70, Math.min(h - 130, (1 - py) / 2 * h));
+      // stack markers that would cover each other; go up from the lower half, down from the upper
+      const dir = sy > h / 2 ? -1 : 1;
+      for (let n = 0, hit; n < 8 && (hit = used.find(u => Math.abs(u[0] - sx) < 84 && Math.abs(u[1] - sy) < 37)); n++) sy = hit[1] + dir * 38;
+      used.push([sx, sy]);
+      el.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) translate(-50%,-50%)';
+    });
+    for (let i = list.length; i < pins.length; i++) if (pins[i].className !== 'hide') pins[i].className = 'hide';
+  }
   // Prop Hunt cooldowns (the host enforces them too)
   const SWAP_CD = 2, TAUNT_CD = 4;
-  // Guess Who abilities
-  const AB_NAMES = ['Speed', 'Smoke', 'Disguise', 'Decoy'], AB_SND = ['dash', 'smoke', 'disguise', 'decoy'];
-  const abCd = (i) => (H.AB_CD && H.AB_CD[i]) || [25, 999, 30, 999][i];
-  function useAbility(k) {
-    const s = G.st, m = G.me;
-    if (s.ph !== 'play') { toastNo('Abilities work once the seekers can see'); return; }
-    if (m.ab[k] > 0) { toastNo(abCd(k) > 100 ? AB_NAMES[k] + ' is used up this round' : AB_NAMES[k] + ' is ready in ' + Math.ceil(m.ab[k]) + ' s'); return; }
-    m.ab[k] = abCd(k);
-    pushAct(['ab', k]);
-    SND.play(AB_SND[k], .8);
-    if (k === 0) { if (m.sit) standUp(); m.burst = 2; toast('Speed burst!'); }
-    else if (k === 1) toast('Smoke!');
-    else if (k === 2) { E.fx('poof', [m.x, m.y + .9, m.z]); toast('You look like someone else now'); }
-    else toast('A decoy walks off the way you face');
-    renderHud(true);
-  }
-  // seats near you (the same spots the townsfolk use)
-  function nearSeat() {
-    const m = G.me, s = G.st, list = H.seatSpots ? H.seatSpots() : [];
-    let best = null, bd = 1.5;
-    for (const S of list) {
-      if (Math.abs(S.y - m.y) > .6) continue;
-      const d = Math.min(Math.hypot(S.fx - m.x, S.fz - m.z), Math.hypot(S.x - m.x, S.z - m.z) - .1);
-      if (d > bd) continue;
-      // taken by a townsperson or someone else?
-      let taken = false;
-      for (const a of (s && s.np) || []) if (Array.isArray(a) && a[7] === 1 && Math.hypot(a[1] - S.x, a[3] - S.z) < .35) taken = true;
-      for (const v of views.values()) if (v.vis && v.sit === 1 && Math.hypot(v.cur.x - S.x, v.cur.z - S.z) < .35) taken = true;
-      if (taken) continue;
-      bd = d; best = S;
-    }
-    return best;
-  }
-  function sitDown() {
-    const m = G.me, S = nearSeat();
-    if (S) { m.seat = S; m.x = S.x; m.z = S.z; m.y = S.y; m.yaw = S.yaw; m.pitch = 0; m.sit = 1; }
-    else { m.seat = null; m.sit = 2; }
-    m.hvx = m.hvz = 0; m.crouch = false;
-    SND.play('step_wood', .25);
-  }
-  function standUp() {
-    const m = G.me;
-    if (m.sit === 1 && m.seat) { m.x = m.seat.fx; m.z = m.seat.fz; m.y = m.seat.y; }
-    m.sit = 0; m.seat = null; m.vy = 0;
-  }
-  // Slasher flashlight: about 90 s from full to empty while on, charges at half that rate while off,
+  // Slasher flashlight: about 60 s from full to empty while on, three minutes to charge while off,
   // flickers under 25%, dies at 0 and stays dead until it is back to 15%
   function flick(bat, t, seed) {
     if (bat >= .25) return 1;
@@ -1212,7 +1320,7 @@
     const m = G.me;
     if (m.bat === undefined) m.bat = 1;
     if (m.fl) {
-      m.bat -= dt / 90;
+      m.bat -= dt / 60;
       if (m.bat <= 0) { m.bat = 0; m.fl = false; m.flDead = true; SND.play('flashlight_flicker', .9); toastNo('Your flashlight died. Turn it off to charge: it works again at 15%'); }
     } else {
       m.bat = Math.min(1, m.bat + dt / 180);
@@ -1299,20 +1407,26 @@
     }
     const dial=H.repairDial;
     if (gauge.stamp!==t[2]) {
-      gauge.stamp=t[2]; gauge.start=performance.now(); gauge.sent=false;
+      gauge.stamp=t[2]; gauge.start=performance.now()+(t[4]||0)*1000; gauge.sent=false; gauge.live=null;
       gauge.zone.style.left=t[3]*100+'%';
       gauge.zone.style.width=dial.width*200+'%';
       gauge.zone.firstElementChild.style.width=dial.perfect/dial.width*100+'%';
-      $('#repairKey').textContent=(IN.touch?'Tap Sync':'E / click')+' in green';
       gauge.el.classList.remove('hide');
     }
     if (!gauge.sent) {
       gauge.phase=Math.min(1,(performance.now()-gauge.start)/(dial.seconds*1000));
-      gauge.needle.style.left=gauge.phase*100+'%';
+      const live=gauge.phase>=0;
+      if (gauge.live!==live) {
+        // between checks the generator just charges; a tick warns that the needle is coming
+        gauge.live=live; gauge.el.classList.toggle('idle',!live);
+        $('#repairKey').textContent=live?(IN.touch?'Tap Sync':'E / click')+' in green':'Charging';
+        if (live) SND.play('ui_tick',.7);
+      }
+      gauge.needle.style.left=Math.max(0,gauge.phase)*100+'%';
     }
     if (gauge.progress!==f.progress) {
       gauge.progress=f.progress;
-      $('#repairPct').textContent=Math.floor(f.progress/12*100)+'%';
+      $('#repairPct').textContent=Math.floor(f.progress/H.genWork*100)+'%';
     }
   }
   function survivorUse() {
@@ -1321,13 +1435,20 @@
     if (meP()?.down || s.ph!=='play') return null;
     for (const [id,v] of views) if (s.pl[id]?.down && v.vis &&
       Math.hypot(v.cur.x-m.x,v.cur.z-m.z,v.cur.y-m.y)<2.4) return ['rescue',id];
-    if (s.gate) return null;
+    const o=obstacleHere();
+    if (o) return o;
+    if (s.gate) {
+      const g=(E.world()?.def.gates || []).findIndex((_,j)=>H.canOpen(s,[m.x,m.y,m.z],j));
+      return g>=0?['gate',g]:null;
+    }
     const i=s.fz.findIndex(f=>!f.in && Math.hypot(f.x-m.x,f.z-m.z)<2.5 && Math.abs(m.y-f.y)<1.8);
     return i>=0?['repair',i]:null;
   }
   function survivorStatus(s,me) {
     if (me.down) return 'Down '+Math.ceil(me.down)+'s - Rescue '+Math.floor(me.help*25)+'%';
-    if (me.task?.[0]==='repair' && s.fz[me.task[1]]) return 'Repairing '+Math.floor(s.fz[me.task[1]].progress/12*100)+'%';
+    if (me.task?.[0]==='repair' && s.fz[me.task[1]]) return 'Repairing '+Math.floor(s.fz[me.task[1]].progress/H.genWork*100)+'%';
+    if (me.task?.[0]==='gate' && s.exits?.[me.task[1]]) return 'Opening exit '+Math.floor(s.exits[me.task[1]].p/H.gateTime*100)+'%';
+    if (me.beam) return 'Blinding '+Math.floor(me.beam*100)+'%';
     return me.hp<100?'Injured':'Healthy';
   }
   function nearestAhead(range, cone, ok) {
@@ -1414,8 +1535,7 @@
       const color=pl.t==='red'?0xff4039:0x229aff;
       return {key:pl.t,color,opts:{skin:sk,hat:color}};
     }
-    if (md === 'gw' && pl.t === 'h') { const L = npcLook(pl.sk | 0); return { key: 'g' + (pl.sk | 0), color: L.color, opts: L.opts }; }
-    if (md === 'gw' && pl.t === 's') return { key: 'cop', color: 0x2b4c8c, opts: { outfit: 'cop', skin: sk } };
+    if (md === 'gw' && pl.t === 'h') { const L = gwc.look(pl.sk | 0); return { key: 'g' + (pl.sk | 0), color: L.color, opts: L.opts }; }
     if (md === 'mur') { const c = pl.cn | 0; return { key: 'm' + c, color: COLORS[c % 10], opts: { skin: c, hat: -1, hair: c % 5 } }; }
     if (md === 'dr' && pl.t === 'd') return { key: 'k', color: 0, opts: { killer: true } };
     const killer = pl.t === 'k';
@@ -1424,6 +1544,7 @@
 
   const boxGeo = new T.BoxGeometry(1,1,1);
   function clearViews() {
+    gwc.clear();
     bombView.reset();
     E.ragdolls.clear();
     clearRoundItems();
@@ -1481,6 +1602,8 @@
       v.cur.x += (x - v.cur.x) * k; v.cur.y += (y - v.cur.y) * k; v.cur.z += (z - v.cur.z) * k;
       v.cur.yaw = lerpAng(v.cur.yaw, yaw, k); v.cur.pitch += (pitch - v.cur.pitch) * k;
       v.spd = v.spd * .8 + (Math.hypot(v.cur.x - ox, v.cur.z - oz) / Math.max(dt, .001)) * .2;
+      // velocity, so bomb throws can lead a runner
+      v.vx = (v.vx || 0) * .8 + ((v.cur.x - ox) / Math.max(dt, .001)) * .2; v.vz = (v.vz || 0) * .8 + ((v.cur.z - oz) / Math.max(dt, .001)) * .2;
       v.root.position.set(v.cur.x, v.cur.y, v.cur.z);
       const isProp = pl.t === 'p';
       const oy = v.lastY ?? v.cur.y; v.vy = (v.vy || 0) * .7 + ((v.cur.y - oy) / Math.max(dt, .001)) * .3; v.lastY = v.cur.y;
@@ -1505,13 +1628,13 @@
         const look = charLook(e, pl, s);
         if (v.charKind !== look.key) {
           if (v.char) v.root.remove(v.char);
-          v.char = E.makeChar(look.color, look.opts); v.charCol = look.opts && look.opts.killer ? 0x1c1c1e : look.color;
+          v.pie = null; v.char = E.makeChar(look.color, look.opts); v.charCol = look.opts && look.opts.killer ? 0x1c1c1e : look.color;
           v.charKind = look.key; v.root.add(v.char); v.hgun = null; v.knife=null;
         }
         v.char.rotation.y = v.cur.yaw;
         v.swing = Math.max(0, v.swing - dt * 3);
         const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' ? s.fn : null;
-        const armed = s.mode === 'ttt' || (s.mode === 'gw' && pl.t === 's') || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
+        const armed = s.mode === 'ttt' || (s.mode === 'gw' && pl.t === 's' && !!pl.g?.aim) || (s.mode === 'ph' && pl.t === 'h') || !!(fnd && fnd.m === 'pistol' && (e.id === fnd.w || e.id === fnd.d));
         const hw = s.mode === 'ttt' && pl.gn ? 0 : s.mode === 'ph' ? (v.hw | 0) : -1;
         if (v.hgun && v.hgunW !== hw) { if (v.hgun.parent) v.hgun.parent.remove(v.hgun); v.hgun = null; }
         if (armed && !v.hgun) { v.hgunW = hw; v.hgun = hw >= 0 ? E.makeWeapon(hw, 1.2) : E.makeGun(1.1); v.hgun.rotation.x = -Math.PI / 2; v.hgun.position.set(0, -.35, -.06); (v.char.userData.handR || v.char.userData.armR).add(v.hgun); }
@@ -1524,7 +1647,14 @@
           (v.char.userData.handR || v.char.userData.armR).add(v.knife);
         }
         if (v.knife) v.knife.visible=!!drawn;
-        E.animChar(v.char, v.spd, dt, v.swing, armed, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down, sit: v.sit });
+        // a carried pie rides on the outstretched hand, so everyone can see who is armed
+        const carrying=s.mode==='dodge' && !!pl.pie;
+        if (carrying && !v.pie) {
+          v.pie=creamPie(); v.pie.scale.setScalar(.8); v.pie.rotation.x=-Math.PI/2; v.pie.position.set(0,-.42,-.12);
+          (v.char.userData.handR || v.char.userData.armR).add(v.pie);
+        }
+        if (v.pie) v.pie.visible=carrying;
+        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down, sit: v.sit });
         // Slasher: the killer glows faint red for 2 s for a survivor they have just spotted
         if (pl.t === 'k' && (v.char.userData.glow || (G.glow && G.glow.id === e.id))) {
           const left = G.glow && G.glow.id === e.id ? (G.glow.until - Date.now()) / 2000 : 0;
@@ -1539,7 +1669,7 @@
       let tagText = e.name, tagCol = hex(COLORS[e.cl] || 0xffffff);
       if (s.mode==='dodge') {
         tagCol=pl.t==='red'?'#ff786a':'#65caff';
-        tagText=(pl.catching?'CATCH':pl.t==='red'?'RED':'BLUE')+' / '+e.name;
+        tagText=(pl.t==='red'?'RED':'BLUE')+' / '+e.name;
       }
       if (s.mode === 'ttt') {
         if (pl.t === 'd') { tagText = 'D · ' + e.name; tagCol = '#55c9ff'; }
@@ -1547,7 +1677,7 @@
         else tagCol = '#fff0c8';
       }
       if (s.mode === 'mur') { tagText = CODE_NAMES[(pl.cn | 0) % CODE_NAMES.length]; tagCol = hex(COLORS[(pl.cn | 0) % 10]); }
-      const showTag = !(s.mode === 'ttt' && Math.hypot(v.cur.x-G.me.x,v.cur.z-G.me.z)>16) && !isProp && !(s.mode === 'gw' && pl.t === 'h') && !(night && ((me && me.t === 's' && pl.t === 'k') || Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 8)) && !(s.mode === 'mur' && Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 14);
+      const showTag = !(s.mode === 'ttt' && Math.hypot(v.cur.x-G.me.x,v.cur.z-G.me.z)>16) && !isProp && !(s.mode === 'gw' && !gwc.tag(pl)) && !(night && ((me && me.t === 's' && pl.t === 'k') || Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 8)) && !(s.mode === 'mur' && Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 14);
       if (!v.tag || v.tagName !== tagText + tagCol) { if (v.tag) { v.root.remove(v.tag); E.disposeLabel(v.tag); } v.tag = E.label(tagText, tagCol); v.tagName = tagText + tagCol; v.root.add(v.tag); }
       v.tag.visible = showTag && !fp;
       v.tag.position.set(0, pl.t === 'k' || v.charKind === 'k' ? 2.35 : 2.15, 0);
@@ -1569,8 +1699,8 @@
         v.beam.translateX(.24); v.beam.translateZ(-.3);
       }
       const rescue=night && me?.t==='s' && pl.down;
-      // slasher's sense: a mark you can see through walls
-      const marked = rescue || (night && me && me.t === 'k' && me.power==='Sense' && me.active>0 && pl.t === 's');
+      // a survivor exposed by Surge: a mark you can see through walls
+      const marked = rescue || (night && me && me.t === 'k' && pl.shown>0 && pl.t === 's');
       if (marked && !v.mark) { v.mark = E.label('◆', '#ff3030', true); v.mark.material.depthTest = false; v.mark.material.fog = false; v.mark.renderOrder = 10; v.root.add(v.mark); }
       if (v.mark) { v.mark.visible = marked; v.mark.position.set(0, 1.2, 0); v.mark.scale.set(2.4, .6, 1); }
       // Murder: footprints only the murderer sees, and the murderer's blood trail that everyone sees
@@ -1582,42 +1712,8 @@
     if (s.mode === 'mur' && s.ph === 'play' && me && me.al === 1 && me.br > 0 && G.me.og) trackPrint(pid, G.me.x, G.me.y, G.me.z, 0, 'b');
     updatePrints(dt);
     for (const [id, v] of views) if (!seen.has(id)) { dropView(v); views.delete(id); }
-    updateCrowd(dt, k);
+    gwc.frame(dt, k);
     updateItems(dt);
-  }
-  // the Guess Who townsfolk
-  const crowd = new Map();
-  function updateCrowd(dt, k) {
-    const s = G.st, list = s && s.mode === 'gw' && inPlay() && Array.isArray(s.np) ? s.np : [];
-    const seen = new Set();
-    for (const a of list) {
-      if (!Array.isArray(a) || a.length < 6 || ![a[1], a[2], a[3], a[4]].every(fin)) continue;
-      const id = a[0] | 0;
-      seen.add(id);
-      let n = crowd.get(id);
-      if (!n) {
-        const L = npcLook(a[5] | 0);
-        n = { root: new T.Group(), cur: { x: a[1], y: a[2], z: a[3], yaw: a[4] }, spd: 0 };
-        n.char = E.makeChar(L.color, L.opts); n.root.add(n.char);
-        n.hit = new T.Mesh(hitGeo, hitMat); n.hit.userData.np = id; n.root.add(n.hit);
-        E.scene.add(n.root); crowd.set(id, n);
-      }
-      const ox = n.cur.x, oz = n.cur.z;
-      if (Math.hypot(a[1] - n.cur.x, a[3] - n.cur.z) > 5) { n.cur.x = a[1]; n.cur.z = a[3]; }
-      n.cur.x += (a[1] - n.cur.x) * k; n.cur.y += (a[2] - n.cur.y) * k; n.cur.z += (a[3] - n.cur.z) * k;
-      n.cur.yaw = lerpAng(n.cur.yaw, a[4], k);
-      n.spd = n.spd * .8 + (Math.hypot(n.cur.x - ox, n.cur.z - oz) / Math.max(dt, .001)) * .2;
-      n.root.position.set(n.cur.x, n.cur.y, n.cur.z);
-      n.char.rotation.y = n.cur.yaw;
-      const sit = a[7] === 1 || a[7] === 2 ? a[7] : 0;
-      const oy = n.lastY ?? n.cur.y; n.vy = (n.vy || 0) * .7 + ((n.cur.y - oy) / Math.max(dt, .001)) * .3; n.lastY = n.cur.y;
-      const air = !sit && n.cur.y - E.groundAt(n.cur.x, n.cur.z, .3, n.cur.y + .05) > .12;
-      E.animChar(n.char, sit ? 0 : n.spd, dt, 0, false, { air, vy: n.vy, sit });
-      n.hit.scale.y = sit ? .7 : 1;
-      feet(G.feet['n' + id] || (G.feet['n' + id] = {}), dt, n.cur.x, n.cur.y, n.cur.z, sit ? 0 : n.spd, !air, { key: 'fn' + id, vy: n.vy });
-      hitMeshes.push(n.hit);
-    }
-    for (const [id, n] of crowd) if (!seen.has(id)) { E.scene.remove(n.root); crowd.delete(id); }
   }
   // ---------- Murder decals: footprints (murderer only) and blood drips (everyone) ----------
   // Two instanced meshes; each print has a birth time, and shrinks away at the end of its life.
@@ -1685,8 +1781,7 @@
   // things on the floor: a thrown bomb, clues, dropped guns and a thrown knife
   const bombView = H.bombView();
   let worldBomb = null, bombRing = null, worldKnife = null;
-  const lootMeshes = [], gunMeshes = [], smokes = new Map();
-  G.smokes = smokes; // for tests
+  const lootMeshes = [], gunMeshes = [];
   function pool(arr, make, n) { while (arr.length < n) { const m = make(); E.scene.add(m); arr.push(m); } for (let i = 0; i < arr.length; i++) arr[i].visible = i < n; }
   const bodies = new Map(), flying = new Map(), rifles = [];
   let landingRing;
@@ -1805,42 +1900,26 @@
     for (const dot of throwDots) dot.visible=false;
     if (!active) { nextArc=0; return; }
     nextArc=G.gt+.05;
-    const m=G.me, [vx,vy,vz]=H.throwVelocity(m.yaw,G.charge,m.pitch);
-    let [x,y,z]=H.throwOrigin([m.x,m.y,m.z],m.yaw);
+    const m=G.me, shot=bombAim(G.charge), [vx,vy,vz]=H.throwVelocity(shot.yaw,shot.power,shot.pitch);
+    G.lockOn=shot.id;
+    let [x,y,z]=H.throwOrigin([m.x,m.y,m.z],shot.yaw);
     for (let i=0;i<24;i++) {
       const t=(i+1)*.055, nx=x+vx*.055, nz=z+vz*.055, ny=m.y+1.2+vy*t-11*t*t;
-      if (ny<E.groundAt(nx,nz,.15,y)+.18 || !E.los([x,y,z],[nx,ny,nz])) break;
+      if (ny<E.groundAt(nx,nz,.15,y-.25)+.18 || !E.los([x,y,z],[nx,ny,nz])) break;
       let dot=throwDots[i];
       if (!dot) {
         dot=throwDots[i]=new T.Mesh(boxGeo,E.mat(0xffcb43));
         dot.scale.setScalar(.095); E.scene.add(dot);
       }
+      dot.material=E.mat(shot.id?0x5dff8f:0xffcb43);
       dot.position.set(nx,ny,nz); dot.visible=true;
       x=nx; y=ny; z=nz;
     }
-  }
-  const jobSigns=[];
-  function drawJobs(s) {
-    const active=s?.mode==='gw' && s.ph==='play' && meP()?.al===1;
-    const jobs=active ? s.jobs||[] : [];
-    while (jobSigns.length>jobs.length) {
-      const sign=jobSigns.pop(); E.scene.remove(sign); E.disposeLabel(sign);
-    }
-    jobs.forEach(([x,z,y],i)=>{
-      let sign=jobSigns[i];
-      if (!sign) {
-        sign=jobSigns[i]=E.label(H.jobs[i],i===3?'#ff7969':'#60eaff');
-        sign.scale.set(3,.75,1); E.scene.add(sign);
-      }
-      sign.position.set(x,y+1.85,z);
-      sign.visible=!(meP().done & (1<<i));
-    });
   }
   function updateItems(dt) {
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
-    drawJobs(play ? s : null);
     drawThrow(play && s.mode==='bomb' && s.bh===pid && G.charge>0);
     const showBomb = bombView.frame(s,performance.now()/1000);
     if (showBomb && !worldBomb) {
@@ -1878,17 +1957,6 @@
       }
       G.knifeShown = !!kf;
     }
-    // Guess Who smoke clouds: [x, y, z, seconds left]
-    const sm = play && s.mode === 'gw' && Array.isArray(s.sm) ? s.sm.filter(c => Array.isArray(c) && c.slice(0, 4).every(fin)) : [];
-    const keep = new Set();
-    for (const c of sm) {
-      const key = Math.round(c[0] * 2) + ',' + Math.round(c[2] * 2);
-      keep.add(key);
-      let o = smokes.get(key);
-      if (!o) { o = { g: E.makeSmoke(c[0], c[1], c[2]), born: t - Math.max(0, 8 - c[3]) }; E.scene.add(o.g); smokes.set(key, o); }
-      E.updateSmoke(o.g, t - o.born, 8);
-    }
-    for (const [key, o] of smokes) if (!keep.has(key) || t - o.born > 8.5) { E.scene.remove(o.g); E.disposeSmoke(o.g); smokes.delete(key); }
     const gd = play && s.mode === 'mur' && Array.isArray(s.gd) ? s.gd.filter(l => Array.isArray(l) && fin(l[0]) && fin(l[1])) : [];
     pool(gunMeshes, () => { const g = new T.Group(); const m = E.makeGun(1.6); m.rotation.set(0, 0, Math.PI / 2); m.position.y = .12; g.add(m); return g; }, gd.length);
     gd.forEach((l, i) => { const m = gunMeshes[i]; m.position.set(l[0], fin(l[2]) ? l[2] : E.groundAt(l[0], l[1], .2, 2.2), l[1]); m.rotation.y = t * .8; });
@@ -1912,19 +1980,39 @@
   }
 
   const fuseMeshes = [];
+  // What each generator was doing last frame, for the cue when work starts. A new round, room or late join
+  // only takes note of the current state.
+  let rigId = '', rigBusy = [];
   function updateFuses() {
     const s = G.st, list = s && s.mode === 'slash' && inPlay() ? (s.fz || []) : [];
+    const id = list.length ? [G.code, s.map, s.rd].join('|') : '', fresh = id !== rigId, busy = [];
+    if (s && s.ph === 'play' && list.length) for (const k in s.pl) {
+      const q = s.pl[k];
+      if (q.al === 1 && q.task?.[0] === 'repair') busy[q.task[1]] = true;
+    }
+    rigId = id; G.machines = [];
+    const cam = E.camera.position;
     let n = 0;
-    for (const f of list) {
+    for (const [i, f] of list.entries()) {
       if (!fin(f.x) || !fin(f.z)) continue;
+      const work = busy[i] && !f.in && !s.gate, pos = [f.x, (f.y || 0) + .8, f.z];
+      if (work && !rigBusy[i] && !fresh) SND.at('gen_start', ...pos, 1, 'g' + i);
+      if (f.in) G.machines.push({ key: id + '|' + i, name: 'gen_run', pos });
+      else if (work) G.machines.push({ key: id + '|' + i, name: 'gen_whir', pos, rate: .78 + .5 * f.progress / H.genWork });
       let m = fuseMeshes[n];
       if (!m) { m=stationModel(); fuseMeshes.push(m); E.scene.add(m); }
-      m.visible=true; m.position.set(f.x,f.y,f.z);
+      const shake = f.in ? .007 : work ? .0035 : 0; // it rattles on its feet
+      m.visible=true; m.position.set(f.x + shake * Math.sin(G.gt * 83 + i), f.y, f.z + shake * Math.sin(G.gt * 67 + i * 2));
+      if (f.in && G.gt >= (m.userData.puff || 0) && Math.hypot(f.x - cam.x, f.z - cam.z) < 26) {
+        m.userData.puff = G.gt + (E.mobile ? .4 : .17) * (.8 + Math.random() * .4);
+        E.fx('exhaust', [f.x + .38, f.y + 1.3, f.z]);
+      }
       m.userData.light.material=E.mat(f.in?0x61ffb2:0xff9d27,{emissive:f.in?0x22864a:0xbb5300});
-      m.userData.bar.scale.x=Math.max(.01,f.progress/12);
+      m.userData.bar.scale.x=Math.max(.01,f.progress/H.genWork);
       n++;
     }
     for (let i = n; i < fuseMeshes.length; i++) fuseMeshes[i].visible = false;
+    rigBusy = busy;
   }
   // the bomb's LED, red glow and halo pulse with G.bombPulse, which speeds up as the fuse runs down (see loops)
   function blink(b) {
@@ -1962,7 +2050,7 @@
       if (kd === 's' && [act[4], act[5], act[6]].every(fin)) {
         const wi = s0.mode === 'ph' ? Math.max(0, Math.min(2, act[7] | 0)) : 0, wpn = WEAPONS[wi];
         E.fx('tracer', hand, [act[4], act[5], act[6]]);
-        snd3(s0.mode === 'ph' ? wpn.snd : s0.mode === 'mur' ? 'revolver' : 'shot', hand, wi === 2 ? 1 : .85, 'g' + e.id);
+        snd3(s0.mode === 'ph' ? wpn.snd : s0.mode === 'mur' || s0.mode === 'gw' ? 'revolver' : 'shot', hand, wi === 2 ? 1 : .85, 'g' + e.id);
         const hitP = act[2] && (typeof act[2] === 'string' ? act[2] : typeof act[2] === 'object');
         impactAt(act[4], act[5], act[6], null, !!hitP, 'ri' + e.id);
         if (s0.mode === 'ph') v.hw = wi;
@@ -2026,7 +2114,42 @@
   E.camera.add(spot); spot.position.set(0, 0, 0);
   const spotT = new T.Object3D(); spotT.position.set(0, 0, -1); E.camera.add(spotT); spot.target = spotT;
 
+  // Bomb Tag's third person view of your own character
+  let selfChar = null, selfLook = '', selfBomb = null;
+  function setThird(on) {
+    G.third = on; G.boom3 = undefined; store.set('lm-third', on);
+    SND.play('ui_tick', .5); toast(on ? 'Third person' : 'First person'); renderHud(true);
+  }
+  function thirdPerson(dt, s, spd, sx, sy, sr) {
+    const m = G.me, me = meP(), cam = E.camera, c = shoulder();
+    const look = charLook({ id: pid, cl: ((me.cl | 0) % 10 + 10) % 10 }, me, s);
+    if (selfLook !== look.key || !selfChar) {
+      if (selfChar) E.scene.remove(selfChar);
+      selfChar = new T.Group(); selfLook = look.key;
+      selfChar.userData.body = E.makeChar(look.color, look.opts); selfChar.add(selfChar.userData.body);
+      selfBomb = E.makeBomb(); selfBomb.position.y = 2.55; selfChar.add(selfBomb);
+      E.scene.add(selfChar);
+    }
+    const h = E.ray(c.head, c.arm.clone().normalize(), c.full + .25, E.world().solid);
+    const dist = h ? Math.max(.1, h.distance - .25) : c.full;
+    if (G.boom3 === undefined || dist < G.boom3) G.boom3 = dist;
+    else G.boom3 += (dist - G.boom3) * (1 - Math.exp(-dt * 6));
+    cam.position.copy(c.head).addScaledVector(c.arm, G.boom3 / c.full);
+    cam.rotation.set(m.pitch + sy, m.yaw + sx, sr, 'YXZ');
+    // hidden when a wall pushes the view into your own head
+    selfChar.visible = G.boom3 > .9;
+    selfChar.position.set(m.x, G.eyeY, m.z);
+    const body = selfChar.userData.body;
+    body.rotation.y = m.yaw;
+    E.animChar(body, Math.min(12, spd), dt, m.swing, false, { air: !m.og, vy: m.vy, pitch: m.pitch, crouch: !!m.crouch, sit: 0 });
+    selfBomb.visible = s.bh === pid && s.ph === 'play' && (!s.bs || bombView.recalled) && !bombView.pending;
+    if (selfBomb.visible) blink(selfBomb);
+  }
+
   const DCAM_MS = 3000;
+  // Guess Who draws and reads its own controls (guesswho-ui.js)
+  const gwc = LM.GW.client({ G, IN, E, H, SND, pid, meP, inPlay, remLeft, plName, bearing, esc, views, entities, charLook, hitGeo, hitMat, feet, snd3, lerpAng, pushAct, netStep, say, toast, toastNo, feed, press, gun,
+    hitMeshes: () => hitMeshes, renderHud: () => renderHud(true) });
   function updateCamera(dt) {
     const s = G.st, m = G.me, me = meP(), cam = E.camera, W = E.world();
     for (const hand of fists) hand.visible=false;
@@ -2034,6 +2157,7 @@
     for (const g of phGuns) g.visible = false;
     spot.intensity = 0;
     G.fpId = '';
+    if (selfChar) selfChar.visible = false;
     if (!s || !inPlay() || !W) {
       // Center the orbit in the exposed portion of the canvas.
       if (G.screen === 'home') {
@@ -2083,7 +2207,7 @@
     G.land = Math.max(0, (G.land || 0) - dt * 3.5);
     const bobK = G.reduce ? .3 : 1;
     const bobY = (Math.abs(Math.sin(G.bobP)) * .05 - .025) * G.bobA * bobK - G.land * .22, bobX = Math.sin(G.bobP) * .025 * G.bobA * bobK, bobR = Math.sin(G.bobP) * .008 * G.bobA * bobK;
-    const wantFov = 75 + (alive && m.sprint && spd > 3 ? 9 : 0);
+    const wantFov = 75 + (alive && m.sprint && spd > 3 ? 9 : 0) - (alive && m.aim ? 14 : 0);
     if (Math.abs(cam.fov - wantFov) > .05) { cam.fov += (wantFov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); }
     // the eye height follows small steps smoothly instead of jumping up with them
     if (G.camSnap || G.eyeY === undefined || Math.abs(m.y - G.eyeY) > 1.6 || !alive) G.eyeY = m.y;
@@ -2099,13 +2223,14 @@
       cam.position.set(m.x + cy * bobX, G.eyeY + eye + bobY, m.z - sy * bobX);
       cam.rotation.set(m.pitch + shakeY, m.yaw + shakeX, shakeR + bobR, 'YXZ');
       G.camSnap = false;
+      if (thirdOn()) return thirdPerson(dt, s, spd, shakeX, shakeY, shakeR);
       const sw = m.swing;
       G.kick = Math.max(0, (G.kick || 0) - dt * 10);
       const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn.m : '';
       const stabbing = s.mode === 'ttt' && G.gt < G.knifeTime;
-      const hasGun = (s.mode === 'ttt' && !stabbing) || (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's') || fnd === 'pistol';
+      const hasGun = (s.mode === 'ttt' && !stabbing) || (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's' && !!m.aim) || fnd === 'pistol';
       const swX = Math.sin(G.bobP) * .012 * G.bobA, swY = Math.abs(Math.cos(G.bobP)) * .012 * G.bobA - (m.sprint && spd > 3 ? .05 : 0);
-      if (s.mode==='dodge' && !me.reload && !me.catching && m.useCd<=0) {
+      if (s.mode==='dodge' && pieHeld()) {
         handPie.visible=true;
         handPie.position.set(.22+swX,-.21+swY,-.46);
         handPie.rotation.set(.22,0,-.12);
@@ -2134,13 +2259,12 @@
         hg.rotation.set(.06+G.kick*.083-.28*lower,.119+.28*tilt,(m.sprint && spd>3 ? .48 : 0)-tilt*.92);
       }
       const reach=Math.sin(sw*Math.PI)**2;
-      if (s.mode==='dodge' && (me.catching || sw>0)) fists.forEach((hand,i)=>{
-        const sign=i?1:-1;
-        hand.visible=!!me.catching || i===1;
-        const stretch=me.catching?Math.sin(me.catching*Math.PI/.32):reach;
-        hand.position.set(sign*(.23-.12*stretch),-.21+.14*stretch,-.4-.22*stretch);
-        hand.rotation.set(.15,sign*.38,sign*.55);
-      });
+      if (s.mode==='dodge' && sw>0) {
+        const hand=fists[1];
+        hand.visible=true;
+        hand.position.set(.23-.12*reach,-.21+.14*reach,-.4-.22*reach);
+        hand.rotation.set(.15,.38,.55);
+      }
       if (fnd==='brawl') fists.forEach((hand,i)=>{
         const jab=i===m.punchSide?reach:0;
         hand.visible=true;
@@ -2153,7 +2277,7 @@
         blade.rotation.set(.39-reach*1.6,.14+reach*.6,-.32-reach*.7);
       }
       if (s.mode === 'slash' && me.t === 's') { torch.visible = true; spot.intensity = m.fl ? 2.4 * (G.flk === undefined ? 1 : G.flk) : 0; }
-      if (s.mode === 'bomb' && s.bh === pid && s.ph === 'play' && !s.bs && !bombView.pending) { handBomb.visible = true; blink(handBomb); handBomb.position.z = -.45 - sw * .25; }
+      if (s.mode === 'bomb' && s.bh === pid && s.ph === 'play' && (!s.bs || bombView.recalled) && !bombView.pending) { handBomb.visible = true; blink(handBomb); handBomb.position.z = -.45 - sw * .25; }
       return;
     }
     // death cam: for a few seconds after you die, look from where you fell toward whoever (or whatever) got you
@@ -2176,6 +2300,7 @@
       G.camSnap = true;
       return;
     }
+    if (s.mode === 'gw' && !alive) { gwc.ghostCam(dt, cam); return; }
     // third person: as a prop, or spectating someone else
     let tx, ty, tz;
     if (isProp) {
@@ -2319,14 +2444,106 @@
     if (lobby && document.pointerLockElement) document.exitPointerLock();
   }
 
-  let sample = -1;
-  try { const n = parseInt(localStorage.getItem('lm-taunt'), 10); if (n >= 0 && n < SND.taunts) sample = n; } catch (_) {}
-  function samplePicker() {
-    return `<div class="row" style="margin-top:12px"><label class="field" style="flex:1">Your prop taunt
-      <select id="sampleChoice">${Array.from({length:SND.taunts+1}, (_,i) =>
-        `<option value="${i-1}" ${sample===i-1?'selected':''}>${i?String(i).padStart(2,'0')+' / '+esc(SND.TAUNT_NAMES[i-1]):'Shuffle'}</option>`).join('')}</select></label>
-      <button class="btn alt" data-a="audition">Listen</button></div>`;
+  function canTaunt() {
+    const s = G.st, me = meP();
+    return G.screen === 'room' && s?.mode === 'ph' && (s.ph === 'play' || s.ph === 'pre') && me?.t === 'p' && me.al === 1;
   }
+  // The sound itself starts when the host's event comes back, so it plays for everyone at once.
+  // i is the taunt, or -1 for a random one. Returns false while the cooldown runs.
+  function makeTaunt(i) {
+    const m = G.me;
+    if (m.tauntCd > 0) { toastNo('Taunt again in ' + Math.ceil(m.tauntCd) + ' s'); return false; }
+    if (i < 0) { i = Math.floor(Math.random() * SND.taunts); if (i === G.lastTaunt) i = (i + 1) % SND.taunts; }
+    G.lastTaunt = i; m.tauntCd = TAUNT_CD; pushAct(['u', i]);
+    if (G.host) netStep(true);
+    return true;
+  }
+  // ---------- taunt wheel ----------
+  // G.wheel is the pointer on the wheel in its own units (the ring runs from 64 to 196 from the centre) and the
+  // choice under it: i is a taunt, -1 the random one in the middle, null for nothing. Players can keep moving while it is open.
+  const WHEEL = { r0: 64, r1: 196, reach: 150 };
+  function wheelAt(x, y, n) {
+    if (Math.hypot(x, y) < WHEEL.r0) return -1;
+    return ((Math.round(Math.atan2(x, -y) / (Math.PI * 2) * n)) % n + n) % n;
+  }
+  G.wheelAt = wheelAt; // for tests
+  function wheelSvg() {
+    const n = SND.taunts, half = Math.PI / n, at = (r, a) => (r * Math.sin(a)).toFixed(1) + ' ' + (-r * Math.cos(a)).toFixed(1);
+    const wedges = SND.TAUNT_NAMES.map((name, i) => {
+      const a = i * half * 2, p = a - half + .008, q = a + half - .008, [x, y] = at(144, a).split(' '), gap = name.indexOf(' ');
+      const lines = gap < 0 ? [name] : [name.slice(0, gap), name.slice(gap + 1)];
+      return `<g class="tw" data-a="taunt" data-i="${i}"><path d="M${at(WHEEL.r0 + 4, p)}L${at(WHEEL.r1, p)}A${WHEEL.r1} ${WHEEL.r1} 0 0 1 ${at(WHEEL.r1, q)}L${at(WHEEL.r0 + 4, q)}A${WHEEL.r0 + 4} ${WHEEL.r0 + 4} 0 0 0 ${at(WHEEL.r0 + 4, p)}Z"/>
+        <text>${lines.map((l, k) => `<tspan x="${x}" y="${(+y + 5 + (k - (lines.length - 1) / 2) * 15).toFixed(1)}">${esc(l)}</tspan>`).join('')}</text></g>`;
+    }).join('');
+    return `<svg viewBox="-200 -200 400 400">${wedges}<g class="tw mid" data-a="taunt" data-i="-1"><circle r="${WHEEL.r0}"/>
+      <text id="tw-name" y="-1"></text><text id="tw-note" y="17"></text></g><circle id="tw-dot" r="5"/></svg>`;
+  }
+  function showTaunts(on) {
+    on = !!on && canTaunt() && !G.menu && !G.chatOpen;
+    if (on === !!G.tauntMenu) return;
+    const el = $('#taunts');
+    G.tauntMenu = on;
+    G.wheel = null;
+    el.classList.toggle('hide', !on);
+    if (on) {
+      G.wheel = { x: 0, y: 0, i: null, held: !IN.touch };
+      el.innerHTML = wheelSvg();
+      aimWheel(0, 0);
+      wheelNote();
+    }
+    touchButtons();
+  }
+  // A grabbed mouse steers a dot that stays on the wheel. Fingers and a free mouse point directly.
+  function aimWheel(x, y, steer) {
+    const w = G.wheel;
+    if (!w) return;
+    const d = Math.hypot(x, y);
+    if (steer && d > WHEEL.reach) { x *= WHEEL.reach / d; y *= WHEEL.reach / d; }
+    w.x = x; w.y = y;
+    const i = d > WHEEL.r1 + 14 && !steer ? null : wheelAt(x, y, SND.taunts), dot = $('#tw-dot');
+    if (dot) { dot.style.display = steer ? '' : 'none'; dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1)); }
+    if (i === w.i) return;
+    if (w.i !== null && i !== null) SND.play('ui_tick', .4);
+    w.i = i;
+    for (const g of $('#taunts').querySelectorAll('.tw')) g.classList.toggle('on', +g.dataset.i === i);
+    $('#tw-name').textContent = i === null ? 'Cancel' : i < 0 ? 'Random' : SND.TAUNT_NAMES[i];
+  }
+  function pointWheel(cx, cy) {
+    const r = $('#taunts').getBoundingClientRect(), k = 400 / (r.width || 400);
+    aimWheel((cx - r.left - r.width / 2) * k, (cy - r.top - r.height / 2) * k);
+  }
+  // the middle says what to do, or how long the cooldown still runs
+  function wheelNote() {
+    const w = G.wheel;
+    if (!w) return;
+    const cd = Math.ceil(G.me.tauntCd), note = cd > 0 ? 'Ready in ' + cd + ' s' : IN.touch ? 'Tap a sound' : w.held && w.i >= 0 ? 'Let go of G' : 'Click to play';
+    if (note === w.note) return;
+    w.note = note;
+    $('#tw-note').textContent = note;
+    $('#taunts').classList.toggle('wait', cd > 0);
+  }
+  function pickTaunt(i) {
+    if (i === null || !canTaunt()) return;
+    if (makeTaunt(i)) showTaunts(false);
+  }
+  // Letting go of G plays what the pointer is on. In the middle it leaves the wheel open to click.
+  function releaseWheel() {
+    const w = G.wheel;
+    if (!w || !w.held) return;
+    w.held = false;
+    if (w.i >= 0 && w.i !== null) pickTaunt(w.i);
+  }
+  for (const event of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) $('#taunts').addEventListener(event, (e) => {
+    e.preventDefault(); e.stopPropagation(); // no click follows, so one tap is one taunt
+    const w = G.wheel, t = e.changedTouches[0];
+    if (!w) return;
+    if (event === 'touchstart') { if (w.finger === undefined) w.finger = t.identifier; }
+    const mine = Array.from(e.changedTouches).find(q => q.identifier === w.finger);
+    if (!mine) return;
+    if (event === 'touchcancel') { w.finger = undefined; return; }
+    pointWheel(mine.clientX, mine.clientY);
+    if (event === 'touchend') { w.finger = undefined; pickTaunt(w.i); }
+  }, { passive: false });
   let selection = 'ph';
   function selectGame(mode) {
     selection = mode;
@@ -2380,7 +2597,7 @@
     const latency=G.net?.ping?.();
     const status=$('#roomPing');
     if (status) status.textContent=latency==null?'… ms':latency+' ms';
-    const key = JSON.stringify([mode, cfg, players, G.host, G.hostPid, G.code, IN.touch, s.mp, s.map, s.results]);
+    const key = JSON.stringify([mode, cfg, players, G.host, G.hostPid, G.code, IN.touch, s.mp, s.map, s.results, mode === 'gw' && s.odds]);
     if (!force && key === lobbyKey) return;
     lobbyKey = key;
     const host = G.host;
@@ -2388,11 +2605,11 @@
     let sets = '';
     if (mode === 'ph') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [8, '8'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Hiding time ${sel('blind', [[20, '20 s'], [30, '30 s'], [45, '45 s']], cfg.blind)}</label><label class="field">Auto taunt ${sel('auto', [[1, 'On'], [0, 'Off']], cfg.auto)}</label>`;
     else if (mode === 'bomb') sets = `<label class="field">Rounds ${sel('rounds', [[5, '5'], [8, '8'], [12, '12']], cfg.rounds)}</label><label class="field">Fuse ${sel('fuse', [[0, '15 s'], [1, '20 s'], [2, '30 s']], cfg.fuse)}</label>`;
-    else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[240, '4 min'], [300, '5 min'], [360, '6 min']], cfg.time)}</label>`;
+    else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[300, '5 min'], [420, '7 min'], [540, '9 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode==='trash' || mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (['ttt','dr'].includes(mode)) sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
-    else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Blind time ${sel('blind', [[20, '20 s'], [30, '30 s'], [45, '45 s']], cfg.blind)}</label>`;
+    else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Head start ${sel('blind', [[5, '5 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s']], cfg.blind)}</label>`;
     const maps = H.mapsFor(mode), pick = s.mp || s.map;
     const mapName = (k) => k === '?' ? 'Random start' : (LM.MAP_TITLES && LM.MAP_TITLES[k]) || k;
     sets = `<label class="field">First map · rotates every round ${host ? `<select data-map="1">${['?', ...maps].map(k => `<option value="${k}" ${pick === k ? 'selected' : ''}>${esc(mapName(k))}</option>`).join('')}</select>` : `<b>${esc(mapName(pick))}</b>`}</label>` + sets;
@@ -2411,10 +2628,10 @@
         <div class="tabs">${Object.keys(H.MODES).map(k => `<button class="tab ${k === mode ? 'on' : ''}" data-a="mode" data-m="${k}" ${host ? '' : 'disabled'}>${esc(H.MODES[k].name)}</button>`).join('')}</div>
         ${results || IN.touch ? `<div style="margin-top:10px">${startButton}</div>` : ''}
         <p class="how" style="margin:12px 0 4px">${esc(info.blurb)}</p>
-        <div class="sets" style="margin-top:10px">${sets}</div>${mode === 'ph' ? samplePicker() : ''}</div>
+        <div class="sets" style="margin-top:10px">${sets}</div></div>
       <div class="card"><div class="row" style="justify-content:space-between"><h3 class="logo" style="font-size:20px">Players (${n})</h3>
         ${host ? '<div class="row"><button class="btn alt" data-a="bot-" aria-label="Remove a bot">− Bot</button><button class="btn alt" data-a="bot+" aria-label="Add a bot">+ Bot</button></div>' : ''}</div>
-        <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}</div>`).join('')}</div>
+        <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}${mode === 'gw' && s.odds && s.odds[p.id] !== undefined ? ' <span class="badge">Hunter ' + s.odds[p.id] + '%</span>' : ''}</div>`).join('')}</div>
         ${results || IN.touch ? '' : startButton}
       </div>
       <div class="card how"><b>How to play</b><ul>${info.how.map(h => `<li>${h}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${controls}</p></div>`;
@@ -2427,19 +2644,6 @@
   function toastNo(t) { SND.play('ui_error', .8); feed(t); }
   function feed(t) { G.feed.push({ t, at: Date.now() }); G.feed = G.feed.slice(-5); renderHud(true); }
   let hudT = 0;
-  function jobGuide(s,me,m) {
-    if (s.ph!=='play' || !s.jobs) return '';
-    const seek=me.t==='s';
-    const distance=([x,z,y])=>Math.hypot(x-m.x,z-m.z,y-m.y);
-    const list=seek ? (s.reports||[]).filter(a=>a[3]<=0).sort((a,b)=>b[3]-a[3]) :
-      s.jobs.filter((a,i)=>!(me.done & (1<<i))).sort((a,b)=>distance(a)-distance(b));
-    if (!list.length) return '<div class="stat">'+(seek?'Watch for reports':'All jobs complete')+'</div>';
-    const a=list[0], [x,z,y]=a, i=seek?a[4]:s.jobs.indexOf(a);
-    const title=i===-1?'Idle hider':H.jobs[i];
-    const dir=bearing(x-m.x,z-m.z)+' '+Math.round(distance(a))+'m'+(y>m.y+1?' above':y<m.y-1?' below':'');
-    const sub=seek?'Report · '+Math.floor(-a[3])+'s ago':me.job>=0?'Stay here · '+Math.ceil(3-me.work)+'s':'Job due in '+Math.ceil(me.due)+'s';
-    return `<div class="stat" style="color:${seek||i===3?'#ff917b':'#60eaff'}">${title} ${dir}<br>${sub}</div>`;
-  }
   function renderHud(force) {
     const s = G.st;
     if (!s || G.screen !== 'room' || s.ph === 'lobby') return;
@@ -2466,9 +2670,9 @@
         if (fn && fn.st === 'free') top += `<span class="tm" style="color:var(--acc)">Freerun ${Math.ceil(fn.t || 0)}</span>`;
       }
     }
-    if (mode === 'gw') { let h = 0, k = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'h') h++; else if (q.t === 's') k++; } } top += `<span>${k} seekers · ${h} hiders</span>`; }
+    if (mode === 'gw') { let h = 0, k = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'h') h++; else if (q.t === 's') k++; } } top += `<span>${k} hunters · ${h} hiders</span>`; }
     if (mode === 'bomb' && s.ph === 'play' && s.bh) top += `<span class="tm" style="color:#ff6b6b">${bombLeft().toFixed(1)}</span><span>bomb: ${esc(plName(s.bh))}</span>`;
-    if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? 'Gates open' : 'Generators ' + f + '/' + s.need}</span>`; }
+    if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? ((s.exits || []).some(g => g.open) ? 'Exit open' : 'Exits powered') : 'Generators ' + f + '/' + s.need}</span>`; }
     if (mode === 'ph') { let p = 0, h = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'p') p++; else if (q.t === 'h') h++; } } top += `<span>${h} hunters · ${p} props</span>`; }
     $('#top').classList.toggle('trash',mode === 'trash');
     const ping=G.net?.ping?.();
@@ -2487,9 +2691,8 @@
         if (me.karma < 1000) st += '<div class="stat" style="font-size:13px">Karma ' + (me.karma|0) + ' · ' + Math.round(me.karma/10) + '% damage</div>';
         if (s.ph === 'play' && gear && me.lo > 0) st += `<div class="stat" style="font-size:13px">${me.lo|0} CR · ${gear[G.choice]} · ${IN.touch?'Next / Buy':'F cycle · Q buy'}</div>`;
       } else if (mode==='dodge') {
-        const status=me.catching?'Catching!':me.glove>0?me.glove.toFixed(1)+'s':me.reload>.95?'Recovering':'Ready';
-        st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / Pie '+(me.reload?me.reload.toFixed(1)+'s':'ready')+'</div>';
-        st+='<div class="stat">'+(IN.touch?'Catch':'F - Catch')+' / '+status+'</div>';
+        st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / '+(me.pie?'Pie in hand':'No pie')+'</div>';
+        st+='<div class="stat" style="font-size:13px">'+(me.pie?(IN.touch?'Tap Throw':'Click to throw'):IN.touch?'Table behind you':'Take one from a table behind you')+'</div>';
       } else if (mode === 'trash') {
         if (me.t === 'boss') {
           const j = H.junk[G.choice];
@@ -2503,7 +2706,7 @@
         if (me.t === 'p') {
           st += `<div class="stat">${esc((LM.PROPS[m.m] || LM.PROPS.smallbox).n)}${m.rlock ? ' · locked' : ''}</div>`;
           const sb = (v) => `<b style="font-size:20px">${v}</b>`;
-          st += `<div class="stat" style="font-size:12px">Shape ${m.useCd > 0 ? sb(m.useCd.toFixed(1)) + ' s' : 'ready'} · Taunt ${m.tauntCd > 0 ? sb(Math.ceil(m.tauntCd)) + ' s' : 'ready'}</div>`;
+          st += `<div class="stat" style="font-size:12px">Shape ${m.useCd > 0 ? sb(m.useCd.toFixed(1)) + ' s' : 'ready'} · Taunt${IN.touch ? '' : ' (G)'} ${m.tauntCd > 0 ? sb(Math.ceil(m.tauntCd)) + ' s' : 'ready'}</div>`;
         }
       } else if (mode === 'slash') {
         if (me.t === 's') {
@@ -2513,6 +2716,8 @@
           st += `<div class="stat">Battery <b style="font-size:20px">${bt}</b>% · ${m.flDead ? '<span style="color:#ff6b6b">flat</span>' : m.fl ? 'light on' : 'light off'}</div>`;
           st += `<div class="bar" style="height:4px"><i style="width:${bt}%;background:${bt < 25 ? '#ff5b5b' : m.flDead ? '#8a8f96' : '#ffd23f'}"></i></div>`;
         }
+        if (me.stun) st+='<div class="stat" style="color:#ff6b6b">Stunned</div>';
+        else if (me.task?.[0]==='break') st+='<div class="stat">Breaking pallet '+me.task[2].toFixed(1)+'s</div>';
         const power=H.slashPowers[me.power];
         if (power) {
           const state=me.active>0?'active '+Math.ceil(me.active)+'s':me.cooldown>0?Math.ceil(me.cooldown)+'s':'ready';
@@ -2521,7 +2726,6 @@
       } else if (mode === 'bomb' && s.bh === pid) {
         st += `<div class="stat" style="color:#ff6b6b">You have the bomb <b>${bombLeft().toFixed(1)}</b>${s.bs ? ' · thrown' : ''}</div>`;
         if (G.charge > 0) st += `<div class="bar"><i style="width:${Math.round(G.charge * 100)}%;background:#ff7a3d"></i></div>`;
-        if (G.recall > 0) st += `<div class="bar"><i style="width:${Math.min(100, G.recall / 1.6 * 100)}%;background:#ffd23f"></i></div>`;
       } else if (mode === 'mur') {
         const cn = CODE_NAMES[(me.cn | 0) % CODE_NAMES.length];
         st += `<div class="stat"><span class="dot" style="display:inline-block;vertical-align:-2px;background:${hex(COLORS[(me.cn | 0) % 10])}"></span> ${esc(cn)} · ${me.t === 'm' ? '<span style="color:#ff6b6b">Murderer</span>' : 'Bystander'}${me.t === 'm' && me.rc !== undefined ? ' · disguised' : ''}</div>`;
@@ -2535,20 +2739,7 @@
         else if (me.t === 'd') { const n = (E.world().def.traps || []).length - (s.tu || []).length; st += `<div class="stat">Death · <b>${n}</b> traps left</div>`; }
         else st += `<div class="stat">Runner</div>`;
       } else if (mode === 'gw') {
-        st+=jobGuide(s,me,m);
-        if (me.t === 's') {
-          st += `<div class="stat">Health <b>${Math.max(0, me.hp | 0)}</b></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, me.hp))}%;background:${me.hp < 30 ? '#ff5b5b' : '#7ed957'}"></i></div>`;
-          if (me.st > 0) st += `<div class="stat" style="color:#ff6b6b">Stunned <b style="font-size:20px">${(+me.st).toFixed(1)}</b> s</div>`;
-        } else {
-          st += `<div class="stat">Hider${m.sit ? ' · sitting' : ''}${m.burst > 0 ? ' · <span style="color:var(--acc)">fast</span>' : ''}</div><div class="bar"><i style="width:${m.stam * 100}%;background:#3fd0e0"></i></div>`;
-          const cells = AB_NAMES.map((n, i) => {
-            const c = m.ab ? m.ab[i] : 0, state = c <= 0 ? 'ready' : abCd(i) > 100 ? 'used' : `<b style="font-size:18px">${Math.ceil(c)}</b>s`;
-            const on = c <= 0 ? '' : 'opacity:.55;';
-            const sel = IN.touch && (G.abSel | 0) === i ? 'color:var(--acc);' : '';
-            return `<span style="${on}${sel}">${IN.touch ? '' : (i + 1) + ' '}${n} ${state}</span>`;
-          }).join(' · ');
-          st += `<div class="stat" style="font-size:12px;letter-spacing:.06em">${cells}</div>`;
-        }
+        st += gwc.stats(m);
       }
     } else if (me && inPlay()) {
       st += `<div class="stat">${me.al === 2 ? (mode === 'dr' ? 'Finished' : 'Escaped') : me.al === 4 ? 'Watching the duel' : me.t ? 'Out this round' : 'Joining next round'}</div>`;
@@ -2560,7 +2751,7 @@
       if (mode === 'ttt') ammo = `<b>${m.ammo|0}</b><span>/ ${me.gn?30:12}</span><em>${m.reload>0?'Reloading':me.gn?'Rifle':'Pistol'}</em>`;
       else if (mode === 'ph' && me.t === 'h') { const wn = WEAPONS[m.w | 0]; ammo = `<b>${m.ammo | 0}</b><span>/ ${wn.mag}</span><em>${m.reload > 0 ? 'Reloading' : esc(wn.n)}</em>`; }
       else if (mode === 'mur' && me.t !== 'm' && me.gn) ammo = `<b>${m.cool > 0 ? 0 : 1}</b><span>/ 1</span><em>${m.cool > 0 ? 'Reloading' : 'Revolver'}</em>`;
-      else if (mode === 'dr' && s.fn && s.fn.st === 'duel' && s.fn.m === 'pistol' && (s.fn.w === pid || s.fn.d === pid)) ammo = `<b>${m.reload > 0 ? 0 : m.ammo | 0}</b><span>/ 6</span><em>${m.reload > 0 ? 'Reloading' : 'Pistol'}</em>`;
+      else if (mode === 'dr' && s.fn && s.fn.st === 'duel' && s.fn.m === 'pistol' && (s.fn.w === pid || s.fn.d === pid)) ammo = `<b>${m.cool > 0 ? 0 : 1}</b><span>/ 1</span><em>${m.cool > 0 ? 'Reloading' : 'Revolver'}</em>`;
     }
     const am = $('#ammo');
     am.classList.toggle('ttt',mode === 'ttt');
@@ -2578,7 +2769,7 @@
       const v = G.specId && views.get(G.specId), free = G.specMode === 2 || !v;
       const who = free ? 'Free view' : (mode === 'mur' ? codeOf(G.specId) : plName(G.specId)) + (G.specMode === 1 ? ' · eyes' : '');
       const keys = IN.touch ? 'Next / Prev: change player · View: change view' : 'LMB / RMB: change player · Space: change view' + (free ? ' · WASD: fly' : '');
-      sh = `<small>Spectating</small><b>${esc(who)}</b><span>${keys}</span>`;
+      sh = mode === 'gw' ? `<small>${me.g?.fired ? 'Fired' : 'Ghost'}</small><b>${me.t ? 'Haunting' : 'Joining next round'}</b><span>${IN.touch ? 'Drag to fly · Up to rise' : 'WASD: fly · Space: up · C: down · Shift: faster'}</span>` : `<small>Spectating</small><b>${esc(who)}</b><span>${keys}</span>`;
     }
     if (spe.innerHTML !== sh) spe.innerHTML = sh;
     spe.classList.toggle('hide', !sh);
@@ -2589,14 +2780,16 @@
         const a = investigation();
         if (a) hint = (IN.touch ? 'Tap ' : 'E · ') + (a[0] === 'take' ? 'Take rifle' : 'Search body');
       }
+      if (mode==='dodge' && pieNear()) hint = IN.touch ? 'Tap Take pie' : 'E · Take a pie';
       if (mode === 'ph' && me.t === 'p') { const p = aimProp(); if (p && p.type !== m.m) hint = 'Become ' + (LM.PROPS[p.type] || {}).n; }
-      if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = me.task?.[1]===u[1] ? (u[0]==='repair'?'Repairing':'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+u[0]; }
-      if (mode === 'gw' && me.t === 'h' && !m.sit) { const S = nearSeat(); if (S) hint = (IN.touch ? 'Sit' : 'X: sit') + ' here'; }
+      if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = u[0]==='vault' ? (IN.touch?'Tap Vault':'Space · vault') : u[0]==='drop' ? (IN.touch?'Tap Drop':'Space · drop pallet') : me.task?.[0]===u[0] && me.task[1]===u[1] ? ({repair:'Repairing',gate:'Opening exit'}[u[0]]||'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+(u[0]==='gate'?'open exit':u[0]); }
+      if (mode === 'slash' && me.t === 'k' && !m.vault && s.ph === 'play' && me.task?.[0]!=='break') { const o = obstacleHere(); if (o) hint = (IN.touch?'Tap ':'Space · ')+(o[0]==='break'?'break pallet':'climb through'); }
+      if (mode === 'gw') hint = gwc.hint();
       if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
-        if (s.bs === 2) hint = IN.touch ? 'Walk to the bomb, or hold Recall' : 'Walk to the bomb, or hold R';
+        if (s.bs === 2) hint = IN.touch ? 'Tap Recall to get the bomb back' : 'Right click to recall the bomb';
         else if (!s.bs) {
           const tg = bombTarget();
-          if (G.charge > 0) hint = 'Release along dots · ' + Math.round(G.charge * 100) + '%';
+          if (G.charge > 0) hint = G.lockOn ? 'Locked on ' + plName(G.lockOn) + ' · Release' : 'Aim near someone · ' + Math.round(G.charge * 100) + '%';
           else if (tg) hint = 'Pass to ' + plName(tg);
           else hint = IN.touch ? 'Hold Throw · Drag to aim · Release' : 'Hold click to charge a throw';
         }
@@ -2610,11 +2803,14 @@
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode === 'ttt' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && me.t === 's'))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode === 'bomb' || mode==='dr' || mode==='dodge' || mode === 'ttt' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
-    const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k') || (mode === 'gw' && me.t === 's'));
+    const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);
-    if (blind) { $('#blindt').textContent = fmt(remLeft()); $('#blinds').textContent = mode === 'ph' ? 'The props are hiding. You are blindfolded.' : mode === 'gw' ? 'The hiders are blending into the crowd.' : 'The survivors are spreading out. Wait in the dark.'; }
+    if (blind) { $('#blindt').textContent = fmt(remLeft()); $('#blinds').textContent = mode === 'ph' ? 'The props are hiding. You are blindfolded.' : 'The survivors are spreading out. Wait in the dark.'; }
+    const cover = gwc.blind();
+    if (cover) { $('#blind').classList.remove('hide'); $('#blindt').textContent = Math.ceil(cover.t); $('#blinds').textContent = cover.text; }
+    gwc.renderPanel();
     $('#rot').classList.toggle('hide', !(IN.touch && innerHeight > innerWidth));
     finMenu(!!(mode === 'dr' && s.ph === 'play' && s.fn && s.fn.st === 'choose' && s.fn.w === pid && me && me.al === 1));
     touchButtons();
@@ -2627,7 +2823,7 @@
     if (!el) {
       el = document.createElement('div'); el.id = 'fin';
       el.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-10%);z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:min(620px,94vw);pointer-events:auto';
-      const opts = [['Freerun', 'Survive 20 s'], ['Knife', 'Duel Death'], ['Pistol', '6 shots each'], ['Brawl', 'Fists, 3 hits']];
+      const opts = [['Freerun', 'Survive 20 s'], ['Knife', 'Duel Death'], ['Pistol', '1 shot, 3 s reload'], ['Brawl', 'Fists, 3 hits']];
       el.innerHTML = opts.map((o, i) => `<button class="btn${i ? ' alt' : ''}" data-fc="${i}" style="display:flex;flex-direction:column;align-items:center;padding:10px 6px;gap:2px"><b style="font-size:18px">${IN.touch ? '' : (i + 1) + ' · '}${o[0]}</b><small style="font-size:12px;opacity:.85">${o[1]}</small></button>`).join('');
       const pickIt = (e) => { const b = e.target.closest('[data-fc]'); if (!b) return; e.preventDefault(); e.stopPropagation(); pushAct(['fc', +b.dataset.fc]); SND.play('ui_confirm', .8); el.style.opacity = '.5'; };
       el.addEventListener('click', pickIt); el.addEventListener('touchstart', pickIt, { passive: false });
@@ -2640,42 +2836,49 @@
     if (!IN.touch) return;
     const s = G.st, me = meP(), mode = s && s.mode;
     const A = $('#tb-a'), B = $('#tb-b'), C = $('#tb-c'), J = $('#tb-j');
-    let a = '', b = '', c = '', hold = false;
+    let a = '', b = '', c = '';
     const alive = me && me.al === 1;
-    if (!alive) { a = 'Next'; b = 'Prev'; }
+    if (!alive) { if (mode !== 'gw') { a = 'Next'; b = 'Prev'; } }
     else if (mode === 'ttt' && s.ph !== 'end') {
       const action = investigation();
       a = s.ph === 'play' ? 'Shoot' : '';
       b = me.lo ? 'Next' : '';
       c = action ? (action[0] === 'take' ? 'Take' : 'Search') : me.lo ? 'Buy' : s.ph === 'play' ? 'Reload' : '';
     }
-    else if (mode==='dodge' && s.ph==='play') { a='Throw'; b='Catch'; }
+    else if (mode==='dodge' && s.ph==='play') { a='Throw'; c='Take pie'; } // both stay put, so a double tap on one never lands on the other
     else if (mode === 'trash' && me.t === 'boss' && s.ph !== 'end') { a = s.ph === 'play' ? 'Throw' : ''; b = 'Next'; }
-    else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
+    else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = G.tauntMenu ? 'Close' : 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
     else if (mode === 'bomb' && s.bh === pid && s.ph === 'play') {
       if (!s.bs) { a = G.charge > 0 ? 'Release' : 'Hold Throw'; b = 'Pass'; }
-      else { c = 'Recall'; hold = true; }
+      else c = 'Recall';
     }
     else if (mode === 'mur') { if (me.t === 'm') { a = me.hidden?'Draw':'Stab'; b = s.kf || me.hidden ? '' : 'Throw knife'; c = nearBody() ? 'Disguise' : s.kf || me.hidden?'':'Hide'; } else if (me.gn) a = 'Shoot'; }
     else if (mode === 'dr') {
       const fn = s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn : null;
-      if (fn) { a = fn.m === 'pistol' ? 'Shoot' : fn.m === 'knife' ? 'Stab' : 'Punch'; if (fn.m === 'pistol') c = 'Reload'; }
+      if (fn) { a = fn.m === 'pistol' ? 'Shoot' : fn.m === 'knife' ? 'Stab' : 'Punch'; }
       else if (me.t === 'd') a = 'Trap';
     }
-    else if (mode === 'gw') { if (me.t === 's') a = 'Shoot'; else { const i = G.abSel | 0; a = AB_NAMES[i]; b = G.me.sit ? 'Stand' : 'Sit'; c = 'Next'; } }
-    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':me.task?.[0]==='repair'?'Sync':survivorUse()?.[0]==='rescue'?'Rescue':'Repair'; b = 'Light'; } }
+    else if (mode === 'gw') [a, b, c] = gwc.buttons();
+    else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':me.task?.[0]==='repair'?'Sync':({rescue:'Rescue',vault:'Vault',drop:'Drop',gate:'Open'})[survivorUse()?.[0]]||'Repair'; b = 'Light'; } }
     const throwing = mode === 'bomb' && !!a && alive;
     A.classList.toggle('bomb-throw', throwing);
     A.classList.toggle('charging', throwing && G.charge > 0);
     if (throwing) A.style.setProperty('--power', Math.round((G.charge || 0) * 100) + '%');
     B.classList.toggle('unavailable', throwing && (G.charge > 0 || !bombTarget()));
     B.classList.toggle('knife-throw', b === 'Throw knife');
+    const pies = c === 'Take pie';
+    A.classList.toggle('unavailable', pies && !pieHeld());
+    C.classList.toggle('unavailable', pies && !pieNear());
+    C.classList.toggle('take-pie', pies);
     A.textContent = a || '·'; A.classList.toggle('hide', !a);
     B.textContent = b; B.classList.toggle('hide', !b);
     C.textContent = c; C.classList.toggle('hide', !c);
-    if (hold) C.dataset.hold = '1'; else delete C.dataset.hold;
-    J.textContent = alive ? 'Jump' : 'View';
+    const jumpAt = alive && mode === 'slash' && s.ph === 'play' && !me.down ? obstacleHere() : null;
+    J.textContent = jumpAt ? {vault:'Vault',drop:'Drop',break:'Break'}[jumpAt[0]] : alive ? 'Jump' : mode === 'gw' ? 'Up' : 'View';
     J.classList.toggle('hide', !alive && !(me && inPlay() && !(G.dcam && Date.now() - G.dcam.t0 < DCAM_MS)));
+    const V = $('#tb-v');
+    V.classList.toggle('hide', !(mode === 'bomb' && alive));
+    V.textContent = G.third ? '1st' : '3rd';
     const duck = $('#tb-duck');
     const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || !!G.me.sit;
     duck.classList.toggle('hide', hideDuck);
@@ -2687,7 +2890,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Seeker', '': 'Watching' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'trash' ? { boss:'Trashman', v:'Victim' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const identified = new Set((s.bd || []).filter(b => b[4]).map(b => b[0]));
     const roleOf = (r) => s.mode === 'ttt' ? (s.ph === 'end' || r.id === pid || identified.has(r.id) || r.t === 'd' || (r.t === 't' && meP()?.t === 't') ? ttRole(r.t) : 'Unknown') : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
@@ -2716,6 +2919,34 @@
       ${rows.map(r => `<tr class="${r.al === 1 || !roleOf ? '' : 'dead'}"><td><span class="dot" style="display:inline-block;vertical-align:-3px;background:${hex(COLORS[r.cl | 0] || 0xffffff)}"></span> ${esc(clean(r.nm) || 'Player')}${r.id === pid ? ' (you)' : ''}</td><td>${roleOf ? esc(roleOf(r)) : ''}</td><td class="n">${r.sc === null ? '—' : r.sc | 0}</td></tr>`).join('')}
       </tbody></table>`;
   }
+  let voteUntil=0, voteNotice='', noticeTimeout;
+  function moderationNotice(m) {
+    if (m.removed && m.removed===G.code && !G.solo) leave();
+    if ('vote' in m || m.removed || m.text==='Vote closed.' || m.text.endsWith('was voted out.')) {
+      voteUntil=m.vote ? Date.now()+m.end : 0;
+      voteNotice=m.text;
+    }
+    let el=$('#modNotice');
+    if (!el) {
+      el=document.createElement('div'); el.id='modNotice';
+      el.setAttribute('role','status');
+      el.style.cssText='position:fixed;top:18%;left:50%;transform:translateX(-50%);background:#182333;color:#fff;padding:10px 16px;z-index:110;pointer-events:none;text-align:center';
+      document.body.appendChild(el);
+    }
+    el.textContent=m.text+(m.vote?' Open the menu to vote.':'');
+    el.hidden=false; clearTimeout(noticeTimeout);
+    noticeTimeout=setTimeout(()=>{el.hidden=true;},5000);
+    if(G.menu) renderMenu();
+  }
+  function moderationMenu() {
+    if(G.solo || !G.net?.moderation) return '';
+    const options=G.net.peers().filter(q=>!q.isMe && q.presence.gc===G.code)
+      .map(q=>`<option value="${esc(q.peer)}">${esc(clean(q.presence.nm))} · ${esc(q.peer.slice(-3))}</option>`).join('');
+    return (Date.now()<voteUntil ? `<button class="btn" data-a="voteYes">${esc(voteNotice)} Vote yes</button>` : '') +
+      `<details class="how"><summary>Vote to remove a player</summary>${G.net.verified ?
+        `<select id="voteTarget" aria-label="Player">${options}</select> <button class="btn alt" data-a="voteStart">Start vote</button>` :
+        '<p>Only verified players can start a vote. Enter your server-issued code.</p><input type="password" autocomplete="off" id="verifyCode" aria-label="Verification code"> <button class="btn alt" data-a="verifyPlayer">Verify</button>'}</details>`;
+  }
   function renderMenu() {
     const el = $('#menu');
     el.classList.toggle('hide', !G.menu);
@@ -2725,12 +2956,14 @@
       ${MODE_INFO[G.st?.mode] ? `<details class="how"><summary>How to play · ${esc(H.MODES[G.st.mode].name)}</summary><ul>${MODE_INFO[G.st.mode].how.map(h=>'<li>'+h+'</li>').join('')}</ul></details>` : ''}
       <label class="field">${IN.touch ? 'Swipe speed' : 'Look speed'} <select data-a="sens">${[[.5, 'Slow'], [.75, 'Steady'], [1, 'Normal'], [1.4, 'Fast'], [2, 'Very fast']].map(([v, l]) => `<option value="${v}" ${G.sens === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${IN.touch ? '<label class="field">Joystick sprint<select data-a="autoRun"><option value="1" '+(G.autoRun?'selected':'')+'>Push past ring</option><option value="0" '+(!G.autoRun?'selected':'')+'>Button only</option></select></label>' : ''}
+      <label class="field">Bomb Tag view<select data-a="third"><option value="0" ${G.third ? '' : 'selected'}>First person</option><option value="1" ${G.third ? 'selected' : ''}>Third person</option></select></label>
       <label class="field">Graphics <select data-a="gfx"><option value="high" ${E.high ? 'selected' : ''}>Best (shadows)</option><option value="low" ${E.high ? '' : 'selected'}>Faster</option></select></label>
       <div class="field" style="color:var(--acc)">Sound</div>
       ${[['master', 'Master'], ['sfx', 'Effects'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
       <button class="btn alt" data-a="mute">${LM.sfx.isMuted() ? 'Turn sound on' : 'Turn sound off'}</button>
       ${IN.touch ? '<button class="btn alt" data-a="full">Full screen</button>' : ''}
       ${G.host ? '<button class="btn alt" data-a="tolobby">End the game, back to the room</button>' : ''}
+      ${moderationMenu()}
       <button class="btn alt" data-a="leave">Leave the room</button>
       <button class="btn" data-a="menu">Back to the game</button></div></div>`;
   }
@@ -2751,6 +2984,7 @@
     store.set('lm-room', { code, at: Date.now() });
   }
   function leave() {
+    voteUntil=0;
     G.chatLog = []; renderChat();
     G.screen = 'home'; G.code = ''; G.host = false; G.hs = null; G.st = null; G.solo = false; G.menu = false; G.board = false;
     clearViews(); lastMode = ''; lastPh = '';
@@ -2768,7 +3002,17 @@
     if (!b || b.tagName === 'SELECT') return;
     LM.sfx.init();
     const a = b.dataset.a;
-    if (a === 'audition') SND.play('taunt' + (sample < 0 ? Math.floor(Math.random()*SND.taunts) : sample));
+    if (a==='verifyPlayer') {
+      G.net.moderate('verify',$('#verifyCode').value.trim());
+      $('#verifyCode').value='';
+      return;
+    }
+    if (a==='voteStart') return G.net.moderate('start',$('#voteTarget').value);
+    if (a==='voteYes') return G.net.moderate('yes');
+    if (a === 'taunt') {
+      pickTaunt(+b.dataset.i);
+      if (!IN.touch && inPlay()) try { canvas.requestPointerLock()?.catch?.(() => { }); } catch (x) { }
+    }
     else if (a === 'select') selectGame(b.dataset.m);
     else if (a === 'host') { if (!nameOk()) return; enterRoom(rid(4, 'ABCDEFGHJKMNPQRSTUVWXYZ'), true, b.dataset.m); }
     else if (a === 'solo') { if (!nameOk(true)) return; enterRoom('SOLO', true, b.dataset.m, true); }
@@ -2810,11 +3054,6 @@
     hoverAt = t;
     SND.play('ui_hover', .7);
   });
-  document.addEventListener('change', e => {
-    if (e.target.id !== 'sampleChoice') return;
-    sample = +e.target.value;
-    try { localStorage.setItem('lm-taunt', sample); } catch (_) {}
-  });
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t && t.dataset && t.dataset.vol) LM.sfx.setVol(t.dataset.vol, +t.value);
@@ -2826,8 +3065,9 @@
       const v = +t.value;
       G.hs.cfg[G.hs.mode][t.dataset.cfg] = v;
       netStep();
-    } else if (t.dataset.vol) { LM.sfx.setVol(t.dataset.vol, +t.value); SND.play(t.dataset.vol === 'taunts' ? 'taunt' + Math.floor(Math.random() * SND.taunts) : t.dataset.vol === 'ambience' ? 'flashlight_flicker' : t.dataset.vol === 'ui' ? 'ui_tick' : 'pick', .8); }
+    } else if (t.dataset.vol) { LM.sfx.setVol(t.dataset.vol, +t.value); if (t.dataset.vol === 'taunts') SND.taunt(0, 'preview', null); else SND.play(t.dataset.vol === 'ambience' ? 'flashlight_flicker' : t.dataset.vol === 'ui' ? 'ui_tick' : 'pick', .8); }
     else if (t.dataset.a === 'autoRun') { G.autoRun = t.value==='1'; store.set('lm-autoRun',G.autoRun); IN.outer=false; }
+    else if (t.dataset.a === 'third') setThird(t.value === '1');
     else if (t.dataset.a === 'sens') { G.sens = +t.value; store.set('lm-sens', G.sens); }
     else if (t.dataset.a === 'gfx') { E.setQuality(t.value === 'high'); }
   });
@@ -2847,12 +3087,21 @@
     const cam = E.camera, W = E.world();
     cam.getWorldDirection(camDir);
     SND.listener(cam.position.x, cam.position.y, cam.position.z, Math.atan2(-camDir.x, -camDir.z), Math.asin(Math.max(-1, Math.min(1, camDir.y))));
+    // a taunt stays with its prop, and ends with it
+    SND.followTaunts(id => {
+      if (id === 'preview') return [0, 0, 0];
+      if (G.screen !== 'room' || !inPlay() || G.st.pl?.[id]?.t !== 'p' || G.st.pl[id].al !== 1) return null;
+      const c = id === pid ? G.me : views.get(id)?.cur;
+      return c ? [c.x, c.y + 1.2, c.z] : null;
+    });
+    SND.machines(G.screen === 'room' && inPlay() && G.machines || []);
+    if (G.tauntMenu && (!canTaunt() || G.menu || G.chatOpen)) showTaunts(false);
+    wheelNote();
     G.roomT = (G.roomT || 0) - dt;
     if (W && G.roomT <= 0) {
       G.roomT = .4;
       const r = G.screen === 'room' && inPlay() ? roomFor(W, cam.position.x, cam.position.y, cam.position.z) : 'outdoor';
       if (G.screen === 'room') SND.ambience(inPlay() ? W.name : false, r);
-      SND.mono(G.st?.mode==='ph' && inPlay());
       if (r !== G.room) { G.room = r; SND.room(r); }
     }
   }
@@ -2864,7 +3113,7 @@
     last = t;
     G.gt = (G.gt || 0) + dt; // game clock (frames are capped at 0.05 s), for tests
     try {
-      if (E.world() && E.world().traps && E.world().traps.length) { const s = G.st; const on = s && s.mode === 'dr' && inPlay(); E.updateTraps(on ? s.ta || {} : {}, on ? s.tu || [] : []); }
+      if (E.world() && E.world().traps && E.world().traps.length) { const s = G.st; const on = s && s.mode === 'dr' && inPlay(); E.updateTraps(on ? trapAges() : {}, on ? s.tu || [] : []); }
       if (G.screen === 'room' && G.st) {
         updateLocal(dt);
         updateViews(dt);
@@ -2874,6 +3123,7 @@
         renderHud();
       }
       updateCamera(dt);
+      slashPins();
       listen(dt);
       if (E.world() && E.world().fire) { const f = E.world().fire; f.light.intensity = 1.4 + Math.random() * .5; f.mesh.scale.y = .85 + Math.random() * .3; }
       E.updateGate(dt);
@@ -2900,6 +3150,7 @@
     requestAnimationFrame(frame);
     LM.net.connect().then((n) => {
       G.net = n;
+      if(n?.kind==='server') n.onModeration=moderationNotice;
       G.netKind = n ? n.kind : 'off';
       renderHome();
       if (n) {
@@ -2909,7 +3160,7 @@
           if (change && !G.solo && G.screen==='room') {
             const q=n.peers().find(p=>p.peer===change.peer)?.presence;
             if (q?.gc===G.code) {
-              const thrown = G.st?.mode==='bomb' && q.pid===G.st.bh && change.p?.a?.l?.at?.(-1)?.[1]==='th';
+              const thrown = G.st?.mode==='bomb' && q.pid===G.st.bh && ['th','z'].includes(change.p?.a?.l?.at?.(-1)?.[1]);
               if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || (G.st?.mode==='trash' && G.st.pl[q.pid]?.t==='boss') || thrown)) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();

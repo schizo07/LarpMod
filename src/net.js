@@ -73,6 +73,10 @@
       const emit = change => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps, change }); } catch (e) { console.error(e); } } };
       const api = {
         kind: 'server',
+        moderate(action,value) {
+          if (!open || !api.moderation) return;
+          ws.send(JSON.stringify({t:'mod',action,...(action==='verify'?{code:value}:{target:value})}));
+        },
         ping: () => open && now()-lastPong<6000 ? latency : null,
         peers() {
           if (cache) return cache;
@@ -135,11 +139,16 @@
             if (m.t !== 'hi' || typeof m.id !== 'string' || !Array.isArray(m.all)) return;
             clearTimeout(timeout);
             open = true; patches=!!m.patches; probe=0; latency=null;
+            api.moderation=!!m.moderation; api.verified=false;
             myId = m.id; all.clear();
             for (const q of m.all || []) all.set(q.peer, { presence: Object.freeze(q.presence || {}), at: q.at });
             if (Object.keys(mine).length) ws.send(JSON.stringify({ t: 'd', p: mine }));
             if (!done) { done = true; resolve(api); }
             emit();
+          } else if (m.t==='mod') {
+            if ('verified' in m) api.verified=!!m.verified;
+            if (m.removed && mine.gc===m.removed) { mine={}; cache=null; }
+            api.onModeration?.(m);
           } else if (m.t==='pong' && m.ping===probe) {
             lastPong=now(); latency=Math.max(0,lastPong-probe);
           } else if (m.t === 'd' && m.peer) {

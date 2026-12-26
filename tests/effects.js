@@ -45,4 +45,25 @@ for(let i=0;i<20;i++) E.fx('blood',[0,1,0],{minor:true});
 assert.ok(E.scene.children.length<=80);
 E.effects.clear();
 assert.equal(E.scene.children.length,0);
+// generators: a failure throws glowing sparks and dark smoke, a running one breathes light grey, and both clear
+const looks=()=>E.scene.children.filter(o=>o.isSprite||o.isMesh).map(o=>({add:o.material.blending===THREE.AdditiveBlending,
+  c:o.material.color,flat:o.isMesh}));
+E.mobile=false;
+E.fx('fault',[0,1,0]); advance(18);
+assert.ok(looks().filter(o=>o.flat&&o.add&&o.c.r>.7).length>=8,'sparks');
+assert.ok(looks().filter(o=>!o.flat&&!o.add&&o.c.r<.15&&o.c.g<.15&&o.c.b<.15).length>=5,'black smoke');
+advance(180); assert.equal(E.scene.children.filter(o=>!o.isLight).length,0,'a failure is brief');
+E.fx('exhaust',[0,1,0]); const puff=looks()[0], y=E.scene.children.find(o=>o.isSprite).position.y; advance(30);
+assert.ok(puff.c.r>.7&&Math.abs(puff.c.r-puff.c.b)<.06&&!puff.add,'light grey exhaust');
+assert.ok(E.scene.children.find(o=>o.isSprite).position.y>y+.2,'exhaust rises');
+E.effects.clear();
+for(const mobile of [false,true]) {
+  E.mobile=mobile;
+  for(let i=0;i<300;i++) E.fx('exhaust',[0,1,0]);
+  const puffs=looks().length; assert.ok(puffs<=(mobile?35:101),'exhaust leaves room for everything else');
+  E.fx('blood',[0,1,0],{from:[-2,0,0]}); assert.ok(looks().length>puffs+8,'blood still fits');
+  for(let i=0;i<20;i++) E.fx('fault',[0,1,0]);
+  assert.ok(looks().length<=(mobile?80:166)); E.effects.clear();
+}
+console.log('Passed generator smoke and sparks.');
 console.log('Passed torch direction, blood placement, expiry and effect pool checks.');

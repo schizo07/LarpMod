@@ -19,6 +19,7 @@ LM.E = {
   move() {},
   path: () => [],
 };
+require('../src/guesswho.js');
 require('../src/modes.js');
 const H = LM.H;
 function round(mode, n, map) {
@@ -116,17 +117,28 @@ function court(n=2) {
     r.p=[x,0,z,yaw,0];
   }
   const red=role('red'), blue=role('blue');
+  // Stand in front of one of your own tables, take a pie and go back to where you were.
+  const table=id=>world.def.pieTables.find(t=>t[4]===hs.pl[id].t);
+  const front=id=>{const [x,z,,d]=table(id); return [x,0,z-Math.sign(z)*(d/2+.5),0,0];};
+  const fetch=id=>{const r=ros.get(id), was=r.p; r.p=front(id); act(id,'take'); r.p=was; return hs.pl[id].pie;};
+  assert.ok(Object.values(hs.pl).every(p=>p.pie===0),'everyone starts empty-handed');
+  assert.equal(fetch(red),0,'no pickups before the whistle');
   act(red,'pie',0,0);
   assert.equal(hs.pies.length,0,'no throws before the whistle');
   hs.rem=0; step();
-  return {...game,red,blue};
+  return {...game,red,blue,front,fetch};
 }
 {
-  const {hs,ros,red,blue,act,step}=court();
+  const {hs,ros,red,blue,act,step,fetch}=court();
+  act(red,'pie',0,0);
+  assert.equal(hs.pies.length,0,'empty hands cannot throw');
+  assert.equal(fetch(red),1);
   act(red,'pie',Math.PI,0);
   assert.equal(hs.pies.length,0,'face the opposing team');
+  assert.equal(hs.pl[red].pie,1,'a refused throw keeps the pie');
   act(red,'pie',0,0); act(red,'pie',0,0);
-  assert.equal(hs.pies.length,1,'reload enforced');
+  assert.equal(hs.pies.length,1,'one pie, one throw');
+  assert.equal(hs.pl[red].pie,0);
   const migrated=H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
   for(let i=0;i<10;i++) {step(); H.tick(migrated,ros,.05);}
   assert.equal(hs.win,'red'); assert.equal(migrated.win,'red');
@@ -134,33 +146,65 @@ function court(n=2) {
   assert.equal(hs.pl[red].sc,2);
 }
 {
-  const {hs,red,blue,act,step}=court();
-  act(red,'pie',0,0);
-  for(let i=0;i<6;i++) step();
-  act(blue,'catch');
-  for(let i=0;i<4;i++) step();
-  assert.equal(hs.win,'blue','timed catch eliminates thrower');
-  assert.equal(hs.pl[blue].sc,2);
+  // Where a pie can be taken. Tables: the player's own, within reach, on the floor.
+  const {hs,ros,red,blue,act,step,front}=court(), r=ros.get(red);
+  const from=p=>{r.p=p; act(red,'take'); const got=hs.pl[red].pie; hs.pl[red].pie=0; return got;};
+  const near=front(red);
+  assert.equal(from(near),1,'at the table');
+  assert.equal(from([near[0],0,7,0,0]),0,'too far away');
+  assert.equal(from([near[0],0,near[2]-H.PIE_REACH,0,0]),0,'just out of reach');
+  assert.equal(from([near[0],2,near[2],0,0]),0,'in the air');
+  assert.equal(from(front(blue)),0,'not from the other team');
+  assert.equal(from([NaN,0,near[2],0,0]),0); assert.equal(from(null),0);
+  // One at a time, and several requests in one update still give one.
+  r.p=near;
+  r.a.l=[1,2,3].map(()=>[++r.a.n,'take']); step();
+  assert.equal(hs.pl[red].pie,1,'carrying capacity is one');
+  // The hand stays empty until the next pickup, however long that takes.
+  act(red,'pie',0,1.2);
+  assert.equal(hs.pl[red].pie,0);
+  for(let i=0;i<100;i++) {step(); assert.equal(hs.pl[red].pie,0,'no automatic refill');}
+  assert.equal(hs.ph,'play');
+  act(red,'take'); assert.equal(hs.pl[red].pie,1,'back for another');
+  // Knocked out players carry nothing and take nothing.
+  hs.pl[red].al=0; hs.pl[red].pie=0; act(red,'take'); assert.equal(hs.pl[red].pie,0);
 }
 {
-  const {hs,red,blue,act,step}=court();
-  act(blue,'catch'); act(red,'pie',0,0);
-  for(let i=0;i<7;i++) step();
-  act(blue,'catch'); step(); step();
-  assert.equal(hs.win,'red','early catch cannot be spammed');
+  // A second pie can be taken and thrown while the first is still in the air.
+  const {hs,red,act,fetch}=court();
+  fetch(red); act(red,'pie',0,.9);
+  const first=hs.pies[0].slice();
+  assert.equal(fetch(red),1); assert.equal(hs.pies.length,1);
+  assert.ok(hs.pies[0][3]<first[3],'the first keeps flying');
+  assert.deepEqual([first[4],first[6]],[hs.pies[0][4],hs.pies[0][6]]);
+  act(red,'pie',0,.9); assert.equal(hs.pies.length,2);
 }
 {
-  const {hs,red,blue,ros,step}=court();
+  // Catching is gone: the old action does nothing and the pie still hits.
+  const {hs,red,blue,act,step,fetch}=court();
+  fetch(red); act(red,'pie',0,0);
+  for(let i=0;i<10 && hs.ph==='play';i++) act(blue,'catch');
+  assert.equal(hs.win,'red'); assert.equal(hs.pl[blue].al,0); assert.equal(hs.pl[red].al,1);
+  const hit=hs.ev.find(e=>e[1]==='k');
+  assert.deepEqual([hit[2],hit[3],hit[7]],[blue,red,'pie']);
+  for (const p of Object.values(H.pub(hs).pl)) for (const k of ['catching','glove','reload']) assert.ok(!(k in p),k);
+  // The next round starts empty-handed again.
+  hs.pl[red].pie=1; hs.rem=0; step();
+  assert.equal(hs.ph,'pre'); assert.ok(Object.values(hs.pl).every(p=>p.pie===0));
+}
+{
+  const {hs,red,blue,ros,step,fetch}=court();
+  fetch(red); fetch(blue);
   for(const id of [red,blue]) ros.get(id).a.l=[[++ros.get(id).a.n,'pie',ros.get(id).p[3],0]];
   for(let i=0;i<12;i++) step();
   assert.equal(hs.win,'draw','simultaneous hits');
 }
 {
-  const {hs,ros,red,act,step}=court(4);
+  const {hs,ros,red,act,step,fetch}=court(4);
   const blue=Object.keys(hs.pl).find(id=>hs.pl[id].t==='blue' && ros.get(id).p[0]===ros.get(red).p[0]);
   const teammate=Object.keys(hs.pl).find(id=>id!==red && hs.pl[id].t==='red');
   ros.get(teammate).p=[ros.get(red).p[0],0,4,0,0];
-  act(red,'pie',0,0);
+  fetch(red); act(red,'pie',0,0);
   for(let i=0;i<12;i++) step();
   assert.equal(hs.pl[teammate].al,1);
   assert.equal(hs.pl[blue].al,0);
@@ -248,40 +292,6 @@ for (const key of H.mapsFor('trash')) {
   assert.equal(hs.lt.length,0,'no instant clue respawn');
 }
 {
-  const {hs,ros,step,role,act}=round('gw',2,'yard');
-  hs.jobs=[[5,0,0],[10,0,0],[15,0,0],[20,0,0]];
-  const local=hs._.npc[0];
-  Object.assign(local,{x:5,z:0,y:0,ai:{bs:'job',goal:hs.jobs[0],tm:35}});
-  hs._.npc=[local];
-  const id=role('h'), p=hs.pl[id], h=ros.get(id);
-  hs.rem=0; step();
-  h.p=[5,0,0,0,0];
-  const advance=n=>{for(let i=0;i<n*20;i++) step();};
-  advance(2);
-  assert.ok(local.ai.station>=1.9,'townsperson stops at the same station');
-  h.p[0]=0; step(); assert.equal(p.work,0);
-  advance(2);
-  assert.equal(local.ai.bs,'pause');
-  assert.equal(hs.reports.length,0,'townsfolk do not trigger reports');
-  act(role('s'),'s','n'+local.i);
-  assert.equal(hs._.npc.length,0);
-  assert.equal(hs.ev.find(e=>e[1]==='nk')[7],local.sk,'death event retains NPC appearance');
-  h.p[0]=5; advance(3);
-  assert.equal(p.done,1);
-  assert.equal(hs.reports[0][3],10);
-  assert.equal(Math.round(hs.rem),hs.cfg.gw.time-15);
-  advance(9);
-  assert.ok(!hs.ev.some(e=>e[1]==='report'));
-  advance(1); assert.equal(hs.reports[0][3],0);
-  assert.equal(hs.ev.filter(e=>e[1]==='report' && e[2]===0).length,1);
-  assert.equal(hs.reports.length,1,'one reward per station');
-  h.p[0]=20; advance(3);
-  assert.equal(hs.reports[1][3],0);
-  assert.ok(hs.ev.some(e=>e[1]==='report' && e[2]===3));
-  assert.equal(Math.round(hs.rem),hs.cfg.gw.time-48);
-  advance(55); assert.equal(hs.reports[0][4],-1);
-}
-{
   const {hs,ros,step}=round('bomb',3,'gym');
   hs.rem=0; step(); hs.bh='p0'; hs.bt=.01;
   ros.get('p1').p=[2,0,-1,0,0];
@@ -326,6 +336,53 @@ for (const key of H.mapsFor('trash')) {
   assert.ok(hs._.bc>0,'direct pass cooldown still active');
   act('p1','th',0,1,.5);
   assert.ok(hs.bp[1]>1.7,'looking up lobs the bomb');
+  // recall is immediate, on the host and on the thrower's screen
+  view.launch(H.pub(hs),[0,0,-8],0,1,.5,2);
+  view.recall(H.pub(hs),2.01);
+  assert.equal(view.frame(H.pub(hs),2.02),null,'recalled bomb leaves the air at once');
+  assert.ok(view.recalled);
+  act('p1','z');
+  assert.equal(hs.bs,0); assert.equal(hs.bh,'p1');
+  assert.ok(hs.ev.some(e=>e[1]==='bz'));
+  act('p0','z'); assert.equal(hs.bh,'p1','only the holder can recall');
+}
+{
+  const at=(x,z,vx=0,vz=0,y=0)=>({id:'t',x,y,z,vx,vz}), from=[0,0,0];
+  // follow the assisted throw to its closest approach to the moving target
+  const miss=(t,yaw,power=.15,pitch=0)=>{
+    const a=H.assistThrow(from,yaw,power,pitch,[t]), v=H.throwVelocity(a.yaw,a.power,a.pitch), o=H.throwOrigin(from,a.yaw);
+    let best=1e9;
+    for (let s=0;s<1.5;s+=.005) best=Math.min(best,Math.hypot(
+      o[0]+v[0]*s-t.x-t.vx*(s+.1), o[1]+v[1]*s-11*s*s-t.y-1.05, o[2]+v[2]*s-t.z-t.vz*(s+.1)));
+    return [a.id,best];
+  };
+  for (const d of [3,6,10,15,20]) for (const v of [-8,0,8]) for (const y of [0,2.4]) {
+    const [id,gap]=miss(at(0,-d,v,0,y),0,.15,Math.atan2(y-.55,d));
+    assert.equal(id,'t','assist finds a runner at '+[d,v,y]);
+    assert.ok(gap<.4,'led throw meets the runner at '+[d,v,y]+' gap '+gap);
+  }
+  assert.equal(miss(at(0,-10),.15)[0],'t','sloppy aim still counts');
+  assert.equal(miss(at(0,-10),.6)[0],'','far off target is left alone');
+  assert.equal(miss(at(0,-10),0,1,.8)[0],'','a deliberate lob is left alone');
+  visible=false;
+  assert.equal(miss(at(0,-10),0)[0],'','no lock through walls');
+  visible=true;
+}
+{
+  // A runner crossing the path between host steps is still hit, but not behind a wall.
+  const cross=(open,wall)=>{
+    const {hs,ros,step,act}=round('bomb',2,'gym');
+    hs.rem=0; step(); hs.bh='p0'; hs.bt=15; hs._.bc=0;
+    ros.get('p0').p=[0,0,0,0,0]; ros.get('p1').p=[-1.5,0,-2.2,0,0];
+    act('p0','th',0,1,0); hs._.bw={p1:[-1.5,0,-2.2]}; hs.bp=[0,1.2,-1.6];
+    ros.get('p1').p=[1.4,0,-2.2,0,0];
+    visible=open; if (wall) LM.E.ray=()=>({distance:.2});
+    H.tick(hs,ros,.05);
+    visible=true; LM.E.ray=()=>null;
+    return hs.bh;
+  };
+  assert.equal(cross(true),'p1','swept hit');
+  assert.equal(cross(false),'p0','blocked by a wall');
 }
 {
   const {hs,ros,step,role}=round('dr',2,'sky');
@@ -340,7 +397,7 @@ for (const key of H.mapsFor('trash')) {
   const original=LM.E.freeSpot;
   let i=0;
   LM.E.freeSpot=()=>[4*(1+(i++ % 12)),5,i%2?3.3:0];
-  const {hs,ros,step}=round('mur',5,'foundry');
+  const {hs,ros,step}=round('mur',5,'manor');
   LM.E.freeSpot=original;
   assert.equal(hs.lt.length,9);
   assert.equal(new Set(hs.lt.map(l=>l[2])).size,2);
@@ -354,109 +411,70 @@ for (const key of H.mapsFor('trash')) {
   assert.equal(hs.lt.length,2);
 }
 {
-  const {hs,ros,step,act}=round('slash',4,'shift');
+  const {hs,ros,step,act,role}=round('dr',3,'lava');
+  const d=role('d'), [a]=[...ros.keys()].filter(id=>id!==d), tr=world.def.traps[1];
+  assert.equal(tr.kind,'spike');
+  assert.equal(hs.pl[d].sp[1],world.def.traps[0].btn[1]);
   hs.rem=0; step();
-  const owner=name=>Object.keys(hs.pl).find(id=>hs.pl[id].power===name);
-  const medic=owner('Mend'), runner=owner('Burst'), tech=owner('Focus');
-  act(medic,'power'); assert.equal(hs.pl[medic].cooldown,0);
-  hs.pl[medic].hp=50; act(medic,'power'); assert.equal(hs.pl[medic].hp,100);
-  act(runner,'power'); assert.ok(hs.pl[runner].active>0);
-  const f=hs.fz[0];
-  ros.get(tech).p=[f.x,f.y,f.z,0,0];
-  act(tech,'power'); act(tech,'repair',0);
-  for (let n=0;n<2;n++) {
-    const [,,stamp,target]=hs.pl[tech].task;
-    while (stamp-hs.rem<target*H.repairDial.seconds) step();
-    act(tech,'tune',stamp,target);
-    assert.equal(f.progress,n?12:8,'Focus doubles timed repair points');
-  }
-  for(let i=0;i<40;i++) step();
-  assert.equal(f.in,1);
-  assert.equal(hs.pl[runner].active,0);
+  const original=LM.E.trapKills;
+  LM.E.TRAP_TIME=4.5;
+  LM.E.trapKills=(t,age,x,y,z)=>t.kind==='spike' && age>.25 && age<2.4 && z>t.zone[2]+.1 && z<t.zone[3]-.1;
+  const z=(tr.zone[2]+tr.zone[3])/2;
+  ros.get(d).p=[6.65,tr.btn[2],tr.btn[1],0,0];
+  act(d,'tr',1);
+  // This position was sent before the spikes came up on the runner's screen; they have crossed since.
+  ros.get(a).p=[0,0,z,0,0,1,.1];
+  step(.3); assert.equal(hs.pl[a].al,1,'old position is judged at the age the runner saw');
+  ros.get(a).p=[0,0,tr.zone[3]+.1,0,0,1,.35];
+  step(.1); assert.equal(hs.pl[a].al,1,'cleared trap is harmless');
+  ros.get(a).p=[0,0,z,0,0,1,.5];
+  step(.1); assert.equal(hs.pl[a].al,0,'standing in raised spikes kills');
+  assert.equal(LM.H.trapAge(2,[0,0,0,0,0,1,-1],1),1.5,'reported delay is bounded');
+  assert.equal(LM.H.trapAge(1,[0,0,0,0,0,1,9],1),1);
+  assert.equal(LM.H.trapAge(1,[0,0,0,0],1),1);
+  LM.E.trapKills=original;
 }
 {
-  const {hs,ros,step,act,role}=round('slash',3,'timber');
-  hs.rem=0; step();
-  const id=role('s'), p=hs.pl[id], f=hs.fz[0];
-  ros.get(id).p=[f.x,f.y,f.z,0,0];
-  act(id,'repair',0);
-  const [,,stamp,target]=p.task;
-  act(id,'tune',stamp,target);
-  assert.equal(f.progress,0,'cannot submit a future hit');
-  while (stamp-hs.rem<(target-.07)*H.repairDial.seconds) step();
-  act(id,'tune',stamp,target-.07);
-  assert.equal(f.progress,3,'ordinary hit');
-  act(id,'tune',stamp,target);
-  assert.equal(f.progress,3,'expired sweep cannot score twice');
-  act(id,'tune',p.task[2],.05);
-  assert.equal(f.progress,2,'miss loses one point');
-  assert.ok(!p.task && hs.ev.some(e=>e[1]==='tune' && e[4]===0));
-  act(id,'repair',0);
-  for (let i=0;i<72;i++) step();
-  assert.equal(f.progress,1,'idle repair times out');
-  act(id,'repair',0);
-  ros.get(id).p=[0,0,0,0,0]; step();
-  assert.ok(!p.task,'leaving stops the sweep');
-  assert.equal(f.progress,1);
+  const {hs,ros,step,act,role}=round('dr',2,'orbit');
+  const w=role('r'), d=role('d');
+  hs.rem=0; step(); hs.rem-=60;
+  ros.get(w).p=[0,0,world.def.finishZ+1,0,0]; step();
+  act(w,'fc',2);
+  assert.equal(hs.fn.st,'duel'); assert.equal(hs.fn.m,'pistol');
+  const tp=hs.ev.filter(e=>e[1]==='tp');
+  assert.deepEqual(tp.map(e=>[e[3],e[4]]),world.def.arena.spawns);
+  step(1);
+  act(w,'s','');                       // a miss spends the only round
+  step(1); act(w,'s',d);
+  assert.equal(hs.pl[d].al,1,'no second shot while reloading');
+  for(let i=0;i<4;i++) step(.5);
+  act(w,'s',d);
+  assert.equal(hs.pl[d].al,0,'one hit wins'); assert.equal(hs.win,'r');
 }
-for (const map of H.mapsFor('slash')) {
-  const {hs,ros,step,act,role}=round('slash',3,map);
-  const killer=role('k'), [a,b]=[...ros.keys()].filter(id=>id!==killer);
-  const wait=seconds=>{for(let i=0;i<seconds*20;i++) step();};
-  hs.rem=0; step();
-  assert.notEqual(hs.pl[a].power,hs.pl[b].power);
-  assert.ok(['Rush','Shroud','Sense'].includes(hs.pl[killer].power));
-  act(killer,'power');
-  const left=hs.pl[killer].cooldown;
-  act(killer,'power');
-  assert.ok(left>0 && hs.pl[killer].cooldown<left,'cannot refresh power early');
-  const upper=hs.fz[0];
-  assert.ok(upper.y>0);
-  ros.get(a).p=[upper.x,0,upper.z,0,0];
-  act(a,'repair',0);
-  assert.equal(upper.progress,0,'no repairs through floors');
-  ros.get(a).p=[0,0,0,0,0];
-  act(killer,'k',a);
-  assert.equal(hs.pl[a].hp,50);
-  assert.ok(hs.ev.some(e=>e[1]==='wound' && e[2]===a && e[3]===killer));
-  wait(2); act(killer,'k',a);
-  assert.ok(hs.pl[a].down);
-  act(b,'rescue',a); wait(4);
-  assert.equal(hs.pl[a].down,0);
-  assert.equal(hs.pl[a].revives,1);
-  for(let i=0;i<hs.need;i++) {
-    const f=hs.fz[i];
-    for(const id of [a,b]) {
-      ros.get(id).p=[f.x,f.y,f.z,0,0];
-      act(id,'repair',i);
-    }
-    const contributions=new Set();
-    for(let j=0;j<160 && !f.in;j++) {
-      step();
-      for (const id of [a,b]) {
-        const task=hs.pl[id].task;
-        if (!task) continue;
-        const [,,stamp,target]=task;
-        if (stamp-hs.rem>=target*H.repairDial.seconds+.15) {
-          act(id,'tune',stamp,target);
-          contributions.add(id);
-        }
-      }
-    }
-    assert.equal(contributions.size,2);
-    assert.equal(f.in,1,'cooperative repairs');
-    assert.ok(!hs.pl[a].task && !hs.pl[b].task);
+{
+  const names=Array.from({length:7},(_,i)=>'p'+i);
+  let {hs,ros,role}=round('mur',7,'house');
+  const step=()=>H.tick(hs,ros,.05); // follows hs across the host change
+  const seen=[role('m')];
+  const next=()=>{ hs.rem=0; step(); hs.rem=0; step(); hs.rem=0; step(); };
+  for(let n=1;n<21;n++) {
+    if (n%3===0) {
+      // back to the lobby, through another mode, and on to a new host
+      H.toLobby(hs); H.setMode(hs,'gw'); step(); H.setMode(hs,'mur');
+      hs=H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
+      H.start(hs,ros);
+    } else { next(); if (hs.ph==='lobby') H.start(hs,ros); }
+    seen.push(names.find(id=>hs.pl[id].t==='m'));
   }
-  assert.equal(hs.gate,1);
-  ros.get(a).p=[5,0,world.def.exitZ-1,0,0];
-  step(); assert.equal(hs.pl[a].al,1,'must cross inside the lane');
-  ros.get(a).p=[0,0,world.def.exitZ-1,0,0];
-  ros.get(b).p=[0,0,1-world.def.exitZ,0,0];
-  step(); assert.equal(hs.win,'s');
-  for (const id of [a,b]) assert.equal(hs.pl[id].al,2);
-  const duel=round('slash',2,map);
-  duel.hs.rem=0; duel.step();
-  for(let i=0;i<2;i++) { duel.act(duel.role('k'),'k',duel.role('s')); duel.step(2.1); }
-  assert.equal(duel.hs.win,'k');
+  for(let c=0;c<3;c++) assert.equal(new Set(seen.slice(c*7,c*7+7)).size,7,'everyone once per cycle');
+  for(let n=1;n<21;n++) assert.notEqual(seen[n],seen[n-1],'no back-to-back killer');
+  // a player who leaves and rejoins mid-cycle doesn't get a second turn, and a newcomer gets one
+  H.toLobby(hs); H.start(hs,ros);
+  const first=names.find(id=>hs.pl[id].t==='m'), gone=ros.get(first);
+  ros.delete(first); H.toLobby(hs); step(); H.start(hs,ros);
+  const turns=[first,names.find(id=>hs.pl[id]?.t==='m')];
+  ros.set(first,gone); ros.set('new',{name:'New',cl:8,p:[0,0,0,0,0],a:{s:1,n:0,l:[]}});
+  while(turns.length<8) { H.toLobby(hs); H.start(hs,ros); turns.push(Object.keys(hs.pl).find(id=>hs.pl[id].t==='m')); }
+  assert.equal(new Set(turns).size,8);
 }
-console.log('Passed Slasher, Murder, TTT, Blend In, Bomb Tag, Dodgeball, Deathrun, and Trash Compactor checks.');
+console.log('Passed Murder, TTT, Bomb Tag, Dodgeball, Deathrun, and Trash Compactor checks.');

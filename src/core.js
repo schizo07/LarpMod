@@ -31,7 +31,7 @@
     E.high = !!high;
     try { localStorage.setItem('lm-q', high ? 'high' : 'low'); } catch (e) { }
     renderer.shadowMap.enabled = E.high;
-    if (world) E.loadMap(world.name, true);
+    if (world) E.loadMap(world.name, true, world.seed);
     matCache.forEach(m => { m.needsUpdate = true; });
   };
   E.resize = function () {
@@ -109,7 +109,24 @@
         x.lineTo(u+3,v-6); x.lineTo(u+2,v); x.fill();
       }
     }
-    noise(155,240,850,1);
+    // Broad, broken dry-brush marks instead of high contrast pixel noise.
+    if (kind === 'plaster' || kind === 'tile') {
+      x.fillStyle='rgba(255,252,245,.28)'; x.fillRect(0,0,S,S);
+    }
+    if (kind === 'brick' || kind === 'tile' || kind === 'wood') {
+      const step = kind === 'tile' ? 32 : 16;
+      for(let y=0;y<S;y+=step) {
+        x.fillStyle='rgba(46,30,40,.28)'; x.fillRect(0,y+1,S,1);
+        x.fillStyle='rgba(255,246,210,.58)'; x.fillRect(0,y+step-2,S,1);
+      }
+    }
+    for(let j=0;j<57;j++) {
+      const u=r()*S, v=r()*S, w=3+r()*18, slope=kind==='wood'?0:-w*.38;
+      x.fillStyle=j%3?'rgba(30,23,47,.053)':'rgba(255,232,190,.24)';
+      x.beginPath(); x.moveTo(u,v); x.lineTo(u+w,v+slope);
+      x.lineTo(u+w*.23,v+1.6+slope*.23); x.fill();
+    }
+    noise(185,243,300,1);
     t = new T.CanvasTexture(c);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = 4;
@@ -118,12 +135,83 @@
   }
   const TEX_SCALE = { wood: 2, tile: 2, brick: 2.4, metal: 2, plaster: 3, concrete: 4, carpet: 2, grass: 3, dirt: 3, stone: 3, panel: 2 };
 
+  // Bake ceiling pools and wall contact shading into one overhead texture.
+  // Separate ground and upper-storey channels keep upstairs lights off the street.
+  const wash={value:null}, washBounds={value:null};
+  function bakeLighting(def) {
+    if(wash.value) wash.value.dispose();
+    const [x0,x1,z0,z1]=def.bounds, size=E.high?512:256;
+    const sx=size/(x1-x0), sz=size/(z1-z0);
+    const pixels=new Uint8Array(size*size*4);
+    function stamp(x,z,w,d,r,channel,amount) {
+      const left=Math.max(0,Math.floor((x-x0-w-r)*sx)), right=Math.min(size,Math.ceil((x-x0+w+r)*sx));
+      const top=Math.max(0,Math.floor((z-z0-d-r)*sz)), bottom=Math.min(size,Math.ceil((z-z0+d+r)*sz));
+      for(let j=top;j<bottom;j++) for(let i=left;i<right;i++) {
+        const u=Math.max(0,Math.abs(x0+(i+.5)/sx-x)-w)/r;
+        const v=Math.max(0,Math.abs(z0+(j+.5)/sz-z)-d)/r;
+        const t=Math.max(0,1-u*u-v*v), at=(j*size+i)*4+channel;
+        pixels[at]=Math.max(pixels[at],Math.round(amount*t*t));
+      }
+    }
+    for(const [x,y,z] of def.lights||[]) stamp(x,z,0,0,4.9,y>5?1:0,255);
+    for(const [x,y,z,w,h,d,,flag] of def.boxes) {
+      if(flag || h<.45 || y<-.4 || y>5 || w*d>85) continue;
+      stamp(x,z,w/2,d/2,.56,y>2.6?3:2,210);
+    }
+    const map=new T.DataTexture(pixels,size,size,T.RGBAFormat);
+    map.magFilter=T.LinearFilter; map.minFilter=T.LinearFilter; map.needsUpdate=true;
+    wash.value=map; washBounds.value=new T.Vector4(x0,z0,1/(x1-x0),1/(z1-z0));
+  }
+
+  // Keep Three's shadow maps, flashlights, fog and emissive lights. Shape the
+  // existing light into painted bands before fog. No extra scene render.
+  function ink(material, panels=false) {
+    material.customProgramCacheKey = () => panels ? 'lm-panels' : 'lm-figures';
+    material.onBeforeCompile = shader => {
+      if(panels) {
+        shader.uniforms.lmWash=wash;
+        shader.uniforms.lmBounds=washBounds;
+      }
+      const vary = panels ? 'varying vec4 lmBorder; varying vec4 lmSurface; uniform sampler2D lmWash; uniform vec4 lmBounds;' : 'varying vec3 lmNormal; varying vec3 lmEye;';
+      shader.vertexShader = vary + (panels ? 'attribute vec4 border;\n' : '\n') +
+        shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' +
+          (panels ? 'lmBorder = border; lmSurface = vec4(position, normal.y);' : 'lmNormal = transformedNormal; lmEye = -mvPosition.xyz;'));
+      shader.fragmentShader = vary + '\n' + shader.fragmentShader.replace('#include <envmap_fragment>', `
+        float lmKey = dot(outgoingLight, vec3(.25,.62,.13));
+        float lmTone = lmKey / (.055 + dot(diffuseColor.rgb, vec3(.25,.62,.13)));
+        float lmBand = smoothstep(.32,.4,lmTone) + smoothstep(.72,.81,lmTone);
+        outgoingLight *= mix(vec3(.78,.84,.98), vec3(1.09,1.045,.98), lmBand*.5);
+        ${panels ? `
+          // Edge coordinates are in metres, so long walls never stretch a bevel.
+          vec2 lmEnds = min(lmBorder.xy, lmBorder.zw);
+          float lmEdge = min(lmEnds.x, lmEnds.y);
+          float lmWidth = clamp(.0017 / gl_FragCoord.w, .003, .026);
+          float lmStroke = 1. - smoothstep(.002, .002 + lmWidth, lmEdge);
+          float lmLip = 1. - smoothstep(.009, .022 + lmWidth, min(lmBorder.x,lmBorder.w));
+          outgoingLight *= 1. - .24 * (1. - smoothstep(.0,.24,lmBorder.y));
+          outgoingLight += lmLip * vec3(.14,.113,.075) * min(1.,lmTone);
+          outgoingLight *= 1. - .53 * lmStroke;
+          vec4 lmBake = texture2D(lmWash,(lmSurface.xz-lmBounds.xy)*lmBounds.zw);
+          vec2 lmPool = mix(lmBake.rb,lmBake.ga,smoothstep(2.85,3.12,lmSurface.y));
+          outgoingLight *= 1. - .39 * lmPool.y * max(lmSurface.w,0.);
+          outgoingLight += diffuseColor.rgb * lmPool.x * vec3(.29,.18,.08);
+        ` : `
+          float lmFacing = abs(dot(normalize(lmNormal),normalize(lmEye)));
+          float lmRim = smoothstep(.10,.22,lmFacing) * (1.-smoothstep(.22,.38,lmFacing));
+          outgoingLight += lmRim * vec3(.105,.134,.15) * min(1.,lmTone);
+          outgoingLight *= .48 + .52 * smoothstep(.025,.135,lmFacing);
+        `}
+        #include <envmap_fragment>
+      `);
+    };
+    return material;
+  }
   function mat(color, extra) {
     const key = color + '|' + (phong ? 1 : 0) + '|' + (extra ? JSON.stringify(extra) : '');
     let m = matCache.get(key);
     if (!m) {
       m = phong ? new T.MeshPhongMaterial(Object.assign({ color, shininess: 4 }, extra || {})) : new T.MeshLambertMaterial(Object.assign({ color }, extra || {}));
-      matCache.set(key, m);
+      matCache.set(key, ink(m));
     }
     return m;
   }
@@ -133,12 +221,24 @@
     if (!m) {
       const map = tex(kind);
       m = phong ? new T.MeshPhongMaterial({ color, shininess: 4, map }) : new T.MeshLambertMaterial({ color, map });
-      matCache.set(key, m);
+      matCache.set(key, ink(m));
     }
     return m;
   }
   E.mat = mat;
   E.texMat = texMat;
+  function panelMaterial(color,kind) {
+    const base = kind === 'none' ? mat(color) : texMat(color,kind);
+    const key = 'panel|' + base.uuid;
+    if (!matCache.has(key)) {
+      const m=ink(base.clone(),true);
+      // In the dark, the yellow lip identifies a vaultable opening even
+      // with the flashlight off. Fog still limits its range.
+      if(color===0xd6a93b) m.emissive.setHex(0x885408);
+      matCache.set(key,m);
+    }
+    return matCache.get(key);
+  }
 
   function partGeo(p) {
     const key = p.join(',');
@@ -218,6 +318,83 @@
     return out;
   }
 
+  // One shared detail mesh per prop design. Render the same trim on disguises
+  // and scenery without changing the support surfaces used by movement.
+  const trim = {
+    smallbox(box) {
+      for (const s of [-1,1]) {
+        box(.006,.35,.115,0xdeb780,s*.226,.175,0);
+        box(.173,.096,.004,0xffeaca,s*.083,.231,s*.201);
+        for(let i=0;i<9;i++) box(.003+i%3*.002,.048,.006,0x49322c,s*(.026+i*.011),.238,s*.204);
+        box(.45,.012,.006,0x885536,0,.02,s*.2);
+      }
+      box(.446,.003,.006,0x886146,0,.366,0);
+    },
+    crate(box,tube) {
+      for (const s of [-1,1]) {
+        box(.092,.665,.84,0x774025,s*.347,.4,0);
+        box(.825,.068,.017,0xd09a56,0,.4,s*.41,0,0,s*.68);
+        box(.016,.071,.815,0xc58946,s*.41,.4,0,s*.68);
+        for(const x of [-.347,.347]) for(const y of [.12,.68]) {
+          box(.12,.096,.016,0x3a3b40,x,y,s*.424);
+          tube(.016,.018,0xc1b396,x,y,s*.428);
+        }
+        for (let j=-1;j<=1;j++) box(.011,.46,.006,0x683f26,j*.173,.4,s*.4);
+      }
+    },
+    bookshelf(box) {
+      const books=[0xd0ac6a,0x92443e,0x235361,0x648078,0x4a3849,0xbc6a36,0x365071];
+      for (const s of [-1,1]) {
+        box(.057,1.88,.04,0xae7641,.47*s,.95,.178);
+        box(.013,1.85,.01,0x522f22,.435*s,.95,.191);
+      }
+      for(let j=0;j<3;j++) {
+        const y=.21+j*.55;
+        box(.89,.484,.012,0x32262a,0,y+.22,.19);
+        box(.927,.053,.067,0xc08750,0,y-.02,.193);
+        for(let i=0;i<10;i++) {
+          const x=-.387+.086*i,h=.316+.032*((i*7+j*3)%5);
+          box(.08,h,.018,books[(i+j*4)%7],x,y+h/2,.204);
+          box(.069,.017,.004,0xe6c895,x,y+h-.055,.215);
+          if(i%2) box(.072,.008,.004,0x262434,x,y+.035,.215);
+        }
+      }
+    },
+    barrel(box,tube,add) {
+      for (const y of [.026,.87]) add(new T.CylinderGeometry(.311,.311,.037,16),0x243d53,0,y,0);
+      add(new T.CylinderGeometry(.046,.05,.012,10),0x193040,.15,.905,0);
+      box(.23,.166,.016,0xf4c858,0,.462,.302);
+      for (const s of [-1,1]) box(.039,.141,.012,0x262a32,s*.042,.462,.316,0,0,s*.55);
+    },
+    computer(box) {
+      box(.456,.041,.004,0x142c48,0,.475,.028);
+      box(.159,.231,.005,0x213b51,-.144,.338,.028);
+      for(let j=0;j<6;j++) {
+        const w=.057+.019*(j*7%5);
+        box(w,.008,.005,j%3?0x72cbbe:0xffc361,-.21+w/2,.42-.031*j,.034);
+        box(.022,.025+j*.02,.004,0x7edcdb,-.015+j*.039,.273+j*.01,.029);
+      }
+      box(.012,.007,.005,0x54eabe,.219,.209,.023);
+    },
+    mug(box,tube,add) {
+      add(new T.CylinderGeometry(.047,.047,.002,16),0x583523,0,.121,0);
+      add(new T.CylinderGeometry(.056,.056,.015,16),0x287b8d,0,.037,0);
+    },
+    drawers(box) {
+      for(const y of [.15,.45,.75]) {
+        box(.84,.251,.016,0xbc8958,0,y,.231);
+        box(.209,.043,.034,0x3a2b28,0,y,.25);
+        box(.18,.013,.01,0xd0aa6d,0,y+.01,.269);
+      }
+    },
+    sofa(box) {
+      for(const x of [-.35,.35]) {
+        box(.681,.078,.59,0x7186ae,x,.436,.082);
+        box(.68,.352,.066,0x627eae,x,.662,-.193,-.09);
+        box(.667,.012,.015,0x344661,x,.43,.383);
+      }
+    }
+  };
   E.makeProp = function (type, tag) {
     const def = LM.PROPS[type] || LM.PROPS.smallbox;
     const g = new T.Group(), geos = propGeos(LM.PROPS[type] ? type : 'smallbox', def);
@@ -228,17 +405,25 @@
       m.castShadow = true; m.receiveShadow = true;
       g.add(m);
     }
+    if (Object.prototype.hasOwnProperty.call(trim,type)) {
+      const detail=assembly('trim:'+type,trim[type]);
+      if(tag) detail.userData=tag;
+      g.add(detail);
+    }
     g.userData = Object.assign({ type }, tag || {});
     return g;
   };
 
   // merge many static shapes of one look into one mesh, so phones draw them fast
-  function mergeGeos(list, scale) {
+  function mergeGeos(list, scale, panels=false) {
     let n = 0;
     for (const g of list) n += g.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const border = panels && new Float32Array(n * 4);
     let o = 0;
     for (const g of list) {
+      if (panels && g.userData.panel) g.computeBoundingBox();
+      const bounds = panels && g.userData.panel && g.boundingBox;
       const p = g.attributes.position.array, q = g.attributes.normal.array, c = g.attributes.position.count;
       pos.set(p, o * 3); nor.set(q, o * 3);
       for (let i = 0; i < c; i++) {
@@ -246,6 +431,11 @@
         let u, v;
         if (ny > .5) { u = x; v = z; } else if (nx > .5) { u = z; v = y; } else { u = x; v = y; }
         uv[(o + i) * 2] = u / scale; uv[(o + i) * 2 + 1] = v / scale;
+        if (bounds) {
+          const a=ny>.5 || nx<=.5?'x':'z', b=ny>.5?'z':'y', at=(o+i)*4;
+          border[at]=u-bounds.min[a]; border[at+1]=v-bounds.min[b];
+          border[at+2]=bounds.max[a]-u; border[at+3]=bounds.max[b]-v;
+        } else if (panels) border.fill(1,(o+i)*4,(o+i+1)*4);
       }
       o += c; g.dispose();
     }
@@ -253,6 +443,7 @@
     m.setAttribute('position', new T.BufferAttribute(pos, 3));
     m.setAttribute('normal', new T.BufferAttribute(nor, 3));
     m.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    if (panels) m.setAttribute('border', new T.BufferAttribute(border,4));
     m.computeBoundingSphere(); m.computeBoundingBox();
     return m;
   }
@@ -397,15 +588,46 @@
 
   E.world = () => world;
 
-  E.loadMap = function (name, force) {
+  // All room plates share one atlas and a single draw. The label and door
+  // coordinates come from the same floor plan, including the upper storey.
+  function wayfinding(root,signs) {
+    const c=document.createElement('canvas'), rows=Math.ceil(signs.length/2);
+    c.width=1024; c.height=128*rows;
+    const ctx=c.getContext('2d'), xyz=[], uv=[], indices=[];
+    signs.forEach(([x,y,z,facing,code,text,width],i)=>{
+      const col=i%2, row=Math.floor(i/2), u=col*512, v=row*128;
+      ctx.fillStyle='#101c2d'; ctx.fillRect(u,v,512,128);
+      ctx.fillStyle=y>4?'#f4b344':'#49d3ba'; ctx.fillRect(u+6,v+6,114,116);
+      ctx.fillRect(u+120,v+113,386,6);
+      ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font='900 53px Arial';
+      ctx.fillStyle='#111a2a'; ctx.fillText(code,u+63,v+65,101);
+      ctx.fillStyle='#fff4d9'; ctx.fillText(text,u+312,v+61,357);
+      const w=facing*width/2, h=width/8, j=i*4;
+      xyz.push(x-w,y-h,z,x+w,y-h,z,x+w,y+h,z,x-w,y+h,z);
+      for(const [du,dv] of [[1,127],[511,127],[511,1],[1,1]]) uv.push((u+du)/c.width,1-(v+dv)/c.height);
+      indices.push(j,j+1,j+2,j,j+2,j+3);
+    });
+    const geo=new T.BufferGeometry(), map=new T.CanvasTexture(c);
+    geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2)); geo.setIndex(indices);
+    map.anisotropy=4;
+    const plates=new T.Mesh(geo,new T.MeshBasicMaterial({map}));
+    plates.userData={merged:true,atlas:true}; root.add(plates);
+  }
+
+  // seed: Prop Hunt's prop layout for this round (0: the map's own)
+  E.loadMap = function (name, force, seed = 0) {
     if (!LM.MAPS[name]) name = Object.keys(LM.MAPS)[0];
-    if (world && world.name === name && !force) return world;
+    if (world && world.name === name && world.seed === seed && !force) return world;
     if (world) {
       E.effects.clear();
       for (const f of fx) f.t = f.life;
       E.updateFx(0);
       scene.remove(world.root);
-      world.root.traverse(o => { if (o.isMesh && o.userData.merged) o.geometry.dispose(); });
+      world.root.traverse(o => {
+        if (o.isMesh && o.userData.merged) o.geometry.dispose();
+        if (o.userData.atlas) { o.material.map.dispose(); o.material.dispose(); }
+      });
     }
     if (sky) {
       scene.remove(sky);
@@ -419,10 +641,13 @@
       sky = null;
     }
     const def = LM.MAPS[name]();
+    if (seed) LM.PH.layout(def, seed);
+    bakeLighting(def);
     phong = !!def.theme.phong;
     const root = new T.Group();
     scene.add(root);
     const th = def.theme;
+    if (def.signs?.length) wayfinding(root,def.signs);
     scene.background = new T.Color(th.bg);
     scene.fog = new T.Fog(th.fog[0], th.fog[1], th.fog[2]);
     sky = makeSky(th, name); scene.add(sky);
@@ -440,7 +665,7 @@
       sun.shadow.bias = -0.0006; sun.shadow.normalBias = .03;
     }
     root.add(sun);
-    const W = { name, def, root, col: [], solid: [], props: [], propMeshes: [], bounds: def.bounds, spawns: def.spawns, gates: [], night: !!th.night, traps: [], nav: null };
+    const W = { name, seed, def, root, col: [], solid: [], props: [], propMeshes: [], bounds: def.bounds, spawns: def.spawns, gates: [], night: !!th.night, traps: [], nav: null };
     const groups = {};
     const add = (geo, color, kind) => { const k = color + '|' + (kind || 'none'); (groups[k] = groups[k] || []).push(geo); };
     const m4 = new T.Matrix4();
@@ -477,7 +702,19 @@
       const a = v.vlo, c = v.vhi;
       const g = new T.BoxGeometry(c[0] - a[0], c[1] - a[1], c[2] - a[2]).toNonIndexed();
       m4.makeTranslation((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2); g.applyMatrix4(m4);
+      g.userData.panel = true;
       add(g, v.color, v.kind);
+      if (name==='school' && v.kind==='metal' && Math.abs(c[2]+9.6)<.02 && c[0]-a[0]>1) {
+        const count=Math.round((c[0]-a[0])/.56), span=(c[0]-a[0])/count;
+        for(let i=0;i<count;i++) {
+          const x=a[0]+(i+.5)*span;
+          const plate=(dx,y,w,h,color)=>add(new T.BoxGeometry(w,h,.012).toNonIndexed().translate(x+dx,a[1]+y,c[2]+.008),color,'none');
+          plate(-span/2,.95,.014,1.87,0x153541);
+          plate(span*.33,.98,.041,.182,0x18262f);
+          plate(0,1.68,.159,.069,0xe4dbbc);
+          for(let j=0;j<3;j++) plate(0,1.43+j*.055,span*.56,.022,0x172a3c);
+        }
+      }
     }
     for (const t of def.trees || []) {
       const [x, z, s, leaf] = t;
@@ -502,7 +739,7 @@
     }
     for (const k in groups) {
       const [color, kind] = k.split('|');
-      const mesh = new T.Mesh(mergeGeos(groups[k], TEX_SCALE[kind] || 2), kind === 'none' ? mat(+color) : texMat(+color, kind));
+      const mesh = new T.Mesh(mergeGeos(groups[k], TEX_SCALE[kind] || 2,true), panelMaterial(+color,kind));
       mesh.userData = { solid: 1, merged: 1, mk: kind === 'none' ? (th.floor || 'concrete') : kind };
       mesh.castShadow = true; mesh.receiveShadow = true;
       root.add(mesh); W.solid.push(mesh);
@@ -517,7 +754,15 @@
       W.col.push({ minx: x1, maxx: x2, miny: cy, maxy: cy + .3, minz: z1, maxz: z2, ceil: 1, k: th.upper || 'wood' });
     }
     for (const [x, y, z] of def.lights || []) {
-      const m = new T.Mesh(new T.BoxGeometry(.9, .034, .9), new T.MeshBasicMaterial({ color: 0xfffbea })); m.position.set(x, y - .028, z); root.add(m); // kept just under the ceiling and the floor above
+      const fixture = assembly('ceiling-grid',box=>{
+        box(.97,.036,.97,0x32313a,0,-.021,0);
+        for(let i=-2;i<=2;i++) box(.013,.016,.9,0x756f6b,i*.15,-.071,0);
+        for(const s of [-1,1]) box(.92,.023,.026,0xb2a997,0,-.056,s*.45);
+      });
+      fixture.position.set(x,y,z); fixture.castShadow=false; root.add(fixture);
+      const m = new T.Mesh(cg('diffuser',()=>new T.BoxGeometry(.9,.02,.9)),lampFace);
+      m.position.set(x,y-.051,z); root.add(m);
+      lampHalo(root,x,y-.104,z,2.55);
     }
     // a prop side or top in the same plane as a map face would flicker too: the drawn prop moves back a few mm
     const propNudge = (type, x, y, z, rot) => {
@@ -595,6 +840,11 @@
       W.props.push({ id, type, x, y: y || 0, z, rot: rot || 0, mesh: g });
       g.children.forEach(c => { W.propMeshes.push(c); W.solid.push(c); });
     });
+    for (const [x,z,,,team] of def.pieTables || []) {
+      const stall=pieStall(team);
+      stall.position.set(x,0,z); stall.rotation.y=z>0?0:Math.PI;
+      stall.receiveShadow=true; root.add(stall);
+    }
     for (const [x,y,z,w,h,d,color] of def.gates || []) {
       const c = { minx: x - w / 2, maxx: x + w / 2, miny: y, maxy: y + h, minz: z - d / 2, maxz: z + d / 2, gate: 1, k: 'wood' };
       W.col.push(c);
@@ -612,6 +862,35 @@
       W.solid.push(left, right);
       W.gates.push({ col:c, hl, hr, open:0, t:0, side:Math.sign(z) });
     }
+    // Slasher pallets: [x, z, turned, y]. Standing ones lean beside the gap; a dropped one fills it.
+    W.pallets = (def.pallets || []).map(([x, z, turned, y = 0]) => {
+      const a = turned ? .3 : 1.2, b = turned ? 1.2 : .3;
+      // 'gate' keeps it out of the walking grid, like any barrier that moves
+      const col = { minx: x - a, maxx: x + a, miny: y, maxy: y + 2.9, minz: z - b, maxz: z + b, gate: 1, off: true, k: 'wood' };
+      W.col.push(col);
+      const hinge = new T.Group(), body = new T.Group(), g = new T.Group();
+      g.position.set(x, y, z); g.rotation.y = turned ? Math.PI / 2 : 0;
+      hinge.position.x = -1.1; body.position.x = 0; hinge.add(body); g.add(hinge); root.add(g);
+      body.add(assembly('barricade',(box,tube)=>{
+        for (const py of [.1,.42,.74]) {
+          box(2.1,.2,.1,py===.42?0x93512c:0xb98a4e,1.1,py,0);
+          box(2.09,.019,.103,0x592f25,1.1,py-.087,0);
+          box(1.97,.012,.105,0xe5b775,1.1,py+.083,0);
+        }
+        for(const px of [.2,1.1,2]) {
+          box(.16,.86,.2,0xe0b23c,px,.43,0);
+          for (const py of [.1,.42,.74]) tube(.029,.216,0x2c2422,px,py,0);
+        }
+        for(const side of [-1,1]) for(const px of [.64,1.55]) {
+          box(.69,.17,.016,0xffc642,px,.42,.059*side);
+          for(let j=-2;j<=2;j++) box(.067,.175,.014,0x252125,px+j*.13,.42,.073*side,0,0,-.44);
+        }
+      }));
+      const tape=new T.Mesh(cg('barricadeTape',()=>new T.BoxGeometry(2.1,.035,.106)),
+        mat(0xffc034,{emissive:0x8c5009}));
+      tape.position.set(1.1,.804,0); body.add(tape);
+      return { col, g, hinge, state: 0, t: 0 };
+    });
     if (def.campfire) {
       const [x, z] = def.campfire;
       const fl = new T.PointLight(0xff8a3d, 1.6, 14, 1.6); fl.position.set(x, 1, z); root.add(fl);
@@ -623,6 +902,7 @@
     for (const [x, z, y] of def.lamps || []) {
       const l = new T.PointLight(0xffc27a, .9, 9, 2); l.position.set(x, y || 2.2, z); root.add(l);
       const bulb = new T.Mesh(new T.SphereGeometry(.09, 6, 5), new T.MeshBasicMaterial({ color: 0xffe2a8 })); bulb.position.set(x, (y || 2.2) + .1, z); root.add(bulb);
+      lampHalo(root,x,(y||2.2)+.1,z,1.72);
     }
     if (def.gen) {
       const [x, z] = def.gen;
@@ -713,12 +993,13 @@
   E.TRAP_TIME = 4.5;
   // does trap tr kill someone at x,y,z, a seconds after it was set off?
   E.trapKills = function (tr, a, x, y, z) {
+    // Judge the runner's centre, slightly inside both ends, so a cleared trap can't catch a trailing edge.
     const [x1, x2, z1, z2] = tr.zone;
-    if (x < x1 - .3 || x > x2 + .3 || z < z1 - .3 || z > z2 + .3) return false;
+    if (x < x1 - .3 || x > x2 + .3 || z < z1 + .1 || z > z2 - .1) return false;
     if (tr.kind === 'spike') return a > .25 && a < 2.4 && y < 1;
     if (tr.kind === 'fire') return a > .15 && a < 2.8 && y < 2;
     if (tr.kind === 'crush') return a > .45 && a < 1.6 && y < 2;
-    if (tr.kind === 'push') { const k = Math.max(0, Math.min(1, (a - .2) / 1.4)), bz = z1 + (z2 - z1) * k; return a > .2 && a < 1.7 && Math.abs(z - bz) < .6 && y < 1.6; }
+    if (tr.kind === 'push') { const k = Math.max(0, Math.min(1, (a - .2) / 1.4)), bz = z1 + (z2 - z1) * k; return a > .2 && a < 1.65 && Math.abs(z - bz) < .5 && y < 1.4; }
     return false;
   };
   // active: {index: seconds since set off}; used: indices already used
@@ -746,11 +1027,20 @@
 
   E.setGate = function (open) {
     for (const g of world?.gates || []) {
-      g.open = open ? 1 : 0;
-      g.col.off = !!open;
+      const on = Array.isArray(open) ? open[world.gates.indexOf(g)] : open; // one flag for all, or one per gate
+      g.open = on ? 1 : 0;
+      g.col.off = !!on;
     }
   };
+  // states: 0 standing, 1 dropped, 2 broken
+  E.setPallets = function (states) {
+    (world?.pallets || []).forEach((p, i) => { p.state = states?.[i] | 0; p.col.off = p.state !== 1; p.g.visible = p.state !== 2; });
+  };
   E.updateGate = function (dt) {
+    for (const p of world?.pallets || []) {
+      p.t += ((p.state ? 1 : 0) - p.t) * Math.min(1, dt * 14);
+      p.hinge.rotation.z = (1 - p.t) * 1.5; p.hinge.position.x = -1.1 + (1 - p.t) * .9;
+    }
     for (const g of world?.gates || []) {
       g.t += (g.open - g.t) * Math.min(1, dt * 2.5);
       g.hl.rotation.y = -g.side*g.t*1.75; g.hr.rotation.y = -g.hl.rotation.y;
@@ -1282,7 +1572,16 @@
   }
 
   // Bake rigid details into one shared mesh per design, including their colours.
-  const enamel = new T.MeshLambertMaterial({vertexColors:true});
+  const enamel = ink(new T.MeshLambertMaterial({vertexColors:true}));
+  const lampFace = new T.MeshBasicMaterial({color:0xfff3cf});
+  let halo;
+  function lampHalo(root,x,y,z,size) {
+    if (!E.high) return;
+    if (!halo) halo=new T.SpriteMaterial({map:softTex(),color:0xffbc69,opacity:.21,
+      blending:T.AdditiveBlending,transparent:true,depthWrite:false});
+    const flare=new T.Sprite(halo);
+    flare.position.set(x,y,z); flare.scale.setScalar(size); root.add(flare);
+  }
   function assembly(key, build) {
     const geometry=cg('assembly:'+key, () => {
       const parts=[], colors=[];
@@ -1304,11 +1603,65 @@
     return mesh;
   }
 
+  // Pastry Park stall, 3.4 x .9 m. The front faces -z. The solid part is an invisible box in the map.
+  const pieStall = team => assembly('pie-stall:'+team,(box,tube,add)=>{
+    const red=team==='red', color=red?0xd93f3d:0x2a74cf, deep=red?0x9c2a30:0x1d4f97;
+    const cream=0xfff0d6, wood=0xa8693a, dark=0x6e4024, tin=0xb9c0c6;
+    const pie=(x,y,z,s,top)=>{
+      add(new T.CylinderGeometry(.215*s,.155*s,.07*s,14),tin,x,y+.035*s,z);
+      add(new T.CylinderGeometry(.225*s,.215*s,.035*s,14),0xd98f3c,x,y+.085*s,z);
+      for(let i=0;i<10;i++) {
+        const a=i*Math.PI/5;
+        box(.05*s,.035*s,.05*s,i%2?0xf0ad55:0xe59d45,x+Math.sin(a)*.2*s,y+.108*s,z+Math.cos(a)*.2*s,0,a);
+      }
+      add(new T.SphereGeometry(.185*s,12,5,0,Math.PI*2,0,Math.PI/2).scale(1,.55,1),0xfff8e4,x,y+.098*s,z);
+      add(new T.SphereGeometry(.085*s,8,4,0,Math.PI*2,0,Math.PI/2),0xffffff,x,y+.185*s,z);
+      add(new T.SphereGeometry(.045*s,8,5),top,x,y+.285*s,z);
+    };
+    // oak top on turned legs, with a slatted shelf for the spare pies
+    box(3.4,.06,.9,wood,0,.87,0);
+    box(3.2,.1,.74,dark,0,.79,0);
+    for(const x of [-1.54,1.54]) for(const z of [-.34,.34]) {
+      add(new T.CylinderGeometry(.052,.04,.78,10),dark,x,.39,z);
+      for(const y of [.14,.6]) add(new T.CylinderGeometry(.07,.07,.05,10),wood,x,y,z);
+    }
+    for(let i=0;i<4;i++) box(3.1,.035,.15,wood,0,.25,-.27+i*.18);
+    for(let i=0;i<7;i++) pie(-1.26+i*.42,.268,i%2?.12:-.1,.8,0xde1d36);
+    // checked runner hanging over the front edge
+    box(3.24,.012,.92,cream,0,.906,0);
+    for(let i=0;i<18;i++) for(let j=0;j<2;j++)
+      box(.18,.105,.014,(i+j)%2?color:cream,-1.53+i*.18,.853-j*.105,-.464);
+    for(let i=0;i<18;i++) box(.127,.127,.012,i%2?cream:color,-1.53+i*.18,.697,-.463,0,0,Math.PI/4);
+    // front row on the cloth, back row on a raised step
+    box(3.1,.2,.36,wood,0,1.01,.23); box(3.14,.022,.4,cream,0,1.12,.23);
+    for(let i=0;i<7;i++) {
+      pie(-1.32+i*.44,.912,-.2,1,0xde1d36);
+      pie(-1.32+i*.44,1.131,.23,1,i%2?0xde1d36:0x4b2a86);
+    }
+    // striped awning on two rear posts, with a giant pie for a sign
+    for(const x of [-1.62,1.62]) {
+      add(new T.CylinderGeometry(.045,.045,2.62,10),cream,x,1.31,.38);
+      for(let i=0;i<4;i++) box(.098,.09,.098,color,x,.55+i*.6,.38);
+      box(.05,.05,1.0,dark,x,2.36,-.09,-.29);
+    }
+    for(let i=0;i<12;i++) {
+      const x=-1.65+i*.3, c=i%2?cream:color;
+      box(.3,.035,1.2,c,x,2.42,-.1,-.29);
+      add(new T.CylinderGeometry(.15,.15,.03,12,1,false,Math.PI/2,Math.PI),c,x,2.25,-.68,-Math.PI/2);
+    }
+    box(1.5,.42,.07,deep,0,2.78,.4); box(1.4,.32,.02,cream,0,2.78,.36);
+    // "PIES" in blocks, read from the court
+    ['75744','72227','74647','34216'].forEach((rows,n)=>[...rows].forEach((bits,j)=>{
+      for(let i=0;i<3;i++) if(+bits>>(2-i)&1) box(.053,.053,.02,color,.365-(n*4+i)*.052,2.884-j*.052,.342);
+    }));
+    pie(0,2.99,.4,1.5,0xde1d36);
+  });
+
   E.makeChar = function (color, opts) {
     opts = opts || {};
     const g = new T.Group();
     const killer = opts.killer;
-    const shirt = killer ? 0x1c1c1e : color, pants = killer ? 0x141414 : (opts.pants || 0x2d3142), skin = killer ? 0xe8e4da : SKIN[(opts.skin || 0) % SKIN.length];
+    const shirt = killer ? 0x1c1c1e : color, pants = killer ? 0x141414 : (opts.pants || 0x2d3142), skin = killer ? 0xe8e4da : opts.skinColor || SKIN[(opts.skin || 0) % SKIN.length];
     const body = new T.Group(); g.add(body);
     body.scale.setScalar(killer ? .97 : .88);
     const part = (geo, c, x, y, z, parent) => { const m = new T.Mesh(geo, mat(c)); m.position.set(x, y, z); m.castShadow = true; (parent || body).add(m); return m; };
@@ -1332,6 +1685,16 @@
     for (const [hip, knee] of [[legL, kneeL], [legR, kneeR]]) {
       part(thighGeo, pants, 0, -.22, 0, hip); part(kneeGeo, pants, 0, 0, 0, knee);
       part(shinGeo, pants, 0, -.2, 0, knee); part(shoeGeo, 0x232323, 0, -.38, -.04, knee);
+      knee.add(assembly('boot-guards',(box,tube,add)=>{
+        // Scuffed toe cap, heel, double sole and strapped knee pad.
+        add(new T.CylinderGeometry(.098,.094,.029,10).scale(1,1,1.63),0x161920,0,-.403,-.056);
+        box(.128,.04,.053,0x464950,0,-.369,-.182,.18);
+        for(let j=0;j<3;j++) box(.114,.011,.021,0x857869,0,-.335+j*.02,-.139+j*.018,-.57);
+        add(new T.CylinderGeometry(.095,.094,.049,10),0x222633,0,-.095,0);
+        box(.136,.123,.049,0x20212a,0,-.041,-.083,-.08);
+        box(.107,.084,.018,0x494f58,0,-.036,-.111,-.08);
+        box(.082,.01,.01,0x858489,0,-.011,-.12);
+      }));
     }
     // the upper body bends at the waist, so it can lean into a run
     const waist = joint(0, .92);
@@ -1345,7 +1708,18 @@
       box(.11,.093,.028,0x34383b,-.126,.466,-.154);
       box(.115,.024,.033,0x484e50,-.126,.507,-.157);
       box(.077,.018,.009,0xc1b295,-.126,.505,-.178);
+      // Offset radio, lapel mike and webbing continuing across the back.
+      box(.085,.128,.047,0x1d242b,.131,.453,-.16);
+      box(.009,.095,.009,0x343841,.153,.55,-.165,-.19);
+      box(.044,.019,.008,0x4ccaba,.128,.482,-.185);
+      for(let j=0;j<3;j++) box(.058,.006,.01,0x636665,.13,.412+j*.014,-.183);
+      box(.233,.163,.046,0x292f36,0,.46,.17);
+      box(.19,.049,.012,0x4a5156,0,.495,.2);
+      for(let i=0;i<3;i++) box(.022,.044,.009,0xffb445,(i-1)*.04,.494,.21,0,0,-.38);
       for(const sign of [-1,1]) {
+        box(.044,.399,.044,0x313235,sign*.106,.419,.146,0,0,sign*.23);
+        box(.089,.055,.024,0x282e32,sign*.149,.155,-.119,0,-sign*.46);
+        box(.075,.013,.018,0xa98e66,sign*.152,.156,-.131,0,-sign*.46);
         box(.078,.142,.047,0x373b3b,sign*.08,.61,-.145,.22,0,sign*.49);
         box(.104,.114,.067,0x353331,sign*.167,.046,.113);
       }
@@ -1356,6 +1730,11 @@
     for (const [sh, el] of [[armL, elbL], [armR, elbR]]) {
       part(shoulderGeo, shirt, 0, 0, 0, sh); part(uarmGeo, shirt, 0, -.155, 0, sh);
       part(elbowGeo, shirt, 0, 0, 0, el); part(farmGeo, shirt, 0, -.145, 0, el); part(handGeo, 0x302d2b, 0, -.31, 0, el);
+      el.add(assembly('wrist-wraps',(box,tube,add)=>{
+        add(new T.CylinderGeometry(.084,.08,.07,10),0x212933,0,-.219,0);
+        add(new T.CylinderGeometry(.083,.082,.011,10),0xa07546,0,-.239,0);
+        for(let j=0;j<3;j++) box(.097,.012,.029,0x463a33,0,-.3-j*.022,-.059);
+      }));
     }
     // the head turns and nods on its own joint
     const neck = joint(0, .94, waist), H = (y) => y - 1.86;
@@ -1368,6 +1747,9 @@
         plate.scale(.93,1.14,.49);
         add(plate,0xbeb7a4,0,-.015,-.148);
         for (const sign of [-1,1]) {
+          box(.027,.14,.047,0x4a3933,sign*.133,-.017,-.155,0,-sign*.55,sign*-.18);
+          box(.106,.014,.019,0x574335,sign*.059,.089,-.206,0,-sign*.26,sign*.37);
+          for(const y of [-.051,.054]) tube(.012,.03,0xcc9045,sign*.124,y,-.177);
           box(.104,.047,.043,0x17191a,.061*sign,.007,-.215,0,-sign*.23,sign*.21);
           tube(.011,.034,0x686057,.103*sign,.083,-.185);
           for(let j=0;j<3;j++) box(.012,.04,.022,0x302e2b,sign*(.013+j*.022),-.094,-.211+.005*j);
@@ -1386,8 +1768,10 @@
         const shade = new T.Color(skin).multiplyScalar(.68).getHex();
         for(const side of [-1,1]) {
           box(.034,.064,.046,skin,side*.15,-.026,.006);
-          box(.057,.015,.014,shade,side*.061,-.014,-.154,0,-side*.36);
-          box(.021,.014,.012,0x272221,side*.058,-.013,-.164);
+          box(.064,.034,.014,shade,side*.061,-.014,-.154,0,-side*.36);
+          box(.052,.024,.015,0xffefda,side*.06,-.013,-.16,0,-side*.36);
+          box(.022,.025,.012,0x21212a,side*.055,-.013,-.171);
+          box(.007,.008,.005,0xfff9e9,side*.055-.004,-.007,-.179);
           box(.065,.016,.022,0x392e27,side*.062,.013,-.158,0,-side*.35,side*.11);
         }
         add(new T.CylinderGeometry(.013,.033,.074,5),skin,0,-.038,-.175,.25);
@@ -1405,6 +1789,15 @@
       } else {
         part(cg('cap', () => new T.CylinderGeometry(.153,.183,.146,10)), opts.hat || 0x333333, 0, H(2.0), 0, neck);
         part(cg('brim', () => new T.BoxGeometry(.259,.018,.144)), opts.hat || 0x333333, 0, H(1.95), -.17, neck);
+        neck.add(assembly('field-cap',(box,tube,add)=>{
+          add(new T.CylinderGeometry(.184,.185,.024,10),0x262929,0,.077,0);
+          box(.105,.065,.021,0x282c35,0,.14,-.158);
+          for (const s of [-1,1]) box(.019,.047,.008,0xffbf53,s*.018,.14,-.173,0,0,-.43);
+          for (const s of [-1,1]) {
+            box(.054,.112,.1,0x202631,s*.167,-.016,.008);
+            box(.021,.071,.074,0x575963,s*.192,-.016,.008);
+          }
+        }));
       }
     }
     g.userData = { legL, legR, kneeL, kneeR, armL, armR, elbL, elbR, handR: elbR, waist, neck, torso, body, ph: Math.random() * 6, mv: 0, air: 0, run: 0 };
@@ -1701,6 +2094,8 @@
       const s = E.label('♪', '#ffe066', true); s.position.set(a[0], a[1], a[2]); s.scale.set(1.2, .3, 1);
       scene.add(s); fx.push({ o: s, t: 0, life: 1.6, kind });
     } else if (kind === 'blood') E.effects.blood(a,b);
+    else if (kind === 'fault') E.effects.fault(a);
+    else if (kind === 'exhaust') E.effects.exhaust(a);
   };
   E.updateFx = function (dt) {
     E.effects.update(dt);

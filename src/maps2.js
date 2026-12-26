@@ -323,6 +323,7 @@
   // ---------- Prop Hunt / Murder: Pinecrest School (two floors, a gym with a gallery, a courtyard) ----------
   function school() {
     const K = kit(733), { box, P } = K;
+    const signs = [[-3.5,3.68,4.04,1,'PC','PINECREST SCHOOL',4.8]];
     const L1 = 4.2, ST = .3, RF = 8.4;
     const X1 = -38, X2 = 14, Z1 = -20, Z2 = 4;       // outer edges of the main block
     const ix1 = X1 + .2, ix2 = X2 - .2, iz1 = Z1 + .2, iz2 = Z2 - .2;
@@ -365,6 +366,16 @@
       const y = f ? L1 : 0, h = f ? RF - ST - L1 : L1 - ST;
       const pl = plan[f];
       K.wx(-10.1, -10, -26, ix2, y, h, WALL, 'plaster', pl.dn.map(x => [x, 1.4, 2.2]));
+      for (const side of ['n','s']) pl['d'+side].forEach((x,i)=>{
+        const room=pl[side][i], north=side==='n', z=north?-10:-6, hw=room==='lobby'?2.5:.7;
+        const label=({class:'Classroom',computer:'Computing',lab:'Science',staff:'Faculty',toilets:'Restrooms'})[room] || room;
+        signs.push([x,y+2.59,z+(north?.051:-.051),north?1:-1,String((f+1)*100+i*2+(north?1:2)),label.toUpperCase(),1.84]);
+        for(const s of [-1,1]) {
+          const post=x+s*(hw+.046);
+          box(post-.045,post+.045,y,y+2.29,z-.045,z+.045,TRIM,1);
+        }
+        box(x-hw-.09,x+hw+.09,y+2.2,y+2.29,z-.043,z+.043,TRIM,1);
+      });
       K.wx(-6, -5.9, -26, ix2, y, h, WALL, 'plaster', pl.ds.map((x, i) => [x, pl.s[i] === 'lobby' ? 5 : 1.4, 2.2]));
       for (const x of XB.slice(0, 4)) { box(x - .1, x + .1, y, y + h, iz1, -10.1, WALL, 0, 'plaster'); box(x - .1, x + .1, y, y + h, -5.9, iz2, WALL, 0, 'plaster'); }
       // lockers between the doors on the north corridor wall
@@ -389,7 +400,7 @@
     }
     box(ix1, -26.1, .02, .04, iz1, iz2, 0xd8cfa0, 1, 'tile');
     for (const z of [-15.5, -11.5, -4, 0]) for (const x of [-34, -29.5]) { box(x - 1.6, x + 1.6, 0, .76, z - .45, z + .45, DESK, 0, 'wood'); box(x - 1.6, x + 1.6, 0, .42, z - 1.05, z - .7, 0x3c7fb3, 0, 'metal'); box(x - 1.6, x + 1.6, 0, .42, z + .7, z + 1.05, 0x3c7fb3, 0, 'metal'); }
-    box(-37.6, -36.8, 0, .95, -19.6, -8.5, 0xbfc6cc, 0, 'metal');
+    box(-37.6, -36.8, 0, .95, -19.6, -9.6, 0xbfc6cc, 0, 'metal');
     P.push(['fridge', -37.2, -6.5, 1], ['fridge', -37.2, -5.6, 1], ['vending', -37.2, 1.5, 1], ['vending', -37.2, 2.6, 1], ['bin', -27, -19, 0], ['bin', -27, 3, 0], ['microwave', -37.2, -12, 1, .95], ['kettle', -37.2, -16, 0, .95],
       ['mug', -34, -15.5, 0, .76], ['can', -29.5, -11.5, 0, .76], ['smallbox', -34, 0, 0, .76], ['fruitcrate', -37.2, -18.5, 1, .95], ['stove', -36.2, -19.2, 0], ['sink', -36.2, -10, 2]);
     const LY = L1;
@@ -450,13 +461,13 @@
     K.border(-47.5, 53.5, -37.2, 35.2);
     const spawns = [[-3.5, 7.5], [-8, 8], [1, 8], [-12, 12], [-16, 7.5], [6, 8], [10, 7.5], [-20, 8], [-1, 12], [-10, -8], [-15, -7.8], [-5, -8.5], [8, -8.8], [12, -8], [17, -8], [-3, 30], [20, 9], [26, 9], [-38, 10.5], [-28, 8]];
     return {
-      title: 'Pinecrest School', boxes: K.B, props: P, trees, bounds: [-47.2, 53.2, -37, 35], lights: K.L, climbs: K.B.climbs, spawns, floors: [0, L1],
+      title: 'Pinecrest School', signs, boxes: K.B, props: P, trees, bounds: [-47.2, 53.2, -37, 35], lights: K.L, climbs: K.B.climbs, spawns, floors: [0, L1],
       theme: { bg: 0xbfe0ff, sky: [0x5aa0e6, 0xf6ead0, 0xa9b98a], clouds: 1, fog: [0xf3ead6, 60, 190], hemi: [0xfff6e8, 0x8a8070, .95], sun: [0xffe2b8, .75, [30, 16, 12]], floor: 'grass', leaf: 0x4d8f3c },
     };
   }
   // what goes in one school room (box furniture is cheap, props are for hiding)
   function room(K, t, x1, x2, z1, z2, y, back, seed) {
-    const { box } = K, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, door = back === 2 ? z1 : z2;
+    const { box } = K, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, door = back === 2 ? z2 : z1; // back 2: a north room, its door is on the south side
     const keep = [[x1 - 1, x2 + 1, door - 1.4, door + 1.4]];
     if (t === 'class' || t === 'art') {
       K.p('whiteboard', x1 + .2, cz, 1, y); K.p('desk', x1 + 1.5, cz, 3, y); K.p('officechair', x1 + .8, cz, 1, y);
@@ -464,7 +475,7 @@
         const dx = x1 + 3.3 + i * 1.9, dz = cz + (j ? 1.6 : -1.6);
         box(dx - .3, dx + .3, y, y + .74, dz - .6, dz + .6, t === 'art' ? 0xe8e2d4 : 0xd8c4a0, 0, 'wood');
       }
-      K.p('chair', x1 + 3.9, cz - 1.9, 3, y); K.p('chair', x1 + 5.8, cz + 1.3, 3, y);
+      for (const [i, s] of [[0, -1], [0, 1], [1, -1], [1, 1], [2, -1]]) K.p('chair', x1 + 4 + i * 1.9, cz + s * 1.6, 3, y);
       K.fill(x1, x2, z1, z2, y, t === 'art' ? [['bucket', 'k'], ['drawers', 'w'], ['smallbox', 'k'], ['plant', 'k']] : [['bookshelf', 'w'], ['bin', 'k'], ['globe', 'k']], keep.concat([[x1, x1 + 8.6, cz - 2.6, cz + 2.6]]));
     } else if (t === 'toilets') {
       for (let i = 0; i < 3; i++) { const sx = x1 + .3 + i * 1.6; box(sx + 1.45, sx + 1.55, y, y + 1.9, z1, z1 + 1.6, 0x9fb8c9, 0, 'panel'); K.p('toilet', sx + .7, z1 + .5, 0, y); }
@@ -480,10 +491,10 @@
     } else if (t === 'music') {
       K.fill(x1, x2, z1, z2, y, [['piano', 'w'], ['bookshelf', 'w'], ['radio', 'c'], ['chair', 'c'], ['chair', 'c'], ['armchair', 'w'], ['spool', 'k']], keep);
     } else if (t === 'computer') {
-      const wz = back === 2 ? z2 : z1, sgn = back === 2 ? -1 : 1;
+      const wz = back === 2 ? z1 : z2, sgn = back === 2 ? 1 : -1; // along the window wall
       box(x1 + .3, x2 - .3, y, y + .74, Math.min(wz, wz + sgn * .8), Math.max(wz, wz + sgn * .8), 0xe8e2d4, 0, 'plaster');
-      for (let i = 0; i < 4; i++) K.p('computer', x1 + 1.6 + i * 2.6, wz + sgn * .4, back === 2 ? 2 : 0, y + .74);
-      K.p('officechair', x1 + 2.9, wz + sgn * 1.3, back === 2 ? 0 : 2, y); K.p('officechair', x1 + 7.3, wz + sgn * 1.3, back === 2 ? 0 : 2, y);
+      for (let i = 0; i < 4; i++) K.p('computer', x1 + 1.4 + i * 2, wz + sgn * .4, back === 2 ? 0 : 2, y + .74);
+      for (const i of [0, 1, 2]) K.p('officechair', x1 + 1.4 + i * 2, wz + sgn * 1.25, back === 2 ? 2 : 0, y);
       K.fill(x1, x2, z1, z2, y, [['copier', 'w'], ['filecab', 'w'], ['plant', 'k']], keep.concat([[x1, x2, Math.min(wz, wz + sgn * 2.2), Math.max(wz, wz + sgn * 2.2)]]));
     } else if (t === 'lobby') {
       box(x1 + .2, x1 + .8, y, y + 2.0, cz - 1.6, cz + 1.6, 0x7a5230, 0, 'wood'); box(x1 + .25, x1 + .82, y + .9, y + 1.9, cz - 1.5, cz + 1.5, 0x9cc9e8, 1);
@@ -979,59 +990,112 @@
         stars:night, fog:[night?0x594b74:0xf2c493,32,110], hemi:[0xfff9ee,0x747584,1],
         sun:[night?0x99bbff:0xffdfad,.76,[-10,24,-6]],floor:'concrete'} };
   }
-  // Compact chase arenas. Ground lanes connect every spawn, the raised routes
-  // trade cover for shortcuts. Steps are low enough for the shared bot navigation.
-  function chase(style) {
-    const boxes=[],spawns=[],size=15;
+  // Bomb Tag arenas. Each has three layers that keep reconnecting: a wide ground lane around the edge, an
+  // open middle for throws, and a ring of roofs one hop apart. Stairs reach the big roofs, so bots can follow.
+  // Every layout repeats under a half turn. `hops` lists the roof jumps ([x,z,y,x,z,y]) for the tests.
+  function arena(style) {
+    const boxes=[],spawns=[],hops=[],size=18;
     const title=['Switchyard','Sunken Court','Skyline Gym'][style];
     const trim=[0xffaa27,0x4edbc6,0xff5779][style], wall=[0x304157,0x985040,0x42406b][style];
-    const box=(x,y,z,w,h,d,c,flag=0)=>boxes.push([x,y,z,w,h,d,c,flag,'metal']);
-    function pad(x,z,w,d,h,c=wall) {
-      box(x,0,z,w,h,d,c);
-      box(x,h-.055,z,w+.012,.055,d+.012,trim,1);
+    const box=(x,y,z,w,h,d,c,flag=0,k='metal')=>boxes.push([x,y,z,w,h,d,c,flag,k]);
+    // A roof you can stand on, with a bright edge so the raised route reads at a glance.
+    function roof(x,z,w,d,top,thick=top,c=wall,k='metal') {
+      box(x,top-thick,z,w,thick,d,c,0,k);
+      box(x,top-.075,z,w+.03,.06,d+.03,trim,1);
     }
-    box(0,-.35,0,32,.35,32,0x717b81);
-    for (const s of [-1,1]) {
-      box(0,0,15.25*s,31,3,.5,wall); box(15.25*s,0,0,.5,3,30,wall);
-      for (let i=-12;i<=12;i+=4) {
-        box(i,0,14.98*s,.25,3.2,.09,trim,1); box(14.98*s,0,i,.09,3.2,.25,trim,1);
-        box(i,-1,19*s,3.9,6+((i+16)*3+style)%9,5,wall,1);
+    // Steps climbing along x (or z when turned) from `from` toward dir, then a landing. Rises stay under .32 m.
+    function steps(from,dir,side,d,top,landing,c,turned) {
+      const n=Math.ceil(top/.32);
+      for (let i=0;i<n;i++) {
+        const last=i===n-1, w=last?landing:.4;
+        const at=from+dir*(i*.4+w/2), h=top*(i+1)/n;
+        if (turned) roof(side,at,d,w,h,h,c); else roof(at,side,w,d,h,h,c);
       }
-      for (const x of [-11,-5,5,11]) spawns.push([x,13*s],[13*s,x]);
-      for (const t of [-1,1]) {
-        for (let i=0;i<6;i++) pad((4+i*.56)*s,10*t,.56,2.1,(i+1)*.3);
-        pad(9*s,10*t,3.8,2.1,1.8);
-        pad(10*s,6.5*t,2.1,2.3,2.45);
-        pad(10*s,3*t,2.1,2.2,1.8);
+    }
+    // Hops are mirrored with the half turn.
+    const hop=(...h)=>hops.push(h,[-h[0],-h[1],h[2],-h[3],-h[4],h[5]]);
+    box(0,-.35,0,38,.35,38,style===1?0x9a8568:0x717b81,0,'concrete');
+    for (const s of [-1,1]) {
+      box(0,0,18.25*s,37,3,.5,wall); box(18.25*s,0,0,.5,3,36,wall);
+      for (let i=-16;i<=16;i+=4) {
+        box(i,0,17.98*s,.25,3.2,.09,trim,1); box(17.98*s,0,i,.09,3.2,.25,trim,1);
+        box(i,-1,22*s,3.9,6+((i+16)*3+style)%9,5,wall,1);
       }
     }
     if (style===0) {
+      // Two freight cars with a crossing between their halves, flatcars on the short sides, tank cars at the corners.
       for (const s of [-1,1]) {
-        for (let i=0;i<4;i++) pad(s*4,i*4-6,2.3,2.5,.8+i*.65);
-        box(0,2.55,s*6,6,.2,1.6,trim);
-        pad(0,s*2,2,1.4,.9);
+        for (const t of [-1,1]) {
+          roof(4.1*t,10.5*s,6,2.6,2.4,2.4,s*t>0?0x8b3f2f:0x2f5f73);
+          for (const e of [2.2,4.1,6]) box(e*t,.3,9.17*s,.12,1.9,.06,0x1f2933,1);
+          roof(11.2*t,9*s,2.8,3.2,1.9,1.9,0x5b6470);
+          hop(7*t,10.2*s,2.4,9.9*t,9.8*s,1.9);
+          hop(11.7*t,7.5*s,1.9,11.7*t,4*s,1.1);
+        }
+        roof(0,10.5*s,2.2,1.5,2.4,.2,0x6d7680);
+        steps(1.9*s,s,12.45*s,1.3,2.12,2.8,0x59636d);
+        roof(12.3*s,0,2.6,8.4,1.1,1.1,0x7a5a34,'wood');
+        for (let i=0;i<2;i++) box((10.8-i*.4)*s,0,0,.4,.74-i*.37,3,0x59636d);
+        for (const z of [-1.6,1.6]) box(0,.004,(14.8*s)+z*.45,34,.012,.12,0x2c3238,1);
       }
+      // rails and a turntable, painted flat so the middle stays open
+      for (const z of [-.7,.7]) box(0,.004,z,20,.012,.12,0x2c3238,1);
+      box(0,.002,0,5.4,.008,5.4,0x5f686e,1,'none');
+      for (const s of [-1,1]) for (const v of [-10,-3.3,3.3,10]) spawns.push([v,16*s],[16*s,v]);
     } else if (style===1) {
-      for (let i=0;i<12;i++) {
-        const a=i*Math.PI/6;
-        pad(6*Math.cos(a),6*Math.sin(a),1.9,1.9,.75+.65*(i%4));
-      }
-      pad(0,0,4,4,2.1); pad(0,3.2,2,1,.95); pad(0,-3.2,2,1,1.1);
-    } else {
+      // A raised promenade around a sunken market. Eight awnings make the roof ring, with shade to run through.
+      const H=.9, stone=0xb59a78;
       for (const s of [-1,1]) {
-        pad(5*s,0,1.4,8,2.6);
-        for(let i=0;i<3;i++) pad((1+i*2.25)*s,6*s,1.6,1.8,.75+i*.75);
-        box(0,2.4,2.8*s,9,.2,1.35,trim);
-        pad(0,1*s,2,1,.8);
+        box(0,0,15*s,36,H,6,stone,0,'stone'); box(15*s,0,0,6,H,24,stone,0,'stone');
+        box(0,H-.06,11.99*s,24,.06,.06,trim,1); box(11.99*s,H-.06,0,.06,.06,24,trim,1);
+        for (let i=0;i<2;i++) {
+          box(0,0,(11.8-i*.4)*s,5,.6-i*.3,.4,stone,0,'stone');
+          box((11.8-i*.4)*s,0,0,.4,.6-i*.3,5,stone,0,'stone');
+        }
       }
+      function awning(x,z,w,d,top,c) {
+        roof(x,z,w,d,top,.15,c,'wood');
+        const n=Math.round(w/.8);
+        for (let i=0;i<n;i+=2) box(x-w/2+(i+.5)*w/n,top-.02,z,w/n,.032,d,0xf4ead2,1,'none');
+        for (const a of [-1,1]) for (const b of [-1,1]) box(x+a*(w/2-.14),0,z+b*(d/2-.14),.16,top-.15,.16,0x6b4a2c,0,'wood');
+      }
+      for (const s of [-1,1]) {
+        for (const t of [-1,1]) {
+          awning(8*t,8*s,4.6,4.6,2.45,s*t>0?0xc8452f:0x2b7f86);
+          roof(8*t,8*s,2.2,2.2,2.75,.3,0xf4ead2,'wood');
+          hop(6.1*t,8*s,2.45,2*t,8*s,2.15); hop(8*t,6.1*s,2.45,8*t,2*s,2.15);
+        }
+        awning(0,8*s,5,3.2,2.15,0xd9a13a); awning(8*s,0,3.2,5,2.15,0xd9a13a);
+        // stairs from the court floor onto each corner tent
+        steps(3.6*s,s,11*s,1.4,2.15,3.5,stone); steps(-3.6*s,-s,11*s,1.4,2.15,3.5,stone,true);
+      }
+      box(0,.002,0,7,.01,7,0xc7ac84,1,'none'); box(0,.004,0,4.6,.014,4.6,0x7f6a4d,1,'none');
+      for (const s of [-1,1]) for (const v of [-9,-3.6,3.6,9]) spawns.push([v,15*s,H],[15*s,v,H]);
+    } else {
+      // Four pavilions with a tunnel through each, vault blocks on the diagonals and low mats toward the middle.
+      for (const s of [-1,1]) {
+        for (const t of [-1,1]) {
+          const c=s*t>0?0x7a4fa0:0x3f6fb0;
+          roof(2.6*t,10*s,1.8,3.2,2.1,2.1,wall); roof(10*s,2.6*t,3.2,1.8,2.1,2.1,wall);
+          roof(8.2*t,8.2*s,2.6,2.6,1.7,1.7,c);
+          roof(4.9*t,4.9*s,1.8,1.8,.8,.8,0xe2b23c);
+          hop(3*t,9.2*s,2.3,7.4*t,8.8*s,1.7); hop(9.2*s,3*t,2.3,8.8*s,7.4*t,1.7);
+          hop(5.4*t,5.4*s,.8,7.4*t,7.4*s,1.7);
+        }
+        roof(0,10*s,7,3.2,2.3,.2,0x59538c); roof(10*s,0,3.2,7,2.3,.2,0x59538c);
+        steps(6.1*s,-s,12.3*s,1.4,2,2,0x59538c); steps(-6.1*s,s,12.3*s,1.4,2,2,0x59538c,true);
+      }
+      // court markings
+      for (const s of [-1,1]) { box(0,.004,3.2*s,6.4,.012,.12,0xf5e6c8,1,'none'); box(3.2*s,.004,0,.12,.012,6.52,0xf5e6c8,1,'none'); box(0,.004,15.6*s,32,.012,.12,trim,1,'none'); box(15.6*s,.004,0,.12,.012,32,trim,1,'none'); }
+      for (const s of [-1,1]) for (const v of [-11,-4,4,11]) spawns.push([v,16*s],[16*s,v]);
     }
-    return {title,boxes,props:[],spawns,bounds:[-size,size,-size,size],
+    return {title,boxes,props:[],spawns,hops,bounds:[-size,size,-size,size],
       theme:{bg:0xb3d7ef,sky:style===2?[0x41397b,0xff907a,0x563974]:[0x286cb0,0xd3ecff,0x7ea6ad],
-        fog:[0xc6dcf1,35,95],hemi:[0xffffff,0x919fb1,1],sun:[0xffe5be,.85,[12,18,7]],floor:'concrete'}};
+        fog:[0xc6dcf1,40,110],hemi:[0xffffff,0x919fb1,1],sun:[0xffe5be,.85,[12,18,7]],floor:'concrete'}};
   }
   // Pastry Park. The stripe is a movement barrier only, so pies cross freely.
   function bakery() {
-    const boxes=[], spawns=[], cream=0xffefd2, dark=0x33293c;
+    const boxes=[], spawns=[], pieTables=[], cream=0xffefd2, dark=0x33293c;
     const box=(x,y,z,w,h,d,c,flag=1)=>boxes.push([x,y,z,w,h,d,c,flag,'wood']);
     box(0,-.25,0,16,.25,22,0xdfa861,0);
     box(0,0,0,16,9,.08,0,2);
@@ -1055,12 +1119,535 @@
         for(let j=-9;j<=9;j++) box(sign*(9+i),1.2+i*.65,j,.8,.4,.84,(j+i)%3?color:cream);
       }
       for(let i=0;i<8;i++) spawns.push([(i-3.5)*1.8,sign*7]);
+      // Two stocked stalls against each back wall, clear of every spawn. core.js draws them from pieTables.
+      // The solid part goes above head height so nobody stands among the pies. The mat marks where to stand.
+      for (const x of [-3.7,3.7]) {
+        pieTables.push([x,sign*10.15,3.4,.9,sign>0?'red':'blue']);
+        box(x,0,sign*10.15,3.4,3,.9,dark,2);
+        box(x,0,sign*9.75,3.8,.035,1.9,sign>0?0x8f2f35:0x1f4f8d);
+        box(x,.035,sign*8.92,3.6,.01,.09,cream);
+      }
     }
-    return {title:'Pastry Park',boxes,spawns,props:[],bounds:[-8,8,-11,11],
+    return {title:'Pastry Park',boxes,spawns,pieTables,props:[],bounds:[-8,8,-11,11],
       theme:{bg:0xffdcab,sky:[0x419be8,0xffdeb0,0xff9175],fog:[0xffdfbb,35,85],
         hemi:[0xfff8ee,0x96829a,1],sun:[0xffe0b0,.85,[6,16,4]],floor:'wood'}};
   }
-  const NEW = { bakery, switchyard:()=>chase(0),court:()=>chase(1),gym:()=>chase(2), mall, school, depot, ship, castle,
+  // ---------- Guess Who towns. One street kit, four places ----------
+  // Every map returns gw: {tasks, paths, hideout}. All task spots are on the ground level.
+  // Tasks sit on a coloured floor plate. Sabotage, deposit, portal and colour stations are built from the task list.
+  const GW_COLOR = { white: 0xffffff, red: 0xd92b2b, purple: 0x8b3fd1, green: 0x2fc36b, color: 0xff9a2e };
+  const FONT = { A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447', M: 'hrlhh', N: '9db99', O: '75557', P: '75744', Q: '75571', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552', W: 'hhlrh', X: '55255', Y: '55222', Z: '71247', '&': '25253', ' ': '00000' };
+
+  function town(seed) {
+    const K = kit(seed), { box, B } = K, tasks = [], stations = [];
+    // block letters on a wall. side: the way the sign faces; at: the wall plane; mid: the centre along the wall
+    K.sign = (str, side, at, mid, y, px, board, ink) => {
+      const ax = side === 'n' || side === 's', out = side === 's' || side === 'e' ? 1 : -1, right = side === 's' || side === 'w' ? 1 : -1;
+      const put = (a, b, y1, y2, d1, d2, c, k) => {
+        const p = [Math.min(at + out * d1, at + out * d2), Math.max(at + out * d1, at + out * d2)];
+        if (ax) box(a, b, y1, y2, p[0], p[1], c, 1, k); else box(p[0], p[1], y1, y2, a, b, c, 1, k);
+      };
+      const wide = ch => ch === 'M' || ch === 'W' ? 5 : ch === 'N' ? 4 : 3, w = ([...str].reduce((m, ch) => m + wide(ch) + 1, 0) - 1) * px;
+      let from = 0;
+      put(mid - w / 2 - px * 2, mid + w / 2 + px * 2, y - px * 1.5, y + px * 6.5, 0, .1, board, 'wood');
+      for (const ch of str) {
+        const n = wide(ch), on = (row, i) => parseInt(row, 36) >> (n - 1 - i) & 1;
+        [...FONT[ch]].forEach((row, j) => {
+          for (let i = 0; i < n; i++) {
+            if (!on(row, i)) continue;
+            let e = i; while (e < n - 1 && on(row, e + 1)) e++;
+            const a = mid + right * (-w / 2 + (from + i) * px), b = mid + right * (-w / 2 + (from + e + 1) * px);
+            put(Math.min(a, b), Math.max(a, b), y + (4 - j) * px, y + (5 - j) * px, .1, .16, ink, 'none');
+            i = e;
+          }
+        });
+        from += n + 1;
+      }
+    };
+    // a walk-in building. doors: [side, centre, width, height], wins: [side, centre, width]
+    K.house = (x1, x2, z1, z2, h, o) => {
+      const t = .3, c = o.c, k = o.k || 'plaster', trim = o.trim || 0xf4efe2, top = o.ceil || h;
+      box(x1 + .05, x2 - .05, 0, .13, z1 + .05, z2 - .05, o.fc || 0xa9794a, 0, o.fk || 'wood');
+      for (const s of 'nswe') {
+        const ax = s === 'n' || s === 's', out = s === 's' || s === 'e' ? 1 : -1, face = s === 'n' ? z1 : s === 's' ? z2 : s === 'w' ? x1 : x2;
+        const lo = Math.min(face, face - out * t), hi = Math.max(face, face - out * t);
+        const doors = (o.doors || []).filter(d => d[0] === s), wins = (o.wins || []).filter(d => d[0] === s);
+        (ax ? K.wx : K.wz)(lo, hi, ax ? x1 : z1 + t, ax ? x2 : z2 - t, 0, h, c, k, [...doors.map(d => [d[1], d[2], d[3] || 2.6]), ...wins.map(d => [d[1], d[2], 2.4])]);
+        const on = (a, b, y1, y2, d1, d2, col, f, kind) => {
+          const p = [Math.min(face + out * d1, face + out * d2), Math.max(face + out * d1, face + out * d2)];
+          if (ax) box(a, b, y1, y2, p[0], p[1], col, f, kind); else box(p[0], p[1], y1, y2, a, b, col, f, kind);
+        };
+        for (const [, m, w, dh = 2.6] of doors) {
+          for (const g of [-1, 1]) on(m + g * w / 2 - (g < 0 ? .14 : 0), m + g * w / 2 + (g > 0 ? .14 : 0), .13, dh, 0, .07, trim, 1, 'wood');
+          on(m - w / 2 - .22, m + w / 2 + .22, dh, dh + .18, 0, .1, trim, 1, 'wood');
+        }
+        for (const [, m, w] of wins) {
+          on(m - w / 2, m + w / 2, 0, 1, -t, 0, c, 0, k);
+          on(m - w / 2 - .1, m + w / 2 + .1, .94, 1.04, 0, .16, trim, 1, 'wood');
+          on(m - .04, m + .04, 1, 2.4, -.18, -.12, trim, 1, 'wood');
+          on(m - w / 2, m + w / 2, 1.68, 1.74, -.18, -.12, trim, 1, 'wood');
+          if (o.shut) for (const g of [-1, 1]) on(m + g * (w / 2 + .24) - .22, m + g * (w / 2 + .24) + .22, 1, 2.4, 0, .06, o.shut, 1, 'metal');
+        }
+        for (const [, m, w, dh = 2.4] of (o.shutDoors || []).filter(d => d[0] === s)) { // barred doors, looks only
+          on(m - w / 2 - .14, m + w / 2 + .14, 0, dh + .14, 0, .07, trim, 1, 'wood'); on(m - w / 2, m + w / 2, .05, dh, .07, .11, 0x3f3a44, 1, 'wood');
+          for (const y of [.6, 1.6]) on(m - w / 2 - .2, m + w / 2 + .2, y, y + .16, .11, .17, 0x8a8f96, 1, 'metal');
+        }
+        // glazed upper floors, looks only
+        for (let y = top + .9; o.ceil && y + 1.5 < h; y += 3.1) for (let m = (ax ? x1 : z1) + 1.5; m < (ax ? x2 : z2) - 1; m += 2.6) {
+          on(m - .62, m + .62, y - .1, y + 1.5, 0, .04, trim, 1, 'wood'); on(m - .5, m + .5, y, y + 1.4, .04, .07, o.glass || 0x8fc0d4, 1, 'none');
+        }
+      }
+      if (o.ceil) box(x1 + t, x2 - t, top, top + .2, z1 + t, z2 - t, 0xe9dfcc, 0, 'wood');
+      const rc = o.rc || 0x8b4a35, rk = o.rk || 'wood';
+      if (o.roof === 'gable') {
+        const n = 6, deep = o.along === 'z', half = ((deep ? x2 - x1 : z2 - z1) / 2 + .3) / n;
+        for (let i = 0; i < n; i++) {
+          const q = i * half;
+          if (deep) box(x1 - .3 + q, x2 + .3 - q, h + i * .42, h + i * .42 + .42, z1 - .3, z2 + .3, rc, 0, rk);
+          else box(x1 - .3, x2 + .3, h + i * .42, h + i * .42 + .42, z1 - .3 + q, z2 + .3 - q, rc, 0, rk);
+        }
+      } else {
+        box(x1 - .15, x2 + .15, h, h + .25, z1 - .15, z2 + .15, rc, 0, rk);
+        for (const [a, b, p, q] of [[x1, x2, z1, z1 + .25], [x1, x2, z2 - .25, z2], [x1, x1 + .25, z1 + .25, z2 - .25], [x2 - .25, x2, z1 + .25, z2 - .25]]) box(a, b, h + .25, h + .75, p, q, c, 0, k);
+      }
+      for (let x = x1 + 3; x < x2 - 1; x += 5) K.light(x, top, (z1 + z2) / 2);
+    };
+    // a striped awning hung on a wall that faces north or south
+    K.awning = (x1, x2, z, out, c, y) => {
+      y = y || 2.95;
+      const n = Math.round((x2 - x1) / .7), w = (x2 - x1) / n;
+      for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) {
+        const a = z + out * j * .5, b = z + out * (j + 1) * .5;
+        box(x1 + i * w, x1 + (i + 1) * w, y - j * .13, y - j * .13 + .08, Math.min(a, b), Math.max(a, b), i % 2 ? 0xfdf6e6 : c, 1, 'none');
+      }
+    };
+    // zebra stripes over a road. The walk runs along axis from a to b
+    K.cross = (axis, at, a, b, w, y, c, k) => {
+      for (let p = a + .3; p < b - .3; p += 1) {
+        if (axis === 'z') box(at - w / 2, at + w / 2, y, y + .015, p, p + .55, c || 0xf6f3e8, 1, k);
+        else box(p, p + .55, y, y + .015, at - w / 2, at + w / 2, c || 0xf6f3e8, 1, k);
+      }
+    };
+    K.post = (x, z, c, glow) => { box(x - .22, x + .22, 0, .3, z - .22, z + .22, c, 0, 'metal'); box(x - .07, x + .07, .3, 3.7, z - .07, z + .07, c, 0, 'metal'); box(x - .28, x + .28, 3.7, 4.15, z - .28, z + .28, glow || 0xfff0b8, 1, 'none'); box(x - .36, x + .36, 4.15, 4.27, z - .36, z + .36, c, 1, 'metal'); };
+    K.palm = (x, z, h, lean) => {
+      h = h || 5; lean = lean === undefined ? .14 : lean;
+      box(x - .55, x + .55, 0, .16, z - .55, z + .55, 0x8d7350, 0, 'dirt');
+      for (let i = 0; i < 5; i++) box(x - .17 + i * lean, x + .17 + i * lean, i * h / 5, (i + 1) * h / 5, z - .17, z + .17, i % 2 ? 0x8f6b43 : 0x7d5b38, i ? 1 : 0, 'wood');
+      const c = x + 4 * lean;
+      for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let i = 0; i < 3; i++) {
+        const p = .15 + i * .75, q = p + .8, y = h + [.1, .2, -.15][i], w = [.3, .42, .24][i];
+        box(ax ? Math.min(c + ax * p, c + ax * q) : c - w, ax ? Math.max(c + ax * p, c + ax * q) : c + w, y, y + .1, az ? Math.min(z + az * p, z + az * q) : z - w, az ? Math.max(z + az * p, z + az * q) : z + w, i % 2 ? 0x4f9b45 : 0x357d3c, 1, 'grass');
+      }
+      for (const [dx, dz] of [[.2, .2], [-.2, .15], [.05, -.25]]) box(c + dx - .13, c + dx + .13, h - .2, h + .06, z + dz - .13, z + dz + .13, 0x6a4527, 1, 'none');
+    };
+    // a picket or pipe fence along one axis
+    K.fence = (x1, x2, z1, z2, h, c, step) => {
+      const ax = x2 - x1 > z2 - z1, a = ax ? x1 : z1, b = ax ? x2 : z2, m = ax ? (z1 + z2) / 2 : (x1 + x2) / 2;
+      const seg = (p, q, y1, y2, w, f) => ax ? box(p, q, y1, y2, m - w, m + w, c, f, 'wood') : box(m - w, m + w, y1, y2, p, q, c, f, 'wood');
+      for (const y of [h * .4, h * .82]) seg(a, b, y, y + .1, .04, 0);
+      const n = Math.max(1, Math.round((b - a) / (step || 1.6)));
+      for (let i = 0; i <= n; i++) { const p = a + (b - a) * i / n; seg(p - .07, p + .07, 0, h, .07, 0); }
+    };
+    K.planter = (x1, x2, z1, z2, c, f) => {
+      box(x1, x2, 0, .55, z1, z2, c, 0, 'stone'); box(x1 + .1, x2 - .1, .55, .8, z1 + .1, z2 - .1, 0x4d8a3e, 0, 'grass');
+      for (let i = 0; i < 5; i++) { const x = x1 + .2 + K.r() * (x2 - x1 - .4), z = z1 + .2 + K.r() * (z2 - z1 - .4); box(x - .09, x + .09, .8, .96, z - .09, z + .09, f || [0xff6f91, 0xffd166, 0xffffff][i % 3], 1, 'none'); }
+    };
+    K.boat = (x, z, w, d, y, c) => {
+      const ax = w > d, e = ax ? [.7, 0] : [0, .7];
+      box(x - w / 2, x + w / 2, y, y + .7, z - d / 2, z + d / 2, c, 0, 'wood'); box(x - w / 2 - e[0], x + w / 2 + e[0], y + .25, y + .7, z - d / 2 - e[1], z + d / 2 + e[1], c, 0, 'wood');
+      box(x - w / 2 + .15, x + w / 2 - .15, y + .7, y + .76, z - d / 2 + .15, z + d / 2 - .15, 0xd0a66b, 1, 'wood');
+      box(x - .06, x + .06, y + .7, y + 4.6, z - .06, z + .06, 0x6b4a2f, 1, 'wood');
+      for (let i = 0; i < 5; i++) { const l = (5 - i) * .3; if (ax) box(x + .1, x + .1 + l, y + 1.3 + i * .6, y + 1.9 + i * .6, z - .02, z + .02, 0xfffaf0, 1, 'none'); else box(x - .02, x + .02, y + 1.3 + i * .6, y + 1.9 + i * .6, z + .1, z + .1 + l, 0xfffaf0, 1, 'none'); }
+    };
+    // stand at x, z. face: which side the station object is on
+    K.task = (kind, name, zone, x, z, face, effect, to) => {
+      const t = { x, z, name, zone, kind };
+      if (effect) t.effect = effect;
+      if (to) t.to = { x: to[0], z: to[1] };
+      tasks.push(t); if (face) stations.push([t, face]);
+    };
+    // The hideout has no walk-in doors: only the green doors lead in and out, so hunters and the crowd stay outside.
+    // ways: [name, zone, x, z, face, exit spot]. The stations stand too deep inside to be reached through the walls.
+    K.hideout = (h, ways, look) => {
+      const dx = h.w / 2 - 2.7, dz = h.d / 2 - 2.6, room = [[h.x - dx, h.z, 'w', h.x - .9, h.z + .5], [h.x, h.z - dz, 'n', h.x, h.z + .8], [h.x + dx, h.z, 'e', h.x + .9, h.z + .5]];
+      ways.forEach(([name, zone, x, z, face, out], i) => {
+        const [ix, iz, side, tx, tz] = room[i];
+        K.task('green', name, zone, x, z, face, 0, [r3(tx), r3(tz)]); K.task('green', 'Exit to ' + zone, 'Hideout', r3(ix), r3(iz), side, 0, out);
+      });
+      K.task('color', look, 'Hideout', h.x, r3(h.z + dz), 's');
+      return h;
+    };
+    K.finish = (def) => {
+      const top = (x, z) => B.reduce((m, b) => b[7] !== 2 && b[1] + b[4] <= .45 && b[4] > .012 && Math.abs(x - b[0]) < b[3] / 2 && Math.abs(z - b[2]) < b[5] / 2 ? Math.max(m, b[1] + b[4]) : m, 0);
+      const plates = tasks.map(t => [t, top(t.x, t.z)]);
+      for (const [t, face] of stations) {
+        const [dx, dz] = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[face], y = top(t.x, t.z), c = GW_COLOR[t.kind];
+        // u: along the station front, d: distance away from the player
+        const part = (u1, u2, y1, y2, d1, d2, col, f, k) => {
+          const x = [t.x + dx * d1, t.x + dx * d2], z = [t.z + dz * d1, t.z + dz * d2];
+          if (dx) box(Math.min(...x), Math.max(...x), y + y1, y + y2, t.z + u1, t.z + u2, col, f, k); else box(t.x + u1, t.x + u2, y + y1, y + y2, Math.min(...z), Math.max(...z), col, f, k);
+        };
+        if (t.kind === 'red') {
+          part(-.4, .4, 0, 1.55, .85, 1.2, 0x5b2020, 0, 'metal'); part(-.34, .34, .5, 1.45, .8, .85, c, 1, 'none');
+          for (let i = 0; i < 4; i++) part(-.34 + i * .17, -.25 + i * .17, .55, .7, .77, .8, i % 2 ? 0x222222 : 0xffd23f, 1, 'none');
+          part(-.05, .05, .85, 1.3, .7, .8, 0x20242a, 1, 'metal'); part(-.1, .1, 1.24, 1.42, .66, .8, 0xffd23f, 1, 'none');
+        } else if (t.kind === 'purple') {
+          part(-.55, .55, 0, 1.1, .85, 1.45, 0x47216b, 0, 'metal'); part(-.47, .47, .1, 1, .82, .85, c, 1, 'metal');
+          part(-.28, .28, .72, .82, .79, .82, 0x140c1c, 1, 'none'); part(-.1, .1, .35, .55, .78, .82, 0xffd166, 1, 'none'); part(-.6, .6, 1.1, 1.2, .8, 1.5, c, 0, 'metal');
+        } else if (t.kind === 'green') {
+          for (const g of [-1, 1]) part(g * .95 - .15, g * .95 + .15, 0, 2.5, .75, 1.25, 0x3a4540, 0, 'stone');
+          part(-1.2, 1.2, 2.5, 2.85, .75, 1.25, 0x3a4540, 0, 'stone'); part(-.8, .8, 0, 2.5, 1.02, 1.2, 0x0f3b24, 0, 'none');
+          for (let i = 0; i < 4; i++) part(-.72 + i * .15, .72 - i * .15, .1 + i * .18, 2.4 - i * .18, .98 - i * .03, 1.01 - i * .03, [c, 0x1b7f48, 0x7af0a6, 0xd9ffe6][i], 1, 'none');
+        } else {
+          part(-.7, .7, 0, .85, .85, 1.35, 0x6b4a33, 0, 'wood'); part(-.65, .65, .95, 2.15, 1.25, 1.35, 0xf4efe2, 0, 'wood'); part(-.52, .52, 1.05, 2.05, 1.22, 1.25, 0xbfe3ee, 1, 'none');
+          [0xe5484d, 0xffb224, 0x46a758, 0x0091ff, 0x8e4ec6].forEach((q, i) => part(-.6 + i * .25, -.42 + i * .25, .85, 1.02, .95, 1.13, q, 1, 'none'));
+        }
+      }
+      for (const [t, y] of plates) box(t.x - .42, t.x + .42, y, y + .025, t.z - .42, t.z + .42, GW_COLOR[t.kind], 1, 'none');
+      def.gw.tasks = tasks; def.gw.paths = def.gw.paths.map(([x, z]) => ({ x, z }));
+      return Object.assign({ boxes: K.B, props: K.P, lights: K.L, climbs: K.B.climbs || [] }, def);
+    };
+    return K;
+  }
+
+  // Classic Beach: a straight seafront. Shops with a service lane behind, road, boardwalk, sand, a pier
+  function gwbeach() {
+    const K = town(811), { box, p } = K;
+    const SAND = 0xf0d79c, WOOD = 0xb98a58, SEA = 0x1f7793;
+    box(-70, 70, -.4, 0, -60, 6, 0xbcb6a8, 0, 'concrete');
+    box(-70, 70, -.4, 0, 6, 28, SAND, 0, 'dirt');
+    box(-160, 160, -.5, .03, 23, 190, SEA, 0, 'none');
+    box(-70, 70, 0, .015, 20.8, 23, 0xd3b67b, 1, 'dirt');
+    for (let i = 0; i < 24; i++) { const x = -36 + i * 3.1, z = 22.9 + Math.sin(i * 1.4) * .55; box(x, x + 3, .03, .06, z, z + .4, 0xf4ffff, 1, 'none'); if (i % 3) box(x + .6, x + 2.8, .03, .05, z + 2.8, z + 3, 0xa9e3ea, 1, 'none'); }
+    for (let i = 0; i < 30; i++) { const x = -70 + K.r() * 140, z = 38 + K.r() * 60; box(x, x + 3 + K.r() * 5, .03, .07, z, z + .25, 0xbfeaf0, 1, 'none'); }
+    // road, kerbs, boardwalk
+    box(-70, 70, 0, .02, -5.5, 2.5, 0x565c62, 0, 'concrete');
+    for (let x = -36; x < 36; x += 3) box(x, x + 1.5, .02, .035, -1.57, -1.43, 0xf2cf5b, 1, 'none');
+    box(-37, 37, 0, .12, -8, -5.5, 0xddd2bd, 0, 'tile'); box(-37, 37, 0, .12, 2.5, 6, WOOD, 0, 'wood');
+    for (const x of [-21, 5.5, 21.5]) K.cross('z', x, -5.5, 2.5, 3, .02);
+    for (let x = -34; x < 36; x += 8) K.post(x, 5.6, 0x2c6e7f);
+    for (const x of [-31, -26, -12, 11, 31]) K.palm(x, 7.3, 4.8 + (x & 3) * .3);
+    // shop fronts
+    K.house(-36, -23, -20, -8, 5, { c: 0x6f5bb5, fc: 0x3b3560, fk: 'carpet', rc: 0x453579, trim: 0xffd166, doors: [['s', -29, 3], ['n', -29, 2]], wins: [['s', -33.4, 2.2], ['s', -25, 1.8]] });
+    K.sign('ARCADE', 's', -8, -29, 3.4, .19, 0x251c4a, 0xff6bc8);
+    K.house(-20, -10, -20, -8, 4.6, { c: 0x49b3ad, k: 'wood', rc: 0xefe6cf, shut: 0xf7785d, doors: [['s', -15, 2.4], ['n', -15, 2]], wins: [['s', -18.3, 1.6], ['s', -11.7, 1.6], ['e', -14, 2]], roof: 'gable', along: 'z' });
+    K.sign('SURF', 's', -8, -15, 3.3, .18, 0xfdf6e6, 0xf0583f);
+    K.house(-7, 4, -20, -8, 4.4, { c: 0xf6a5b8, fc: 0xf4f4f0, fk: 'tile', rc: 0xffffff, rk: 'metal', trim: 0xffffff, doors: [['s', -1.5, 2.4], ['n', 2, 2]], wins: [['s', -5, 2.2], ['s', 2.1, 2.2], ['w', -12, 3]] });
+    K.sign('ICES', 's', -8, -1.5, 3.45, .16, 0xfff7e8, 0xd43d6b); K.awning(-6.8, 3.8, -8, 1, 0xe85d85);
+    K.house(7, 20, -20, -8, 12.5, { c: 0xf3e3bd, fc: 0xd8c7a7, fk: 'tile', ceil: 3.5, rc: 0xd96b4c, trim: 0x2f7f8f, doors: [['s', 13.5, 3], ['n', 13.5, 2]], wins: [['s', 9.5, 2.2], ['s', 17.5, 2.2]] });
+    K.sign('HOTEL', 's', -8, 13.5, 10.6, .26, 0x2f7f8f, 0xfff4cf); K.awning(11.4, 15.6, -8, 1, 0x2f7f8f, 3.1);
+    K.house(23, 36, -20, -8, 4.4, { c: 0xf2f0e4, k: 'wood', fc: 0xc2d5d6, fk: 'tile', rc: 0x2b7a9b, shut: 0x2b7a9b, shutDoors: [['s', 29.6, 2], ['n', 32, 2], ['w', -17, 2]], roof: 'gable' });
+    K.sign('CABINS', 's', -8, 29.6, 3.3, .15, 0x2b7a9b, 0xffffff);
+    // the changing cabins: lockers, benches and basins round the walls
+    for (const [x1, x2, z] of [[23.6, 28, -19.3], [31, 35.4, -19.3]]) { box(x1, x2, .13, 2.2, z - .3, z + .3, 0x3a8fb0, 0, 'metal'); for (let x = x1 + .1; x < x2 - .3; x += .6) { box(x, x + .5, .25, 2.1, z + .3, z + .33, 0xf7c95e, 1, 'metal'); box(x, x + .5, .25, 2.1, z - .33, z - .3, 0xf7785d, 1, 'metal'); } }
+    p('bench', 26.6, -8.9, 2, .13); p('bench', 32.4, -8.9, 2, .13); p('sink', 24, -11, 1, .13); p('sink', 24, -12.2, 1, .13); p('coatrack', 35.2, -10, 0, .13);
+    // inside the shops
+    for (const [x, c] of [[-34.7, 0xff5d8f], [-33.3, 0x3ddad7], [-31.9, 0xffd166], [-26.2, 0x3ddad7], [-24.8, 0xff5d8f]]) for (const z of [-12, -16.5]) {
+      box(x - .42, x + .42, .13, 2, z - .4, z + .3, 0x1f1b38, 0, 'metal'); box(x - .34, x + .34, 1.15, 1.7, z + .3, z + .33, c, 1, 'none'); box(x - .4, x + .4, .85, .98, z + .3, z + .55, c, 1, 'none'); box(x - .42, x + .42, 1.78, 1.98, z + .3, z + .34, 0xfff4cf, 1, 'none');
+    }
+    box(-28.2, -26.9, .13, 1, -15.1, -13.8, 0xff5d8f, 0, 'metal'); box(-28.1, -27, 1, 1.05, -15, -13.9, 0xffe7a0, 1, 'none'); for (const [x, z] of [[-28.12, -15.02], [-26.98, -15.02], [-28.12, -13.88], [-26.98, -13.88]]) box(x - .05, x + .05, 1, 2.1, z - .05, z + .05, 0xffd166, 0, 'metal'); box(-28.2, -26.9, 2.1, 2.45, -15.1, -13.8, 0xff5d8f, 0, 'metal');
+    p('teddy', -27.5, -14.4, 0, 1.05); p('vending', -35.2, -18.9, 0, .13); p('ball', -30.8, -19, 0, .13);
+    const board = (x, y, z, c, ax) => { if (ax) { box(x - .9, x + .9, y, y + .07, z - .24, z + .24, c, 1, 'none'); box(x - .9, x + .9, y + .07, y + .08, z - .03, z + .03, 0xffffff, 1, 'none'); } else { box(x - .25, x + .25, y, y + 2, z - .05, z + .05, c, 0, 'none'); box(x - .16, x + .16, y + 2, y + 2.22, z - .05, z + .05, c, 1, 'none'); box(x - .03, x + .03, y, y + 2.2, z + .05, z + .06, 0xffffff, 1, 'none'); } };
+    [0xf0583f, 0xffd166, 0x2b7a9b, 0xffffff, 0xf59ac0].forEach((c, i) => board(-19.2 + i * .65, .13, -19.4, c));
+    box(-14, -12, .13, .85, -14.5, -13.5, 0x8a6240, 0, 'wood'); board(-13, .88, -14, 0xffd166, 1);
+    p('counter', -18.6, -12, 1, .13); p('coatrack', -11, -18.5, 0, .13); p('coatrack', -11, -17.7, 0, .13); p('radio', -18.6, -12, 1, 1.04); p('shelf', -10.6, -11, 3, .13);
+    box(-5.8, .6, .13, 1.15, -15.6, -14.8, 0xfff0f4, 0, 'tile'); box(-5.9, .7, 1.15, 1.22, -15.7, -14.7, 0xd43d6b, 0, 'none');
+    [0xf7d9e3, 0x9fd8a8, 0x8a5a3c, 0xfff2b0, 0xf0583f, 0x9cc9ff].forEach((c, i) => box(-5.4 + i * .95, -4.7 + i * .95, 1.22, 1.32, -15.5, -15, c, 1, 'none'));
+    p('fridge', -6.2, -18.9, 0, .13); p('counter', -4.5, -19.2, 0, .13); p('table', -5, -10.4, 0, .13); p('chair', -5, -11.2, 0, .13); p('table', 2.2, -10.4, 0, .13); p('chair', 2.2, -11.2, 0, .13);
+    box(9.4, 13, .13, 1.2, -16.3, -15.5, 0x2f7f8f, 0, 'wood'); box(9.3, 13.1, 1.2, 1.27, -16.4, -15.4, 0xfff4cf, 0, 'stone'); box(8, 9, .13, 3.2, -19.6, -18.9, 0xb79c67, 0, 'metal');
+    p('sofa', 17.8, -10.2, 0, .13); p('ctable', 17.8, -11.8, 0, .13); p('plant', 19.1, -19, 0, .13); p('armchair', 8.1, -11.5, 1, .13); p('plant', 8, -9, 0, .13); p('watercooler', 19.2, -15, 0, .13); p('smallbox', 16.5, -16, 0, .13);
+    // the service lane and what is behind it
+    box(-37, 37, 0, .02, -27, -20, 0x8a8a86, 0, 'concrete');
+    for (let i = 0; i < 8; i++) { const x = -37 + i * 9.4, h = 7 + (i * 5 % 4) * 2.4; box(x, x + 9.3, 0, h, -40, -27, [0xe7b894, 0xf0e2c5, 0xa8cbc6, 0xefa79a][i % 4], 0, 'plaster'); for (let y = 3.5; y < h - 1; y += 2.5) for (let u = 1; u < 8; u += 2.4) box(x + u, x + u + 1.2, y, y + 1.3, -27, -26.94, 0x6ea7b8, 1, 'none'); }
+    p('dumpster', -31.5, -25.9, 0); p('dumpster', -4, -21, 0); p('trashbag', -2.6, -20.9, 0); p('crate', 11, -25.8, 0); p('crate', 11.9, -25.9, 1); p('pallet', 17, -25.8, 0); p('acunit', -12, -26, 0); p('barrel', 4.7, -21, 0); p('bin', 22.4, -20.6, 0); p('dumpster', 33, -26, 0);
+    box(-9.8, -7.2, 3.4, 3.46, -18, -17.95, 0xdddddd, 1); [0xf0583f, 0xffffff, 0x2b7a9b, 0xffd166].forEach((c, i) => box(-9.6 + i * .62, -9.1 + i * .62, 2.5, 3.4, -18, -17.96, c, 1, 'none'));
+    // the pier
+    box(26.5, 32.5, -.4, .3, 21.5, 34.8, WOOD, 0, 'wood');
+    for (const x of [26.6, 32.4]) K.fence(x - .1, x + .1, 23.5, 34.7, 1.3, 0xfdf6e6); K.fence(26.6, 32.4, 34.5, 34.7, 1.3, 0xfdf6e6);
+    K.house(27, 29.4, 30, 33.6, 3, { c: 0xf0583f, k: 'wood', rc: 0xfdf6e6, doors: [['e', 32, 1.8]], wins: [['s', 28.2, 1.2]] }); K.sign('BAIT', 'e', 29.4, 31.9, 2.72, .1, 0xfdf6e6, 0x2b7a9b);
+    p('bucket', 31.8, 32.7, 0, .3); p('bench', 32, 26, 3, .3); p('barrel', 27.2, 25, 0, .3); box(31.6, 31.66, .3, 1.2, 33.9, 34, 0x6b4a2f, 1); box(31.6, 31.66, 1.2, 2.4, 34, 36.4, 0x6b4a2f, 1);
+    // walls in the water leave only the pier open
+    box(-36, 26.4, 0, 12, 25.6, 26, 0, 2); box(32.6, 36.4, 0, 12, 25.6, 26, 0, 2); box(26, 26.4, 0, 12, 26, 35.2, 0, 2); box(32.6, 33, 0, 12, 26, 35.2, 0, 2);
+    K.border(-36, 36, -26.9, 35.2);
+    K.boat(-18, 35, 1.8, 5, -.1, 0xf0583f); K.boat(8, 46, 5, 2, -.1, 0xffffff); K.boat(-40, 62, 6, 2.2, -.1, 0xffd166);
+    // sand: tower, volleyball, castle, showers, towels, dinghy, patrol hut
+    for (const [x, z] of [[5.3, 12], [7.7, 12], [5.3, 14.4], [7.7, 14.4]]) box(x - .1, x + .1, 0, 2.2, z - .1, z + .1, 0xfdf6e6, 0, 'wood');
+    box(4.9, 8.1, 2.2, 2.4, 11.6, 14.8, WOOD, 0, 'wood'); box(5.2, 7.8, 2.4, 4.3, 12.8, 14.5, 0xf0583f, 0, 'wood'); box(4.8, 8.2, 4.3, 4.5, 11.5, 14.9, 0xfdf6e6, 0, 'wood'); box(5.7, 7.3, 3.1, 3.9, 14.5, 14.55, 0x8fd3e6, 1, 'none'); box(6.4, 6.46, 4.5, 6.3, 13, 13.06, 0x555555, 1); box(6.46, 7.7, 5.6, 6.3, 13, 13.04, 0xffd166, 1, 'none');
+    for (const [a, b, c, d] of [[12, 20, 11, 11.1], [12, 20, 18.9, 19], [12, 12.1, 11, 19], [19.9, 20, 11, 19]]) box(a, b, 0, .012, c, d, 0xffffff, 1, 'none');
+    for (const x of [11.7, 20.3]) box(x - .08, x + .08, 0, 2.6, 14.92, 15.08, 0x2b7a9b, 0, 'metal'); for (const y of [1.6, 1.85, 2.1, 2.35]) box(11.7, 20.3, y, y + .035, 14.98, 15.02, 0xffffff, 1, 'none'); p('ball', 14.4, 16.8, 0);
+    box(-2.3, .1, 0, .3, 18.6, 20.4, 0xd9ba79, 0, 'dirt'); for (const [x, z] of [[-2, 18.9], [-.2, 18.9], [-2, 20.1], [-.2, 20.1]]) { box(x - .25, x + .25, .3, .85, z - .25, z + .25, 0xe4c684, 0, 'dirt'); box(x - .1, x + .1, .85, 1.05, z - .1, z + .1, 0xf0583f, 1, 'none'); } box(-1.6, -.6, .3, 1.15, 19, 20, 0xe4c684, 0, 'dirt'); p('bucket', .6, 18.4, 0);
+    box(-17, -13, 0, .1, 9.4, 11.4, 0xcfd6d4, 0, 'tile'); box(-17, -13, 0, 2.3, 11.4, 11.6, 0x49b3ad, 0, 'tile'); for (const x of [-16, -15, -14]) { box(x - .04, x + .04, 2.1, 2.18, 10.8, 11.4, 0xaab4ba, 1); box(x - .14, x + .14, 2, 2.1, 10.7, 10.98, 0xaab4ba, 1); }
+    [[-26, 12, 0xf0583f], [-22.5, 15, 0x2b7a9b], [-28, 18, 0xffd166], [-19, 18, 0xf59ac0], [-9, 13.5, 0x49b3ad], [-7.5, 18, 0xf0583f], [23.5, 17, 0xffd166], [3.2, 20.6, 0x6f5bb5]].forEach(([x, z, c], i) => {
+      p('umbrella', x, z, 0); box(x + 1.1, x + 1.9, 0, .03, z - .9, z + .9, c, 1, 'carpet'); box(x + 1.1, x + 1.9, .03, .034, z + .3, z + .5, 0xffffff, 1, 'none');
+      if (i % 2) { box(x - 2, x - 1.3, .2, .32, z - .9, z + .6, 0xfdf6e6, 0, 'wood'); box(x - 2, x - 1.3, .32, .85, z + .5, z + .65, 0xfdf6e6, 0, 'wood'); for (const q of [-.8, .4]) box(x - 1.95, x - 1.35, 0, .2, z + q, z + q + .1, 0x8a6240, 0, 'wood'); }
+    });
+    K.boat(-33, 20, 1.6, 3.6, 0, 0x2b7a9b);
+    box(31.5, 35.5, 0, 2.7, 8.2, 11.4, 0xfdf6e6, 0, 'wood'); box(31.2, 35.8, 2.7, 2.95, 7.9, 11.7, 0xd92b2b, 0, 'wood'); K.sign('PATROL', 's', 11.4, 33.5, 2, .1, 0xd92b2b, 0xffffff); box(35.5, 35.56, 1, 1.9, 9, 10.6, 0x6ea7b8, 1);
+    // boardwalk and kerb furniture
+    box(-24.4, -22.4, .12, 1.05, 3, 4, 0x2c6e7f, 0, 'wood'); box(-24.6, -22.2, 2.5, 2.65, 2.7, 4.6, 0xffd166, 1, 'wood'); for (const x of [-24.35, -22.45]) box(x - .05, x + .05, 1.05, 2.5, 3.05, 3.15, 0x2c6e7f, 0, 'wood'); for (let i = 0; i < 4; i++) box(-24.3 + i * .5, -23.9 + i * .5, 1.05, 1.1, 3.5, 3.95, i % 2 ? 0xffffff : 0xf2dfb4, 1, 'none');
+    for (const [x, q] of [[-16, 2], [-4, 2], [9, 2], [16, 2]]) p('bench', x, 3.1, q === 2 ? 0 : q, .12); for (const x of [-9, 13, 24]) p('bin', x, 5.6, 0, .12);
+    p('car', -9, 1.2, 1); p('car', 14, -4.2, 1); p('car', -32, -4.2, 1); p('hydrant', 6.5, -6.1, 0, .12); p('mailbox', -8.4, -7.4, 0, .12); K.planter(-22.6, -20.4, -7.8, -7.1, 0xefe6cf); K.planter(20.4, 22.6, -7.8, -7.1, 0xefe6cf);
+    const T = K.task;
+    T('white', 'Win a prize', 'Arcade', -29, -14.4); T('white', 'Wax a surfboard', 'Surf shop', -15, -14); T('white', 'Choose a scoop', 'Ice cream parlour', -1.5, -13.7); T('white', 'Check in', 'Hotel lobby', 13.5, -14.4);
+    T('white', 'Bait a hook', 'Pier', 31, 32.6); T('white', 'Practise a serve', 'Volleyball court', 16, 17); T('white', 'Build a sandcastle', 'Beach', -1.1, 17.6); T('white', 'Rinse off the sand', 'Showers', -15, 10.4); T('white', 'Buy a newspaper', 'Boardwalk', -21.4, 4.4);
+    T('red', 'Sound the shark siren', 'Lifeguard tower', 6.5, 10.4, 's', 'crowd'); T('red', 'Pull the shop breakers', 'Service lane', -17, -25.5, 'n', 'blackout'); T('red', 'Jam the patrol lock', 'Beach patrol', 33.5, 12.9, 'n', 'jail');
+    T('purple', 'Drop off the takings', 'Service lane', 6, -25.2, 'n');
+    const hideout = K.hideout({ x: 29.5, z: -14, w: 13, d: 12 }, [['Storm drain', 'West beach', -33.6, 12, 'w', [-31, 12]], ['Boiler door', 'Service lane', 21.5, -25.5, 'n', [21.5, -22.6]], ['Beach hatch', 'East beach', 25.5, 8.6, 's', [22.7, 8.4]]], 'Change your outfit');
+    return K.finish({
+      title: 'Classic Beach', bounds: [-36, 36, -26.9, 35.2],
+      spawns: [[-34, -6.8], [-25, -6.8], [-11, -6.8], [5, -6.8], [9, -6.8], [18, -6.8], [30, -6.8], [-28, 4.6], [-12, 4.6], [0, 4.6], [12, 4.6], [28, 4.6], [-24, 20], [-12, 16], [10, 20], [22, 12], [-20, -23], [0, -23.5], [14, -23], [28, -23]],
+      gw: { hideout, paths: [[-29, -6.8], [-29, -14.4], [-29.4, -18], [-29.4, -22.8], [-15, -22.8], [-15, -14], [-15, -6.8], [-1.5, -6.8], [-1.5, -13.7], [-1.5, -6.8], [13.5, -6.8], [13.5, -14.4], [13.5, -6.8], [21.5, -6.4], [21.5, 4.5], [29.5, 6.8], [29.8, 21], [30.6, 29], [31, 32.6], [30.6, 29], [29.5, 20.4], [16, 17], [9.5, 17], [-1.1, 17.6], [-6, 16], [-12, 9.9], [-15, 10.4], [-15, 8.4], [-15, 4.7], [-21.4, 4.4], [-21, 2], [-21, -6.4]] },
+      theme: { bg: 0x9bdcf2, sky: [0x2b8fdc, 0xd9f5ff, 0xe8d3a0], clouds: 1, fog: [0xd4f0f8, 75, 240], hemi: [0xffffff, 0xc7ad80, .84], sun: [0xfff0cf, .75, [12, 24, 14]], floor: 'concrete' },
+    });
+  }
+
+  // Beach Redux: the resort at sunset. A ring road round an aquarium, with funfair, market, docks and beach outside it
+  function gwredux() {
+    const K = town(823), { box, p } = K;
+    const INK = 0x342a52, PINK = 0xff5fa2, TEAL = 0x35d6cf, GOLD = 0xffc857, SEA = 0x3f7fae;
+    box(-22, 60, -3, 0, -60, 22, 0x9d8f9c, 0, 'concrete'); box(14, 60, -3, 0, 22, 60, 0x9d8f9c, 0, 'concrete');
+    box(-34.5, -22, -3, 0, -60, 60, 0xe9bd8d, 0, 'dirt'); box(-36, -34.5, -3, -.02, -60, 60, 0xc99a74, 0, 'dirt');
+    box(-200, 200, -4, -.55, 10, 200, SEA, 0, 'none'); box(-200, -34.5, -4, -.12, -200, 200, SEA, 0, 'none');
+    for (let i = 0; i < 20; i++) { const z = -32 + i * 3.3, x = -34.6 + Math.sin(i * 1.7) * .5; box(x - .35, x, -.12, .03, z, z + 3.1, 0xffe9ea, 1, 'none'); }
+    for (let i = 0; i < 26; i++) { const s = i % 2, a = 45 + K.r() * 80, b = -80 + K.r() * 150; box(s ? -a : b, s ? -a + 5 : b + 5, -.55, s ? -.06 : -.5, s ? b : a, s ? b + .3 : a + .3, 0xffc6a5, 1, 'none'); }
+    // ring road, pavements, crossings
+    for (const [a, b, c, d] of [[-18, 22, -18, -12], [-18, 22, 12, 18], [-18, -12, -12, 12], [16, 22, -12, 12]]) box(a, b, 0, .02, c, d, 0x46435c, 0, 'concrete');
+    for (let i = 0; i < 12; i++) for (const z of [-15, 15]) box(-16 + i * 3.1, -14.5 + i * 3.1, .02, .035, z - .07, z + .07, GOLD, 1, 'none');
+    for (let i = 0; i < 7; i++) for (const x of [-15, 19]) box(x - .07, x + .07, .02, .035, -10.6 + i * 3.1, -9.1 + i * 3.1, GOLD, 1, 'none');
+    box(-12, 16, 0, .12, -12, 12, 0xd9c6c9, 0, 'tile'); box(-18, 38, 0, .12, -20, -18, 0xc9b6bf, 0, 'tile'); box(22, 25, 0, .12, -18, 18, 0xc9b6bf, 0, 'tile'); box(-18, 38, 0, .12, 18, 22, 0xa9795c, 0, 'wood'); box(-22, -18, 0, .12, -32, 22, 0xa9795c, 0, 'wood');
+    K.cross('z', 2, -18, -12, 3, .02); K.cross('z', 2, 12, 18, 3, .02); K.cross('x', 0, -18, -12, 3, .02); K.cross('x', 0, 16, 22, 3, .02);
+    for (const [x, z] of [[-21.4, -14], [-21.4, -5], [-21.4, 5], [-21.4, 14], [-11, -11], [15, -11], [-11, 11], [23.6, -17.4], [23.6, 7.5]]) K.post(x, z, INK, 0xffd9a0);
+    for (const [x, z] of [[-23.4, -18], [-23.4, -10], [-23.4, 3], [-23.4, 17], [9, 9.5], [-10.6, 6]]) K.palm(x, z, 5.4, .1);
+    // aquarium: four glass halls round a cross-shaped walk
+    K.house(-9, 5, -8, 8, 5.2, { c: 0x285f8c, k: 'panel', fc: 0x24415f, fk: 'tile', rc: 0x35d6cf, rk: 'metal', trim: TEAL, doors: [['w', 0, 3, 3], ['e', 0, 3, 3], ['n', -2, 2.4, 3], ['s', -2, 2.4, 3]], wins: [['e', -5, 2], ['e', 5, 2]] });
+    K.sign('AQUARIUM', 'w', -9, 0, 3.7, .19, INK, TEAL); K.sign('AQUARIUM', 'e', 5, 0, 3.7, .19, INK, TEAL);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const cx = -2 + sx * 4.4, cz = sz * 5;
+      box(cx - 1.7, cx + 1.7, .13, .7, cz - 1.7, cz + 1.7, INK, 0, 'metal'); box(cx - 1.6, cx + 1.6, .7, 3.4, cz - 1.6, cz + 1.6, 0x2f9fce, 0, 'none'); box(cx - 1.7, cx + 1.7, 3.4, 3.7, cz - 1.7, cz + 1.7, INK, 0, 'metal');
+      for (let i = 0; i < 9; i++) { const u = -1.3 + K.r() * 2.2, y = 1 + K.r() * 2, c = [PINK, GOLD, 0xffffff][i % 3], s = i % 2 ? 1 : -1; if (i % 4 < 2) { box(cx + u, cx + u + .4, y, y + .2, cz + s * 1.63 - .02, cz + s * 1.63 + .02, c, 1, 'none'); box(cx + u + .4, cx + u + .52, y - .05, y + .25, cz + s * 1.63 - .02, cz + s * 1.63 + .02, c, 1, 'none'); } else box(cx + s * 1.63 - .02, cx + s * 1.63 + .02, y, y + .2, cz + u, cz + u + .4, c, 1, 'none'); }
+    }
+    for (let i = 0; i < 7; i++) box(-2.6 + (i % 2) * .4, -1.4 - (i % 2) * .4, 4 + i * .08, 4.1 + i * .08, -3 + i, -2.4 + i, 0xbfeaf0, 1, 'none');
+    // garden with the whale tail
+    box(9.6, 13.4, .12, .45, -2.4, 1.4, 0x8db0bd, 0, 'stone'); box(9.8, 13.2, .45, .47, -2.2, 1.2, 0x4fb6cd, 1, 'none'); box(11.1, 11.9, .45, 2.4, -.9, -.1, 0x335f86, 0, 'metal'); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(11.5 + s * (.3 + i * .5) - .3, 11.5 + s * (.3 + i * .5) + .3, 2.2 + i * .3, 2.7 + i * .3, -.8, -.2, 0x3f7199, 1, 'metal');
+    K.planter(7.4, 10, -10.8, -9.8, 0x6b5a78, PINK); K.planter(12.4, 15, -10.8, -9.8, 0x6b5a78, GOLD); K.planter(7.4, 8.4, 3, 6, 0x6b5a78, 0xffffff); p('bench', 11.5, -4.2, 0, .12); p('bench', 11.5, 3.2, 2, .12); p('bench', -10.6, -4, 1, .12); p('vending', 6, 7, 1, .12); p('bin', 7, -9, 0, .12);
+    // the mirror house
+    K.house(-6, 10, -31, -21, 4.6, { c: PINK, k: 'wood', fc: 0x2b2440, fk: 'tile', rc: INK, trim: GOLD, shutDoors: [['s', 2, 2.6], ['w', -28, 2], ['e', -25, 2]] });
+    K.sign('MIRRORS', 's', -21, 2, 3.3, .2, INK, GOLD); for (let i = 0; i < 16; i++) box(-6 + i, -5 + i, 4.6 + (i % 2) * .3, 5.4 + (i % 2) * .3, -21.1, -20.9, i % 2 ? GOLD : TEAL, 1, 'none');
+    for (const [a, b, c, d] of [[-5.6, -.4, -30.6, -30.5], [4.4, 9.6, -30.6, -30.5], [-5.6, -.4, -21.5, -21.4], [4.4, 9.6, -21.5, -21.4], [-1.6, -1.4, -30.4, -29], [5.4, 5.6, -30.4, -29], [-1.6, -1.4, -23, -21.6], [5.4, 5.6, -23, -21.6]]) { box(a, b, .13, 2.8, c, d, 0xbfe3f0, 0, 'none'); box(a - .04, b + .04, 2.8, 2.95, c - .04, d + .04, GOLD, 1, 'metal'); }
+    // ferris wheel, ring toss, carousel
+    { const cx = -13, cz = -28.5, cy = 8.6, R = 6.6;
+      for (let i = 0; i < 48; i++) { const a = i * Math.PI / 24, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R; for (const z of [cz - .7, cz + .6]) { const u = .14 + Math.abs(Math.sin(a)) * .36, v = .14 + Math.abs(Math.cos(a)) * .36; box(x - u, x + u, y - v, y + v, z, z + .1, i % 2 ? PINK : 0xfff1d6, 1, 'none'); } }
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; for (let q = 1; q < 11; q++) { const x = cx + Math.cos(a) * R * q / 11, y = cy + Math.sin(a) * R * q / 11; box(x - .28, x + .28, y - .06, y + .06, cz - .03, cz + .03, 0xfff1d6, 1, 'none'); } const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R; box(x - .55, x + .55, y - 1.15, y - .55, cz - .5, cz + .5, [PINK, TEAL, GOLD][i % 3], 1, 'metal'); box(x - .65, x + .65, y - .1, y, cz - .6, cz + .6, INK, 1, 'metal'); }
+      for (const s of [-1, 1]) for (let i = 0; i < 9; i++) box(cx + s * (3.4 - i * .4) - .22, cx + s * (3.4 - i * .4) + .22, i * .96, (i + 1) * .96, cz + 1, cz + 1.3, INK, i < 3 ? 0 : 1, 'metal');
+      box(cx - 4, cx + 4, 0, .3, cz - 2.4, cz + 2, 0x7a5a4a, 0, 'wood'); box(cx - 4, cx + 4, .3, 1.3, cz + 1.9, cz + 2, GOLD, 0, 'metal'); }
+    box(-16.4, -11.6, 0, 1, -22.8, -22.2, 0xfff1d6, 0, 'wood'); box(-16.4, -11.6, 0, 3, -24.6, -24.4, PINK, 0, 'wood'); for (const x of [-16.35, -11.65]) box(x - .06, x + .06, 0, 3, -22.3, -22.18, INK, 0, 'wood'); K.awning(-16.6, -11.4, -23.8, 1, TEAL, 3.2); for (let i = 0; i < 5; i++) { box(-15.8 + i * .9, -15.6 + i * .9, 1, 1.45, -22.6, -22.4, [PINK, GOLD, TEAL][i % 3], 1, 'none'); p('teddy', -15.8 + i * .9, -24, 0); }
+    { const x = 17.5, z = -27; box(x - 3.6, x + 3.6, 0, .3, z - 2.6, z + 2.6, 0xfff1d6, 0, 'wood'); box(x - 2.6, x + 2.6, 0, .3, z - 3.6, z + 3.6, 0xfff1d6, 0, 'wood'); box(x - .6, x + .6, .3, 3.6, z - .6, z + .6, GOLD, 0, 'metal'); box(x - .62, x + .62, 1, 2.6, z - .62, z + .62, 0xbfe3f0, 1, 'none');
+      for (let i = 0; i < 4; i++) box(x - 3.9 + i, x + 3.9 - i, 3.6 + i * .4, 4 + i * .4, z - 3.9 + i, z + 3.9 - i, i % 2 ? 0xfff1d6 : PINK, 1, 'wood');
+      for (const [a, b, c] of [[-2.2, -1.2, 0xffffff], [2.2, 1.2, 0xffd9a0], [1.2, -2.2, TEAL], [-1.2, 2.2, PINK]]) { box(x + a - .05, x + a + .05, .3, 3.6, z + b - .05, z + b + .05, GOLD, 0, 'metal'); box(x + a - .55, x + a + .55, .95, 1.35, z + b - .18, z + b + .18, c, 0, 'none'); box(x + a + .4, x + a + .65, 1.3, 1.85, z + b - .13, z + b + .13, c, 1, 'none'); box(x + a + .6, x + a + .85, 1.6, 1.85, z + b - .11, z + b + .11, c, 1, 'none'); } }
+    p('barrier', 24, -26, 1); p('dumpster', 35.8, -29, 1); p('crate', 34, -30.6, 0); p('crate', 33, -30.6, 1); p('spool', 30, -30, 0); p('barrel', 27, -30.8, 0); p('car', 28.5, -23.6, 1);
+    // east side: tiki bar, records, scooters
+    K.house(25, 37, -17, -6, 4, { c: 0xb27a48, k: 'wood', fc: 0x7c5434, rc: 0xd8b05e, rk: 'grass', trim: 0x5b3a24, doors: [['w', -11.5, 3], ['s', 33, 2], ['n', 33, 2]], wins: [['w', -15, 2], ['w', -8, 2]], roof: 'gable' }); K.sign('TIKI', 'w', 25, -11.5, 3.05, .13, 0x5b3a24, GOLD);
+    box(31.5, 32.2, .13, 1.2, -14.5, -9, 0x8d5c33, 0, 'wood'); box(31.3, 32.4, 1.2, 1.3, -14.6, -8.9, 0xd8b05e, 0, 'wood'); for (let i = 0; i < 4; i++) { box(30.4, 30.9, .13, .85, -13.9 + i * 1.4, -13.4 + i * 1.4, i % 2 ? PINK : TEAL, 0, 'wood'); box(31.7, 31.85, 1.3, 1.65, -14 + i * 1.3, -13.85 + i * 1.3, [PINK, TEAL, GOLD, 0x7bd66f][i], 1, 'none'); } p('shelf', 36.4, -12, 3, .13); p('fridge', 36.3, -14, 3, .13); p('table', 27.6, -15.2, 0, .13); p('chair', 26.4, -15.2, 1, .13); p('chair', 28.8, -15.2, 3, .13); p('plant', 26, -7, 0, .13);
+    K.house(25, 37, -3, 6, 4.4, { c: 0x513b7c, fc: 0x3a2d57, fk: 'carpet', rc: INK, trim: TEAL, doors: [['w', 1.5, 2.4], ['n', 34, 2]], wins: [['w', -1.4, 1.8], ['w', 4.4, 1.6]] }); K.sign('VINYL', 'w', 25, 1.5, 3.2, .17, INK, PINK);
+    for (const [x, z] of [[27.5, 4.6], [31, 4.6], [29.5, -1.9]]) { box(x - 1.2, x + 1.2, .13, .95, z - .4, z + .4, 0x7a5a4a, 0, 'wood'); for (let i = 0; i < 8; i++) box(x - 1.1 + i * .28, x - 1.04 + i * .28, .95, 1.2, z - .3, z + .3, [PINK, TEAL, GOLD, 0xffffff][i % 4], 1, 'none'); } p('counter', 35, 3.8, 3, .13); p('radio', 35, 3.8, 3, 1.04); p('armchair', 36, 0, 3, .13); p('piano', 31.5, -2.1, 0, .13);
+    K.house(25, 37, 9, 18, 4.2, { c: 0x2f9c98, k: 'panel', fc: 0x8d8794, fk: 'concrete', rc: 0x26566f, rk: 'metal', trim: GOLD, doors: [['w', 13.5, 4, 3], ['s', 33, 2.4]], wins: [['n', 29, 2]] }); K.sign('SCOOTERS', 'w', 25, 13.5, 3.35, .13, INK, GOLD);
+    for (const [x, z, c] of [[28, 10.8, PINK], [30, 10.8, GOLD], [32, 10.8, TEAL], [28, 16.4, 0xffffff]]) { box(x - .16, x + .16, .3, .6, z - .75, z + .6, c, 0, 'metal'); box(x - .18, x + .18, .6, .95, z - .05, z + .6, INK, 0, 'none'); box(x - .08, x + .08, .6, 1.25, z - .7, z - .55, c, 0, 'metal'); box(x - .35, x + .35, 1.2, 1.28, z - .66, z - .58, INK, 1, 'metal'); for (const q of [-.65, .5]) box(x - .08, x + .08, .13, .5, z + q - .2, z + q + .2, 0x20242a, 0, 'none'); } p('toolbox', 35.5, 10, 0, .13); p('tire', 36.2, 12, 1, .13); p('shelf', 36.4, 15, 3, .13);
+    p('trashbag', 36, -4.6, 0); p('bin', 26, -4.5, 0); p('crate', 36, 6.7, 0);
+    // docks over open water
+    for (const [a, b, c, d] of [[-14, -11, 22, 32], [10, 13, 22, 32], [-11, 10, 29, 32]]) { box(a, b, -.25, .12, c, d, 0xb58460, 0, 'wood'); }
+    for (const [x, z] of [[-14, 25], [-14, 31], [-11, 25], [10, 25], [13, 25], [13, 31], [-5, 29], [3, 29], [-5, 32], [3, 32]]) box(x - .14, x + .14, -1.2, .9, z - .14, z + .14, 0x5b4336, 0, 'wood');
+    box(-13.9, -11.1, .12, .14, 28.8, 28.95, GOLD, 1); K.boat(-8, 25.6, 2.2, 4.6, -.7, 0xffffff); K.boat(5.4, 25.6, 2, 4.4, -.7, PINK); K.boat(-2, 34.6, 7, 2.4, -.7, 0xffffff); box(-4, 1, 0, 1.1, 34, 35.2, 0xeaf6f8, 0, 'metal'); box(-3.6, .6, .5, .9, 33.95, 34, INK, 1); K.boat(-24, 48, 5, 2, -.7, GOLD); K.boat(18, 60, 7, 2.4, -.7, TEAL);
+    // walls keep walkers on the planks
+    for (const [a, b, c, d] of [[-22, -14.05, 22.05, 22.3], [-10.95, 9.95, 22.05, 22.3], [-10.95, -10.7, 22.3, 28.95], [9.7, 9.95, 22.3, 28.95], [-10.95, 9.95, 28.7, 28.95], [-14.3, -14.05, 22.05, 32.3], [13.05, 13.3, 22.3, 32.3], [-22.2, -22, 22, 32.3]]) box(a, b, 0, 12, c, d, 0, 2);
+    // the open south-east quay: taco truck and lighthouse
+    box(18, 23.4, .3, 2.7, 24.2, 26.6, GOLD, 0, 'metal'); box(17, 18, .3, 1.7, 24.2, 26.6, PINK, 0, 'metal'); for (const x of [18.4, 22.2]) for (const z of [24.15, 26.4]) box(x, x + .8, 0, .7, z, z + .25, 0x20242a, 0, 'none'); box(19, 22.4, 1.1, 2.1, 24.14, 24.2, INK, 1); box(19, 22.4, 1, 1.1, 23.8, 24.2, 0xfff1d6, 0, 'wood'); K.sign('TACOS', 'n', 24.2, 20.7, 2.25, .08, PINK, 0xfff1d6); K.awning(18.9, 22.5, 24.2, -1, PINK, 2.85);
+    p('umbrella', 26, 25, 0); p('chair', 26, 24, 0); p('chair', 26, 26, 2); p('umbrella', 16.2, 29, 0); p('chair', 16.2, 28, 0);
+    for (let i = 0; i < 6; i++) { const r = 2.3 - i * .2; box(32 - r, 32 + r, i * 1.9, (i + 1) * 1.9, 27 - r, 27 + r, i % 2 ? 0xff7d6b : 0xfff1d6, 0, 'plaster'); } box(30.4, 33.6, 11.4, 11.6, 25.4, 28.6, INK, 0, 'metal'); box(31.2, 32.8, 11.6, 13, 26.2, 27.8, 0xfff3b0, 1, 'none'); box(30.9, 33.1, 13, 13.4, 25.9, 28.1, 0xff7d6b, 1, 'metal'); box(31.4, 32.6, 0, 2.2, 24.62, 24.7, INK, 1);
+    // west beach: stage, boards, fire, parasols
+    box(-31.4, -28.4, 0, .9, 7.4, 12.6, INK, 0, 'wood'); box(-31.6, -31.4, 0, 4, 7.2, 12.8, 0x5b3f8c, 0, 'panel'); for (let i = 0; i < 6; i++) box(-31.4, -31.34, 1.2 + (i % 3) * .8, 1.7 + (i % 3) * .8, 7.7 + i * .8, 8.3 + i * .8, [PINK, TEAL, GOLD][i % 3], 1, 'none'); box(-29.4, -28.6, .9, 1.7, 9, 11, 0x20242a, 0, 'metal'); for (const z of [9.5, 10.5]) box(-29.25, -28.75, 1.7, 1.74, z - .25, z + .25, TEAL, 1, 'none'); for (const z of [7.9, 12.1]) box(-29.6, -28.7, .9, 2.7, z - .4, z + .4, 0x20242a, 0, 'metal');
+    box(-31, -28.4, 0, .1, -10.6, -5.6, 0xb58460, 0, 'wood'); [PINK, TEAL, GOLD, 0xffffff, 0x7b58c9].forEach((c, i) => { box(-30.6, -30.5, .1, 2.4, -10.2 + i, -9.7 + i, c, 0, 'none'); box(-30.5, -30.48, .1, 2.4, -9.98 + i, -9.92 + i, INK, 1, 'none'); }); box(-31, -30.7, 1.2, 1.3, -10.6, -5.6, 0x7a5a4a, 0, 'wood');
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; box(-27 + Math.cos(a) - .2, -27 + Math.cos(a) + .2, 0, .25, 19 + Math.sin(a) - .2, 19 + Math.sin(a) + .2, 0x6d6470, 0, 'stone'); } p('log', -27, 16.8, 1); p('log', -27, 21.2, 1); p('log', -29.2, 19, 0);
+    [[-28, -20, PINK], [-31, -25, GOLD], [-27, -28, TEAL], [-31, -15, 0xffffff], [-30, 1, PINK]].forEach(([x, z, c]) => { p('umbrella', x, z, 0); box(x + 1.1, x + 1.9, 0, .03, z - .9, z + .9, c, 1, 'carpet'); });
+    p('bench', -19, -9, 3, .12); p('bench', -19, 8.6, 3, .12); p('bin', -18.6, -4, 0, .12); p('hydrant', 14.6, -19.4, 0, .12); p('car', 19.8, -7, 0); p('car', -8, 13.4, 1); p('car', -5, -16.5, 1); p('car', 10.4, 16.6, 1); p('bench', 5, 19, 0, .12);
+    K.border(-33.8, 38, -32, 32);
+    const T = K.task;
+    T('white', 'Toss a ring', 'Funfair', -14, -21.2); T('white', 'Ride the carousel', 'Funfair', 17.5, -22.5); T('white', 'Order a cooler', 'Tiki bar', 29.5, -11.5); T('white', 'Browse the records', 'Record store', 30, 3.2); T('white', 'Pick up tacos', 'Taco truck', 20.7, 22.9);
+    T('white', 'Untangle a rope', 'Yacht dock', -1, 30.8); T('white', 'Request a song', 'Beach stage', -27.4, 10); T('white', 'Rent a board', 'Board hire', -29.2, -8); T('white', 'Feed the fish', 'Aquarium', -4.8, -2.4);
+    T('red', 'Overdrive the ferris wheel', 'Funfair', -9.8, -24.4, 's', 'crowd'); T('red', 'Trip the neon grid', 'Whale garden', 13.6, 10, 'e', 'blackout'); T('red', 'Block the harbour cell', 'Marina', 8, 20.6, 's', 'jail'); T('red', 'Rig the deposit chute', 'Record alley', 35, -4.6, 's', 'deposit');
+    T('purple', 'Bank the resort cash', 'Scooter alley', 32, 7.5, 'e');
+    const hideout = K.hideout({ x: 2, z: -26, w: 16, d: 10 }, [['Beach burrow', 'South beach', -31, 27, 'w', [-27.5, 27]], ['Lighthouse door', 'Lighthouse quay', 27.5, 30, 's', [28.2, 27.4]], ['Laundry chute', 'Fairground yard', 35.8, -24, 'e', [32.6, -24]]], 'Swap your disguise');
+    return K.finish({
+      title: 'Beach Redux', bounds: [-33.8, 38, -32, 32],
+      spawns: [[-20, -28], [-20, -17], [-20, -3], [-20, 12], [-20, 20], [-9, -19], [8, -19], [14, -19], [30, -19], [23.5, -4.5], [23.5, 10], [23.5, 19], [16, 20], [-6, 20], [-10, -9.6], [6.8, 5], [6.8, 11], [-27, 5], [-26, -14], [-26, 26], [28, 29], [28, -27]],
+      gw: { hideout, paths: [[-14, -21.2], [-9, -19], [12, -19], [17.5, -22.5], [21, -19], [23.5, -18.6], [23.5, -11.5], [29.5, -11.5], [23.5, -11.5], [23.5, 1.5], [27.3, 1.5], [29.6, 3], [30, 3.2], [29.6, 3], [27.3, 1.5], [23.5, 1.5], [22.8, 8], [22.8, 19], [20.7, 22.9], [15, 20.4], [11.5, 21.5], [11.5, 30.5], [-1, 30.8], [-12.5, 30.5], [-12.5, 21], [-20, 20], [-20, 13], [-27.4, 10], [-26, 4], [-26, -4], [-29.2, -8], [-26, -4], [-20, 0], [-12, 0], [-8, 0], [-4.8, -2.4], [-4, 0], [6.6, 0], [6.6, -7], [6, -10.8], [2, -11], [2, -19]] },
+      theme: { bg: 0xf7a58c, sky: [0x4b3f8f, 0xffb08a, 0xc26a7c], stars: 1, fog: [0xf0a392, 70, 230], hemi: [0xffe2d6, 0x8a6c93, .95], sun: [0xffc08a, .8, [-22, 14, 8]], floor: 'concrete' },
+    });
+  }
+
+  // Classic Wild West: one dusty main street between two rows of false fronts, railway at the west end
+  function gwwest() {
+    const K = town(839), { box, p } = K;
+    const DUST = 0xc99a63, PLANK = 0x9b6b3f, DARK = 0x5a3a24;
+    box(-90, 90, -.4, 0, -90, 90, DUST, 0, 'dirt'); box(-26, 38, 0, .012, -6, 6, 0xb5834f, 1, 'dirt');
+    for (const z of [-2.6, -1.2, 1.3, 2.7]) for (let x = -25; x < 37; x += 5) box(x, x + 4.4, .012, .02, z, z + .16, 0x9d6f42, 1, 'none');
+    // mesas on the skyline
+    for (const [x, z, w, h] of [[-60, -62, 30, 17], [-14, -72, 24, 22], [34, -66, 34, 15], [72, -20, 20, 19], [66, 40, 26, 14], [-20, 72, 40, 16], [30, 74, 22, 23], [-74, 26, 20, 20]]) for (let i = 0; i < 4; i++) box(x - w / 2 + i * 1.3, x + w / 2 - i * 1.3, i * h / 4, (i + 1) * h / 4, z - 8 + i, z + 8 - i, [0xa7512f, 0xc06a3c, 0xb25a34, 0xd0824c][i], 0, 'stone');
+    // plank walks and crossings
+    box(-25, 35, 0, .15, -9, -7, PLANK, 0, 'wood'); box(-25, 35, 0, .15, 7, 9, PLANK, 0, 'wood');
+    for (const x of [-25.6, -9, 10, 21]) for (let z = -6.9; z < 6.8; z += .8) box(x - 1.2, x + 1.2, 0, .06, z, z + .6, 0xb58a5a, 0, 'wood');
+    const porch = (x1, x2, s, c, y) => { const z = s * 7.2; for (let i = 0; i <= Math.round((x2 - x1) / 3.4); i++) { const x = x1 + .1 + (x2 - x1 - .2) * i / Math.round((x2 - x1) / 3.4); box(x - .08, x + .08, .15, y, z - .08, z + .08, DARK, 0, 'wood'); } box(x1, x2, y, y + .14, Math.min(s * 6.8, s * 9), Math.max(s * 6.8, s * 9), c, 0, 'wood'); };
+    const front = (x1, x2, s, y, h, c) => { const a = s * 9, b = s * 8.75; box(x1, x2, y, y + h, Math.min(a, b), Math.max(a, b), c, 0, 'wood'); box(x1 - .2, x2 + .2, y + h, y + h + .22, Math.min(s * 9.1, s * 8.55), Math.max(s * 9.1, s * 8.55), 0xf0dfbd, 0, 'wood'); };
+    // north side
+    K.house(-24, -10, -20, -9, 6.6, { c: 0xa8452f, k: 'wood', ceil: 3.4, rc: DARK, trim: 0xf0dfbd, glass: 0xf6d98a, doors: [['s', -17, 2.4], ['n', -13, 2], ['w', -14.5, 2]], wins: [['s', -21.6, 2], ['s', -12.4, 2]] }); front(-24, -10, -1, 6.6, 1.9, 0xa8452f); K.sign('SALOON', 's', -8.75, -17, 6.95, .22, 0xf0dfbd, 0x7a2417);
+    box(-24, -10, 3.05, 3.3, -9, -6.9, PLANK, 0, 'wood'); box(-10, -7.4, 3.05, 3.3, -9.8, -6.9, PLANK, 0, 'wood'); for (const x of [-23.8, -19.2, -14.8, -10.2, -7.5]) box(x - .08, x + .08, .15, 3.05, -7.1, -6.94, DARK, 0, 'wood');
+    K.stair(-8.7, -13.98, '+z', 1.7, 0, 3.3, PLANK, 'wood'); for (const y of [3.7, 4.2]) box(-24, -7.4, y, y + .1, -7.04, -6.94, 0xf0dfbd, 0, 'wood'); for (let i = 0; i <= 14; i++) box(-24 + i * 1.18, -23.88 + i * 1.18, 3.3, 4.36, -7.06, -6.92, 0xf0dfbd, 0, 'wood');
+    K.house(-6, 4, -20, -9, 4.6, { c: 0xb9a187, k: 'brick', fc: 0x8d8177, fk: 'tile', rc: 0x6b5a4c, doors: [['s', -1, 2.2], ['e', -12, 1.8]], wins: [['s', -4.4, 1.4], ['s', 2.4, 1.4]] }); front(-6, 4, -1, 4.6, 1.8, 0xb9a187); K.sign('BANK', 's', -8.75, -1, 4.9, .22, 0x2f4a3a, 0xf5cf6b); porch(-6, 4, -1, 0x6b5a4c, 3.1);
+    K.house(8, 17, -20, -9, 4.2, { c: 0x8c7355, k: 'wood', fc: 0x7d6a55, rc: DARK, doors: [['s', 14, 2], ['w', -17, 1.8]] }); front(8, 17, -1, 4.2, 1.7, 0x8c7355); K.sign('SHERIFF', 's', -8.75, 12.5, 4.5, .17, 0xf0dfbd, 0x2c3f66); porch(8, 17, -1, DARK, 3);
+    K.house(21, 33, -20, -9, 4.6, { c: 0x5f8a72, k: 'wood', rc: DARK, trim: 0xf0dfbd, doors: [['s', 27, 2.4], ['n', 24, 2]], wins: [['s', 23.4, 2], ['s', 30.6, 2]] }); front(21, 33, -1, 4.6, 1.8, 0x5f8a72); K.sign('GOODS', 's', -8.75, 27, 4.9, .21, 0xf0dfbd, 0x2f5a45); porch(21, 33, -1, 0x7a4a2c, 3.1);
+    // south side
+    K.house(-24, -12, 9, 20, 6.6, { c: 0x6c86a0, k: 'wood', ceil: 3.4, rc: DARK, trim: 0xf0dfbd, glass: 0xf6d98a, doors: [['n', -18, 2.2], ['s', -15, 2]], wins: [['n', -21.8, 1.8], ['n', -14.2, 1.8]] }); front(-24, -12, 1, 6.6, 1.7, 0x6c86a0); K.sign('HOTEL', 'n', 8.75, -18, 6.9, .22, 0xf0dfbd, 0x2c4560); porch(-24, -12, 1, 0x4c6075, 3.1);
+    K.house(-8, 2, 9, 20, 4.2, { c: 0x7b6a5c, k: 'stone', fc: 0x6b5a4c, fk: 'dirt', rc: 0x3f3029, doors: [['n', -3, 5, 3], ['w', 16, 2], ['s', -.5, 2]] }); K.sign('SMITHY', 'n', 9, -3, 3.3, .13, DARK, 0xff9a4a);
+    K.house(6, 19, 10, 22, 4.8, { c: 0x9c3f2c, k: 'wood', fc: 0xa9804e, fk: 'dirt', rc: 0x6b2f22, trim: 0xf0dfbd, shutDoors: [['n', 12.5, 3, 3.2], ['w', 13.2, 2], ['e', 18.6, 2], ['s', 9, 2]], roof: 'gable', along: 'z' }); K.sign('LIVERY', 'n', 10, 12.5, 3.75, .13, 0xf0dfbd, 0x7a2417);
+    K.house(24, 34, 9, 22, 5.2, { c: 0xf2ead8, k: 'wood', rc: 0x5a4a44, trim: 0xffffff, glass: 0xe8b04a, doors: [['n', 29, 2.4, 2.9], ['w', 19, 1.8]], wins: [['e', 12.5, 1.4], ['e', 17, 1.4], ['w', 13, 1.4]], roof: 'gable', along: 'z' });
+    box(27.4, 30.6, 5.2, 10, 9, 12.2, 0xf2ead8, 0, 'wood'); box(28.1, 29.9, 7.6, 9.4, 8.94, 9, DARK, 1); box(28.7, 29.3, 8, 8.7, 8.88, 8.94, 0xd8a83e, 1, 'metal'); for (let i = 0; i < 5; i++) box(27.2 + i * .33, 30.8 - i * .33, 10 + i * .7, 10.7 + i * .7, 8.8 + i * .33, 12.4 - i * .33, 0x5a4a44, 0, 'wood'); box(28.93, 29.07, 13.5, 15.1, 10.53, 10.67, 0xffffff, 1); box(28.6, 29.4, 14.4, 14.55, 10.53, 10.67, 0xffffff, 1);
+    // saloon and bank
+    box(-23, -21.8, .13, 1.2, -19, -11.5, 0x6b3a22, 0, 'wood'); box(-23.1, -21.6, 1.2, 1.28, -19.1, -11.4, 0xc98d4e, 0, 'wood'); for (let i = 0; i < 12; i++) box(-23.68, -23.55, 1.7, 2.1, -18.6 + i * .55, -18.45 + i * .55, [0x3f7d4a, 0xc98d2e, 0x7a2417][i % 3], 1, 'none'); p('piano', -18.5, -19.1, 0, .13);
+    for (const [x, z] of [[-15.6, -14.4], [-19, -16.4], [-12.4, -17]]) { p('table', x, z, 0, .13); p('chair', x - .4, z - .85, 0, .13); p('chair', x + .4, z + .85, 2, .13); box(x - .3, x + .1, .9, .92, z - .1, z + .1, 0xffffff, 1, 'none'); } p('barrel', -10.9, -11, 0, .13); p('barrel', -10.9, -19.2, 0, .13);
+    box(-5.7, -.1, .13, 1.15, -15.6, -15.2, 0x5a3a24, 0, 'wood'); box(1.6, 3.7, .13, 2.6, -15.6, -15.2, 0x5a3a24, 0, 'wood'); for (let x = -5.6; x < -.2; x += .3) box(x, x + .05, 1.15, 2.5, -15.43, -15.37, 0xd8a83e, 1, 'metal'); box(-5.7, -.1, 2.5, 2.62, -15.5, -15.3, 0xd8a83e, 1, 'metal');
+    box(-5.7, -3.2, .13, 2.7, -19.7, -18.6, 0x59616a, 0, 'metal'); box(-5.2, -3.7, .4, 2.4, -18.6, -18.52, 0x89939c, 1, 'metal'); box(-4.6, -4.3, 1.1, 1.7, -18.52, -18.44, 0xd8a83e, 1, 'metal'); box(-4.85, -4.05, 1.35, 1.45, -18.52, -18.42, 0xd8a83e, 1, 'metal'); p('filecab', 3.2, -19, 0, .13); p('bench', 3.3, -13.8, 3, .13);
+    // sheriff and shop
+    for (let x = 8.6; x < 12.8; x += .32) box(x, x + .07, .13, 2.9, -15.5, -15.43, 0x3b3f46, 0, 'metal'); for (let z = -19.6; z < -17.4; z += .32) box(12.8, 12.87, .13, 2.9, z, z + .07, 0x3b3f46, 0, 'metal'); box(8.3, 12.9, 2.9, 3, -15.55, -15.38, 0x3b3f46, 0, 'metal'); box(12.76, 12.9, 2.9, 3, -19.7, -15.4, 0x3b3f46, 0, 'metal'); p('bench', 10.4, -19.2, 0, .13); p('desk', 15, -14.4, 0, .13); p('chair', 15, -15.2, 0, .13); p('coatrack', 16.4, -19.3, 0, .13);
+    for (let i = 0; i < 4; i++) { box(8.9 + i * .85, 9.55 + i * .85, 1.3 - (i % 2) * .1, 2.2 - (i % 2) * .1, -9, -8.95, i % 2 ? 0xf0dfbd : 0xe2c893, 1, 'none'); box(9.08 + i * .85, 9.37 + i * .85, 1.62, 1.98, -8.95, -8.93, 0x6b4a33, 1, 'none'); }
+    box(23, 29.6, .13, 1.1, -16, -15.3, 0x7a4a2c, 0, 'wood'); p('kettle', 24, -15.6, 0, 1.1); for (const x of [23, 26.4, 27.8, 31.6]) p('shelf', x, -19.4, 0, .13); p('fruitcrate', 31.8, -11, 0, .13); p('fruitcrate', 31.8, -12, 0, .13); p('barrel', 22, -11, 0, .13); p('barrel', 22, -12, 0, .13); p('smallbox', 32, -16, 0, .13); p('wheelbarrow', 34.2, -8, 0, .15);
+    // hotel, forge, church
+    box(-21.5, -17, .13, 1.15, 15.4, 16.1, 0x5a3a24, 0, 'wood'); box(-21.6, -16.9, 1.15, 1.23, 15.3, 16.2, 0xc98d4e, 0, 'wood'); box(-18.4, -17.7, 1.23, 1.28, 15.5, 15.9, 0xffffff, 1, 'none'); p('sofa', -22.9, 12, 1, .13); p('armchair', -13, 11, 3, .13); p('grandclock', -12.6, 14.5, 3, .13); p('lamp', -23.2, 19, 0, .13); p('drawers', -20, 19.3, 2, .13);
+    box(-7.4, -5, .13, 1, 17.4, 19.5, 0x5d5148, 0, 'stone'); box(-7.1, -5.3, 1, 1.12, 17.7, 19.2, 0xff6a1f, 1, 'none'); box(-6.8, -5.6, 1.12, 1.3, 18, 18.9, 0xffc04a, 1, 'none'); box(-7.4, -5, 2.4, 4.2, 18, 19.6, 0x5d5148, 0, 'stone'); box(-6.7, -5.7, 4.4, 7, 18.3, 19.3, 0x5d5148, 0, 'stone'); box(-3.3, -2.7, .13, .6, 15.5, 16.1, DARK, 0, 'wood'); box(-3.6, -2.4, .6, .95, 15.6, 16, 0x3b3f46, 0, 'metal'); p('barrel', 1.2, 10, 0, .13); p('bucket', -4.2, 16.4, 0, .13); p('toolbox', 1, 18.6, 1, .13); p('pallet', 1, 13, 0, .13);
+    for (const z of [12.6, 14.2]) for (const x of [26, 32]) p('bench', x, z, 2, .13); box(28, 30, .13, 1.1, 19.4, 20.2, 0xffffff, 0, 'wood'); p('candelabra', 29, 19.8, 0, 1.1); box(26, 32, 1.8, 3.8, 21.62, 21.7, 0xe8b04a, 1, 'none'); for (let i = 0; i < 5; i++) box(26.4 + i * 1.2, 26.6 + i * 1.2, 1.8, 3.8, 21.58, 21.62, [0x9a2f3f, 0x2f6f8f][i % 2], 1, 'none'); box(29.9, 29.96, 1.6, 5.2, 16.96, 17.02, 0xe5c98a, 1);
+    // livery stalls, the hideout
+    for (const [a, b, c, d] of [[6.3, 8.6, 13.1, 13.3], [16.4, 18.7, 13.1, 13.3], [6.3, 8.6, 18.8, 19], [16.4, 18.7, 18.8, 19]]) { box(a, b, .13, 2.3, c, d, 0x7a4a2c, 0, 'wood'); box(a - .04, b + .04, 2.3, 2.42, c - .04, d + .04, 0xf0dfbd, 1, 'wood'); } p('haybale', 17.8, 11, 0, .13); p('haybale', 17.8, 11, 0, .73); p('haybale', 17.8, 11.8, 0, .13); p('barrel', 6.8, 11, 0, .13); p('wheelbarrow', 7.4, 20.6, 0, .13); p('haybale', 17.8, 21.2, 0, .13);
+    // station, tracks and train
+    box(-31, -26.8, 0, .3, -17, 17, PLANK, 0, 'wood'); for (let z = -30; z < 30; z += 1.1) box(-36.6, -32, 0, .06, z, z + .4, 0x5b4434, 1, 'wood'); for (const x of [-35.6, -33]) box(x - .06, x + .06, .06, .18, -30, 30, 0x777d83, 0, 'metal');
+    for (const z of [-7, -2.4, 2.4, 7]) box(-30.6, -30.4, .3, 3.3, z - .1, z + .1, DARK, 0, 'wood'); box(-31.2, -26.6, 3.3, 3.5, -8, 8, 0x8a3a28, 0, 'wood'); for (const z of [-7, 7]) box(-27.2, -27, .3, 3.3, z - .1, z + .1, DARK, 0, 'wood'); K.sign('STATION', 'e', -26.6, 0, 3.55, .17, 0xf0dfbd, 0x7a2417); box(-28, -27.4, .3, 1.35, -5.6, -3.2, DARK, 0, 'wood'); box(-28.1, -27.3, 1.35, 1.43, -5.7, -3.1, 0xc98d4e, 0, 'wood'); p('bench', -27.4, 4, 3, .3); p('bench', -27.4, 10, 3, .3); p('crate', -30.2, 12, 0, .3); p('crate', -30.2, 13, 0, .3); p('barrel', -27.4, 14.5, 0, .3); p('smallbox', -30.2, 12, 0, 1.1);
+    box(-35.6, -33, .6, 1.2, -13, -4.6, 0x20242a, 0, 'metal'); box(-35.3, -33.3, 1.2, 2.9, -12.8, -7.4, 0x2d3f38, 0, 'metal'); box(-35.7, -32.9, 1.2, 3.9, -7.4, -4.6, 0x8a2a1f, 0, 'metal'); box(-35.9, -32.7, 3.9, 4.1, -7.6, -4.4, 0x20242a, 0, 'metal'); box(-34.6, -34, 2.9, 4.4, -12.2, -11.6, 0x20242a, 0, 'metal'); box(-34.8, -33.8, 4.4, 4.8, -12.4, -11.4, 0xd8a83e, 1, 'metal'); box(-34.6, -34, 2.9, 3.4, -9.6, -9, 0xd8a83e, 1, 'metal'); box(-34.6, -34, 2, 2.5, -13, -12.8, 0xffefb0, 1, 'none'); for (let i = 0; i < 4; i++) for (const x of [-35.75, -33.05]) box(x, x + .2, .1, 1.1, -12.4 + i * 2, -11.4 + i * 2, 0x8a2a1f, 0, 'metal');
+    for (const [z, c] of [[-3.8, 0x7a4a2c], [4.4, 0x3f6a4c]]) { box(-35.7, -32.9, .7, 3.5, z, z + 7, c, 0, 'wood'); box(-35.9, -32.7, 3.5, 3.7, z - .1, z + 7.1, DARK, 0, 'wood'); for (let i = 0; i < 4; i++) box(-32.9, -32.86, 1.9, 2.8, z + .6 + i * 1.6, z + 1.6 + i * 1.6, 0xf6d98a, 1, 'none'); for (const q of [1, 5]) for (const x of [-35.75, -33.05]) box(x, x + .2, .1, .9, z + q, z + q + .9, 0x3b3f46, 0, 'metal'); }
+    // back lots: water tower, corral with horses, graves, wagons
+    for (const [x, z] of [[-29.4, -27.4], [-26.6, -27.4], [-29.4, -24.6], [-26.6, -24.6]]) box(x - .13, x + .13, 0, 4.4, z - .13, z + .13, DARK, 0, 'wood'); box(-30, -26, 4.4, 4.6, -28, -24, PLANK, 0, 'wood'); box(-29.6, -26.4, 4.6, 7.6, -27.6, -24.4, 0x8a5a34, 0, 'wood'); for (const y of [5.2, 6.8]) box(-29.66, -26.34, y, y + .12, -27.66, -24.34, 0x3b3f46, 1, 'metal'); for (let i = 0; i < 3; i++) box(-29.8 + i * .6, -26.2 - i * .6, 7.6 + i * .4, 8 + i * .4, -27.8 + i * .6, -24.2 - i * .6, DARK, 0, 'wood');
+    K.fence(-26, -16.2, 23.4, 23.6, 1.4, 0xa87a4c); K.fence(-13.8, -4, 23.4, 23.6, 1.4, 0xa87a4c); K.fence(-26.1, -25.9, 23.5, 29.6, 1.4, 0xa87a4c); K.fence(-4.1, -3.9, 23.5, 29.6, 1.4, 0xa87a4c);
+    const horse = (x, z, c, s) => { box(x - .7, x + .7, .8, 1.45, z - .24, z + .24, c, 0, 'none'); for (const a of [-.55, .5]) for (const b of [-.16, .1]) box(x + a - .06, x + a + .1, 0, .8, z + b - .04, z + b + .1, c, 0, 'none'); box(x + s * .75 - .17, x + s * .75 + .17, 1.25, 2.05, z - .14, z + .14, c, 1, 'none'); box(x + s * 1 - .3, x + s * 1 + .3, 1.8, 2.1, z - .12, z + .12, c, 1, 'none'); box(x + s * .62 - .06, x + s * .62 + .06, 1.4, 2.15, z - .06, z + .06, 0x2d211a, 1, 'none'); box(x - s * .76 - .05, x - s * .76 + .05, .7, 1.4, z - .06, z + .06, 0x2d211a, 1, 'none'); };
+    horse(-22, 26, 0x7a4b2d, 1); horse(-18, 28, 0xe5d9c3, -1); horse(-9, 26.4, 0x3d2c22, 1); horse(-7, 28.6, 0xa56a3c, -1); horse(5.2, -4.8, 0x7a4b2d, 1); horse(-12, 5, 0xe5d9c3, -1);
+    const trough = (x, z) => { box(x - .9, x + .9, 0, .55, z - .3, z + .3, 0x7a5535, 0, 'wood'); box(x - .8, x + .8, .55, .56, z - .2, z + .2, 0x5fa3b5, 1, 'none'); }; trough(6, -6.4); trough(-12.4, 6.4); trough(-11, 28.6);
+    for (const [x1, x2, z] of [[3.6, 7, -5.9], [-14, -10.6, 5.9]]) K.fence(x1, x2, z - .05, z + .05, 1.1, DARK, 3.4);
+    box(8.9, 11.1, 0, .8, -1.1, 1.1, 0x9a8a78, 0, 'stone'); box(9.2, 10.8, .8, .82, -.8, .8, 0x2f5866, 1, 'none'); for (const x of [9, 11]) box(x - .08, x + .08, .8, 2.5, -.08, .08, DARK, 0, 'wood'); box(8.7, 11.3, 2.5, 2.65, -.9, .9, 0x7a4a2c, 0, 'wood'); box(9.2, 10.8, 2.65, 2.85, -.5, .5, 0x7a4a2c, 0, 'wood'); box(9.97, 10.03, 1.4, 2.5, -.03, .03, 0xe5c98a, 1); box(9.85, 10.15, 1.1, 1.4, -.15, .15, 0x7a5535, 1, 'wood');
+    const wagon = (x, z, c) => { box(x - 1.6, x + 1.6, .7, 1.3, z - .8, z + .8, 0x7a4a2c, 0, 'wood'); for (const a of [-1.1, 1]) for (const b of [-.95, .85]) { box(x + a - .5, x + a + .5, .25, .8, z + b, z + b + .12, DARK, 0, 'wood'); box(x + a - .3, x + a + .3, .02, 1.05, z + b + .01, z + b + .11, DARK, 1, 'wood'); } if (c) { box(x - 1.5, x + 1.5, 1.3, 2.3, z - .8, z + .8, c, 1, 'none'); box(x - 1.5, x + 1.5, 2.3, 2.7, z - .55, z + .55, c, 1, 'none'); } };
+    wagon(16, -4.4, 0xf0e4cb); wagon(-20.5, 4.8, 0); wagon(-4, -26, 0xf0e4cb); wagon(26, 26.6, 0); p('haybale', -20.5, 4.8, 0, 1.3);
+    for (let i = 0; i < 6; i++) { const x = 25 + (i % 3) * 2.2, z = -26.6 + Math.floor(i / 3) * 2.6; box(x - .35, x + .35, 0, .9, z - .08, z + .08, 0xa59c8e, 0, 'stone'); box(x - .22, x + .22, .9, 1.08, z - .08, z + .08, 0xa59c8e, 0, 'stone'); box(x - .4, x + .4, 0, .06, z + .15, z + 1.4, 0x8f653b, 1, 'dirt'); } K.fence(23, 31.4, -28.6, -28.4, 1, 0xf0dfbd); K.fence(22.9, 23.1, -28.5, -22.6, 1, 0xf0dfbd);
+    const cactus = (x, z, h) => { box(x - .2, x + .2, 0, h, z - .2, z + .2, 0x4f7d45, 0, 'grass'); box(x - .8, x - .2, h * .45, h * .45 + .28, z - .14, z + .14, 0x4f7d45, 1, 'grass'); box(x - .8, x - .52, h * .45, h * .8, z - .14, z + .14, 0x4f7d45, 1, 'grass'); box(x + .2, x + .75, h * .55, h * .55 + .28, z - .14, z + .14, 0x5b8b4e, 1, 'grass'); box(x + .47, x + .75, h * .55, h * .95, z - .14, z + .14, 0x5b8b4e, 1, 'grass'); box(x - .1, x + .1, h, h + .12, z - .1, z + .1, 0xf08aa8, 1, 'none'); };
+    for (const [x, z, h] of [[36.4, -24, 3], [36, 4.6, 2.6], [36.2, 27, 3.2], [4, 27.4, 2.6], [-20, -27.5, 2.8], [6, -27, 3.1], [-36.8, 24, 2.7], [-44, -38, 4], [44, 12, 3.6], [42, -30, 4], [10, 38, 3.8], [-30, 40, 3.6]]) cactus(x, z, h);
+    for (const [x, z] of [[35.4, -14], [35.6, 12], [21.4, 24.2], [-31.2, 26], [-1, -28.4], [19, -21.4]]) p('rock', x, z, 0); for (const [x, z] of [[-11.4, -21], [18.4, -8.9], [5.2, -8.9], [-9.8, 8.9], [20.2, 8.9]]) p('barrel', x, z, 0, .15); p('bench', -5, -8.6, 0, .15); p('bench', 31.4, -8.6, 0, .15); p('bench', -21.8, 8.6, 2, .15);
+    for (const x of [-15.5, -20]) { box(x - .65, x + .65, 0, 2.3, -23.6, -22.3, 0x8a6240, 0, 'wood'); box(x - .8, x + .8, 2.3, 2.45, -23.7, -22.1, DARK, 0, 'wood'); box(x - .4, x + .4, .1, 1.95, -22.3, -22.25, PLANK, 1, 'wood'); box(x - .08, x + .08, 1.5, 1.7, -22.25, -22.23, DARK, 1, 'none'); }
+    // telegraph line along the street
+    for (const x of [-24.6, -8, 5.6, 19.4, 35.4]) { box(x - .1, x + .1, 0, 6.2, 6.4, 6.6, DARK, 0, 'wood'); box(x - .1, x + .1, 5.6, 5.75, 5.8, 7.2, DARK, 1, 'wood'); } for (const z of [6, 7]) box(-24.6, 35.4, 5.78, 5.81, z - .015, z + .015, 0x2b2b2b, 1, 'none');
+    box(12, 18, 0, 4.4, -34, -30, 0xa7512f, 0, 'stone'); box(9, 21, 0, 2.8, -34, -30, 0xb25a34, 0, 'stone');
+    K.border(-38, 38, -30, 30);
+    const T = K.task;
+    T('white', 'Buy a train ticket', 'Station', -28.9, -4.4); T('white', 'Play a hand of cards', 'Saloon', -17, -14.4); T('white', 'Count your coins', 'Bank', -1, -14.3); T('white', 'Read wanted posters', 'Sheriff porch', 10.4, -7.9); T('white', 'Buy a sack of beans', 'General store', 27, -14.4);
+    T('white', 'Pull the bell rope', 'Church', 29, 17); T('white', 'Draw some water', 'Town well', 10, 1.9); T('white', 'Hammer a horseshoe', 'Smithy', -3, 14.6); T('white', 'Sign the guest book', 'Hotel', -18, 14.5);
+    T('red', 'Spook the horses', 'Corral', -15, 22.4, 's', 'crowd'); T('red', 'Break the jail lock', 'Sheriff cells', 11.4, -14.6, 'n', 'jail'); T('red', 'Loosen the vault dial', 'Bank vault', -1.6, -18.2, 'n', 'deposit'); T('red', 'Cut the telegraph line', 'Water tower', -23.5, -25.8, 'w', 'blackout');
+    T('purple', 'Hide the payroll', 'Graveyard', 33.5, -25, 'e');
+    const hideout = K.hideout({ x: 12.5, z: 16, w: 13, d: 12 }, [['Freight door', 'Rail yard', -29, 20, 's', [-26.6, 20]], ['Old mine shaft', 'North mine', 15, -28.4, 'n', [15, -25.4]], ['Dry wash door', 'South wash', 22, 27.8, 's', [22, 24.6]]], 'Change your duds');
+    return K.finish({
+      title: 'Classic Wild West', bounds: [-38, 38, -30, 30],
+      spawns: [[-29, -12], [-29, 2], [-29, 14], [-20, -8], [-12, -8], [6, -8], [19, -8], [34, -6], [-22, 0], [-14, 0], [-4, 0], [5, 0], [15, 0], [26, 0], [34, 0], [-10, 11], [4, 8], [22, 14], [0, 24], [12, 25], [-10, -24], [10, -24], [20, -24]],
+      gw: { hideout, paths: [[-28.9, -4.4], [-28.9, 0], [-25.6, 0], [-25.4, -5], [-24.6, -8], [-17, -8], [-17, -14.4], [-17, -8], [-1, -8], [-1, -14.3], [-1, -8], [10.4, -7.9], [27, -8], [27, -14.4], [27, -8], [21, -7.8], [21, 7.8], [29, 7.8], [29, 17], [29, 7.8], [21, 7.8], [10, 7.6], [10, 1.9], [10, 7.6], [-3, 7.8], [-3, 14.6], [-3, 7.8], [-18, 8], [-18, 14.5], [-18, 8], [-25.6, 7.6], [-25.6, 0], [-28.9, 0]] },
+      theme: { bg: 0xf3c98c, sky: [0x3f94c9, 0xffe1ab, 0xc68a55], clouds: 1, fog: [0xf0cd97, 70, 210], hemi: [0xfff6e2, 0xa67a4e, .95], sun: [0xffdda0, .8, [18, 20, 12]], floor: 'dirt' },
+    });
+  }
+
+  // Cliffside: a white village cut in two by a gorge, three bridges, the sea far below
+  function gwcliff() {
+    const K = town(857), { box, p } = K;
+    const LOW = -18, ROCK = 0x9d8b78, WHITE = 0xf7f3e8, BLUE = 0x2f78b7, TERRA = 0xc9704a, PAVE = 0xe2d6bd;
+    box(-220, 220, LOW - 1, LOW, -90, 260, 0x2a83ad, 0, 'none');
+    for (const [a, b] of [[-38, -4], [4, 38]]) {
+      box(a, b, LOW, -.3, -30, 28, ROCK, 0, 'stone'); box(a, b, -.3, 0, -30, 28, PAVE, 0, 'tile');
+      for (let i = 0; i < 9; i++) { const x = a + 1 + i * 3.7, d = .6 + (i * 7 % 5) * .5; box(x, x + 3.2, LOW, -5 - (i * 5 % 4) * 2.3, 28, 28 + d, i % 2 ? 0x8b7967 : 0xab9882, 0, 'stone'); box(x - .5, x + 3.8, LOW, LOW + .15, 28 + d, 29.6 + d, 0xe6fbff, 1, 'none'); }
+    }
+    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) box(s > 0 ? 3.4 - (i % 3) * .3 : -4, s > 0 ? 4 : -3.4 + (i % 3) * .3, LOW, -3 - (i * 3 % 5) * 1.6, -29 + i * 7, -23 + i * 7, i % 2 ? 0x8b7967 : 0xab9882, 1, 'stone');
+    // the mountain behind the village, and houses stacked up it
+    for (let i = 0; i < 4; i++) box(-70 - i * 4, 70 + i * 4, i ? i * 6 - 2 : LOW, 4 + i * 6, -64 - i * 8, -30 - i * 7, [0xa3917c, 0x927f6c, 0xb09c85, 0x857361][i], 0, 'stone');
+    for (let i = 0; i < 19; i++) { const lv = i % 3, x = -46 + i * 5, y = 4 + lv * 6, z = -33 - lv * 7, h = 2.8 + (i * 5 % 3) * .8; if (Math.abs(x) < 4) continue; box(x - 2, x + 2, y, y + h, z - 3, z, [WHITE, 0xf2d6b8, 0xe8eef0, 0xf6e6a8][i % 4], 1, 'plaster'); box(x - 2.2, x + 2.2, y + h, y + h + .25, z - 3.2, z + .2, i % 3 ? TERRA : BLUE, 1, 'wood'); for (const u of [-1.2, .5]) box(x + u, x + u + .7, y + 1, y + 2, z, z + .05, BLUE, 1, 'none'); }
+    // terraces, cypresses and trailing bougainvillea break up the rock
+    for (let lv = 0; lv < 3; lv++) for (let i = 0; i < 24; i++) {
+      const x = -58 + i * 5 + lv * 1.7, y = 4 + lv * 6, z = -30 - lv * 7, h = 1.6 + (i * 7 % 5) * .5;
+      if (Math.abs(x) < 3.4 || Math.abs(x - 33.7) < 3) continue;
+      if ((i + lv) % 3) for (let j = 0; j < 3; j++) box(x + j * .7 - .5, x + j * .7 + .3, y - .7 - (i * 3 + j * 5) % 4 * .5, y + .25, z, z + .22, [0x6f9150, 0x567c42, i % 4 ? 0x7fa05a : 0xd64f9a][j], 1, 'grass');
+      if (i % 2) { box(x + 2.1, x + 2.7, y, y + h, z - .9, z - .3, 0x3d6b3f, 1, 'grass'); box(x + 2.22, x + 2.58, y + h, y + h + .8, z - .78, z - .42, 0x477a48, 1, 'grass'); }
+    }
+    box(-1.7, 1.7, LOW, 13, -30, -29.7, 0xcdf3fb, 1, 'none'); for (let i = 0; i < 5; i++) box(-1.4 + i * .65, -1.2 + i * .65, LOW, 13, -29.7, -29.6, 0xffffff, 1, 'none'); box(-4, 4, LOW, LOW + .2, -30, 34, 0x5fb9cf, 1, 'none'); box(-3, 3, LOW, LOW + 1.4, -29.7, -27, 0xe6fbff, 1, 'none');
+    // road and the bridges
+    for (const [a, b] of [[-38, -4], [4, 38]]) { box(a, b, 0, .02, -4, 4, 0x8c8378, 0, 'concrete'); for (const s of [-1, 1]) box(a, b, 0, .12, s < 0 ? -6 : 4, s < 0 ? -4 : 6, 0xf0e7d2, 0, 'tile'); }
+    box(-4.2, 4.2, -1, .02, -4, 4, 0x8c8378, 0, 'concrete'); for (const s of [-1, 1]) { box(-4.2, 4.2, -1, .12, s < 0 ? -6.2 : 4, s < 0 ? -4 : 6.2, 0xd8c9ac, 0, 'stone'); box(-4.2, 4.2, .12, 1.1, s < 0 ? -6.2 : 5.95, s < 0 ? -5.95 : 6.2, 0xd8c9ac, 0, 'stone'); } for (const x of [-3.2, 3.2]) box(x - .8, x + .8, LOW, -1, -5.6, 5.6, 0xc7b596, 0, 'stone');
+    box(-4.2, 4.2, -.12, .06, -15.2, -12.8, 0x9b6b3f, 0, 'wood'); for (let x = -4; x < 4; x += .7) box(x, x + .08, .06, .07, -15.2, -12.8, 0x5a3a24, 1, 'none'); for (const z of [-15.2, -12.8]) { for (const x of [-4, 4]) box(x - .12, x + .12, 0, 1.7, z - .12, z + .12, 0x5a3a24, 0, 'wood'); for (let i = 0; i < 8; i++) { const y = .85 + Math.abs(i - 3.5) * .16; box(-4 + i, -3 + i, y, y + .08, z - .04, z + .04, 0xe0c793, 1, 'none'); box(-3.55 + i, -3.5 + i, .06, y, z - .025, z + .025, 0xe0c793, 1, 'none'); } }
+    box(-4.2, 4.2, -.8, .12, 20, 23.4, 0xd8c9ac, 0, 'stone'); for (const z of [20, 23.2]) box(-4.2, 4.2, .12, 1.05, z, z + .2, WHITE, 0, 'stone'); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) box(s > 0 ? 4 - i * .9 - .9 : -4 + i * .9, s > 0 ? 4 - i * .9 : -3.1 + i * .9, -4.5 + i * 1, -.8, 20.2, 23.2, 0xc7b596, 0, 'stone');
+    // railings on every edge, with a clear wall over them
+    const wall = (x1, x2, z1, z2) => box(x1, x2, 0, 14, z1, z2, 0, 2);
+    for (const s of [-1, 1]) for (const [a, b] of [[-30, -15.3], [-12.7, -6.2], [6.2, 20], [23.4, 28]]) { const x = s * 4.15; box(x - .12, x + .12, 0, .9, a, b, WHITE, 0, 'plaster'); wall(s > 0 ? 3.7 : -4.05, s > 0 ? 4.05 : -3.7, a, b); }
+    for (const [a, b] of [[-15.6, -15.25], [-12.75, -12.4], [-6.6, -6.2], [6.2, 6.6], [19.6, 20], [23.4, 23.8]]) wall(-4, 4, a, b);
+    for (const [a, b] of [[-38, -4], [4, 38]]) { box(a, b, 0, .35, 27.4, 27.7, WHITE, 0, 'plaster'); box(a, b, .95, 1.05, 27.5, 27.6, BLUE, 0, 'metal'); for (let x = a + .2; x < b; x += 1.7) box(x, x + .09, .35, .95, 27.5, 27.6, BLUE, 0, 'metal'); }
+    for (const s of [-1, 1]) box(s > 0 ? 37.5 : -37.8, s > 0 ? 37.8 : -37.5, 0, 1, -30, 27.5, WHITE, 0, 'plaster');
+    K.border(-37.5, 37.5, -30, 27.4);
+    for (const x of [-24, 24]) K.cross('z', x, -4, 4, 3, .02);
+    // north-west: chapel, bakery, fountain square, upper terrace
+    K.house(-36, -26, -19, -7, 5.6, { c: WHITE, fc: 0x8fb2c4, fk: 'tile', rc: WHITE, rk: 'plaster', trim: BLUE, doors: [['s', -31, 2.4, 3], ['e', -16, 2]], wins: [['w', -10, 1.4], ['e', -10, 1.4]] });
+    for (let i = 0; i < 7; i++) { const r = [3.2, 3.2, 3, 2.6, 2.1, 1.4, .6][i]; box(-31 - r, -31 + r, 5.85 + i * .55, 6.4 + i * .55, -13.5 - r, -13.5 + r, i ? BLUE : WHITE, 0, 'plaster'); } box(-31.06, -30.94, 9.7, 11, -13.56, -13.44, 0xf5cf6b, 1); box(-31.4, -30.6, 10.4, 10.52, -13.56, -13.44, 0xf5cf6b, 1);
+    for (const x of [-32.4, -29.6]) box(x - .3, x + .3, 6.35, 8.2, -7.6, -7, WHITE, 0, 'plaster'); box(-32.7, -29.3, 8.2, 8.7, -7.6, -7, WHITE, 0, 'plaster'); box(-31.5, -30.5, 6.9, 7.7, -7.55, -7.05, 0xd8a83e, 1, 'metal'); box(-31.1, -30.9, 7.7, 8.2, -7.4, -7.2, 0x5a3a24, 1);
+    for (const z of [-10, -11.8]) for (const x of [-33.6, -28.4]) p('bench', x, z, 2, .13); box(-32.2, -29.8, .13, 1.05, -17.4, -16.4, 0xffffff, 0, 'stone'); for (let i = 0; i < 6; i++) { box(-32 + i * .38, -31.9 + i * .38, 1.05, 1.3 + (i % 2) * .1, -16.95, -16.85, 0xfff4cf, 1, 'none'); box(-31.98 + i * .38, -31.92 + i * .38, 1.32 + (i % 2) * .1, 1.42 + (i % 2) * .1, -16.93, -16.87, 0xffa83e, 1, 'none'); } box(-33, -29, 1.8, 4.4, -18.7, -18.64, BLUE, 1, 'none'); box(-31.6, -30.4, 2.2, 4, -18.64, -18.6, 0xf5cf6b, 1, 'none'); p('candelabra', -34.6, -17.6, 0, .13); p('candelabra', -27.4, -18.3, 0, .13);
+    K.house(-22, -12, -19, -7, 4.2, { c: 0xf4d79b, fc: 0xc98d5e, fk: 'tile', rc: TERRA, shut: BLUE, doors: [['s', -17, 2.2], ['e', -15, 1.8], ['n', -20, 1.8]], wins: [['s', -20.3, 1.5], ['s', -13.7, 1.5]] }); K.sign('BAKERY', 's', -7, -17, 3.2, .14, WHITE, 0xb04a2f); K.awning(-21.6, -12.4, -7, 1, TERRA, 2.98);
+    box(-19, -15, .13, 1, -15.4, -14.4, 0xffffff, 0, 'wood'); for (let i = 0; i < 5; i++) box(-18.6 + i * .75, -18.1 + i * .75, 1, 1.18, -15.1, -14.7, 0xd99a4e, 1, 'none'); box(-15.4, -12.4, .13, 2, -18.6, -17, 0xb5563a, 0, 'brick'); box(-14.6, -13.2, .8, 1.5, -17, -16.95, 0xff8a3d, 1, 'none'); p('shelf', -21.4, -14, 1, .13); p('counter', -13.2, -10.4, 1, .13); p('fruitcrate', -21.2, -9.6, 1, .13); p('smallbox', -18.6, -18.4, 0, .13);
+    box(-9.4, -6.6, 0, .55, -11.4, -8.6, 0xd8c9ac, 0, 'stone'); box(-9.2, -6.8, .55, .57, -11.2, -8.8, 0x57bcd6, 1, 'none'); box(-8.25, -7.75, .55, 1.9, -10.25, -9.75, WHITE, 0, 'stone'); box(-8.7, -7.3, 1.9, 2.1, -10.7, -9.3, WHITE, 0, 'stone'); for (const [a, b] of [[-.6, 0], [.6, 0], [0, .6], [0, -.6]]) box(-8 + a - .04, -8 + a + .04, .57, 1.9, -10 + b - .04, -10 + b + .04, 0xcdf3fb, 1, 'none');
+    box(-31, -11, 0, 2.4, -30, -23, 0xd8c9ac, 0, 'tile'); K.stair(-34.04, -26, '+x', 3, 0, 2.4, 0xe9dec6, 'concrete'); K.stair(-7.96, -26, '-x', 3, 0, 2.4, 0xe9dec6, 'concrete'); box(-31, -11, 2.4, 3.3, -23.3, -23, WHITE, 0, 'plaster');
+    for (const x of [-28, -23.6, -19.2, -14.8]) { box(x - .15, x + .15, 2.4, 5, -23.8, -23.5, WHITE, 0, 'plaster'); box(x - .15, x + .15, 2.4, 5, -28.4, -28.1, WHITE, 0, 'plaster'); box(x - .1, x + .1, 5, 5.15, -28.6, -23.3, 0x8a6240, 1, 'wood'); } for (let z = -28.4; z < -23.4; z += .8) box(-28.4, -14.4, 5.15, 5.25, z, z + .12, 0x8a6240, 1, 'wood'); for (let i = 0; i < 16; i++) box(-28 + i * .85, -27.5 + i * .85, 4.7 + (i % 3) * .1, 5.3, -23.9 + (i % 4) * .2, -23.4 + (i % 4) * .2, i % 3 ? 0xd64f9a : 0x4d8a3e, 1, 'grass'); for (const x of [-26, -17]) p('bench', x, -28.6, 0, 2.4); p('table', -21.4, -26, 0, 2.4); p('chair', -21.4, -27, 0, 2.4); p('chair', -21.4, -25, 2, 2.4);
+    // north-east: pottery and funicular
+    K.house(11, 21, -19, -7, 4.4, { c: 0xe99f7c, fc: 0xb98a68, fk: 'tile', rc: TERRA, shut: 0x3f8f86, trim: WHITE, doors: [['s', 16, 2.4], ['w', -14, 2], ['n', 19, 1.8]], wins: [['s', 12.8, 1.5], ['s', 19.2, 1.5]] }); K.sign('POTTERY', 's', -7, 16, 3.3, .14, WHITE, 0x2f716a);
+    const pot = (x, y, z, s, c) => { box(x - .18 * s, x + .18 * s, y, y + .15 * s, z - .18 * s, z + .18 * s, c, 1, 'none'); box(x - .28 * s, x + .28 * s, y + .15 * s, y + .55 * s, z - .28 * s, z + .28 * s, c, 1, 'none'); box(x - .15 * s, x + .15 * s, y + .55 * s, y + .75 * s, z - .15 * s, z + .15 * s, c, 1, 'none'); };
+    box(12, 20.4, .13, .95, -18.5, -17.7, 0x8a6240, 0, 'wood'); for (let i = 0; i < 7; i++) if (i < 6) pot(12.6 + i * 1.05, .95, -18.1, .8, [TERRA, BLUE, WHITE, 0x3f8f86][i % 4]); box(16.8, 17.8, .13, .85, -13.9, -12.9, 0x6b5648, 0, 'wood'); pot(17.3, .85, -13.4, .8, 0xc58a68); p('barrel', 11.9, -9.2, 0, .13); p('shelf', 20.4, -14, 3, .13); p('bucket', 18.3, -14.4, 0, .13); for (const [x, z, s] of [[10.4, -7.6, 1.3], [21.7, -7.6, 1.1], [10.3, -18, 1.2]]) pot(x, 0, z, s, TERRA);
+    K.house(25, 36, -20, -7, 5, { c: 0x4f9087, k: 'panel', fc: 0xb4b0a4, fk: 'tile', rc: 0x2f5f5a, rk: 'metal', trim: 0xf5cf6b, doors: [['s', 30.5, 3, 3], ['w', -10, 2]], wins: [['s', 27, 1.8], ['s', 34, 1.8], ['e', -12, 3]] }); K.sign('FUNICULAR', 's', -7, 30.5, 3.6, .17, WHITE, 0x2f5f5a);
+    box(32, 35.4, .4, 2.9, -19, -14.6, 0xe0503d, 0, 'metal'); for (let i = 0; i < 3; i++) box(31.96, 32, 1.4, 2.4, -18.7 + i * 1.4, -17.6 + i * 1.4, 0xbfe3ee, 1, 'none'); box(32.3, 35.1, 1.4, 2.4, -14.6, -14.55, 0xbfe3ee, 1, 'none'); for (const x of [32.4, 34.8]) box(x, x + .15, .13, .3, -19.6, -12.6, 0x5c6266, 0, 'metal'); box(33.6, 33.8, 2.9, 4.8, -17, -16.8, 0x333333, 1); p('counter', 28.6, -14.4, 0, .13); p('computer', 28.6, -14.4, 0, 1.04); p('bench', 26, -17.4, 1, .13); p('vending', 25.9, -13.4, 1, .13); p('bin', 35, -8, 0, .13);
+    // the track climbing the mountain
+    for (let i = 0; i < 9; i++) { const y = 2 + i * 1.5, z = -30 - i * 1.6; box(32.2, 35.2, y, y + .5, z - 1.6, z, 0x6b5648, 1, 'wood'); for (const x of [32.5, 34.7]) box(x, x + .15, y + .5, y + .65, z - 1.6, z, 0xaab4ba, 1, 'metal'); }
+    // south-west: taverna, gallery
+    K.house(-36, -24, 7, 17, 4.2, { c: 0x5a9ac4, fc: 0xe0cfa8, fk: 'tile', rc: WHITE, rk: 'plaster', trim: WHITE, doors: [['n', -30, 2.4], ['s', -27, 2], ['e', 14.6, 1.8]], wins: [['n', -33.8, 1.8], ['n', -26.2, 1.6], ['s', -32, 3]] }); K.sign('TAVERNA', 'n', 7, -30, 3.2, .14, WHITE, BLUE); K.awning(-35.6, -24.4, 7, -1, BLUE, 2.98);
+    box(-33.4, -28.6, .13, 1.1, 14.4, 15.1, 0x8a6240, 0, 'wood'); box(-33.5, -28.5, 1.1, 1.18, 14.3, 15.2, WHITE, 0, 'stone'); for (let i = 0; i < 4; i++) box(-33 + i * .7, -32.6 + i * .7, 1.18, 1.3, 14.5, 14.9, [0x6f8a3a, 0x3f3a4a, 0xe0503d, 0xf5cf6b][i], 1, 'none'); p('table', -34, 10, 0, .13); p('chair', -34, 10.9, 2, .13); p('table', -25.6, 10.6, 1, .13); p('chair', -26.6, 10.6, 1, .13); p('fridge', -35.3, 16.2, 1, .13); for (const x of [-34, -30]) { p('umbrella', x, 20, 0); p('chair', x, 19, 0); p('chair', x, 21, 2); }
+    K.house(-20, -9, 7, 17, 4.6, { c: WHITE, fc: 0xcfc6b8, fk: 'wood', rc: 0xe8b04a, trim: 0xd64f9a, doors: [['n', -14.5, 2.4], ['s', -12, 2], ['w', 12, 2]], wins: [['n', -18, 1.8], ['n', -11, 1.8], ['e', 12, 3]] }); K.sign('GALLERY', 'n', 7, -14.5, 3.4, .15, 0xd64f9a, WHITE);
+    for (const [x, c, d] of [[-18.4, 0xe0503d, 0xf5cf6b], [-16.4, BLUE, WHITE], [-14.4, 0x3f8f86, 0xd64f9a]]) { box(x - .75, x + .75, 1.1, 2.5, 16.62, 16.7, 0x5a3a24, 1, 'wood'); box(x - .65, x + .65, 1.2, 2.4, 16.58, 16.62, c, 1, 'none'); box(x - .3, x + .2, 1.5, 2, 16.55, 16.58, d, 1, 'none'); } box(-15.2, -13.8, .13, 1, 11.6, 13, 0xb8ad9d, 0, 'stone'); box(-14.8, -14.2, 1, 2.1, 12, 12.6, 0xd8a83e, 0, 'metal'); box(-14.65, -13.9, 2.1, 2.5, 12.1, 12.5, 0xd8a83e, 1, 'metal'); p('bench', -17.4, 13, 1, .13); p('bench', -10.4, 14.4, 3, .13);
+    // south-east: wine cellar hideout, observatory, lighthouse
+    K.house(10, 23, 7, 18, 4, { c: 0xb8a48a, k: 'stone', fc: 0x7a5c48, fk: 'dirt', rc: 0x6b7d4a, rk: 'grass', trim: 0x5a3a24, shutDoors: [['n', 13, 2], ['e', 15, 2], ['s', 18, 2]] }); K.sign('CELLAR', 'n', 7, 18.4, 2.95, .14, 0x5a3a24, 0xe8d3a4); box(10.4, 22.6, 4.76, 4.9, 7.4, 17.6, 0x6f9150, 1, 'grass');
+    for (const [a, b, c, d] of [[10.4, 14.2, 7.4, 8.2], [18.8, 22.6, 7.4, 8.2], [10.4, 14.2, 16.8, 17.6], [18.8, 22.6, 16.8, 17.6]]) { box(a, b, .13, 2.5, c, d, 0x6b4a33, 0, 'wood'); for (let x = a + .1; x < b - .5; x += .72) for (const y of [.35, 1.05, 1.75]) for (const z of [c - .04, d]) box(x, x + .55, y, y + .55, z, z + .04, 0xa8703f, 1, 'wood'); } p('barrel', 10.9, 15.6, 0, .13); p('barrel', 22.2, 15.6, 0, .13); p('candelabra', 10.8, 9.6, 1, .13);
+    K.house(27, 36, 7, 17, 4.8, { c: WHITE, fc: 0x3f4f75, fk: 'carpet', rc: 0x6e7fa8, trim: 0x3f4f75, doors: [['n', 31.5, 2.4], ['w', 14.4, 2], ['s', 34, 2]], wins: [['e', 12, 2.4], ['n', 28.6, 1.2]] }); K.sign('STARS', 'n', 7, 31.5, 3.4, .18, 0x3f4f75, 0xf5e6a0);
+    for (let i = 0; i < 7; i++) { const r = [3.6, 3.6, 3.4, 3, 2.4, 1.6, .7][i]; box(31.5 - r, 31.5 + r, 5.05 + i * .55, 5.6 + i * .55, 12 - r, 12 + r, i ? 0x8fa3cf : WHITE, 0, 'metal'); } box(31.1, 31.9, 5.8, 8.4, 8.3, 9.4, 0x26304d, 1, 'none');
+    box(30.6, 32.4, .13, .9, 14.4, 15.8, 0x3f4f75, 0, 'metal'); box(31.3, 31.7, .9, 1.6, 14.9, 15.3, 0xd8a83e, 0, 'metal'); for (let i = 0; i < 4; i++) box(31.25, 31.75, 1.5 + i * .28, 1.95 + i * .28, 15 - i * .3, 15.5 - i * .3, i === 3 ? 0xbfe3ee : 0xd8a83e, 1, 'metal'); p('globe', 28.2, 11, 0, .13); p('bookshelf', 28.5, 16.4, 2, .13); p('desk', 35.2, 9.6, 1, .13); for (let i = 0; i < 14; i++) box(27.3, 27.34, 2.7 + (i * 7 % 5) * .3, 2.78 + (i * 7 % 5) * .3, 7.8 + i * .6, 7.88 + i * .6, 0xfff4cf, 1, 'none');
+    for (let i = 0; i < 6; i++) { const r = 1.9 - i * .17; box(33.5 - r, 33.5 + r, i * 1.7, (i + 1) * 1.7, 21.6 - r, 21.6 + r, i % 2 ? BLUE : WHITE, 0, 'plaster'); } box(32.1, 34.9, 10.2, 10.4, 20.2, 23, 0x333c44, 0, 'metal'); box(32.8, 34.2, 10.4, 11.6, 20.9, 22.3, 0xfff3b0, 1, 'none'); box(32.4, 34.6, 11.6, 12, 20.5, 22.7, BLUE, 1, 'metal');
+    // viewpoints, planting, street life
+    box(20.7, 20.8, 0, 1.2, 26.6, 26.7, 0x5c6266, 0, 'metal'); box(20.45, 21.05, 1.2, 1.55, 26.3, 27, 0x5c6266, 0, 'metal'); box(20.5, 20.7, 1.25, 1.5, 26.2, 26.3, 0x20242a, 1, 'none'); box(20.8, 21, 1.25, 1.5, 26.2, 26.3, 0x20242a, 1, 'none');
+    for (const [x, z] of [[-16.6, 24.9], [-15.4, 24.9], [-16, 25.5]]) box(x - .04, x + .04, 0, 1.9, z - .04, z + .04, 0x8a6240, 0, 'wood'); box(-16.7, -15.3, .9, 1.9, 24.8, 24.86, WHITE, 1, 'none'); box(-16.6, -15.4, 1, 1.4, 24.76, 24.8, BLUE, 1, 'none'); box(-16.6, -15.4, 1.4, 1.8, 24.76, 24.8, 0xf5cf9b, 1, 'none'); p('bucket', -14.6, 24.6, 0);
+    K.planter(-11.2, -9.6, 24.6, 25.6, 0xd8c9ac, 0xd64f9a); K.planter(8, 9.4, 25, 26, 0xd8c9ac, 0xd64f9a); K.planter(28.2, 30, 24.6, 25.4, 0xd8c9ac); K.planter(-25.4, -23, -8.6, -7.6, 0xd8c9ac, 0xd64f9a); K.planter(6, 7.4, 8, 10.4, 0xd8c9ac); K.planter(5.4, 6.6, -21, -18.6, 0xd8c9ac, 0xd64f9a); K.planter(-23.4, -22.4, 8, 10.4, 0xd8c9ac);
+    for (const x of [-34, -20, -10, 10, 21, 34]) K.post(x, x % 4 ? 5.6 : -5.6, 0x2f4f6b); for (const [x, z, q] of [[-7, 25.6, 2], [6, 25.8, 2], [24.6, 25.8, 2], [-20, 25.8, 2], [-6.2, -17.4, 1], [6, -9, 1]]) p('bench', x, z, q); p('car', -12, 2.6, 1); p('car', 14, -2.6, 1); p('mailbox', 9, 5.6, 0, .12); p('bin', -7, 5.5, 0, .12); p('crate', 23.5, -23, 0); p('crate', 24.4, -23, 1); p('barrel', 12, -22.6, 0); p('hydrant', 22, 5.6, 0, .12); p('wheelbarrow', 28, -23, 0); p('rock', 16, -28.6, 0); p('rock', 7, -28, 0);
+    box(6.2, 8.8, 0, 2.6, 12, 14.4, BLUE, 0, 'wood'); box(6, 9, 2.6, 2.8, 11.8, 14.6, WHITE, 0, 'wood'); K.sign('GUARD', 'n', 12, 7.5, 1.9, .09, WHITE, BLUE);
+    K.boat(-20, 60, 6, 2.4, LOW - .1, WHITE); K.boat(26, 48, 5, 2, LOW - .1, 0xe0503d); K.boat(4, 86, 8, 3, LOW - .1, WHITE); for (let i = 0; i < 34; i++) { const x = -90 + K.r() * 180, z = 38 + K.r() * 110; box(x, x + 3 + K.r() * 4, LOW, LOW + .08, z, z + .3, 0xa9dcea, 1, 'none'); }
+    const T = K.task;
+    T('white', 'Light a candle', 'Chapel', -31, -15.4); T('white', 'Shape the dough', 'Bakery', -17, -13.4); T('white', 'Make a wish', 'Fountain square', -8, -7.6); T('white', 'Throw a pot', 'Pottery', 15.8, -13.4); T('white', 'Punch a ticket', 'Funicular', 30.4, -13.4);
+    T('white', 'Track a comet', 'Observatory', 31.5, 12.6); T('white', 'Use the binoculars', 'East lookout', 20.7, 25.2); T('white', 'Paint the horizon', 'West lookout', -16, 23.8); T('white', 'Sample the olives', 'Taverna', -31, 13.3);
+    T('red', 'Ring the storm bells', 'Chapel court', -24, -16, 'w', 'crowd'); T('red', 'Cut the cable power', 'Funicular yard', 30, -23.6, 'n', 'blackout'); T('red', 'Forge a release', 'Guard booth', 7.5, 15.8, 'n', 'jail');
+    T('purple', 'Stow the contraband', 'Lighthouse', 30, 21.6, 'e');
+    const hideout = K.hideout({ x: 16.5, z: 12.5, w: 13, d: 11 }, [['Smuggler tunnel', 'Taverna terrace', -36, 23.6, 'w', [-33.4, 23.6]], ['Cistern door', 'Fountain square', -8.5, -18.5, 'n', [-9.6, -16]], ['Clay chute', 'Pottery yard', 14, -26, 'n', [14, -23]]], 'Mix up your look');
+    return K.finish({
+      title: 'Cliffside', bounds: [-37.5, 37.5, -30, 27.4],
+      spawns: [[-34, -5], [-27, -5], [-12, -5], [-6, 0], [6, 0], [10, -5], [22, -5], [36, -5], [-22, 5], [-8, 5], [12, 5], [25, 5], [36, 5], [-22, 20], [-10, 20], [8, 20], [16, 21], [26, 21], [-24, -21], [-10, -21], [8, -22], [18, -22], [34, -23]],
+      gw: { hideout, paths: [[-31, -5], [-31, -15.4], [-31, -5], [-17, -5], [-17, -13.4], [-17, -5], [-8, -5], [-8, -7.6], [-10.6, -8], [-10.6, -14], [8, -14], [8, -5], [16, -5], [15.8, -13.4], [16, -5], [30.4, -5], [30.4, -13.4], [30.4, -5], [24, -5], [24, 5], [31.5, 5], [31.5, 12.6], [31.5, 5], [25, 5], [25, 21.8], [20.7, 25.2], [16, 21.8], [-8, 21.8], [-16, 23.8], [-22, 21.8], [-22, 5], [-31, 5], [-31, 13.3], [-31, 5], [-24, 5], [-24, -5]] },
+      theme: { bg: 0x9fd6f2, sky: [0x2674c4, 0xdff3ff, 0x7fc0dc], clouds: 1, fog: [0xcfeaf6, 90, 290], hemi: [0xffffff, 0xb7a68e, .82], sun: [0xfff1d2, .78, [16, 22, 18]], floor: 'stone', leaf: 0x6f9150 },
+    });
+  }
+  const NEW = { gwbeach, gwredux, gwwest, gwcliff, bakery, switchyard:()=>arena(0),court:()=>arena(1),gym:()=>arena(2), mall, school, depot, ship, castle,
     scrapyard: () => bin('Scrapworks', false, 8, 18), crusher: () => bin('Midnight Transfer', true, 10, 14) };
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
@@ -1068,6 +1655,6 @@
   add('ttt', ['office','house','manor','mall','school','ship','depot','castle']);
   add('dodge',['bakery']);
   add('trash', ['scrapyard','crusher']);
-  add('ph', ['school']); add('mur', ['mall', 'school']); add('gw', ['mall', 'depot', 'ship', 'castle']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship']);
-  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { bakery:'Pastry Park', switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
+  add('ph', ['school']); add('mur', ['mall', 'school']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship']);
+  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { gwbeach:'Classic Beach', gwredux:'Beach Redux', gwwest:'Classic Wild West', gwcliff:'Cliffside', bakery:'Pastry Park', switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

@@ -1,110 +1,116 @@
-// Kenney originals and edited samples. See SOUND_CREDITS.md for sources.
+// Edited CTX samples, supplied taunts and Kenney announcer lines. See SOUND_CREDITS.md for sources.
 (function () {
   'use strict';
   const LM = window.LM = window.LM || {};
   const BANK = 'audio/kenney/';
-  const TAUNT_NAMES = ['Cover me', 'Medic', 'Reloading', 'Fire in the hole', 'Get down', 'Go go go',
-    'Watch my back', 'Call for backup', 'Prepare yourself', 'Flawless victory', 'Combo breaker', 'Fight'];
+  // index.html loads this file as audio.js?bank=<hash of every clip>. Clips are requested with the same
+  // query, so a browser holding older copies downloads the new ones. node tools/local-audio.js updates it.
+  const VERSION = (/\?.+/.exec(document.currentScript?.src || '') || [''])[0];
+  // File and label. The position in this list is the number sent between players.
+  const TAUNTS = [
+    ['bird', 'Bird scream'], ['lutador', 'E lutador'], ['ayyy', 'Ayyy scream'], ['bark', 'Bark'],
+    ['rizz', 'Blush rizz'], ['explosion', 'Explosion'], ['cat', 'Cat laugh'], ['chicken', 'Chicken scream'],
+    ['pollo1', 'Don Pollo 1'], ['pollo2', 'Don Pollo 2'], ['pipe', 'Metal pipe'], ['kaiden', 'Kaiden scream'],
+    ['omg', 'Oh my god'], ['snore', 'Snore mimimi'], ['vine', 'Vine boom'],
+  ];
+  const TAUNT_NAMES = TAUNTS.map(t => t[1]);
 
   // Cue, pack, filenames, gain, pitch variation, 3D, range, cooldown, bus.
   // Voiceover Pack organizes clips by speaker. Other Kenney packs use an Audio folder.
   function clip(pack, file) {
-    if (pack === 'edits') return 'audio/edits/' + file + '.ogg';
+    if (pack === 'edits' || pack === 'ctx' || pack === 'taunts') return 'audio/' + pack + '/' + file + '.ogg';
     return BANK + pack + (pack === 'voiceover-pack' ? '/' : '/Audio/') + file + '.ogg';
   }
   const ROWS = [
-    ['shot', 'edits', 'shot', 0.84, 0.025, 1, 90, 25, 'sfx'],
-    ['smg', 'edits', 'smg1 smg2 smg3', 0.42, 0.027, 1, 80, 25, 'sfx'],
-    ['shotgun', 'edits', 'shotgun', 0.61, 0.018, 1, 90, 40, 'sfx'],
-    ['revolver', 'edits', 'revolver', 0.86, 0.018, 1, 95, 40, 'sfx'],
-    ['swap', 'rpg-audio', 'beltHandle1 beltHandle2 clothBelt', 0.78, 0.08, 1, 15, 80, 'sfx'],
-    ['hit', 'impact-sounds', 'impactPunch_medium_000 impactPunch_medium_001 impactPunch_medium_002', 0.4, 0.08, 1, 30, 30, 'sfx'],
-    ['click', 'ui-audio', 'click1 click2 click3', 0.81, 0.08, 1, 15, 30, 'sfx'],
-    ['smg_reload', 'edits', 'smg_reload', 0.51, 0.02, 1, 20, 300, 'sfx'],
-    ['pump_reload', 'edits', 'pump_reload', 0.54, 0.018, 1, 20, 300, 'sfx'],
-    ['reload', 'edits', 'reload', 0.54, 0.02, 1, 20, 300, 'sfx'],
-    ['revolver_reload', 'edits', 'revolver_reload', 0.55, 0.02, 1, 20, 300, 'sfx'],
-    ['dryfire', 'ui-audio', 'switch12 switch13 switch14', 0.77, 0.10, 1, 15, 60, 'sfx'],
-    ['beep', 'edits', 'beep', 0.51, 0, 1, 45, 60, 'sfx'],
-    ['countdown', 'edits', 'countdown', 0.61, 0, 1, 45, 40, 'sfx'],
-    ['boom', 'edits', 'boom', 0.63, 0.03, 1, 90, 150, 'sfx'],
-    ['blast', 'edits', 'blast', 0.6, 0.025, 1, 130, 200, 'sfx'],
-    ['ring', 'impact-sounds', 'impactBell_heavy_004', 0.21, 0.06, 0, 45, 500, 'ui'],
-    ['blind', 'edits', 'blind', 0.43, 0.02, 0, 45, 500, 'ui'],
-    ['bounce', 'impact-sounds', 'impactTin_medium_000 impactTin_medium_001 impactTin_medium_002', 0.60, 0.10, 1, 35, 50, 'sfx'],
-    ['pass', 'rpg-audio', 'cloth1 cloth2 cloth3', 0.71, 0.08, 1, 35, 60, 'sfx'],
-    ['swing', 'edits', 'swing1 swing2', 0.62, 0.09, 1, 22, 50, 'sfx'],
-    ['stab', 'rpg-audio', 'knifeSlice knifeSlice2', 0.55, 0.08, 1, 25, 60, 'sfx'],
-    ['heart', 'edits', 'heart', 0.33, 0.018, 0, 45, 150, 'sfx'],
-    ['pick', 'casino-audio', 'chip-lay-1 chip-lay-2 chip-lay-3', 0.56, 0.06, 1, 30, 60, 'sfx'],
-    ['install', 'ui-audio', 'switch18', 0.80, 0.06, 1, 40, 150, 'sfx'],
-    ['gate', 'rpg-audio', 'doorOpen_2', 0.87, 0.06, 1, 80, 500, 'sfx'],
-    ['sense', 'rpg-audio', 'creak2', 0.63, 0.06, 0, 45, 300, 'sfx'],
+    ['shot', 'ctx', 'shot1 shot2 shot3', 0.46, 0.025, 1, 90, 25, 'sfx'],
+    ['smg', 'ctx', 'smg1 smg2 smg3', 0.28, 0.027, 1, 80, 25, 'sfx'],
+    ['shotgun', 'ctx', 'shotgun1 shotgun2 shotgun3', 0.26, 0.018, 1, 90, 40, 'sfx'],
+    ['revolver', 'ctx', 'revolver1 revolver2', 0.35, 0.018, 1, 95, 40, 'sfx'],
+    ['swap', 'ctx', 'swap1 swap2 swap3', 0.48, 0.08, 1, 15, 80, 'sfx'],
+    ['hit', 'ctx', 'hit1 hit2 hit3', 0.24, 0.08, 1, 30, 30, 'sfx'],
+    ['click', 'ctx', 'click1', 0.54, 0.08, 1, 15, 30, 'sfx'],
+    ['smg_reload', 'ctx', 'smg_reload1', 0.3, 0.02, 1, 20, 300, 'sfx'],
+    ['shell', 'ctx', 'shell1 shell2 shell3', 0.21, 0.018, 1, 20, 120, 'sfx'],
+    ['pump', 'ctx', 'pump1', 0.21, 0.018, 1, 20, 300, 'sfx'],
+    ['reload', 'ctx', 'reload1', 0.28, 0.02, 1, 20, 300, 'sfx'],
+    ['revolver_reload', 'ctx', 'revolver_reload1', 0.17, 0.02, 1, 20, 300, 'sfx'],
+    ['dryfire', 'ctx', 'dryfire1 dryfire2 dryfire3', 0.18, 0.10, 1, 15, 60, 'sfx'],
+    ['beep', 'ctx', 'beep1', 0.13, 0, 1, 45, 60, 'sfx'],
+    ['countdown', 'ctx', 'countdown1', 0.22, 0, 1, 45, 40, 'sfx'],
+    ['boom', 'ctx', 'boom1', 0.29, 0.03, 1, 90, 150, 'sfx'],
+    ['blast', 'ctx', 'blast1', 0.31, 0.025, 1, 130, 200, 'sfx'],
+    ['ring', 'ctx', 'ring1', 0.06, 0.06, 0, 45, 500, 'ui'],
+    ['blind', 'ctx', 'blind1', 0.24, 0.02, 0, 45, 500, 'ui'],
+    ['bounce', 'ctx', 'bounce1 bounce2 bounce3', 0.24, 0.10, 1, 35, 50, 'sfx'],
+    ['pass', 'ctx', 'pass1 pass2', 0.23, 0.08, 1, 35, 60, 'sfx'],
+    ['swing', 'ctx', 'swing1 swing2 swing3', 0.26, 0.09, 1, 22, 50, 'sfx'],
+    ['stab', 'ctx', 'stab1 stab2 stab3', 0.61, 0.08, 1, 25, 60, 'sfx'],
+    ['heart', 'ctx', 'heart1', 0.22, 0.018, 0, 45, 150, 'sfx'],
+    ['pick', 'ctx', 'pick1 pick2', 0.25, 0.06, 1, 30, 60, 'sfx'],
+    ['install', 'ctx', 'install1', 0.44, 0.06, 1, 40, 150, 'sfx'],
+    ['gate', 'ctx', 'gate1', 0.87, 0.06, 1, 80, 500, 'sfx'],
+    ['sense', 'ctx', 'sense1', 0.69, 0.06, 0, 45, 300, 'sfx'],
     ['win', 'voiceover-pack', 'Female/you_win', 0.66, 0, 0, 45, 500, 'ui'],
     ['lose', 'voiceover-pack', 'Female/you_lose', 0.59, 0, 0, 45, 500, 'ui'],
     ['go', 'voiceover-pack', 'Female/go', 0.58, 0, 0, 45, 200, 'ui'],
-    ['tick', 'interface-sounds', 'tick_001 tick_002 tick_004', 0.74, 0.08, 0, 45, 40, 'ui'],
-    ['step_carpet', 'impact-sounds', 'footstep_carpet_000 footstep_carpet_001 footstep_carpet_002 footstep_carpet_003 footstep_carpet_004', 0.39, 0.05, 1, 21, 60, 'sfx'],
-    ['step_wood', 'impact-sounds', 'footstep_wood_000 footstep_wood_001 footstep_wood_002 footstep_wood_003 footstep_wood_004', 0.45, 0.10, 1, 25, 60, 'sfx'],
-    ['step_metal', 'edits', 'step_metal1 step_metal2 step_metal3 step_metal4 step_metal5', 0.39, 0.05, 1, 28, 60, 'sfx'],
-    ['step_concrete', 'impact-sounds', 'footstep_concrete_000 footstep_concrete_001 footstep_concrete_002 footstep_concrete_003 footstep_concrete_004', 0.59, 0.10, 1, 25, 60, 'sfx'],
-    ['step_grass', 'impact-sounds', 'footstep_grass_000 footstep_grass_001 footstep_grass_002 footstep_grass_003 footstep_grass_004', 0.49, 0.12, 1, 22, 60, 'sfx'],
-    ['step_tile', 'rpg-audio', 'footstep00 footstep01 footstep03 footstep05 footstep06', 0.47, 0.10, 1, 25, 60, 'sfx'],
-    ['land', 'edits', 'land1 land2 land3', 0.49, 0.05, 1, 30, 100, 'sfx'],
-    ['impact_wood', 'impact-sounds', 'impactWood_medium_000 impactWood_medium_001 impactWood_medium_002', 0.46, 0.10, 1, 35, 25, 'sfx'],
-    ['impact_metal', 'impact-sounds', 'impactMetal_light_000 impactMetal_light_001 impactMetal_light_002', 0.42, 0.10, 1, 40, 25, 'sfx'],
-    ['impact_concrete', 'edits', 'impact_concrete1 impact_concrete2 impact_concrete3', 0.39, 0.075, 1, 35, 25, 'sfx'],
-    ['impact_flesh', 'impact-sounds', 'impactPunch_heavy_000 impactPunch_heavy_001 impactPunch_heavy_002', 0.39, 0.10, 1, 30, 25, 'sfx'],
-    ['thud', 'impact-sounds', 'impactWood_heavy_000 impactWood_heavy_001 impactWood_heavy_002', 0.67, 0.08, 1, 40, 60, 'sfx'],
-    ['die', 'impact-sounds', 'impactSoft_heavy_002 impactSoft_heavy_003', 0.37, 0.08, 1, 40, 100, 'sfx'],
-    ['flatline', 'edits', 'flatline', 0.42, 0, 0, 45, 1000, 'sfx'],
-    ['ui_tick', 'interface-sounds', 'click_002 click_003 click_004', 0.5, 0.06, 0, 45, 25, 'ui'],
-    ['ui_hover', 'interface-sounds', 'click_001 click_005', 0.18, 0.06, 0, 45, 40, 'ui'],
-    ['ui_confirm', 'interface-sounds', 'toggle_004', 0.48, 0.06, 0, 45, 80, 'ui'],
-    ['ui_error', 'edits', 'ui_error', 0.32, 0, 0, 45, 150, 'ui'],
-    ['chat_pop', 'edits', 'chat_pop', 0.31, 0.02, 0, 45, 60, 'ui'],
-    ['hitmarker', 'impact-sounds', 'impactGeneric_light_000 impactGeneric_light_001 impactGeneric_light_002', 0.52, 0.08, 0, 45, 30, 'ui'],
-    ['knife_throw', 'edits', 'knife_throw', 0.62, 0.07, 1, 30, 60, 'sfx'],
-    ['knife_hit', 'impact-sounds', 'impactWood_heavy_003 impactWood_heavy_004', 0.66, 0.08, 1, 35, 40, 'sfx'],
-    ['clue', 'casino-audio', 'chips-collide-1 chips-collide-2', 0.96, 0.06, 1, 30, 150, 'sfx'],
-    ['clue_done', 'rpg-audio', 'handleCoins', 0.81, 0.06, 0, 45, 500, 'ui'],
-    ['flashlight_click', 'ui-audio', 'switch7 switch9 switch28', 0.62, 0.10, 1, 15, 60, 'sfx'],
-    ['flashlight_flicker', 'edits', 'flashlight_flicker1 flashlight_flicker2', 0.29, 0.04, 1, 20, 120, 'sfx'],
-    ['spotted', 'voiceover-pack', 'Male/war_look_out', 0.64, 0, 0, 45, 1500, 'sfx'],
-    ['shove', 'impact-sounds', 'impactSoft_medium_000 impactSoft_medium_001 impactSoft_medium_002', 0.70, 0.08, 1, 30, 80, 'sfx'],
-    ['trap_spike', 'edits', 'trap_spike', 0.59, 0.05, 1, 50, 150, 'sfx'],
-    ['trap_fire', 'edits', 'trap_fire', 0.55, 0.05, 1, 50, 300, 'sfx'],
-    ['trap_crush', 'edits', 'trap_crush', 0.63, 0.045, 1, 60, 200, 'sfx'],
-    ['trap_push', 'edits', 'trap_push', 0.58, 0.05, 1, 50, 150, 'sfx'],
-    ['smoke', 'edits', 'smoke', 0.49, 0.055, 1, 35, 200, 'sfx'],
-    ['dash', 'edits', 'dash', 0.52, 0.06, 1, 30, 100, 'sfx'],
-    ['decoy', 'edits', 'decoy', 0.49, 0.05, 1, 35, 100, 'sfx'],
-    ['disguise', 'edits', 'disguise', 0.49, 0.06, 1, 25, 200, 'sfx'],
-    ['round_start', 'voiceover-pack', 'Female/ready', 0.72, 0, 0, 45, 1000, 'ui'],
-    ['round_end', 'voiceover-pack', 'Female/time_over', 0.88, 0, 0, 45, 1000, 'ui'],
-    ['taunt0', 'voiceover-pack', 'Male/war_cover_me', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt1', 'voiceover-pack', 'Female/war_medic', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt2', 'voiceover-pack', 'Male/war_reloading', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt3', 'voiceover-pack', 'Female/war_fire_in_the_hole', 0.49, 0, 1, 45, 250, 'taunts'],
-    ['taunt4', 'voiceover-pack', 'Male/war_get_down', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt5', 'voiceover-pack', 'Female/war_go_go_go', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt6', 'voiceover-pack', 'Male/war_watch_my_back', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt7', 'voiceover-pack', 'Female/war_call_for_backup', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt8', 'voiceover-pack-fighter', 'prepare_yourself', 0.49, 0, 1, 45, 250, 'taunts'],
-    ['taunt9', 'voiceover-pack-fighter', 'flawless_victory', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt10', 'voiceover-pack-fighter', 'combo_breaker', 0.58, 0, 1, 45, 250, 'taunts'],
-    ['taunt11', 'voiceover-pack-fighter', 'fight', 0.58, 0, 1, 45, 250, 'taunts'],
+    ['tick', 'ctx', 'tick1', 0.23, 0.08, 0, 45, 40, 'ui'],
+    ['step_carpet', 'ctx', 'step_carpet1 step_carpet2 step_carpet3 step_carpet4', 0.24, 0.05, 1, 21, 60, 'sfx'],
+    ['step_wood', 'ctx', 'step_wood1 step_wood2 step_wood3 step_wood4', 0.53, 0.10, 1, 25, 60, 'sfx'],
+    ['step_metal', 'ctx', 'step_metal1 step_metal2 step_metal3 step_metal4', 0.25, 0.05, 1, 28, 60, 'sfx'],
+    ['step_concrete', 'ctx', 'step_concrete1 step_concrete2 step_concrete3 step_concrete4', 0.51, 0.10, 1, 25, 60, 'sfx'],
+    ['step_grass', 'ctx', 'step_grass1 step_grass2 step_grass3 step_grass4', 0.3, 0.12, 1, 22, 60, 'sfx'],
+    ['step_tile', 'ctx', 'step_tile1 step_tile2 step_tile3 step_tile4', 0.53, 0.10, 1, 25, 60, 'sfx'],
+    ['land', 'ctx', 'land1 land2 land3', 0.55, 0.05, 1, 30, 100, 'sfx'],
+    ['impact_wood', 'ctx', 'impact_wood1 impact_wood2 impact_wood3', 0.31, 0.10, 1, 35, 25, 'sfx'],
+    ['impact_metal', 'ctx', 'impact_metal1 impact_metal2 impact_metal3', 0.23, 0.10, 1, 40, 25, 'sfx'],
+    ['impact_concrete', 'ctx', 'impact_concrete1 impact_concrete2 impact_concrete3', 0.14, 0.075, 1, 35, 25, 'sfx'],
+    ['impact_flesh', 'ctx', 'impact_flesh1 impact_flesh2 impact_flesh3', 0.48, 0.10, 1, 30, 25, 'sfx'],
+    ['thud', 'ctx', 'thud1 thud2 thud3', 0.61, 0.08, 1, 40, 60, 'sfx'],
+    ['die', 'ctx', 'die1 die2', 0.6, 0.08, 1, 40, 100, 'sfx'],
+    ['flatline', 'ctx', 'flatline1', 0.43, 0, 0, 45, 1000, 'sfx'],
+    ['ui_tick', 'ctx', 'ui_tick1', 0.17, 0.06, 0, 45, 25, 'ui'],
+    ['ui_hover', 'ctx', 'ui_hover1', 0.06, 0.06, 0, 45, 40, 'ui'],
+    ['ui_confirm', 'ctx', 'ui_confirm1', 0.24, 0.06, 0, 45, 80, 'ui'],
+    ['ui_error', 'ctx', 'ui_error1', 0.21, 0, 0, 45, 150, 'ui'],
+    ['chat_pop', 'ctx', 'chat_pop1', 0.08, 0.02, 0, 45, 60, 'ui'],
+    ['hitmarker', 'ctx', 'hitmarker1 hitmarker2 hitmarker3', 0.15, 0.08, 0, 45, 30, 'ui'],
+    ['knife_throw', 'ctx', 'knife_throw1', 0.12, 0.07, 1, 30, 60, 'sfx'],
+    ['knife_hit', 'ctx', 'knife_hit1', 0.32, 0.08, 1, 35, 40, 'sfx'],
+    ['clue', 'ctx', 'clue1 clue2', 0.71, 0.06, 1, 30, 150, 'sfx'],
+    ['clue_done', 'ctx', 'clue_done1', 0.45, 0.06, 0, 45, 500, 'ui'],
+    ['flashlight_click', 'ctx', 'flashlight_click1 flashlight_click2', 0.37, 0.10, 1, 15, 60, 'sfx'],
+    ['flashlight_flicker', 'ctx', 'flashlight_flicker1 flashlight_flicker2', 0.1, 0.04, 1, 20, 120, 'sfx'],
+    ['spotted', 'ctx', 'spotted1', 0.44, 0, 0, 45, 1500, 'sfx'],
+    ['seen', 'ctx', 'seen1', 0.5, 0, 0, 45, 1500, 'sfx'],
+    ['gen_start', 'ctx', 'gen_start1', 0.46, 0.04, 1, 32, 1200, 'sfx'],
+    ['gen_fault', 'ctx', 'gen_fault1 gen_fault2', 0.6, 0.05, 1, 45, 300, 'sfx'],
+    ['gen_catch', 'ctx', 'gen_catch1', 0.62, 0, 1, 45, 1000, 'sfx'],
+    ['gen_whir', 'ctx', 'gen_whir1', 0.4, 0, 1, 28, 0, 'sfx'],   // loops, see machines()
+    ['gen_run', 'ctx', 'gen_run1', 0.5, 0, 1, 32, 0, 'sfx'],
+    ['shove', 'ctx', 'shove1', 0.32, 0.08, 1, 30, 80, 'sfx'],
+    ['trap_spike', 'ctx', 'trap_spike1', 0.39, 0.05, 1, 50, 150, 'sfx'],
+    ['trap_fire', 'ctx', 'trap_fire1 trap_fire2 trap_fire3', 0.36, 0.05, 1, 50, 300, 'sfx'],
+    ['trap_crush', 'ctx', 'trap_crush1', 0.28, 0.045, 1, 60, 200, 'sfx'],
+    ['trap_push', 'ctx', 'trap_push1', 0.33, 0.05, 1, 50, 150, 'sfx'],
+    ['smoke', 'ctx', 'smoke1', 0.76, 0.055, 1, 35, 200, 'sfx'],
+    ['dash', 'ctx', 'dash1', 0.24, 0.06, 1, 30, 100, 'sfx'],
+    ['decoy', 'ctx', 'decoy1', 0.3, 0.05, 1, 35, 100, 'sfx'],
+    ['disguise', 'ctx', 'disguise1', 0.27, 0.06, 1, 25, 200, 'sfx'],
+    ['round_start', 'ctx', 'round_start1', 0.43, 0, 0, 45, 1000, 'ui'],
+    ['round_end', 'ctx', 'round_end1', 0.9, 0, 0, 45, 1000, 'ui'],
   ];
+  TAUNTS.forEach((t, i) => ROWS.push(['taunt' + i, 'taunts', t[0], .5, 0, 1, 160, 250, 'taunts']));
   const MANIFEST = ROWS.map(([id,pack,names,gain,jitter,spatial,maxDistance,cooldownMs,bus]) => ({
     id, files: names.split(' ').map(n => clip(pack,n)),
-    volume: [gain*.9,gain], pitch: [1-jitter,1+jitter],
+    volume: [bus === 'taunts' ? gain : gain*.9,gain], pitch: [1-jitter,1+jitter],
     spatial: !!spatial, maxDistance, cooldownMs, bus,
   }));
   const M = {};
   MANIFEST.forEach(e => { M[e.id] = e; Object.defineProperties(e, { bufs: { value: [], writable: true }, last: { value: -1, writable: true } }); });
 
   const BUSES = ['master', 'sfx', 'ui', 'ambience', 'taunts'];
-  const VOL = { master: .85, sfx: 1, ui: .8, ambience: .8, taunts: .9 };
+  const defaults = { master: .85, sfx: 1, ui: .8, ambience: .8, taunts: .9 };
+  const VOL = {...defaults};
   try { const v = JSON.parse(localStorage.getItem('lm-vol') || '{}'); for (const k of BUSES) if (typeof v[k] === 'number') VOL[k] = clamp(v[k], 0, 1); } catch (e) { }
   let muted = false;
   try { muted = localStorage.getItem('lm-mute') === '1'; } catch (e) { }
@@ -132,7 +138,12 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { ctx = new AC(); } catch (e) { ctx = null; return; }
-    try { build(); } catch (e) { try { ctx.close(); } catch (e2) { } ctx = null; return; }
+    try { build(); } catch (e) {
+      console.warn('Audio effects unavailable, using direct output.',e);
+      master = gainNode(muted ? 0 : VOL.master,ctx.destination);
+      revIn = null;
+      for (const k of BUSES) if(k!=='master') bus[k]=gainNode(VOL[k],master);
+    }
     unlock();
     load();
   }
@@ -164,7 +175,7 @@
     bus.ui = gainNode(VOL.ui, master);
     bus.ambience = gainNode(VOL.ambience, master);
     bus.taunts = gainNode(VOL.taunts, master);
-    bus.taunts.connect(gainNode(.5, revIn));
+    bus.taunts.connect(gainNode(.15, revIn)); // mostly dry, so the direction stays clear
     setRoom(roomKind, true);
   }
 
@@ -207,7 +218,27 @@
   }
 
   // ---------------- sample loading ----------------
+  // Browsers restrict fetch() between file: URLs. Load a classic script
+  // once, then give each decoder its own detachable buffer.
+  let localBank;
+  function localSample(url) {
+    if (!localBank) localBank = new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='audio/local-bank.js';
+      script.onload=()=>resolve(LM.localAudio);
+      script.onerror=()=>reject(new Error('Cannot load '+script.src));
+      document.head.appendChild(script);
+    });
+    return localBank.then(bank=>{
+      if (!bank?.[url]) throw new Error('Missing local clip '+url);
+      const bytes=atob(bank[url]), out=new Uint8Array(bytes.length);
+      for(let i=0;i<bytes.length;i++) out[i]=bytes.charCodeAt(i);
+      return out.buffer;
+    });
+  }
   function fetchAB(url) {
+    if (location.protocol==='file:') return localSample(url);
+    url += VERSION;
     if (window.fetch) return fetch(url).then(r => { if (!r.ok) throw new Error(r.status + ' ' + url); return r.arrayBuffer(); });
     return new Promise((res, rej) => {
       const x = new XMLHttpRequest(); x.open('GET', url); x.responseType = 'arraybuffer';
@@ -229,7 +260,11 @@
       samples.set(file, fetchAB(file).then(ab => decode(ab,decoder)).then(buffer => {
         e.bufs[i] = buffer;
         stats.loaded++;
-      }, () => { stats.failed.push(file); }));
+      }, error => {
+        if (!stats.failed.length) console.warn('Could not load game audio:',file,error);
+        stats.failed.push(file);
+        samples.delete(file);
+      }));
     }
     return samples.get(file);
   }
@@ -282,6 +317,12 @@
     resume();
     return now() - resumeAsked < 1500;
   }
+  // Taunts give a hiding place away, so they carry further and walls muffle them less than other sounds.
+  const FIELD = { ref: 2, rolloff: 1.2, wall: .54, wallHz: 1450, minHz: 0, losRange: 55 };
+  const TAUNT_FIELD = { ref: 8, rolloff: .7, wall: .8, wallHz: 4500, minHz: 6000, losRange: 160 };
+  const fieldOf = e => e.bus === 'taunts' ? TAUNT_FIELD : FIELD;
+  function occluded(e, pos, d) { return d > 3 && d < fieldOf(e).losRange && !!LM.E?.world() && !LM.E.los([L.x,L.y,L.z],pos); }
+  function toneHz(e, d, blocked) { const f = fieldOf(e); return blocked ? f.wallHz : Math.max(f.minHz, cutoff(d, e.maxDistance)); }
   function cutoff(d, maxD) { return 18000 * Math.pow(1500 / 18000, clamp(d / maxD, 0, 1)); }
   function dist(x, y, z) { const dx = x - L.x, dy = y - L.y, dz = z - L.z; return Math.sqrt(dx * dx + dy * dy + dz * dz); }
   function setPos(pn, x, y, z) {
@@ -290,7 +331,7 @@
   function reap(t) { for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end < t) voices.splice(i, 1); }
   function steal(t) {   // drop the voice with least remaining loudness (quiet and/or nearly finished)
     let best = -1, bs = 1e9;
-    voices.forEach((v, i) => { const s = v.v * Math.max(0, 1 - (t - v.t0) / (v.end - v.t0)); if (s < bs) { bs = s; best = i; } });
+    voices.forEach((v, i) => { const s = v.v * Math.max(0, 1 - (t - v.t0) / (v.end - v.t0)) + (v.e.bus === 'taunts' ? 10 : 0); if (s < bs) { bs = s; best = i; } });
     if (best < 0) return;
     const v = voices.splice(best, 1)[0];
     try { v.g.gain.setTargetAtTime(0, t, .01); v.src.stop(t + .06); } catch (e) { }
@@ -317,14 +358,14 @@
     const src = ctx.createBufferSource(); src.buffer = buf;
     const rate = rnd(e.pitch[0], e.pitch[1]);
     src.playbackRate.value = rate;
-    const blocked = opt.pos && opt.d > 3 && opt.d < 55 && LM.E?.world() && !LM.E.los([L.x,L.y,L.z],opt.pos);
-    const v = vol * (blocked ? .54 : 1) * rnd(e.volume[0], e.volume[1]), g = gainNode(v, null);
+    const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || 0;
+    const open = vol * rnd(e.volume[0], e.volume[1]), v = open * (blocked ? field.wall : 1), g = gainNode(v, null);
     src.connect(g);
-    const out = bus[e.bus] || bus.sfx, rec = { src, g, v, t0: t, end: t + buf.duration / rate + .05, e };
+    const out = bus[e.bus] || bus.sfx, rec = { src, g, v, open, t0: t, end: t + (buf.duration - offset) / rate + .05, e };
     if (opt.pos) {
       const lpf = ctx.createBiquadFilter(), pn = ctx.createPanner();
-      lpf.type = 'lowpass'; lpf.frequency.value = blocked ? 1450 : cutoff(opt.d, e.maxDistance); lpf.Q.value = .5;
-      pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = 2; pn.rolloffFactor = 1.2; pn.maxDistance = e.maxDistance;
+      lpf.type = 'lowpass'; lpf.frequency.value = toneHz(e, opt.d, blocked); lpf.Q.value = .5;
+      pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = field.ref; pn.rolloffFactor = field.rolloff; pn.maxDistance = e.maxDistance;
       setPos(pn, opt.pos[0], opt.pos[1], opt.pos[2]);
       g.connect(lpf); lpf.connect(pn); pn.connect(out);
       rec.blocked = blocked; rec.pn = pn; rec.lpf = lpf; rec.pos = opt.pos;
@@ -333,7 +374,7 @@
       g.connect(sp); sp.connect(out);
     } else g.connect(out);
     src.onended = () => { const i = voices.indexOf(rec); if (i >= 0) voices.splice(i, 1); try { g.disconnect(); } catch (er) { } };
-    src.start(t);
+    src.start(t, offset);
     stats.plays[e.id] = (stats.plays[e.id] || 0) + 1;
     voices.push(rec);
     return rec;
@@ -362,6 +403,120 @@
     if (!(d <= e.maxDistance) || limited(e, key)) return;
     try { voice(e, vol, { pos: [x, y, z], d }); } catch (er) { }
   }
+  // ---------------- taunts: one per player, heard from wherever that player is now ----------------
+  const taunting = new Map();
+  // pos is null for your own taunt, which plays without a direction
+  function taunt(i, key, pos) {
+    stopTaunt(key);
+    const e = M['taunt' + i];
+    if (!e || !canPlay()) return;
+    const item = { own: !pos, pos, rec: null, check: 0 }, asked = now();
+    taunting.set(key, item);
+    const begin = () => {
+      if (taunting.get(key) !== item) return;
+      // a clip that was still loading joins part way through, in step with everyone else
+      const buf = e.bufs[0], offset = (now() - asked) / 1000;
+      if (!buf || offset >= buf.duration || !canPlay()) { taunting.delete(key); return; }
+      const p = item.pos;
+      item.rec = voice(e, item.own ? .8 : 1, item.own ? { offset } : { offset, pos: p.slice(), d: dist(p[0], p[1], p[2]) });
+    };
+    if (e.bufs[0]) begin(); else fetchSample(e, 0).then(begin);
+  }
+  function stopTaunt(key) {
+    const item = taunting.get(key);
+    taunting.delete(key);
+    if (item?.rec) try { item.rec.g.gain.setTargetAtTime(0, ctx.currentTime, .02); item.rec.src.stop(ctx.currentTime + .12); } catch (e) { }
+  }
+  // Called every frame. where(key) gives a player's position, or null once they can no longer taunt.
+  function followTaunts(where) {
+    for (const [key, item] of taunting) {
+      const p = where(key), rec = item.rec;
+      if (!p) { stopTaunt(key); continue; }
+      item.pos = p;
+      if (!rec) continue;
+      if (ctx.currentTime > rec.end) { taunting.delete(key); continue; }
+      if (item.own) continue;
+      rec.pos = p; setPos(rec.pn, p[0], p[1], p[2]);
+      if (now() < item.check) continue;
+      item.check = now() + 250;
+      const d = dist(p[0], p[1], p[2]);
+      rec.blocked = occluded(rec.e, p, d);
+      rec.v = rec.open * (rec.blocked ? TAUNT_FIELD.wall : 1);
+      rec.g.gain.setTargetAtTime(rec.v, ctx.currentTime, .05);
+      rec.lpf.frequency.value = toneHz(rec.e, d, rec.blocked);
+    }
+  }
+  // ---------------- machines: loops that follow the game state ----------------
+  // Call every frame with everything that should be sounding now: [{ key, name, pos, rate }]. Loops start,
+  // change speed and wind down to match, so a late join or a lost event cannot leave one stuck or doubled.
+  // They live outside `voices`: a gunfight never steals one, and only the nearest few play.
+  const LOOP_PAD = .1; // the clips repeat this much of their cycle at both ends
+  const machineLoops = new Map();
+  let machineCheck = 0, machineSig = '';
+  function glide(m, param, v, t, k) { // skip changes too small to hear
+    const last = m.sent.get(param);
+    if (last !== undefined && Math.abs(v - last) <= .01 * Math.abs(last)) return;
+    m.sent.set(param, v); param.setTargetAtTime(v, t, k);
+  }
+  function dropLoop(id) {
+    const m = machineLoops.get(id);
+    machineLoops.delete(id);
+    if (m) try { m.src.onended = null; m.src.stop(); m.src.disconnect(); m.g.disconnect(); m.lpf.disconnect(); m.pn.disconnect(); } catch (e) { }
+  }
+  function silenceMachines() { for (const id of [...machineLoops.keys()]) dropLoop(id); }
+  function startLoop(id, want, handover) {
+    const e = M[want.name], buf = e.bufs[0], t = ctx.currentTime;
+    if (!buf) { if (!stats.failed.includes(e.files[0])) fetchSample(e, 0); return; }
+    const src = ctx.createBufferSource(), g = gainNode(0, null), lpf = ctx.createBiquadFilter(), pn = ctx.createPanner();
+    src.buffer = buf; src.loop = true; src.loopStart = LOOP_PAD; src.loopEnd = buf.duration - LOOP_PAD;
+    src.playbackRate.value = want.rate || 1;
+    lpf.type = 'lowpass'; lpf.Q.value = .5; lpf.frequency.value = toneHz(e, want.d, false);
+    pn.panningModel = LM.E?.mobile ? 'equalpower' : 'HRTF'; // HRTF for several endless voices is heavy on phones
+    pn.distanceModel = 'inverse'; pn.refDistance = FIELD.ref; pn.rolloffFactor = FIELD.rolloff; pn.maxDistance = e.maxDistance;
+    setPos(pn, ...want.pos);
+    src.connect(g); g.connect(lpf); lpf.connect(pn); pn.connect(bus[e.bus]);
+    src.start(t, LOOP_PAD);
+    // A finished repair hands over to the running loop while gen_catch plays. Anything else just fades in.
+    machineLoops.set(id, { e, src, g, lpf, pn, sent: new Map(), from: handover ? t + 1.1 : t, soft: handover ? .6 : .2, blocked: false, look: 0, quiet: 0 });
+    stats.plays[e.id] = (stats.plays[e.id] || 0) + 1;
+  }
+  function machines(list) {
+    if (!ctx) return;
+    try { syncMachines(list); } catch (e) { silenceMachines(); }
+  }
+  function syncMachines(list) {
+    if (muted || ctx.state !== 'running') { if (machineLoops.size) silenceMachines(); return; }
+    const sig = list.map(w => w.key + w.name).join(), at = now();
+    if (sig === machineSig && at < machineCheck) return;
+    machineSig = sig; machineCheck = at + 100;
+    const t = ctx.currentTime, wanted = new Map();
+    const near = list.filter(w => M[w.name]).map(w => ({ ...w, id: w.key + '|' + w.name, d: dist(...w.pos) })).filter(w => w.d < M[w.name].maxDistance);
+    // a loop that is already playing keeps its place unless another is clearly closer
+    const rank = w => w.d * (machineLoops.get(w.id)?.quiet === 0 ? .85 : 1);
+    near.sort((a, b) => rank(a) - rank(b)).slice(0, LM.E?.mobile ? 2 : 4).forEach(w => wanted.set(w.id, w));
+    for (const [id, m] of machineLoops) {
+      if (wanted.has(id)) continue;
+      if (!m.quiet) { // wind down, then let go
+        m.quiet = t + 1;
+        glide(m, m.g.gain, 0, t, .16);
+        if (m.e.id === 'gen_whir') glide(m, m.src.playbackRate, .4, t, .3);
+      } else if (t >= m.quiet) dropLoop(id);
+    }
+    for (const [id, w] of wanted) {
+      if (!machineLoops.has(id)) startLoop(id, w, w.name === 'gen_run' && machineLoops.has(w.key + '|gen_whir'));
+      const m = machineLoops.get(id);
+      if (!m) continue;
+      m.quiet = 0;
+      if (t >= m.look) { m.look = t + .35; m.blocked = occluded(m.e, w.pos, w.d); }
+      const edge = clamp((m.e.maxDistance - w.d) / (m.e.maxDistance * .3), 0, 1); // silent by the time it is cut
+      if (t >= m.from) glide(m, m.g.gain, m.e.volume[1] * edge * (m.blocked ? FIELD.wall : 1), t, m.soft);
+      glide(m, m.src.playbackRate, w.rate || 1, t, .25);
+      glide(m, m.lpf.frequency, toneHz(m.e, w.d, m.blocked), t, .1);
+    }
+  }
+  // A hidden tab stops drawing frames, so nothing would be left to wind the loops down.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) silenceMachines(); });
+
   function listener(x, y, z, yaw, pitch) {
     L.x = +x || 0; L.y = +y || 0; L.z = +z || 0; L.yaw = +yaw || 0; L.pitch = +pitch || 0;
     if (!ctx) return;
@@ -374,7 +529,7 @@
         l.upX.value = u[0]; l.upY.value = u[1]; l.upZ.value = u[2];
       } else { l.setPosition(L.x, L.y, L.z); l.setOrientation(f[0], f[1], f[2], u[0], u[1], u[2]); }
     } catch (e) { }
-    for (const v of voices) if (v.lpf && !v.blocked) v.lpf.frequency.value = cutoff(dist(v.pos[0], v.pos[1], v.pos[2]), v.e.maxDistance);
+    for (const v of voices) if (v.lpf && !v.blocked) v.lpf.frequency.value = toneHz(v.e, dist(v.pos[0], v.pos[1], v.pos[2]), false);
   }
 
   // Environmental sounds use natural pauses between individual clips.
@@ -388,9 +543,9 @@
     garden: ['edits','garden',0.089,12,23],
     wharf: ['rpg-audio','creak1',.13,11,23],
     street: ['rpg-audio','doorClose_4',.048,15,31],
-    pines: ['rpg-audio','creak3',.14,12,27],
-    draft: ['edits','draft',0.092,5,12],
-    boiler: ['edits','boiler',0.068,6,13],
+    pines: ['ctx','amb_pines',.18,12,27],
+    draft: ['ctx','amb_draft',.18,5,12],
+    boiler: ['ctx','amb_boiler',.15,6,13],
   };
   const beds = new Map();
   let activeBed;
@@ -453,6 +608,12 @@
     if (node && !(b === 'master' && muted)) node.gain.setTargetAtTime(VOL[b], ctx.currentTime, .02);
   }
   function getVol(b) { return VOL[b]; }
+  function resetSound() {
+    init();
+    for (const k of BUSES) setVol(k,defaults[k]);
+    setMuted(false);
+    play('go');
+  }
 
   // ---------------- hidden soundboard (#soundboard) ----------------
   let sb = null, sbTimer = 0, orbitA = 0;
@@ -543,15 +704,11 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', checkHash); else checkHash();
 
   LM.sfx = {
-    mono(on) {
-      if (!master || master.channelCountMode===(on?'explicit':'max')) return;
-      master.channelCount=on?1:2;
-      master.channelCountMode=on?'explicit':'max';
-    },
-    init, play, at, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol,
+    init, play, at, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests
     manifest: MANIFEST, rooms: Object.keys(ROOMS),
-    status: () => ({ state: ctx ? ctx.state : 'none', loaded: stats.loaded, total: stats.total, failed: stats.failed.slice(), plays: {...stats.plays}, late: stats.late, voices: voices.length, room: roomKind }),
+    bedFiles: Object.values(environments).map(([pack,file])=>clip(pack,file)),
+    status: () => ({ state: ctx ? ctx.state : 'none', loaded: stats.loaded, total: stats.total, failed: stats.failed.slice(), plays: {...stats.plays}, late: stats.late, voices: voices.length, machines: [...machineLoops].filter(([, m]) => !m.quiet).map(([id]) => id), room: roomKind }),
   };
 })();

@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 27 maps, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) cover the Kenney and SoundBible samples. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has nine games and 36 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
 
 The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -9,7 +9,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 - **On claude.ai:** it opens as a page and multiplayer works through the page's built-in `room` feature.
 - **Self-hosted:** install Node.js 16+, then run `node server.js` in this folder and open http://localhost:8080. Setup for friends, ports and proxies is in `README.txt`.
 - **Any static web server with no `server.js`:** it falls back to test mode. Bots work, and tabs in the same browser can join each other through a BroadcastChannel.
-- **Opening `index.html` as a file (`file://`):** don't. Sounds won't load.
+- **Opening `index.html` as a file (`file://`):** works for practice. Sounds come from `audio/local-bank.js`, because browsers block `fetch` on `file:` pages.
 - **Internet:** three.js r128 loads from cdnjs. Fonts (Barlow, Barlow Condensed, JetBrains Mono) load from Google Fonts.
 
 ## Files
@@ -18,16 +18,21 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | --- | --- |
 | `index.html` | Markup and all CSS. Screen-printed menu and HUD. The home screen orbits a random daytime or sunset map with the camera offset to fit the menu. Loads the scripts in order: maps, maps2, audio, net, core, effects, modes, ui. |
 | `src/maps.js` | Map kit (`LM.MAPKIT`: building, furnish, stairs, slab and so on), props (`LM.PROPS`), the first 16 maps, and which maps each mode uses (`LM.MAP_MODES`). |
-| `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park and two Trash Compactor arenas. |
+| `src/maps2.js` | Mall, school, depot, ship, castle, Pastry Park, two Trash Compactor arenas, three Bomb Tag courses and four Guess Who towns. |
+| `src/maps3.js` | Prop Hunt maps: Frostpeak Lodge, Halloway Museum, Route 9 Stopover and Tinkerwick Toyworks. |
+| `src/prophunt.js` | Prop Hunt layouts. `LM.PH.layout(def, seed)` moves a map's props each round and keeps doorways, stairs and spawns clear. Only seeded, plain arithmetic belongs here, since every page must build the same result. |
 | `src/effects.js` | Pooled particles, flashes, blood spray, surface decals, trap fire and smoke. Test decal placement and torch alignment with `node tests/effects.js /absolute/path/to/three.min.js` using Three.js r128. |
 | `src/ragdoll.js` | Local joint simulation for player and NPC deaths. Search and disguise coordinates remain host-controlled. Test with `node tests/ragdoll.js /absolute/path/to/three.min.js` using Three.js r128. |
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
 | `src/core.js` | Engine, exported as `LM.E`: the world, colliders, movement, characters and animation, weapons, effects. |
 | `src/modes.js` | Host-run game rules for all nine modes, exported as `LM.H`. |
+| `src/guesswho.js` | Guess Who rules, bots, villagers and shared helpers, exported as `LM.GW`. Timers are stored as the `hs.rem` value at which they expire. Test with `node tests/guesswho.js`. |
+| `src/guesswho-ui.js` | Guess Who client, created by `ui.js` with `LM.GW.client(kit)`: crowd, job outlines, sabotage effects, ghosts, revolver, gamepad and HUD panel. |
 | `src/ui.js` | The client: input, camera, HUD, menus, chat, event handling and the main loop. |
-| `audio/kenney/` | Original CC0 clips with pack licenses. |
-| `audio/edits/` | Edited Ogg Vorbis effects and ambience. |
+| `audio/ctx/`, `audio/taunts/` | Effects, ambience and taunts in use. |
+| `audio/kenney/` | Original CC0 clips with pack licenses. Only the Go, You win and You lose lines and two ambience clips are used. |
+| `audio/edits/` | Earlier edited effects. Only the garden ambience is used. |
 | `server.js` | Self-hosting server: static files plus a WebSocket at `/ws`. Needs no packages. |
 | `ENGINE_NOTES.md` | Rules for map geometry: flicker (z-fighting), stairs, floors, headroom. Read it before editing maps. |
 
@@ -51,19 +56,21 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 
 | Mode | Key | Main rules |
 | --- | --- | --- |
-| Prop Hunt | `ph` | Mono sound during play. Rotation uses Ravenhill Manor and Pinecrest School. 30 s blind time. Prop HP scales with size. Rotation lock. Taunts on F, plus auto taunts. 12 taunts with a 4 s cooldown checked by the host. The host refuses a prop swap within 2 s. Hunters have Rifle, SMG and Shotgun. Shooting furniture costs the hunter 6, 5 or 10 HP, capped at a 20 burst plus 20 per second. |
-| Bomb Tag | `bomb` | The holder is about 15% faster. Beeps and glow speed up as the fuse runs down. Passing has a short pass-back immunity and shoves the receiver about 4 m. Hold to charge for up to 0.65 seconds. The dotted arc follows your aim. Hold Recall or R for 0.85 seconds to retrieve a miss. Switchyard, Sunken Court and Skyline Gym are 30 m square. The fuse stays at 20 seconds by default. Hosts can choose 15 or 30 seconds. The blast kills everyone within 4.5 m. |
-| Slasher | `slash` | Repair two to four generators to open both gates. Explore to find amber lamps and exit lanes. Every map has an elevated generator. Each needs 12 points shared across survivors. Press E or tap Repair to start, then time each input in green for three points or gold for four. Focus doubles the gain. Misses and timeouts cause a noisy short circuit and cost one point. Walking away keeps progress. One hit injures, the next incapacitates. A teammate has 35 seconds to make a four-second rescue. Each survivor can be rescued once. The flashlight battery drains in 90 s and flickers below 25%. The heartbeat and the `#terror` edge glow point toward the killer. A "spotted" sting plays when the killer sees you. Stamina is for survivors only. Q or the named touch button activates a random power. Survivors draw Burst, Focus or Mend. The killer draws Rush, Sense or Shroud. |
-| Murder | `mur` | Code names and colours. No kill feed. One bystander has a single-shot revolver with a 3 s reload. The clue cap is four plus the living player count, up to 14. Every 4 to 10 seconds a missing clue returns, favoring floors with fewer clues. Seven give an unarmed bystander a revolver. Armed players and the murderer get a point instead. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The murderer starts with the knife hidden. Press R or tap Draw or Hide to toggle it. A thrown knife must be retrieved. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
-| Deathrun | `dr` | Molten Run, Sky Run, Neon Relay and Breakwater. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death works from a raised corridor with a window over each trap. Each trap works once per round. The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. Duels end after 90 s. |
+| Prop Hunt | `ph` | Rotation uses Ravenhill Manor, Pinecrest School, Frostpeak Lodge, Halloway Museum, Route 9 Stopover and Tinkerwick Toyworks. The host publishes a layout seed (`hs.ps`) each round. Every shot into a real prop costs the hunter health. 30 s blind time. Prop HP scales with size. Rotation lock. G or the Taunt button opens a wheel with all 15 taunts. F plays a random one. Auto taunts continue. Taunts run with a 4 s cooldown checked by the host. The host refuses a prop swap within 2 s. Hunters have Rifle, SMG and Shotgun. A rifle shot, SMG shot or shotgun blast costs 6, 5 or 10 HP, capped at a 20 burst plus 20 per second. |
+| Bomb Tag | `bomb` | The holder is about 15% faster. Beeps and glow speed up as the fuse runs down. Passing has a short pass-back immunity and shoves the receiver about 4 m. Hold to charge for up to 0.65 seconds. `H.assistThrow` bends a throw toward the player nearest the crosshair and leads their run; the dotted arc turns green when locked. A steep lob is left alone. Hits are swept against moving players and walls block them. Right click or Recall brings a thrown bomb back at once. V or the 3rd button switches to a shoulder camera (saved as `lm-third`). Switchyard, Sunken Court and Skyline Gym are 36 m square, built by `arena` in `maps2.js`: a ground lane, an open middle and a ring of roofs one hop apart. `tests/deathrun.js` checks every entry in `hops`. The fuse stays at 20 seconds by default. Hosts can choose 15 or 30 seconds. The blast kills everyone within 4.5 m. |
+| Slasher | `slash` | Two to four generators power the exits, and two spares are always on the map. Each needs 60 points: one a second per survivor on it, plus two for a green skill check or four for gold. Checks come every 1.4 to 3.4 seconds and the needle takes 1.35 seconds. A miss or timeout costs five points, stops the repair and throws sparks and black smoke. Fixed generators keep running and give off light grey exhaust. Focus doubles the gain. Powered gates stay shut until a survivor spends 12 seconds opening one; progress is kept. Survivors then see both gates through walls. The killer always sees every generator with its charge. Space or E vaults windows (0.5 s, killer 1.65 s) and drops pallets. A pallet that lands on the killer stuns for 2.6 seconds, blocks strikes and takes 2.4 seconds to break. A lit torch held on the killer's face for 1.1 seconds within 11 m blinds them for 3 seconds, costs a quarter of the battery and gives 9 seconds of immunity from the moment it lands. The battery lasts 60 s and flickers below 25%. One hit injures, the next incapacitates. A teammate has 35 seconds to make a four-second rescue, once per survivor. The heartbeat and the `#terror` edge glow point toward the killer. Stamina is for survivors only. Q or the named touch button activates a random power. Survivors draw Burst, Focus or Mend. The killer draws Rush, Shroud or Surge, which drains 20% from every machine being worked on, interrupts the crew and marks them and anyone within 14 m for 5 seconds. Maps list openings in `vaults` and `pallets`, built by `chaseCover` in `maps.js`. Every generator site needs two walkable ways out, so give `cabin` two door letters; the map check in `tests/slasher.js` blocks each doorway and stair in turn. `node tests/slasher.js camp` checks one map; `rules` checks the rules. |
+| Murder | `mur` | Code names and colours. Everyone is the murderer once before anyone repeats, across matches, lobbies, mode changes and host changes (`hs.killers`). No kill feed. One bystander has a single-shot revolver with a 3 s reload. The clue cap is four plus the living player count, up to 14. Every 4 to 10 seconds a missing clue returns, favoring floors with fewer clues. Seven give an unarmed bystander a revolver. Armed players and the murderer get a point instead. Shooting an innocent drops the gun and the shooter is blinded and slowed; they don't die. The murderer starts with the knife hidden. Press R or tap Draw or Hide to toggle it. A thrown knife must be retrieved. Footprints are visible only to the murderer. The murderer leaves a blood trail after a kill and can disguise as a body (E). |
+| Deathrun | `dr` | Nine courses. Air strafing and bunny hops, with gain capped at 1.9× run speed. Death starts at the first button and moves at twice the runner speed (`H.DR_SPEED`), so button to button takes half as long as trap to trap. Each trap works once per round. Runners send the trap age they see with their position, and the host judges hits with it (at most 0.5 s behind). The first runner to reach the end room picks Freerun, Knife, Pistol or Brawl. The arena is mirrored on both axes. Its pistol is the Murder revolver: one shot, one hit, 3 s reload. Duels end after 90 s. |
 | Trouble in Terrorist Town | `ttt` | Minimum 3 players. Preparation lasts 15 seconds. One rifle spawns per three players, rounded down with a minimum of one. Pick up rifles and inspect bodies with E. A detective joins at 4 players. F cycles equipment and Q buys it. Friendly damage costs karma next round. A clean round recovers 75 karma. |
-| Dodgeball | `dodge` | Red and Blue throw pies across the stripe at Pastry Park. F or Catch opens a 0.32 second window to eliminate the thrower. Each elimination and team win earns one point. Most players standing wins at timeout. |
+| Dodgeball | `dodge` | Red and Blue throw pies across the stripe at Pastry Park. Everyone starts empty-handed (`pl.pie`). E or Take pie picks up one pie at a table on your own side, and click or Throw uses it. There is no catching and no refill, so every throw needs another trip. Tables are `pieTables` in the map (`[x, z, w, d, team]`), drawn by `pieStall` in `core.js`. The host and the prompt share the `H.pieTable` reach check. Bots walk to a table and use the same `take` action. Test with `node tests/dodgeball.js`. Each elimination and team win earns one point. Most players standing wins at timeout. |
 | Trash Compactor | `trash` | Minimum 2 players. The Trashman rotates each round. Rounds default to 60 seconds with 45 and 90 second options. Aim down into the bin, use F or scroll to select junk and click to launch. Victims win on timeout or once all stock and active projectiles are gone. |
-| Guess Who | `gw` | Townsfolk and hiders visit four jobs. Stand at each for 3 seconds. Regular jobs remove 8 seconds and report the location after 10 seconds. The alarm removes 20 seconds and reports immediately. Hiders have 55 seconds between jobs before their position is reported every 20 seconds. Players sit with X. Hitting a townsperson costs the seeker 10 HP and stuns them for 1.5 s. Hider abilities on keys 1–4: Speed, Smoke, Disguise, Decoy. Stamina is for hiders only. |
+| Guess Who | `gw` | Hunter chance increases after each Hider round. Hiders get an eight-second head start and four minutes to score points in Refreshed or turn in assignments in Deposit. Each mistake blinds the Hunter for ten seconds until the third gets them fired. White task reports arrive after six seconds, sabotage after two. The rules and client are in `src/guesswho.js` and `src/guesswho-ui.js`. |
 
 The host selects the first map or leaves it random. Rooms with at most five players prioritize smaller maps after the host’s selection. The host shuffles the compatible pool and publishes the remaining order in `rotation`. Each round consumes one map. Refills avoid immediate repeats, and the round results show the upcoming map.
 
 On touchscreens, push the joystick to the edge to sprint. The in-game menu offers button-only sprint.
+
+Guns in Prop Hunt and TTT use `trigger(auto)` in `ui.js`. One press is one shot. Automatic guns start repeating after 0.25 s of held game time (`HOLD`), counted in capped frame steps so a stall cannot add a shot. The Prop Hunt shotgun fires once per press. It reloads one shell every 0.32 s and then pumps. `reloadStep` adds each round and plays its sound on the same frame, so switching guns, dying or a new round stops the rest.
 
 Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which has Source-style air control.
 
@@ -72,15 +79,17 @@ Every mode has bots. Bots use the older `E.move`. Players use `E.pmove`, which h
 `LM.sfx` in `src/audio.js`:
 - `play(name, vol, pan)` plays a 2D sound.
 - `at(name, x, y, z, vol, key)` plays a 3D sound (HRTF, inverse distance, distance lowpass). The key rate-limits per player.
+- `taunt(i, key, pos)` plays a taunt for one player. A new one replaces that player's last. `followTaunts(where)` runs every frame and moves each taunt with its prop. Taunts have their own falloff (`TAUNT_FIELD`), so they stay audible across a map.
+- `machines(list)` runs every frame with every loop that should be sounding (`{key, name, pos, rate}`) and starts, retunes or winds down loops to match. `updateFuses` in `ui.js` builds the list from published state: `gen_whir` while someone repairs, `gen_run` once a generator is fixed. Late joins, lost events and round changes need no special handling. The nearest four play, or two on phones. Loop clips repeat 0.1 s of their cycle at both ends.
 - `listener(x, y, z, yaw, pitch)` is called every frame.
 - `room('outdoor'|'indoor'|'hall'|'dark')` changes the reverb.
 - Buses are master, sfx, ui, ambience and taunts, with a limiter on master. Volumes are saved in localStorage.
 
-The manifest at the top of `src/audio.js` defines 81 cues. Gameplay and the `#soundboard` use the same 150 samples. Late cues expire. There is no alternate generator in the browser. `LM.sfx.status()` lists playback counts, late cues and failed loads.
+The manifest at the top of `src/audio.js` defines every cue. Gameplay and the `#soundboard` use the same samples. Late cues expire. There is no alternate generator in the browser. `LM.sfx.status()` lists playback counts, late cues and failed loads.
 
-The six environment clips load on demand outside the effects manifest. The listener calls `ambience(mapName, roomKind)` and indoor and hall areas attenuate the sound. Passing false fades it out. Audio requires an Ogg Vorbis capable browser. Use the pack or edits paths in `src/audio.js` when changing clips. There is no audio generation step.
+The six environment clips load on demand outside the effects manifest. The listener calls `ambience(mapName, roomKind)` and indoor and hall areas attenuate the sound. Passing false fades it out. Audio requires an Ogg Vorbis capable browser. Use the pack paths in `src/audio.js` when changing clips. `python tools/generator-audio.py "path/to/CTX AUDIO (1)"` rebuilds the generator clips and `seen` from pack recordings only. `python tools/taunt-audio.py "path/to/taunt_audios"` rebuilds the taunts, each at most 5.5 seconds. After changing a clip or the manifest, run `node tools/local-audio.js`. It rebuilds `audio/local-bank.js` and updates the `?bank=` hash in `index.html`, which clip requests carry so hosted players do not keep old cached copies. `tests/audio.js` fails if it is out of date.
 
-In the Prop Hunt lobby every player can audition and choose a manual taunt or Shuffle. The choice is local to the device. Automatic taunts still use the host rotation.
+Taunts are chosen during the round, not in the lobby. The wheel (`showTaunts` in `ui.js`) works with the mouse still grabbed: hold G, point and let go, or tap G and click. The middle plays a random taunt. On touch, tap Taunt and then a sound; sliding off the wheel cancels. The wheel stays open if the cooldown is still running, and closes on death, the menu, chat or the end of the round. Every client, including the player who taunted, starts the sound on the host's `u` event. Automatic taunts still use the host rotation.
 
 ## Choices the owner made
 
@@ -99,12 +108,12 @@ Keep these unless the owner asks otherwise:
 - **Touch:** hold Crouch on phones. It hides while seated, disguised as a prop or spectating. Desktop crouch is Ctrl or C. A page can't block Ctrl+W, so a leave-site prompt shows during online games.
 - **Guns:** Murder and duel guns use line of sight, not bullet travel.
 - **Slasher:** the killer's red "spotted" glow shows only on the screen of the survivor who was spotted.
+- Run `node tests/client.js path/to/three.js [mode]` (r128) for the real client in a stub page, including taps, held fire, reloads and the taunt wheel.
 - Run `npm test` for transport, Deathrun route, TTT, Trash Compactor and Slasher checks.
 - **Earlier tests** were run with a headless-browser harness that isn't included. All six modes ran for 30 s with no page errors. Two-player play was tested both on one browser and across two browsers through `server.js`.
 - **Self-hosted server:** it holds everyone in one shared lobby, has no accounts and no persistence, and allows up to 64 players (`MAX_PEERS`). Behind a proxy, `/ws` needs WebSocket upgrade passed through.
 
 ## Ideas not started
 
-- An in-round hold-F shortcut for the existing lobby taunt picker.
 - Server-side room passwords or kicking.
 - Ragdoll physics in place of the topple animation.

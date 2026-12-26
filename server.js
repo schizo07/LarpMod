@@ -43,6 +43,7 @@ const server = http.createServer((req, res) => {
 
 // ---------- tiny WebSocket (RFC 6455) ----------
 const peers = new Map(); // id -> { sock, presence, at }
+const votes = require('./moderation')(peers,sendTo,process.env.LM_VERIFY_CODES);
 let nextId = 1;
 
 function frame(str) {
@@ -72,19 +73,29 @@ server.on('upgrade', (req, sock) => {
   if ((req.url || '').split('?')[0] !== '/ws' || (req.headers.upgrade || '').toLowerCase() !== 'websocket' || !req.headers['sec-websocket-key']) { sock.destroy(); return; }
   if (peers.size >= MAX_PEERS) { sock.end('HTTP/1.1 503 Server Full\r\n\r\n'); return; }
   const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  const existing=/(?:^|;\s*)lmSession=([a-f0-9]{32})(?:;|$)/.exec(req.headers.cookie||'');
+  const session=existing ? existing[1] : crypto.randomBytes(16).toString('hex');
+  const cookie=existing?'':'Set-Cookie: lmSession='+session+'; HttpOnly; SameSite=Strict; Path=/ws\r\n';
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'+cookie+'Sec-WebSocket-Accept: ' + accept + '\r\n\r\n');
   sock.setNoDelay(true);
 
   const id = 'p' + (nextId++).toString(36) + crypto.randomBytes(3).toString('hex');
-  const me = { sock, presence: {}, at: Date.now(), alive: true };
+  const me = { sock, session, presence: {}, at: Date.now(), alive: true,
+    removeFromRoom(room) {
+      me.presence={};
+      broadcast(id,{t:'bye',peer:id});
+      sendTo(me,{t:'mod',removed:room,text:'Voted out of '+room+' for five minutes.'});
+    }
+  };
   peers.set(id, me);
-  sendTo(me, { t:'hi', id, patches:true, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: listing(p.presence), at: p.at })) });
+  sendTo(me, { t:'hi', id, patches:true, moderation:votes.enabled, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: listing(p.presence), at: p.at })) });
 
   let buf = Buffer.alloc(0), parts = [], partsLen = 0;
   const bye = () => { if (!peers.has(id)) return; peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { sock.destroy(); } catch (e) { } };
 
   function onText(str) {
     let m; try { m = JSON.parse(str); } catch (e) { return; }
+    if (m?.t==='mod') return votes.command(me,m);
     if (!m || m.t !== 'd' || typeof m.p !== 'object' || m.p === null) return;
     const old=me.presence, next = Object.assign({},old);
     if (m.hd && old.h) {
@@ -93,6 +104,15 @@ server.on('upgrade', (req, sock) => {
     }
     for (const k of Object.keys(m.p)) { if (m.p[k] === null) delete next[k]; else next[k] = m.p[k]; }
     if (JSON.stringify(next).length > MAX_PRESENCE) return;
+    if (next.gc && (typeof next.gc!=='string' || next.gc.length>16)) return;
+    if (votes.blocked(me,next.gc)) return me.removeFromRoom(next.gc);
+    if (old.gc!==next.gc) { me.joined=Date.now(); me.hasKill=false; }
+    // Kill events originate in the game host's public round snapshot.
+    if (next.gc && Array.isArray(next.h?.ev) && (m.p.h || m.hd?.ev)) {
+      for (const e of next.h.ev) if (Array.isArray(e) && e[1]==='k' && e[3] && e[3]!==e[2] && e[0]>(old.h?.evn||0)) {
+        for (const q of peers.values()) if (q.presence.gc===next.gc && q.presence.pid===e[3]) q.hasKill=true;
+      }
+    }
     me.presence = next; me.at = Date.now();
     if (Number.isFinite(m.ping)) sendTo(me,{t:'pong',ping:m.ping});
     const moved=old.gc!==next.gc;
@@ -139,6 +159,7 @@ server.on('upgrade', (req, sock) => {
 
 // drop pages that stopped answering
 setInterval(() => {
+  votes.sweep();
   for (const [id, p] of peers) {
     if (!p.alive) { peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { p.sock.destroy(); } catch (e) { } continue; }
     p.alive = false;

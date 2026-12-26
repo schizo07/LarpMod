@@ -848,13 +848,14 @@
   }
 
   // a small cabin for the night maps
+  // door: the walls with a doorway, one letter each. Generator cabins need two, or the Slasher can hold the only way out.
   function cabin(B, cx, cz, w, d, door, col) {
     const H = 2.6, T = .25, x1 = cx - w / 2, x2 = cx + w / 2, z1 = cz - d / 2, z2 = cz + d / 2;
     B.push([cx, -.18, cz, w, .2, d, 0x5e4632, 1, 'wood']);
-    seg(B, 'x', z1, x1, x2, door === 'n' ? [[cx]] : [], H, T, col, 'wood');
-    seg(B, 'x', z2, x1, x2, door === 's' ? [[cx]] : [], H, T, col, 'wood');
-    seg(B, 'z', x1, z1, z2, door === 'w' ? [[cz]] : [], H, T, col, 'wood');
-    seg(B, 'z', x2, z1, z2, door === 'e' ? [[cz]] : [], H, T, col, 'wood');
+    seg(B, 'x', z1, x1, x2, door.includes('n') ? [[cx]] : [], H, T, col, 'wood');
+    seg(B, 'x', z2, x1, x2, door.includes('s') ? [[cx]] : [], H, T, col, 'wood');
+    seg(B, 'z', x1, z1, z2, door.includes('w') ? [[cz]] : [], H, T, col, 'wood');
+    seg(B, 'z', x2, z1, z2, door.includes('e') ? [[cz]] : [], H, T, col, 'wood');
     B.push([cx, H, cz, w + .6, .3, d + .6, 0x3a2d24, 1, 'wood'], [cx, H + .3, cz, w - 1, .4, d - 1, 0x31261f, 1, 'wood']);
   }
   function forest(trees, n, seed, box, clear) {
@@ -905,16 +906,59 @@
   }
 
 
+  // ---------- Slasher: chase cover ----------
+  // Free-standing pieces that give a survivor something to run round. Each entry is [kind, x, z, quarterTurns]:
+  //   window  a wall with a sill to vault          pallet  two walls with a pallet between them
+  //   pen     a window wall and a pallet wall, facing each other across a yard
+  //   hut     a roofed room: open doorway, window, and a pallet in the third wall
+  // Openings are recorded in D.vaults and D.pallets as [x, z, turned]. Returns the rects covered, for forest().
+  const LOOP_SIZE = { window: [8.2, 1], pallet: [8.2, 1.2], pen: [9, 7], hut: [8.4, 6.6] };
+  function chaseCover(B, D, list, color, kind) {
+    const SILL = 0xd6a93b, rects = [];
+    D.vaults = D.vaults || []; D.pallets = D.pallets || [];
+    for (const [type, cx, cz, turns = 0] of list) {
+      const flat = turns % 2, at = (x, z) => [[cx + x, cz + z], [cx - z, cz + x], [cx - x, cz - z], [cx + z, cz - x]][turns];
+      const put = (x, y, z, w, h, d, c, f) => { const [a, b] = at(x, z); B.push([rd(a), y, rd(b), flat ? d : w, h, flat ? w : d, c, f || 0, f === 1 ? 'none' : kind]); };
+      const mark = (list, x, z) => { const [a, b] = at(x, z); list.push([rd(a), rd(b), flat]); };
+      const windowWall = (z, half) => {
+        const w = half - .8;
+        for (const s of [-1, 1]) put(s * (.8 + w / 2), 0, z, w, 2.6, .5, color);
+        put(0, 0, z, 1.6, .9, .5, color); put(0, .9, z, 1.6, .07, .62, SILL);
+        put(0, 2.25, z, 1.6, .35, .5, color); put(0, .97, z, 1.6, 1.28, .5, 0, 2);   // open to see through, closed to walk through
+        mark(D.vaults, 0, z);
+      };
+      const palletWall = (z, half) => {
+        const w = half - 1.1;
+        for (const s of [-1, 1]) { put(s * (1.1 + w / 2), 0, z, w, 2.6, .6, color); put(s * 1.2, 2.6, z, .3, .12, .7, SILL, 1); }
+        mark(D.pallets, 0, z);
+      };
+      if (type === 'window') windowWall(0, 4.1);
+      else if (type === 'pallet') palletWall(0, 4.1);
+      else if (type === 'pen') { windowWall(-3, 4.1); palletWall(3, 3.4); put(4.2, 0, -2.1, .5, 2.6, 2.3, color); }
+      else {
+        windowWall(-3, 4); palletWall(3, 4);
+        put(4, 0, 0, .4, 2.6, 5.4, color);
+        for (const s of [-1, 1]) put(-4, 0, s * 1.95, .4, 2.6, 1.6, color);
+        put(0, 2.72, 0, 8.9, .22, 7.1, color, 0);
+      }
+      const [w, d] = LOOP_SIZE[type], a = (flat ? d : w) / 2, b = (flat ? w : d) / 2;
+      rects.push([cx - a, cx + a, cz - b, cz + b]);
+    }
+    return rects;
+  }
+
   // ---------- Slasher: Hollow Pines Camp ----------
   // a two-storey lodge (bunk rooms upstairs, inside stair and an outside stair to a balcony), a watchtower,
   // cabins, a lake, hills. Opposing exit lanes.
   function camp() {
     const B = [], P = [], trees = [];
-    const S = 52, F = 0x3b2a1e;
+    const S = 64, F = 0x3b2a1e, D = {};
     B.push([0, -.2, 0, S * 2 + 6, .2, S * 2 + 6, 0x22331f, 0, 'grass']);
-    B.push([0, -.18, -21, 3, .2, 62, 0x3d3226, 1, 'dirt'], [0, -.17, 0, 50, .2, 3, 0x3d3226, 1, 'dirt'], [22, -.18, 4.75, 3, .2, 8.5, 0x3d3226, 1, 'dirt']);
+    B.push([0, -.18, 5 - S / 2, 3, .2, S + 10, 0x3d3226, 1, 'dirt'], [0, -.17, 0, 50, .2, 3, 0x3d3226, 1, 'dirt'], [22, -.18, 4.75, 3, .2, 8.5, 0x3d3226, 1, 'dirt']);
     fence(B, S, F, -S, 10);
-    const cabs = [[-30, -30, 9, 7, 's', 0x7a5a3e], [30, -26, 9, 7, 's', 0x6f5640], [-26, 32, 9, 7, 'n', 0x7a5a3e], [30, 36, 6, 5, 'n', 0x5f5248], [-42, 2, 6, 8, 'e', 0x6f5640], [42, -6, 6, 8, 'w', 0x7a5a3e], [-12, -38, 6, 5, 'n', 0x5f5248], [10, 40, 6, 5, 's', 0x6f5640]];
+    const cabs = [[-30, -30, 9, 7, 'sn', 0x7a5a3e], [30, -26, 9, 7, 'sn', 0x6f5640], [-26, 32, 9, 7, 'ns', 0x7a5a3e], [30, 36, 6, 5, 'ns', 0x5f5248], [-42, 2, 6, 8, 'ew', 0x6f5640], [42, -6, 6, 8, 'we', 0x7a5a3e], [-12, -38, 6, 5, 'ns', 0x5f5248], [10, 40, 6, 5, 'sn', 0x6f5640],
+      // outer ring: ranger post, tackle shed, kennels, bunkhouse
+      [57, 20, 8, 7, 'we', 0x7a5a3e], [-57, -20, 7, 8, 'ew', 0x5f5248], [22, -57, 8, 6, 'sn', 0x6f5640], [-24, 57, 9, 6, 'ns', 0x7a5a3e]];
     for (const [x, z, w, d, door, c] of cabs) cabin(B, x, z, w, d, door, c);
     // lodge: kitchen and dining below, bunk rooms above
     const st = stairs(B, 22, .02, 21.3, '-z', 1.3, .3, 11, 0x5e4632, 'wood'), h = st.hole();
@@ -933,33 +977,36 @@
     // watchtower, lake and dock, hills
     const tw = watchtower(B, -40, 34, 0x5a4632);
     B.push([18, -.18, -42, 16, .2, 10, 0x1f3a52, 1, 'none'], [18, 0, -36.5, 1.6, .15, 6, 0x5e4632, 1, 'wood']);
-    const hills = [mound(B, -20, 14, 7, 4, 0x26381f), mound(B, 40, -40, 8, 5, 0x26381f), mound(B, -44, -32, 6, 4, 0x26381f), mound(B, 8, 28, 6, 3, 0x26381f)];
+    const hills = [mound(B, -20, 14, 7, 4, 0x26381f), mound(B, 40, -40, 8, 5, 0x26381f), mound(B, -44, -32, 6, 4, 0x26381f), mound(B, 8, 28, 6, 3, 0x26381f), mound(B, 57, -24, 6, 4, 0x26381f), mound(B, -57, 46, 6, 4, 0x26381f)];
     B.push([0, -.16, 4, 3.2, .2, 2.4, 0x555555, 1, 'concrete']);
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; B.push([rd(-9 + Math.cos(a) * .7), 0, rd(-5 + Math.sin(a) * .7), .3, .25, .3, 0x777777, 1, 'stone']); }
-    P.push(['table', -30, -31.5, 0], ['crate', -33.5, -32.5, 0], ['bed', -27.2, -31.6, 1], ['chair', -31, -30.4, 2], ['radio', -30, -31.5, 0, .765],
-      ['crate', 33, -28, 0], ['barrel', 27, -28.5, 0], ['table', 30, -27.5, 0], ['drawers', 33, -23.4, 2], ['teddy', 29.7, -27.4, 0, .765],
+    P.push(['table', -32.8, -28, 0], ['crate', -33.5, -32.5, 0], ['bed', -27.2, -31.6, 1], ['chair', -32.8, -29, 2], ['radio', -32.8, -28, 0, .765],
+      ['crate', 33, -28, 0], ['barrel', 27, -28.5, 0], ['table', 28, -27, 0], ['drawers', 33, -23.4, 2], ['teddy', 27.7, -26.9, 0, .765],
       ['bed', -22.8, 33.6, 1], ['bookshelf', -30, 34.8, 2], ['crate', -29, 30, 0], ['crate', 31.5, 37, 0], ['barrel', 28.4, 37, 0],
-      ['bed', -43.5, -.5, 0], ['drawers', -43.8, 4.5, 1], ['table', 43.5, -6, 1], ['chair', 42.5, -7.4, 0], ['gascan', 43.6, -3, 0],
-      ['bed', -13.5, -39, 1], ['crate', -10, -39.5, 0], ['drawers', 11.5, 41, 0], ['barrel', 8.4, 41.2, 0],
+      ['bed', -43.5, -.5, 0], ['drawers', -43.8, 4.5, 1], ['table', 43.5, -8.6, 1], ['chair', 42.5, -7.4, 0], ['gascan', 43.6, -3, 0],
+      ['bed', -13.85, -39, 1], ['crate', -10, -39.5, 0], ['drawers', 11.5, 41, 0], ['barrel', 8.4, 41.2, 0],
       ['log', -11, -5, 1], ['log', -9, -2.6, 0], ['stump', -7, -7, 0], ['stump', -11, -7.5, 0],
       ['rock', -20, 14, 0, 1.2], ['rock', 40, -40, 0, 1.5], ['stump', -44, -32, 0, 1.2], ['log', 8, 28, 1, .9], ['rock', 16, 14, 0], ['rock', -14, 5, 0], ['rock', 7, -30, 0], ['rock', -36, 18, 0], ['rock', 44, 44, 0], ['log', 18, -3, 0], ['log', -5, 36, 1],
       ['crate', 5, -47, 0], ['barrel', -6, -47, 0], ['pallet', 10, 15, 0], ['bucket', 19, -34, 0], ['wheelbarrow', -6, 15, 0], ['tire', 26, 0, 0],
-      ['crate', -39, 33, 0, 6], ['radio', -41, 35, 0, 6], ['barrel', -33, 44, 0], ['log', -36, 46, 0], ['bench', 21, 9, 0, 3.3], ['plant', 24.6, 9.1, 0, 3.3],
+      ['crate', -39, 33, 0, 6], ['radio', -41, 35, 0, 6], ['barrel', -33, 44, 0], ['log', -36, 46, 0], ['bench', 24.2, 9.42, 0, 3.3], ['plant', 25, 8.8, 0, 3.3],
       ['crate', 15, 8, 0], ['haybale', 31.4, 14, 1], ['bin', 31, 20, 0], ['wheelbarrow', 12, 20, 1]);
     const lodge = [13, 31, 7.6, 23];
-    forest(trees, 175, 1337, [-50, 50, -50, 50], [...cabs.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), lodge, tw, ...hills, [9, 27, -48, -36], [-3, 3, -53, 53], [-12, 12, -10, 16], [-25, 25, -1.5, 1.5], [-12, -6, -8, -2]]);
+    const cover = chaseCover(B, D, [['hut',11,-3,2], ['hut',-18,-3,0], ['hut',-9,-17,3], ['pen',12,-19,2], ['pen',27,-8,1], ['hut',-11,29,0], ['pen',-28,-16,1], ['hut',23,28,0], ['pen',-33,5,3],
+      ['pen',12,-36,0], ['pen',40,17,2], ['window',-14,-33,0], ['window',-32,21,3], ['window',41,-17,2], ['window',28,-36,1], ['window',-44,-10,1], ['window',43,1,0],
+      ['pallet',-14,46,3], ['pallet',16,46,1], ['pallet',-28,-41,3], ['pallet',-29,38,2], ['pallet',-47,13,3]], 0x5f4a36, 'wood');
+    forest(trees, 250, 1337, [2 - S, S - 2, 2 - S, S - 2], [...cover, ...[[57, 20], [-57, -20], [22, -57], [-24, 57], [56, 56], [-56, -56], [56, -56], [-56, 20], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4]].map(([x, z]) => [x, x, z, z]), ...cabs.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), lodge, tw, ...hills, [9, 27, -48, -36], [-3, 3, -S - 1, S + 1], [-12, 12, -10, 16], [-25, 25, -1.5, 1.5], [-12, -6, -8, -2]]);
     return {
-      title: 'Hollow Pines Camp', boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
+      title: 'Hollow Pines Camp', vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
       ceilings: [...l1.ceilings, ...l2.ceilings], lights: [...l1.lights, ...l2.lights], climbs: B.climbs, levels: [0, 3.3, 6],
       views: [[22, 1.7, 26, 0, -.05], [22, 5, 14, 0, -.2], [-32, 7, 40, -.9, -.2], [0, 30, 52, 0, -.6]],
       theme: { phong: 1, bg: 0x070a10, sky: [0x020308, 0x0b1222, 0x05070b], moon: 1, fog: [0x070a10, 3, 26], hemi: [0x6e7fa8, 0x101418, .5], sun: [0x8ea2d6, .22, [-10, 20, -15]], night: 1, shadow: false, floor: 'grass' },
       gates: [-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),
       gen: [0, 4], exitZ: -S - 3,
-      fuseSpots: [[22,14,3.3],[-31.5, -31.6], [31, -27.6], [-27.5, 33.6], [30, 37.4], [-43.5, 3], [43.5, -5], [-12, -39.4], [10, 41.4], [-9.5, -7.2], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4]],
+      fuseSpots: [[22,14,3.3],[-31.5, -31.6], [31, -27.6], [-27.5, 33.6], [31.9, 35], [-43.5, 3], [43.5, -5], [-10.2, -37.4], [8.3, 38.9], [-9.5, -7.2], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4], [57, 21.9], [-57, -21.9], [24, -57], [-26, 57], [56, 56], [-56, -56]],
       campfire: [-9, -5],
       lamps: [[-30, -30], [30, -26], [-26, 32], [-42, 2], [42, -6], [22, 8.8, 2.6], [17, 22.6, 2.6], [-40, 34, 7.6], [-12, -38], [10, 40]],
       spawns: [[-3, 8], [3, 8], [0, 10], [-4.5, 5], [4.5, 5], [0, 1], [-2, 12], [2, 12], [-6, 9], [6, 9], [-8, 11], [8, 11], [0, 14], [-4, 14], [4, 14], [0, 7]],
-      killerSpawn: [[46, -48], [-40, 46], [46, 40], [-46, -12]],
+      killerSpawn: [[56, -56], [-46, 46], [56, 56], [-56, 20]],
     };
   }
 
@@ -968,16 +1015,17 @@
   // corn fields and hills. Opposing exit lanes.
   function farm() {
     const B = [], P = [], trees = [];
-    const S = 54, F = 0x4a3a2a;
+    const S = 66, F = 0x4a3a2a, D = {};
     B.push([0, -.2, 0, S * 2 + 6, .2, S * 2 + 6, 0x2c3520, 0, 'dirt']);
     fence(B, S, F, -S, 10);
-    B.push([0, -.18, -24, 3.2, .2, 60, 0x4a3d2e, 1, 'dirt'], [-14, -.17, -12, 26, .2, 3, 0x4a3d2e, 1, 'dirt'], [12, -.18, 14, 3, .2, 18, 0x4a3d2e, 1, 'dirt']);
+    B.push([0, -.18, 3 - S / 2, 3.2, .2, S + 6, 0x4a3d2e, 1, 'dirt'], [-14, -.17, -12, 26, .2, 3, 0x4a3d2e, 1, 'dirt'], [12, -.18, 14, 3, .2, 18, 0x4a3d2e, 1, 'dirt']);
     // barn: one tall room, a hayloft over the west end reached by stairs along the north wall
     const st = stairs(B, -25.82, .02, -25.5, '-x', 1.3, .3, 11, 0x5e4632, 'wood');
     const barn = building(B, P, { x1: -40, z1: -38, cols: [22], rows: [14], types: [['barn']], seed: 5, H: 6.6, out: [['e', 0, 3], ['w', 0], ['s', 0, 3]], outWall: 0x8a2c24, outKind: 'wood', wall: 0x7a3a2c, floor: 0x6e5640, floorKind: 'wood', glass: 0x1a1a1a, ceil: 0x4a3226, trim: 0x3a2420,
-      keep: [[st.x1 - .4, st.x2 + 1.2, st.z1 - .6, st.z2 + .4], [-40, -29.5, -38, -24]] });
+      keep: [[st.x1 - .4, st.x2 + 1.2, st.z1 - .6, st.z2 + .4], [-40, -29.5, -38, -24], [-30.4, -24.6, -38, -35.8]] });
+    stairs(B, -25.82, .02, -36.9, '-x', 1.3, .3, 11, 0x5e4632, 'wood'); // a second way off the loft, at the far end
     bx(B, -40, -30, -38, -24, 3.05, .25, 0x6e5640, 0, 'wood');
-    bx(B, -30, -29.92, -38, -26.25, 3.3, 1, 0x4a3226, 0, 'wood');
+    bx(B, -30, -29.92, -36.15, -26.25, 3.3, 1, 0x4a3226, 0, 'wood');
     for (const z of [-37.6, -31]) bx(B, -30.2, -29.95, z - .12, z + .12, 0, 3.05, 0x4a3226, 0, 'wood');
     bx(B, -39, -19, -37, -25, 7.2, .4, 0x5a1f1a, 1, 'wood'); bx(B, -38, -20, -35, -27, 7.6, .4, 0x5a1f1a, 1, 'wood'); bx(B, -37, -21, -33, -29, 8, .4, 0x5a1f1a, 1, 'wood');
     // farmhouse
@@ -996,6 +1044,11 @@
       }
     };
     corn(10, 48, -48, -8); corn(-48, -12, 26, 48);
+    // outer ring: two tool sheds, a wind-break of late corn and two more hills
+    corn(14, 46, 55, 61); corn(-46, -14, -61, -55);
+    const sheds = [[59, 24, 8, 7, 'we'], [-59, -18, 8, 7, 'ew'], [58, -30, 7, 8, 'we'], [-58, 34, 7, 8, 'ew']];
+    for (const [x, z, w, d, door] of sheds) cabin(B, x, z, w, d, door, 0x7d3a2c);
+    hills.push(mound(B, 58, 0, 6, 4, 0x2f3a22, 'dirt'), mound(B, -58, 8, 6, 4, 0x2f3a22, 'dirt'));
     B.push([4, 0, 5.4, 6, 1, .2, 0x6b4b2a, 0, 'wood'], [-10, 0, -4, .2, 1, 8, 0x6b4b2a, 0, 'wood'], [0, -.16, 6, 3.2, .2, 2.4, 0x555555, 1, 'concrete']);
     // paddock fence
     bx(B, -30, -10, 0, .2, 0, 1, 0x6b4b2a, 0, 'wood'); bx(B, -30, -29.8, -10, 0, 0, 1, 0x6b4b2a, 0, 'wood'); bx(B, -30, -18, -10.2, -10, 0, 1, 0x6b4b2a, 0, 'wood');
@@ -1004,18 +1057,21 @@
       ['tire', 36, -2, 0], ['tire', 36, -1, 0], ['car', 32, 12, 1], ['spool', -20, 18, 0], ['pallet', -24, -6, 0], ['crate', -24, -6, 0, .14], ['haybale', -20, -4, 1], ['bucket', -16, -2, 0],
       ['haybale', -38.4, -36.4, 0, 3.3], ['haybale', -38.4, -35.2, 0, 3.3], ['haybale', -38.4, -36.4, 0, 3.9], ['haybale', -36.4, -30, 1, 3.3], ['haybale', -34, -36.8, 0, 3.3], ['crate', -38.6, -26, 0, 3.3], ['pumpkin', -32, -28, 0, 3.3], ['bucket', -31, -34, 0, 3.3], ['lamp', -39.2, -25, 0, 3.3],
       ['rock', -46, -6, 0, 1.2], ['stump', 44, 8, 0, .9], ['rock', 0, 40, 0, 1.2], ['log', 26, 46, 0, .9], ['crate', 39, 35, 0, 6], ['radio', 41, 37, 0, 6], ['barrel', 46, 44, 0], ['bench', 14.8, 27, 1]);
-    forest(trees, 70, 4242, [-52, 52, -52, 52], [[-41, -17, -39, -23], [15, 33, 19, 33], [-42, -34, 10, 18], [9, 49, -49, -7], [-49, -11, 25, 49], [-3, 3, -55, 55], [-14, 14, -8, 20], [30, 36, 9, 15], [-31, -9, -11, 1], tw, ...hills]);
+    const cover = chaseCover(B, D, [['pen',17,-3,2], ['pen',-16,11,0], ['hut',14,13,1], ['hut',-9,-25,3], ['hut',-30,-17,0], ['pen',13,39,3], ['pen',-11,-41,3], ['pen',39,25,1], ['hut',-48,-20,2],
+      ['pen',14,-54,0], ['hut',-14,53,2], ['window',-13,-6,3], ['window',7,-17,3], ['window',33,4,1], ['window',-33,7,0], ['window',-29,23,0], ['window',-46,18,1],
+      ['pallet',30,39,0], ['pallet',-29,-41,0], ['pallet',51,-13,3], ['pallet',53,13,3], ['pallet',-59,-5,2]], 0x7a4a34, 'wood');
+    forest(trees, 110, 4242, [2 - S, S - 2, 2 - S, S - 2], [...cover, ...sheds.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), ...[[50, 50], [-50, -50], [50, -50], [-50, 4], [60, 60], [-60, -60], [60, -60], [-60, 60], [-50, 20], [50, -4], [-6, 30], [46, 24], [-20, -14], [-50, -30], [30, -50], [0, 50], [6, -40], [-30, -46]].map(([x, z]) => [x, x, z, z]), [-41, -17, -39, -23], [15, 33, 19, 33], [-42, -34, 10, 18], [9, 49, -49, -7], [-49, -11, 25, 49], [13, 47, 54, 62], [-47, -13, -62, -54], [-3, 3, -S - 1, S + 1], [-14, 14, -8, 20], [30, 36, 9, 15], [-31, -9, -11, 1], tw, ...hills]);
     return {
-      title: 'Blackwood Farm', boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
+      title: 'Blackwood Farm', vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
       ceilings: [...barn.ceilings, ...fh.ceilings], lights: [...barn.lights, ...fh.lights], climbs: B.climbs, levels: [0, 3.3, 6],
       views: [[-22, 1.7, -30, 1.4, -.05], [-33, 5, -31, -1.5, -.3], [36, 7.6, 41, .7, -.2], [0, 30, 54, 0, -.6]],
       theme: { phong: 1, bg: 0x0a0c08, sky: [0x020304, 0x121a14, 0x050605], moon: 1, fog: [0x0a0c08, 3, 25], hemi: [0x7a8a7a, 0x12140e, .5], sun: [0x9fb0c9, .2, [12, 20, -10]], night: 1, shadow: false, floor: 'dirt', leaf: 0x1d2d1a, leaf2: 0x24381f },
       gates: [-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),
       gen: [0, 6], exitZ: -S - 3,
-      fuseSpots: [[-34,-32,3.3],[-21, -35], [-24, -28], [20, 22.5], [28, 30], [-38, 20], [6, -40], [-30, -46], [-50, 20], [50, -50], [50, -4], [-6, 30], [46, 24], [-20, -14], [14, 4], [-50, -30], [30, -50], [0, 50], [8, 22], [-26, 12]],
+      fuseSpots: [[-34,-32,3.3],[-21, -35], [-24, -28], [20, 22.5], [28, 30], [-38, 20], [6, -40], [-30, -46], [-50, 20], [50, -50], [50, -4], [-6, 30], [46, 24], [-20, -14], [14, 4], [-50, -30], [30, -50], [0, 50], [8, 22], [-26, 12], [59, 25.9], [-59, -19.9], [58, -32], [-58, 36]],
       lamps: [[-17.5, -31, 3.6], [-35, -31, 6], [15.5, 23, 2.5], [0, 6, 2.4], [-38, 18, 3], [40, 36, 7.6]],
       spawns: [[-3, 10], [3, 10], [0, 12], [-4.5, 8], [4.5, 8], [0, 3], [-2, 14], [2, 14], [-6, 11], [6, 11], [-8, 13], [8, 13], [0, 16], [-4, 16], [4, 16], [0, 9]],
-      killerSpawn: [[50, 50], [-50, -50], [50, -50], [-50, 4]],
+      killerSpawn: [[60, 60], [-60, -60], [60, -60], [-60, 60]],
     };
   }
 
@@ -1044,6 +1100,10 @@
       } else if (kind === 'stones') {
         let k = 0;
         for (let q = z; q < z + len - .5; q += 2.2) { const x = (k++ % 2 ? 1 : -1) * (1 + r() * .8); ground(x - .75, x + .75, q, q + 1.4, C, K); }
+      } else if (kind === 'islands') {
+        // wide staggered platforms with a 1.2 m jump between them; use a length of 3.8n - 1.2
+        let k = 0;
+        for (let q = z; q < z + len - .5; q += 3.8) { const x = k++ % 2 ? 1.2 : -1.2; ground(x - 1.6, x + 1.6, q, q + 2.6, k % 2 ? theme.beam : C, K); }
       } else if (kind === 'beam') ground(-.6, .6, z, z + len, theme.beam || C, K);
       else if (kind === 'steps') { for (let i = 0; i < len / 2; i++) B.push([0, top - 1, rd(z + i * 2 + 1), PW * 2, 1 + (i % 2 ? .4 : 0) + Math.min(i, len / 2 - 1 - i) * .4, 2, C, 0, K]); }
       else {
@@ -1094,17 +1154,43 @@
     // the end room around the finish, with an arch over the way in
     B.push([-4.25, 0, rd(end + 5), .3, 3.6, 10, theme.wall, 0, theme.wallKind], [4.25, 0, rd(end + 5), .3, 3.6, 10, theme.wall, 0, theme.wallKind]);
     B.push([0, 0, rd(end + 10.12), 8.8, 3.6, .24, theme.wall, 0, theme.wallKind], [0, 3.6, rd(end + .2), 8.8, .5, .4, theme.rail, 1, 'metal']);
-    // the duel arena: a closed room far off to the side
-    const ax = -30, az = rd(end / 2), arena = { c: [ax, az], y: 0 };
-    B.push([ax, -1, az, 18, 1, 18, theme.arena || theme.path, 0, theme.pathKind]);
-    for (const [x, z, w, d] of [[ax, az - 9.2, 18.8, .4], [ax, az + 9.2, 18.8, .4], [ax - 9.2, az, .4, 18], [ax + 9.2, az, .4, 18]]) B.push([x, 0, rd(z), w, 4.5, d, theme.wall, 0, theme.wallKind]);
-    for (const [x, z] of [[ax - 4, az - 1.5], [ax + 4, az + 1.5], [ax - 5.5, az + 5], [ax + 5.5, az - 5]]) B.push([x, 0, rd(z), 1.3, 1.5, 1.3, theme.pillar, 0, theme.wallKind]);
-    B.push([ax, 0, rd(az), 2, .02, 2, theme.rail, 1, 'none']);
+    // The duel arena: a closed yard far off to the side. Both halves mirror each other. A screen hides each spawn,
+    // the tall core and side containers split three lanes, and low blocks give crouching cover.
+    const ax = -30, az = rd(end / 2);
+    const at = (x, z) => [rd(ax + x), rd(az + z)];
+    const arena = { c: [ax, az], y: 0, spawns: [at(0, -12.4), at(0, 12.4)],
+      // walking points and the links between them, for bots
+      nodes: [[0, -12.4], [-3.7, -11], [3.7, -11], [-3.7, 0], [3.7, 0], [-3.7, 11], [3.7, 11], [0, 12.4]].map(([x, z]) => at(x, z)),
+      links: [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [6, 7]] };
+    {
+      const put = (x, y, z, w, h, d, c, f, k) => B.push([rd(ax + x), y, rd(az + z), w, h, d, c, f, k]);
+      const floor = theme.arena || theme.path, cover = theme.cover || theme.walk;
+      put(0, -1, 0, 18, 1, 28, floor, 0, theme.pathKind);
+      for (const s of [-1, 1]) {
+        const team = s < 0 ? 0x3f8fd8 : 0xd8493f;
+        put(0, 0, s * 14.2, 18.8, 4.5, .4, theme.wall, 0, theme.wallKind);
+        put(s * 9.2, 0, 0, .4, 4.5, 28, theme.wall, 0, theme.wallKind);
+        put(s * 8.94, 3.7, 0, .08, .25, 27, theme.rail, 1, 'none');
+        put(0, 3.7, s * 13.94, 17, .25, .08, team, 1, 'none');
+        put(0, 0, s * 9.6, 5, 2.6, .4, cover, 0, theme.wallKind);            // spawn screen
+        put(0, 2.6, s * 9.6, 5.1, .12, .5, team, 1, 'metal');
+        put(s * 6.4, 0, 0, 1.2, 2.6, 3.4, cover, 0, theme.wallKind);         // side container
+        put(s * 6.4, 2.6, 0, 1.3, .12, 3.5, theme.rail, 1, 'metal');
+        put(0, 0, s * 12.4, 2.4, .02, 1.6, team, 1, 'none');
+        for (const x of [-5.6, 5.6]) {
+          put(x, 0, s * 5, 2.2, 1.15, .7, theme.pillar, 0, theme.wallKind);  // low cover
+          put(x, 1.15, s * 5, 2.3, .06, .8, team, 1, 'metal');
+        }
+      }
+      put(0, 0, 0, 2.4, 2.6, 2.4, theme.pillar, 0, theme.wallKind);
+      put(0, 2.6, 0, 2.6, .14, 2.6, theme.rail, 1, 'metal');
+      put(0, 0, 0, 4.4, .02, 4.4, theme.rail, 1, 'none');
+    }
     const spawns = [];
     for (let i = 0; i < 16; i++) spawns.push([rd(-3 + (i % 4) * 2), rd(-8 + Math.floor(i / 4) * 1.8)]);
     return {
       title, boxes: B, props: [], traps, bounds: [-40, 10.6, -10, end + 10], roam: [-PW - 1, 10, -10, end + 10], spawns,
-      deathSpawn: [7.6, -6, DY], finishZ: end + 1, courseEnd: end, plan, arena,
+      deathSpawn: [6.65, traps[0].btn[1], DY], finishZ: end + 1, courseEnd: end, plan, arena,
       lamps: [[CX + 1, -4, DY + 2.4], [CX + 1, rd(end * .35), DY + 2.4], [CX + 1, rd(end * .7), DY + 2.4], [arena.c[0], arena.c[1], 3.6]],
       pit: [-6, theme.pit, theme.glow], theme: theme.t,
     };
@@ -1177,10 +1263,149 @@
     });
   }
 
+  function glacier() {
+    const map = course('glacier', 'Glacier Run', 52, [
+      ['floor', 4], ['spike', 6], ['floor', 4], ['islands', 10.2], ['floor', 4], ['push', 6],
+      ['floor', 3], ['beam', 9], ['floor', 4], ['drop', 7], ['floor', 4], ['gap', 1.7], ['floor', 4],
+      ['crush', 5], ['floor', 4], ['stones', 10], ['floor', 3], ['fire', 6], ['floor', 3], ['weave', 14],
+      ['floor', 3], ['spike', 6], ['floor', 4], ['drop', 6], ['floor', 3], ['split', 9], ['floor', 3], ['push', 6], ['floor', 4],
+    ], {
+      path: 0x9fc6d8, pathKind: 'tile', beam: 0x7cc4e4, finish: 0x2fa88f, walk: 0x6a8ca6, walkKind: 'metal',
+      rail: 0xff8a3c, wall: 0x8fb4cc, wallKind: 'stone', pillar: 0xa9d6ec, pit: 0x2b7fae, glow: 0,
+      t: { bg: 0xbfe3f5, sky: [0x4a86c4, 0xe4f4fb, 0x9fd0e8], clouds: 1, fog: [0xd8eef8, 32, 130],
+        hemi: [0xffffff, 0x8fb8d4, .95], sun: [0xfff3dc, .7, [14, 18, -10]], floor: 'tile' },
+    });
+    // Icebergs in the water and broken ice arches over the track.
+    const B = map.boxes, r = rng(520);
+    for (let z = -4; z < map.courseEnd + 8; z += 11) for (const [x, n] of [[-13, 1], [17, 2]]) {
+      const w = 4 + r() * 2, h = 4 + r() * 5;
+      B.push([x, -6, rd(z + n * 3), rd(w), rd(h), rd(w), 0xe9f8ff, 1, 'stone'],
+        [x + 1, rd(h - 6), rd(z + n * 3), rd(w * .55), 2.6, rd(w * .5), 0xb9e2f4, 1, 'stone']);
+    }
+    for (let z = 20; z < map.courseEnd; z += 32) {
+      for (const x of [-4.7, 4.2]) B.push([x, -6, z, .8, 12, 1.4, 0xa6d8ee, 1, 'stone']);
+      B.push([-.25, 6, z, 9.7, .9, 1.6, 0xe9f8ff, 1, 'stone']);
+      for (let i = -3; i <= 3; i++) B.push([i * 1.15, rd(5.1 - (i & 1) * .3), z, .18, rd(.9 + (i & 1) * .3), .18, 0xd2f1ff, 1, 'none']);
+    }
+    return map;
+  }
+
+  function temple() {
+    const map = course('temple', 'Sunken Temple', 63, [
+      ['floor', 5], ['drop', 7], ['floor', 4], ['split', 10], ['floor', 4], ['crush', 5], ['floor', 4],
+      ['gap', 1.6], ['floor', 4], ['fire', 6], ['floor', 4], ['stones', 12], ['floor', 4], ['spike', 6],
+      ['floor', 4], ['islands', 14], ['floor', 3], ['push', 6], ['floor', 4], ['steps', 8], ['floor', 3],
+      ['crush', 5], ['floor', 4], ['weave', 16], ['floor', 3], ['drop', 6], ['floor', 4], ['fire', 6], ['floor', 4],
+    ], {
+      path: 0xa39a73, pathKind: 'stone', beam: 0xc9b26a, finish: 0x3f9e58, walk: 0x6e6a4e, walkKind: 'stone',
+      rail: 0xe0b83c, wall: 0x6d7350, wallKind: 'stone', pillar: 0x7e8160, pit: 0x1f5d47, glow: 0,
+      t: { bg: 0xa9c98b, sky: [0x4c8f7a, 0xe6e3a4, 0x5f8f55], clouds: 1, fog: [0xbfd3a0, 26, 110],
+        hemi: [0xf6ffd9, 0x4e6b3e, .9], sun: [0xffe9a8, .75, [-12, 22, 8]], floor: 'stone' },
+    });
+    // Stepped pyramids in the jungle water, with carved gateways over the course.
+    const B = map.boxes;
+    for (let z = 8, i = 0; z < map.courseEnd + 6; z += 26, i++) {
+      const x = i % 2 ? 20 : -14;
+      for (let k = 0; k < 5; k++) B.push([x, -6 + k * 2, z, 10 - k * 1.8, 2, 10 - k * 1.8, k % 2 ? 0x8c8f63 : 0x767c55, 1, 'stone']);
+      B.push([x, 4, z, 1.6, 2.2, 1.6, 0xe0b83c, 1, 'metal']);
+    }
+    for (let z = 14; z < map.courseEnd; z += 30) {
+      for (const x of [-4.7, 4.15]) B.push([x, -6, z, .7, 12, 1.6, 0x7e8160, 1, 'stone']);
+      B.push([-.28, 6, z, 10.4, 1, 1.9, 0x969968, 1, 'stone'], [-.28, 7, z, 3, 1.4, 1.6, 0xc9b26a, 1, 'stone']);
+      for (const x of [-.75, .2]) B.push([x, 7.5, z - .84, .4, .4, .1, 0x2ce0a0, 1, 'none']);
+      for (const x of [-3.4, -1.9, 1.5, 3]) B.push([x, 4.4, z, .1, 1.6, .1, 0x3f8a3c, 1, 'none']);
+    }
+    return map;
+  }
+
+  function canyon() {
+    const map = course('canyon', 'Canyon Express', 74, [
+      ['floor', 4], ['push', 6], ['floor', 4], ['gap', 1.8], ['floor', 4], ['gap', 1.8], ['floor', 4],
+      ['spike', 6], ['floor', 4], ['beam', 12], ['floor', 4], ['fire', 6], ['floor', 4], ['islands', 10.2],
+      ['floor', 4], ['drop', 7], ['floor', 4], ['weave', 16], ['floor', 4], ['crush', 5], ['floor', 4],
+      ['split', 11], ['floor', 4], ['spike', 6], ['floor', 4], ['gap', 1.6], ['floor', 4], ['push', 6], ['floor', 4], ['drop', 6], ['floor', 4],
+    ], {
+      path: 0xb5763f, pathKind: 'wood', beam: 0x8a5228, finish: 0x3b9a66, walk: 0x7c4a2c, walkKind: 'wood',
+      rail: 0xf2c14e, wall: 0xa3532f, wallKind: 'wood', pillar: 0xc4683a, pit: 0xd99a5b, glow: 0,
+      t: { bg: 0xf3b57a, sky: [0x3f86b8, 0xffd9a0, 0xd9874b], clouds: 1, fog: [0xf2c08c, 40, 150],
+        hemi: [0xfff0d2, 0xb06a3c, .95], sun: [0xffdfa6, .85, [16, 20, 10]], floor: 'wood' },
+    });
+    // A trestle railway carries the track past layered mesas.
+    const B = map.boxes, r = rng(740);
+    for (const x of [-2.2, 2.2]) B.push([x, -1.5, rd(map.courseEnd / 2), .3, .4, map.courseEnd + 16, 0x6b3d20, 1, 'wood']);
+    for (let z = -6; z < map.courseEnd + 8; z += 8) {
+      for (const x of [-2.6, 2.6]) B.push([x, -6, z, .45, 4.5, .45, 0x6b3d20, 1, 'wood']);
+      B.push([0, -3.4, z, 5.6, .3, .3, 0x7c4a2c, 1, 'wood']);
+    }
+    for (let z = 4, i = 0; z < map.courseEnd + 8; z += 20, i++) {
+      const x = i % 2 ? 21 : -14.5, h = 6 + r() * 4;
+      B.push([x, -6, z, 9, rd(h), 12, 0xb85a32, 1, 'stone'], [x, rd(h - 6), z, 8, 1.6, 11, 0xe08a4e, 1, 'stone'],
+        [x, rd(h - 4.4), z, 7, 2.2, 9.6, 0xc4683a, 1, 'stone']);
+    }
+    // water towers and signals
+    for (let z = 30; z < map.courseEnd; z += 48) {
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.push([-7.6 + dx, -6, z + dz, .25, 9, .25, 0x5c351d, 1, 'wood']);
+      B.push([-7.6, 3, z, 3, 2.8, 3, 0x9a5c33, 1, 'wood'], [-7.6, 5.8, z, 3.4, .4, 3.4, 0x5c351d, 1, 'wood']);
+    }
+    return map;
+  }
+
+  function clockwork() {
+    const map = course('clockwork', 'Clockwork Keep', 85, [
+      ['floor', 4], ['crush', 5], ['floor', 4], ['steps', 10], ['floor', 4], ['push', 6], ['floor', 4],
+      ['split', 10], ['floor', 4], ['drop', 7], ['floor', 4], ['islands', 14], ['floor', 4], ['crush', 5],
+      ['floor', 4], ['beam', 10], ['floor', 4], ['spike', 6], ['floor', 4], ['stones', 12], ['floor', 4],
+      ['push', 6], ['floor', 4], ['gap', 1.7], ['floor', 4], ['fire', 6], ['floor', 4], ['crush', 5], ['floor', 4],
+    ], {
+      path: 0x8c6a45, pathKind: 'metal', beam: 0xd39b3b, finish: 0x3a9c79, walk: 0x54443a, walkKind: 'metal',
+      rail: 0xe6b54a, wall: 0x4d3a36, wallKind: 'metal', pillar: 0x6b4c36, pit: 0x231a1c, glow: 1,
+      t: { bg: 0x3a2730, sky: [0x1d1826, 0xb0673f, 0x35232a], stars: 1, fog: [0x7a4a3a, 28, 115],
+        hemi: [0xffe6c2, 0x8a5a48, 1], sun: [0xffc98a, .7, [-10, 20, 6]], floor: 'metal' },
+    });
+    // Square-toothed gears on the left, clock faces on the right.
+    const B = map.boxes;
+    for (let z = 10, i = 0; z < map.courseEnd + 6; z += 24, i++) {
+      const y = i % 2 ? 1 : 4, c = i % 2 ? 0xd39b3b : 0xa8683a;
+      B.push([-10, y - 2.6, z, .7, 5.2, 5.2, c, 1, 'metal'], [-9.6, y - .7, z, .3, 1.4, 1.4, 0x3a2a26, 1, 'metal']);
+      for (const [dy, dz] of [[2.6, 0], [-3.4, 0], [-.4, 3], [-.4, -3]]) B.push([-10, y + dy, z + dz, .6, .8, .8, c, 1, 'metal']);
+      B.push([-10.6, -6, z, .4, y + 6, .6, 0x3a2a26, 1, 'metal']);
+      B.push([19, -6, z + 12, 5, 18, 5, 0x5a4238, 1, 'metal'], [16.44, 7, z + 12, .1, 3.6, 3.6, 0xffe2a4, 1, 'none'],
+        [16.36, 8.7, z + 12, .08, 1.4, .18, 0x231a1c, 1, 'none'], [16.36, 8.7, z + 12.5, .08, .18, 1, 0x231a1c, 1, 'none']);
+    }
+    for (let z = 6; z < map.courseEnd; z += 18) B.push([-.25, 6.4, z, 9.4, .4, .4, 0xd39b3b, 1, 'metal'], [-4.75, -6, z, .4, 12.8, .4, 0x6b4c36, 1, 'metal'], [4.2, -6, z, .4, 12.8, .4, 0x6b4c36, 1, 'metal']);
+    return map;
+  }
+
+  function orbit() {
+    const map = course('orbit', 'Orbit Station', 96, [
+      ['floor', 4], ['fire', 6], ['floor', 4], ['islands', 14], ['floor', 4], ['drop', 7], ['floor', 4],
+      ['gap', 1.9], ['floor', 4], ['push', 6], ['floor', 4], ['weave', 16], ['floor', 4], ['spike', 6],
+      ['floor', 4], ['split', 12], ['floor', 4], ['drop', 6], ['floor', 4], ['stones', 10], ['floor', 4],
+      ['crush', 5], ['floor', 4], ['beam', 12], ['floor', 4], ['push', 6], ['floor', 4], ['fire', 6], ['floor', 4],
+    ], {
+      path: 0x939db0, pathKind: 'metal', beam: 0x5f8dff, finish: 0x2bb58c, walk: 0x55607a, walkKind: 'metal',
+      rail: 0x59d8ff, wall: 0x7a849c, wallKind: 'metal', pillar: 0x4a546e, pit: 0x05060f, glow: 1,
+      t: { bg: 0x070a1a, sky: [0x03040c, 0x1c2a5c, 0x05060f], stars: 1, fog: [0x101a3c, 45, 170],
+        hemi: [0xf4f8ff, 0x6a78b0, 1], sun: [0xffffff, .8, [12, 20, -12]], floor: 'metal' },
+    });
+    // Habitat modules with solar wings, joined by ring frames around the track.
+    const B = map.boxes;
+    for (let z = 6, i = 0; z < map.courseEnd + 6; z += 28, i++) {
+      const s = i % 2 ? 1 : -1, x = s > 0 ? 18 : -11.5, y = i % 3;
+      B.push([x, y, z, 3.4, 3.4, 9, 0xeef1f7, 1, 'metal'], [x, y + .7, z, 3.6, .5, 7, 0x5f8dff, 1, 'none'],
+        [x, y + 3.4, z, .4, 2.4, .4, 0x7a849c, 1, 'metal'], [x, y + 5.8, z, 5, .12, 12, 0x23418f, 1, 'metal']);
+    }
+    for (let z = 0; z < map.courseEnd; z += 16) {
+      for (const x of [-4.75, 4.2]) B.push([x, -4, z, .4, 10.4, .8, 0xaeb7c9, 1, 'metal']);
+      B.push([-.28, 6.4, z, 9.35, .4, .8, 0xaeb7c9, 1, 'metal'], [-.28, -4.4, z, 9.35, .4, .8, 0xaeb7c9, 1, 'metal'], [-.28, 6.2, z, 7, .1, .2, 0x59d8ff, 1, 'none']);
+    }
+    return map;
+  }
+
   LM.PROPS = PROPS;
   // A loading hall with two sorting galleries and overhead conveyors.
   function foundry(night=false) {
-    const B=[], P=[], S=night?30:18, iron=0x425564, rust=0xad572d;
+    const B=[], P=[], S=night?44:18, D={}, iron=0x425564, rust=0xad572d;
     B.push([0,-.25,0,2*S,.25,2*S,0x797b76,0,'concrete']);
     if (night) {
       fence(B,S,0x533b30,-S,10);
@@ -1200,7 +1425,14 @@
           P.push(['dumpster',x,22*d,0],['crate',x+2,24*d,0]);
         }
         B.push([25*d,0,0,2,2.5,6,paint,0,'metal']);
+        // truck yard: container rows with lanes between them, and a guard hut
+        for (const [x,z,turn,c] of [[33,-33,0,paint],[39,-24,1,iron],[33,-14,0,iron],[22,-37,1,paint],[11,-34,1,iron],[39,-5,0,paint]])
+          B.push([x*d,0,z*d,turn?7:2.6,2.8,turn?2.6:7,c,0,'metal']);
+        cabin(B,37*d,14*d,7,6,'ew',paint);
+        P.push(['barrel',36*d,-30*d,0],['crate',28*d,-36*d,0],['tire',30*d,-22*d,0],['pallet',35*d,5*d,0]);
       }
+      chaseCover(B,D,[['hut',1,31,0], ['pen',0,-28,1], ['pen',-17,-32,2], ['pen',21,29,0], ['hut',-33,-29,1], ['hut',37,25,0], ['window',0,15,2], ['window',0,-12,1], ['window',27,6,2],
+      ['pallet',-17,10,3], ['pallet',-27,-6,0], ['pallet',-16,29,2], ['pallet',24,-25,3]],0x4d5a63,'metal');
     }
     else for (const d of [-1,1]) B.push([0,0,d*S,36,7,.3,iron,0,'metal'],[d*S,0,0,.3,7,36,iron,0,'metal']);
     for (const d of [-1,1]) {
@@ -1223,17 +1455,17 @@
       bounds:[.4-S,S-.4,.4-S-(night?10:0),S-.4+(night?10:0)],
       spawns:[[-10,0],[10,0],[-6,6],[6,-6],[0,0],[0,12],[0,-12],[-9,8,3.3],[9,-8,3.3],[0,8,3.3],[0,-8,3.3],[12,0,3.3]],
       theme:{bg:0x99bfd2,sky:[0x4772a0,0xffd59a,0x798790],fog:[0xcedbea,30,80],hemi:[0xffffff,0x88919a,1],sun:[0xffe3ad,.85,[12,18,7]],floor:'concrete'}};
-    if (night) Object.assign(def,{
+    if (night) Object.assign(def,{ vaults:D.vaults,pallets:D.pallets,
       theme:{night:1,bg:0x080d19,sky:[0x02030a,0x182438,0x080d19],fog:[0x080d19,3,21],hemi:[0x91a4da,0x151426,.55],sun:[0x94aaff,.25,[8,20,9]],floor:'concrete'},
       lamps:[[-10,0,2.6],[10,0,2.6],[0,-8,5.8],[0,8,5.8]],
       gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
-      killerSpawn:[[-27,-26],[27,26],[-27,26],[27,-26]], spawns:[[-2,-1],[2,1],[0,0],[0,2],[0,-2],[-2,0],[2,0],[-1,-3],[1,3],[-1,1],[1,-1],[-1,2]],
-      fuseSpots:[[24,-6],[-24,6],[7,23],[-7,-23],[17,-23],[-17,23],[-15,2],[15,-2],[6,6],[-6,-6],[12,15],[-12,-15],[0,8,3.3],[0,-8,3.3],[-15,-9,3.3],[15,9,3.3]]});
+      killerSpawn:[[-41,-41],[41,41],[-41,41],[41,-41]], spawns:[[-2,-1],[2,1],[0,0],[0,2],[0,-2],[-2,0],[2,0],[-1,-3],[1,3],[-1,1],[1,-1],[-1,2]],
+      fuseSpots:[[24,-6],[-24,6],[7,23],[-7,-23],[17,-23],[-17,23],[-15,2],[15,-2],[6,6],[-6,-6],[12,15],[-12,-15],[0,8,3.3],[0,-8,3.3],[-15,-9,3.3],[15,9,3.3],[37,15.6],[-37,-15.6],[28,-29],[-28,29],[17,40],[-17,-40]]});
     return def;
   }
 
   function huntingGround(timber) {
-    const B=[], P=[], trees=[], S=timber?36:33, stone=0x66616b, oak=0x855437;
+    const B=[], P=[], trees=[], S=timber?50:47, D={}, stone=0x66616b, oak=0x855437;
     const box=(x,y,z,w,h,d,color,kind)=>B.push([x,y,z,w,h,d,color,0,kind||(timber?'wood':'stone')]);
     box(0,-.25,0,S*2,.25,S*2,timber?0x544731:0x343c37,'grass');
     fence(B,S,0x43342c,-S,10);
@@ -1249,7 +1481,7 @@
         }
         box(15*d,0,0,8,2.6,.45,oak);
         box(17*d,3.3,1,1,2.4,6,0x51443b);
-        cabin(B,d*23,d*22,9,8,d>0?'n':'s',oak);
+        cabin(B,d*23,d*22,9,8,'ns',oak);
         for (const x of [-10,6,16]) {
           const z=d*(17+(x===6?6:0));
           box(x,0,z,7,1.8,2.4,0x67452e);
@@ -1257,12 +1489,21 @@
           P.push(['stump',x+4,z+2,0],['barrel',x-4,z-1,0]);
         }
         P.push(['spool',10*d,4,0,3.3],['crate',15*d,-4,0,3.3],['tractor',d*26,-9*d,1]);
-        spots.push([13*d,2,3.3],[23*d,23*d],[26*d,6],[9*d,-4],[5*d,28*d],[20*d,-22*d]);
+        spots.push([13*d,2,3.3],[25*d,23*d],[26*d,6],[9*d,-4],[5*d,28*d],[20*d,-22*d]);
         lamps.push([13*d,0,6],[23*d,22*d,2]);
       }
       box(0,3,0,16,.3,3.5,oak);
       for (const z of [-1.7,1.7]) box(0,3.3,z,12,.8,.12,0x583e30);
-      forest(trees,60,719,[-34,34,-34,34],[[-28,28,-28,28],[-5,5,-36,36],[-34,-26,-34,-26],[26,34,26,34]]);
+      // Outer yards: a drying shed and more stacked timber on each side.
+      const sheds=[];
+      for (const d of [-1,1]) {
+        cabin(B,42*d,-10*d,8,9,'ew',0x6b402b); sheds.push([42*d-4,42*d+4,-10*d-4.5,-10*d+4.5]);
+        for (const [x,z] of [[36,20],[40,34],[18,38],[30,-38]]) { box(x*d,0,z*d,7,2.2,2.2,0x67452e); sheds.push([x*d-3.5,x*d+3.5,z*d-1.1,z*d+1.1]); }
+        spots.push([42*d,-12*d],[43*d,24*d],[14*d,43*d],[34*d,-32*d]);
+      }
+      const cover=chaseCover(B,D,[['hut',-2,10,0], ['hut',1,-10,0], ['hut',-26,-1,2], ['pen',-7,28,2], ['pen',27,-2,0], ['pen',-13,-27,1], ['pen',9,-30,2], ['window',-19,14,1], ['window',12,3,2],
+      ['window',14,25,1], ['window',26,-18,2], ['pallet',26,14,0], ['pallet',-35,13,3], ['pallet',-26,31,0], ['pallet',-30,-18,3]],0x6b4a34,'wood');
+      forest(trees,105,719,[2-S,S-2,2-S,S-2],[...cover,...sheds,...spots.map(([x,z])=>[x,x,z,z]),[-28,28,-28,28],[-5,5,-S,S],[2-S,8-S,2-S,8-S],[S-8,S-2,S-8,S-2]]);
     } else {
       // A ruined nave. Stairs at both ends lead to the choir galleries.
       for (const d of [-1,1]) {
@@ -1294,10 +1535,17 @@
         P.push(['bench',3*d,6,0],['bench',3*d,-6,0],['crate',6*d,13*d,0,3.3],['rock',9*d,22*d,0]);
         spots.push([4*d,12*d,3.3],[0,12*d],[19*d,21*d],[22*d,1],[7*d,27*d],[14*d,-14*d]);
         lamps.push([0,10*d,5.5],[18*d,20*d,2.8]);
+        // Outer grounds: a burial vault, broken cloister walls and two rows of table tombs.
+        cabin(B,39*d,8*d,8,7,'ew',stone);
+        for (const [x,z,w,l] of [[35,-14,.6,9],[41,-26,8,.6],[30,-34,.6,8],[14,-36,9,.6],[36,28,8,.6]]) box(x*d,0,z*d,w,2.6,l,stone);
+        for (let i=0;i<4;i++) box((14+i*5)*d,0,40*d,2.2,1.1,1.1,0x817e78);
+        spots.push([39*d,9.8*d],[40*d,-32*d],[22*d,-40*d],[42*d,36*d]);
       }
+      chaseCover(B,D,[['pen',5,-22,1], ['hut',-2,22,2], ['hut',-29,19,3], ['pen',31,-2,3], ['pen',-17,-30,0], ['pen',-16,30,0], ['hut',-34,3,1], ['window',19,15,2], ['window',-29,-15,2],
+      ['window',26,-21,3], ['window',14,31,2], ['pallet',35,14,2], ['pallet',30,32,0], ['pallet',6,-38,3]],0x716b76,'stone');
     }
     const bg=timber?0x151413:0x100e20;
-    return {title:timber?'Last Cut Mill':'Ashfall Abbey',boxes:B,props:P,trees,lamps,climbs:B.climbs,levels:[0,3.3],
+    return {title:timber?'Last Cut Mill':'Ashfall Abbey',vaults:D.vaults,pallets:D.pallets,boxes:B,props:P,trees,lamps,climbs:B.climbs,levels:[0,3.3],
       bounds:[.4-S,S-.4,-S-9.6,S+9.6],gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
       fuseSpots:spots,killerSpawn:[[-S+3,-S+3],[S-3,S-3]],
       spawns:Array.from({length:16},(_,i)=>[(i%4-1.5)*1.65,(Math.floor(i/4)-1.5)*1.65]),
@@ -1305,9 +1553,12 @@
         fog:[bg,4,26],hemi:[timber?0xb19b80:0x9aa4de,0x191526,.6],sun:[0xb2bfea,.28,[-9,20,6]],floor:'grass'}};
   }
 
-  LM.MAPS = { abbey:()=>huntingGround(false), timber:()=>huntingGround(true), foundry:()=>foundry(), shift:()=>foundry(true), house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
-  LM.MAP_MODES = { ph: ['manor','foundry'], bomb: [], slash: ['camp', 'farm','shift','abbey','timber'], mur: ['manor','foundry', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['plaza', 'yard', 'roof'] };
-  LM.MAP_TITLES = { abbey:'Ashfall Abbey', timber:'Last Cut Mill', foundry:'The Foundry', shift:'Night Shift', house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
+  LM.MAPS = { abbey:()=>huntingGround(false), timber:()=>huntingGround(true), shift:()=>foundry(true), house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
+  LM.MAP_MODES = { ph: ['manor'], bomb: [], slash: ['camp', 'farm','shift','abbey','timber'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['gwbeach', 'gwredux', 'gwwest', 'gwcliff'] };
+  LM.MAP_TITLES = { abbey:'Ashfall Abbey', timber:'Last Cut Mill', shift:'Night Shift', house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
+  Object.assign(LM.MAPS, { glacier, temple, canyon, clockwork, orbit });
+  LM.MAP_MODES.dr.push('glacier', 'temple', 'canyon', 'clockwork', 'orbit');
+  Object.assign(LM.MAP_TITLES, { glacier: 'Glacier Run', temple: 'Sunken Temple', canyon: 'Canyon Express', clockwork: 'Clockwork Keep', orbit: 'Orbit Station' });
   LM.rng = rng;
   // building kit for other map files (signatures stay stable; new params are optional and go last)
   LM.MAPKIT = { rng, seg, building, furnish, cabin, forest, fence, stairs, slab, cutRect, bx, railHole, mound, watchtower, rd, PROPS, FURN };

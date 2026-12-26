@@ -211,6 +211,27 @@
       smoke.delay=rand(.06,.24); smoke.drag=2.75; smoke.gravity=-1.52;
     }
   }
+  // A failed repair: two bursts of sparks, an arc flash and a gulp of black smoke.
+  function fault(a) {
+    const pos=new V(...a);
+    flash(pos,1.5,1.7);
+    for(let burst=0;burst<2;burst++) for(let i=0;i<(E.mobile?7:14);i++) {
+      const v=new V(rand(-1,1),rand(.1,1.5),rand(-1,1)).normalize().multiplyScalar(rand(2.2,burst?4.6:7));
+      const p=spawn('streak',pos,v,rand(.028,.045),rand(.3,.75),burst&&i%2?0xbfe6ff:0xffc257,1,true);
+      p.gravity=12; p.drag=1.2;
+      if(burst) { p.delay=rand(.14,.3); p.o.visible=false; }
+    }
+    for(let i=0;i<(E.mobile?5:9);i++) {
+      const p=spawn('vapor',pos,new V(rand(-.7,.7),rand(.7,1.9),rand(-.7,.7)),rand(.9,1.7),rand(1.1,2.1),0x17161a,.86);
+      p.delay=i*.055; p.drag=1.7; p.gravity=-.9; p.o.visible=false;
+    }
+  }
+  // One puff from a running generator. Decoration only, so it never pushes out sparks or blood.
+  function exhaust(a) {
+    if(active.length>(E.mobile?34:100)) return;
+    const p=spawn('vapor',new V(...a),new V(rand(.1,.4),rand(.8,1.15),rand(-.14,.14)),rand(.5,.8),rand(1.3,1.9),0xc6cacd,.3);
+    p.drag=.55; p.gravity=-.25;
+  }
   const inverse=new T.Quaternion();
   function update(dt) {
     inverse.copy(E.camera.quaternion).invert();
@@ -251,5 +272,5 @@
     while(active.length) release(active.length-1);
     if(light) light.intensity=energy=0;
   }
-  E.effects={update,clear,shot,impact,blast,jet,trap,blood,poof:a=>cloud(new V(...a),up,8,1.19,0xe0dcd1)};
+  E.effects={update,clear,shot,impact,blast,jet,trap,blood,fault,exhaust,poof:a=>cloud(new V(...a),up,8,1.19,0xe0dcd1)};
 })();
