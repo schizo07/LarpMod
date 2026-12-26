@@ -278,6 +278,7 @@
       if (typeof style!=='string') throw new TypeError('Invalid scenery style in '+this.name+' / '+style);
       const world = this.worldMatrix.multiplyMatrices(this.frame,transform);
       const v=world.elements;
+      if(!Number.isFinite(v[0]+v[5]+v[10]+v[12]+v[13]+v[14])) throw new RangeError('Non-finite scenery transform in '+this.name+' / '+style);
       let key = this.far ? style+'|far' : style;
       if (this.close) key += '|' + Math.floor(v[12]/16) + '/' + Math.floor(v[14]/16);
       else if (this.def.courseEnd && style==='paint') key += '|' + Math.floor((v[14]+10)/38);
