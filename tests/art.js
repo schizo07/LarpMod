@@ -14,7 +14,10 @@ global.window={THREE:{...T,WebGLRenderer:class {
   constructor(){this.shadowMap={};}
   setPixelRatio(){} setSize(){}
 }}};
-for(const file of ['maps','maps2','maps3','core','effects','prophunt','guesswho']) require('../src/'+file+'.js');
+const html=require('fs').readFileSync(require.resolve('../index.html'),'utf8');
+for(const [,file] of html.matchAll(/<script src="src\/([\w-]+)\.js/g)) {
+  if(!['net','ui','audio','guesswho-ui'].includes(file)) require('../src/'+file+'.js');
+}
 const {E,MAPS,PROPS}=window.LM;
 E.init({});
 const types=new Set();
@@ -36,7 +39,37 @@ function check(mesh) {
   assert(shader.vertexShader.includes(variant==='lm-panels'?'lmBorder = border':'lmEye = -mvPosition'));
   types.add(key);
 }
-for(const key of Object.keys(MAPS)) E.loadMap(key).root.traverse(check);
+const {Art,MAP_MODES}=window.LM;
+const rotation=new Set(Object.values(MAP_MODES).flat());
+assert.equal(rotation.size,36);
+for(const key of Object.keys(MAPS)) {
+  const w=E.loadMap(key);
+  w.animateSet(E.camera,17.5);
+  w.root.traverse(check);
+  const set=w.root.getObjectByName('Scenery / '+key);
+  const hit=new Set([...w.solid,...w.propMeshes]);
+  assert(set,key+' needs a world-owned set');
+  set.traverse(o=>{
+    assert(!hit.has(o),key+' decoration intercepts a shot or disguise');
+    if(!o.geometry) return;
+    const {position}=o.geometry.attributes;
+    for(const a of Object.values(o.geometry.attributes)){
+      assert.equal(a.count,position.count,key+' attribute count');
+      assert(a.array.every(Number.isFinite),key+' non-finite vertices on '+o.name);
+    }
+    assert(o.matrix.elements.every(Number.isFinite),key+' invalid local transform');
+  });
+  if (MAP_MODES.dr.includes(key)) {
+    assert(Art.worlds[key].sky,key+' missing a panorama');
+    for(const t of w.traps){
+      E.updateTraps({[t.i]:.8},[]);
+      assert.equal(t.btn.material.color.getHex(),0xffd23f);
+      if(t.slab) assert(!t.slab.visible && t.col.off,key+' drop hatch');
+    }
+    E.updateTraps({},[]);
+    for(const t of w.traps) if(t.slab) assert(t.slab.visible && !t.col.off,key+' closed hatch');
+  }
+}
 for(const key of Object.keys(PROPS)) {
   const prop=E.makeProp(key,{wp:1}),copy=E.makeProp(key);
   assert.equal(prop.children.length,copy.children.length);

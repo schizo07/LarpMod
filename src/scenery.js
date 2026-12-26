@@ -4,10 +4,10 @@
   'use strict';
   const { LM, THREE: T } = window, { E } = LM;
   const Art = LM.Art = { worlds: {}, dress: [], surfaces: [], scales: {
-    alloy: 4, deck: 2.8, works: 4, stone: 3.6, wood: 3.6
+    alloy: 4, deck: 2.8, metal: 3, works: 4, stone: 3.6, wood: 3.6, brick: 3.2, grass: 4.6, concrete: 4.7
   }};
   const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
-  const packed = { metal:'works', alloy:'alloy', works:'works', wood:'timber', stone:'stone', deck:'deck' };
+  const packed = { concrete:'concrete', grass:'meadow', brick:'mortar', botany:'botany', metal:'works', alloy:'alloy', works:'works', wood:'timber', stone:'stone', deck:'deck' };
   const pending = new Set();
   let local;
   function source(key) {
@@ -151,6 +151,10 @@
         vec3 spill = mix(lmRead(lmPos,floor(lmY)), lmRead(lmPos,floor(lmY)+1.),fract(lmY));
         outgoingLight += spill*(diffuseColor.rgb*.93+vec3(.09));
       }
+      // Retain snow and pale enamel detail in full sun. Compress highlights
+      // before the browser resolves the frame to an eight-bit colour target.
+      vec3 lmHigh = max(outgoingLight-.72, vec3(0.));
+      outgoingLight = min(outgoingLight,vec3(.72)) + .28*lmHigh/(.28+lmHigh);
       #include <envmap_fragment>
     `);
   };
@@ -251,6 +255,12 @@
       draw(this);
       this.frame = old;
     }
+    backdrop(draw) {
+      const old=this.far;
+      this.far=true;
+      draw(this);
+      this.far=old;
+    }
     detail(draw) {
       const old = this.close;
       this.close=true;
@@ -260,11 +270,14 @@
     add(g, transform, color, style='paint', rect, taper) {
       const world = this.worldMatrix.multiplyMatrices(this.frame,transform);
       const v=world.elements;
-      let key = style;
+      let key = this.far ? style+'|far' : style;
       if (this.close) key += '|' + Math.floor(v[12]/16) + '/' + Math.floor(v[14]/16);
       else if (this.def.courseEnd && style==='paint') key += '|' + Math.floor((v[14]+10)/38);
       let batch=this.batches.get(key);
-      if (!batch) this.batches.set(key,batch=new Batch(style,this.close));
+      if (!batch) {
+        this.batches.set(key,batch=new Batch(style,this.close));
+        batch.far=this.far;
+      }
       batch.add(g,world,color,rect,taper);
     }
     box(x,y,z,w,h,d,c,style,rx=0,ry=0,rz=0) {
@@ -272,6 +285,9 @@
     }
     mesh(g,x,y,z,w,h,d,c,style,rx=0,ry=0,rz=0) {
       this.add(g,matrix(x,y,z,w,h,d,rx,ry,rz),c,style);
+    }
+    card(g,x,y,z,w,h,rx,ry,rz,c,rect) {
+      this.add(g,matrix(x,y,z,w,h,h,rx,ry,rz),c,'botany',rect);
     }
     cyl(x,y,z,r,h,c,style,n=12,rt=r) {
       this.add(cylinder(n),matrix(x,y,z,r,h,r),c,style,null,rt/r);
@@ -323,6 +339,18 @@
       this.glints.push([p.x,p.y,p.z,tint.r,tint.g,tint.b,r*this.frame.getMaxScaleOnAxis()]);
     }
     material(style) {
+      if (style==='botany') {
+        const mat=E.ink(new T.MeshLambertMaterial({map:E.surfaceTexture('botany'),vertexColors:true,
+          alphaTest:.69,side:T.DoubleSide}));
+        const base=mat.onBeforeCompile;
+        mat.customProgramCacheKey=()=>'lm-botany';
+        mat.onBeforeCompile = shader=>{
+          base(shader);
+          shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+            '#include <map_fragment>\nif (min(diffuseColor.r,diffuseColor.b)>.56) discard;');
+        };
+        return mat;
+      }
       if (style==='lit' || style==='distant') return new T.MeshBasicMaterial({vertexColors:true,fog:style==='lit'});
       if (style.startsWith('screen') || style.startsWith('print')) {
         const atlas=this.atlases[+style.slice(-1)];
@@ -341,8 +369,12 @@
         if (!mats.has(b.style)) mats.set(b.style,this.material(b.style));
         const o = new T.Mesh(b.geometry(),mats.get(b.style));
         o.name='Set / '+b.style;
-        o.receiveShadow=!o.material.isMeshBasicMaterial;
+        o.receiveShadow=!o.material.isMeshBasicMaterial && !b.far;
         o.castShadow=o.receiveShadow && !b.detail && !b.style.startsWith('print');
+        if (b.style==='botany' && o.castShadow && E.high) {
+          o.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,
+            side:T.DoubleSide, map:o.material.map, alphaTest:.72});
+        }
         root.add(o);
         if (b.detail) details.push(o);
       }

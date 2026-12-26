@@ -129,6 +129,7 @@
       x.lineTo(u+w*.23,v+1.6+slope*.23); x.fill();
     }
     if (kind === 'snow') { noise(236,255,900,3); noise(222,244,160,2); } else noise(185,243,300,1);
+    if (kind==='botany') x.clearRect(0,0,S,S);
     t = new T.CanvasTexture(c);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.anisotropy = 4;
@@ -629,6 +630,7 @@
     const sharedMats = new Set([enamel,lampFace,...matCache.values()]);
     const sharedMaps = new Set(texCache.values()), owned = new Set();
     root.traverse(o => {
+      if (o.customDepthMaterial) owned.add(o.customDepthMaterial);
       if (o.shadow?.map) owned.add(o.shadow.map);
       if (o.isSprite) return; // ceiling halos and fire jets use shared sprites
       if (o.geometry && !sharedGeo.has(o.geometry)) owned.add(o.geometry);
@@ -734,6 +736,9 @@
     }
     for (const t of def.trees || []) {
       const [x, z, s, leaf] = t;
+      // Crown proxies retain the old sightline tests independently of the
+      // crossed foliage and branching canopy in the presentation layer.
+      const crown = LM.Art?.tree ? ((g,c) => add(g,c,'proxy','grass')) : add;
       const trunk = new T.CylinderGeometry(.18 * s, .26 * s, 2.6 * s, 8).toNonIndexed();
       trunk.translate(x, 1.3 * s, z); add(trunk, th.trunk || 0x4a3426, 'wood');
       if (leaf === 'round') {
@@ -741,15 +746,15 @@
         const green = th.leaf || 0x3f8a3c;
         for(let j=0;j<5;j++) {
           const angle = j*Math.PI/2+x+z;
-          const crown = new T.IcosahedronGeometry((j===4 ? 1.16 : .89)*s, 0);
-          crown.rotateY(angle); crown.scale(1,.89,1);
+          const cluster = new T.IcosahedronGeometry((j===4 ? 1.16 : .89)*s, 0);
+          cluster.rotateY(angle); cluster.scale(1,.89,1);
           const offset = j===4 ? 0 : .67*s;
-          crown.translate(x+Math.sin(angle)*offset, (j===4 ? 3.94 : 3.01+.17*(j%2))*s, z+Math.cos(angle)*offset);
-          add(crown, new T.Color(green).multiplyScalar([.73,.92,.84,.98,1.15][j]).getHex(), 'grass');
+          cluster.translate(x+Math.sin(angle)*offset, (j===4 ? 3.94 : 3.01+.17*(j%2))*s, z+Math.cos(angle)*offset);
+          crown(cluster, new T.Color(green).multiplyScalar([.73,.92,.84,.98,1.15][j]).getHex(), 'grass');
         }
       } else {
-        const c1 = new T.ConeGeometry(1.6 * s, 2.8 * s, 9).toNonIndexed(); c1.translate(x, 3.0 * s, z); add(c1, th.leaf || 0x1d3a22, 'grass');
-        const c2 = new T.ConeGeometry(1.15 * s, 2.3 * s, 9).toNonIndexed(); c2.translate(x, 4.4 * s, z); add(c2, th.leaf2 || 0x24472a, 'grass');
+        const c1 = new T.ConeGeometry(1.6 * s, 2.8 * s, 9).toNonIndexed(); c1.translate(x, 3.0 * s, z); crown(c1, th.leaf || 0x1d3a22, 'grass');
+        const c2 = new T.ConeGeometry(1.15 * s, 2.3 * s, 9).toNonIndexed(); c2.translate(x, 4.4 * s, z); crown(c2, th.leaf2 || 0x24472a, 'grass');
       }
       W.col.push({ minx: x - .25 * s, maxx: x + .25 * s, miny: 0, maxy: 4 * s, minz: z - .25 * s, maxz: z + .25 * s, k: 'wood' });
     }
