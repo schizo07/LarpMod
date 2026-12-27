@@ -766,7 +766,8 @@
     g.ghostBall = g.white.clone(); g.ghostBall.transparent = true; g.ghostBall.opacity = S.ghost;
     // flat-bottomed, so nothing hangs through the floor into the level below
     const flat = (geo, y) => { const a = geo.attributes.position; for (let i = 0; i < a.count; i++) a.setY(i, Math.max(y, a.getY(i))); geo.computeVertexNormals(); return geo; };
-    g.dome = flat(new T.IcosahedronGeometry(1, 2), -.02); g.shardBig = flat(new T.OctahedronGeometry(1, 0), -.04); g.iceMat = new T.MeshPhongMaterial({ color: 0x86c5ee, emissive: 0x1b4a72, shininess: 90, flatShading: true });
+    g.dome = new T.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
+    g.shardBig = flat(new T.OctahedronGeometry(1, 0), -.04);
     g.packed = new T.MeshPhongMaterial({ color: 0xd2e3f3, emissive: 0x1d2b3c, shininess: 14 }); // a touch bluer, so it stands out against the pile
     g.lump = new T.IcosahedronGeometry(1, 1);
     g.discGeo = new T.CircleGeometry(1, 28); g.discGeo.rotateX(-Math.PI / 2);
@@ -800,17 +801,55 @@
     g.bubble = new T.IcosahedronGeometry(1, 2); g.bubbleMat = new T.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: .2, depthWrite: false, blending: T.AdditiveBlending });
     return g;
   }
-  function pileMesh(big) {
-    const g = new T.Group(), heap = new T.Group(), rim = big ? 0x8b5cff : 0x3d8fd6;
-    const lump = (x, y, z, s, h, mat, to) => { const m = new T.Mesh(V.dome, mat); m.position.set(x, y, z); m.scale.set(s, h, s); m.castShadow = true; to.add(m); return m; };
+  // All piles of a size share one geometry for the snow and one for the
+  // shovel and ice. Only the snow shrinks when someone scoops from it.
+  function driftModel(big) {
+    const heap = new T.Group(), gear = new T.Group();
+    const pack = new LM.Art.SetBuilder('drift', {}, {});
+    const banks = big
+      ? [[0,0,0,.95,.516], [.102,.26,-.05,.689,.547], [-.077,.571,.023,.441,.49],
+         [.493,0,.403,.5,.371], [-.52,0,-.36,.52,.401], [.175,.104,-.569,.461,.419]]
+      : [[0,0,0,.62,.52], [.42,0,.12,.4,.3], [-.36,0,.24,.44,.34], [.05,0,-.42,.42,.3]];
+    for (const [i,[x,y,z,r,h]] of banks.entries()) {
+      pack.mesh(V.dome,x,y,z,r,h,r*.97,[0xacc5dd,0xc2d9ed,0xe2effa,0xbcd1e9][i%4],'snow',0,i*.8);
+    }
+    for (let i=0;i<(big?13:6);i++) {
+      const a=i*2.4, r=(big?.851:.536)+.144*Math.cos(i*5);
+      pack.mesh(V.dome,Math.sin(a)*r,.007,Math.cos(a)*r,.189,.074+.092*(i%4)/3,.202,0xb9d1e3,'snow');
+    }
+    pack.finish(heap);
+    for (const piece of heap.children) {
+      piece.material.emissive.setHex(0x0e1720);
+      piece.receiveShadow = true;
+    }
     if (big) {
-      // a snow mountain: three stacked peaks, blue ice boulders around the foot and a shovel left in the side
-      lump(0, 0, 0, .95, .55, V.white, heap); lump(.1, .32, -.05, .66, .5, V.white, heap); lump(-.04, .64, .03, .38, .42, V.white, heap); lump(.5, 0, .4, .5, .34, V.white, heap); lump(-.52, 0, -.36, .52, .4, V.white, heap);
-      const ice = new T.Group();
-      for (let i = 0; i < 7; i++) { const a = i * .9 + .3, s = .3 + (i * 37 % 10) * .022, m = new T.Mesh(V.shardBig, V.iceMat); m.position.set(Math.cos(a) * 1.35, 0, Math.sin(a) * 1.35); m.scale.set(s, s * (1.5 + i % 3 * .55), s); m.rotation.set(Math.sin(a) * .32, a, -Math.cos(a) * .32); m.castShadow = true; ice.add(m); }
-      const pole = new T.Mesh(V.cyl, E.mat(0x9a6b42)); pole.scale.set(.03, 1.3, .03); pole.position.set(.75, 1.05, .55); pole.rotation.z = -.35; const grip = new T.Mesh(V.cyl, E.mat(0xc8322b)); grip.scale.set(.035, .3, .035); grip.rotation.x = Math.PI / 2; grip.position.set(.97, 1.67, .55);
-      ice.add(pole, grip); g.add(ice);
-    } else for (const [x, y, z, s, h] of [[0, 0, 0, .62, .52], [.42, 0, .12, .4, .3], [-.36, 0, .24, .44, .34], [.05, 0, -.42, .42, .3]]) lump(x, y, z, s, h, V.white, heap);
+      const k=new LM.Art.SetBuilder('shovel', {}, {});
+      for (let j=0;j<7;j++) {
+        const a=j*.9+.3, s=.3+(j*37%10)*.022;
+        k.at(Math.cos(a)*1.35,0,Math.sin(a)*1.35,-a,()=>{
+          k.mesh(V.shardBig,0,0,0,s,s*(1.5+j%3*.55),s,j%2?0x69b4dc:0x438dc7,'paint',.091,0,-.198);
+          k.mesh(V.shardBig,.138,.024,.208,s*.452,s*1.34,s*.48,0x9fdcf7,'paint',0,.34,-.447);
+        });
+      }
+      k.at(1.093,1.079,.711,.263,()=>{
+        k.cyl(0,0,0,.034,1.393,0x99542d,'paint',10);
+        k.cyl(0,.524,0,.042,.197,0xd92d28,'paint',10);
+        k.plate(0,-.591,0,.393,.431,.077,0x546e88,'paint',.119);
+        for(const a of [-1,1]){
+          k.pipe([0,.527,0],[.116*a,.706,0],.023,0xc32d22,'paint',7);
+          k.box(.113*a,-.592,.043,.023,.306,.082,0x9fb7c8);
+        }
+        k.pipe([-.14,.711,0],[.14,.711,0],.037,0xe34629);
+      },0,-.56);
+      k.finish(gear);
+    }
+    return {heap,gear};
+  }
+  function pileMesh(big) {
+    const g = new T.Group(), rim = big ? 0x8b5cff : 0x3d8fd6;
+    const key=big?'deepSnow':'looseSnow', model=V[key]||(V[key]=driftModel(big));
+    const heap=model.heap.clone();
+    if (big) g.add(model.gear.clone());
     const disc = new T.Mesh(V.discGeo, new T.MeshBasicMaterial({ color: big ? 0x7a6cf0 : 0x5f9fd4, transparent: true, opacity: .34, depthWrite: false })); disc.position.y = .025;
     const ring = new T.Mesh(V.ringGeo, new T.MeshBasicMaterial({ color: rim, transparent: true, opacity: .9, depthWrite: false })); ring.position.y = .035;
     g.add(heap, disc, ring); g.userData = { heap, disc, ring, rim, a: 0 };

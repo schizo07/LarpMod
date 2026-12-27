@@ -119,7 +119,52 @@
       k.box(face+sign*.026,y+Math.sin(a)*r*.405,z+Math.cos(a)*r*.405,.026,r*.096,r*.096,dark);
     }
   }
+  function giftTrim(k,w,h,color,ribbon){
+    k.box(0,h-.071,0,w+.016,.135,w+.016,color);
+    for(const a of sides) {
+      k.box(0,h-.135,w*.5*a,.998*w,.018,.025,ink);
+      k.box(w*.5*a,h-.135,0,.026,.018,.998*w,ink);
+      k.box(0,h-.07,(w*.5+.012)*a,.119,.138,.017,ribbon);
+      k.box((w*.5+.012)*a,h-.07,0,.017,.138,.119,ribbon);
+      k.at(.107*a,h+.063,0,0,()=>{
+        ring(k,0,0,0,.067,.021,ribbon);
+        k.box(0,0,-.033,.156,.046,.151,ribbon);
+      },0,.517*a);
+      for(let j=-1;j<=1;j++)if(j){
+        k.box(.276*w*j,h*.42,(w*.5+.006)*a,.058,.057,.014,bone,'paint',0,0,pi/4);
+        k.box((w*.5+.006)*a,h*.42,.276*w*j,.014,.057,.06,bone,'paint',pi/4);
+      }
+    }
+    k.mesh(sphere,0,h+.078,0,.064,.054,.076,ribbon);
+    k.box(w*.216,h+.017,w*.203,.129,.016,.086,bone,'paint',0,.268);
+  }
   const detail={
+    gift(k){giftTrim(k,.8,.75,0xbc2d32,0xffd45a);},
+    gift2(k){giftTrim(k,1.05,1,0x296d48,0xf2f6fc);},
+    gift3(k){giftTrim(k,.6,.5,0x2b58a5,0xffd45a);},
+    snowman(k){
+      // Wrap the red scarf all the way round. A hider keeps the same profile
+      // and all the same decoration, regardless of which way they face.
+      k.cyl(0,1.311,0,.282,.119,red,'paint',18,.243);
+      k.cyl(0,1.285,0,.281,.024,bone,'paint',18,.276);
+      k.cyl(0,1.763,0,.176,.021,brass,'paint',16);
+      for(const a of sides){
+        k.at(0,1.32,0,a>0?.532:pi+.421,()=>{
+          k.box(.009,-.189,.294,.119,.399,.063,red,'paint',-.239,0,.032);
+          for(let i=0;i<3;i++){
+            k.box(0,-.279-i*.041,.357+i*.009,.127,.019,.026,bone,'paint',-.21);
+            k.box(-.053+.052*i,-.42,.353,.021,.086,.028,red);
+          }
+        });
+        k.pipe([a*.286,1.119,0],[a*.512,1.287,.019],.027,oak,'wood',7,.016);
+        k.pipe([a*.433,1.22,.008],[a*.442,1.339,.044],.018,oak,'wood',6,.011);
+        k.mesh(sphere,a*.117,1.516,.204,.029,.016,.011,0xe8816a);
+      }
+      k.pipe([0,1.517,.187],[0,1.5,.428],.045,0xf8871d,'paint',9,.009);
+      for(let i=-2;i<=2;i++)k.mesh(sphere,i*.041,1.434+.009*i*i,.223,.015,.015,.012,ink);
+      k.mesh(sphere,-.116,1.81,.141,.043,.044,.039,red);
+      k.blade(-.121,1.801,.141,.099,.156,1.1,.733,green,.226);
+    },
     chair(k) {
       for(const a of sides) {
         k.box(0,.202,.19*a,.36,.034,.037,oak);

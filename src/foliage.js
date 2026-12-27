@@ -86,6 +86,10 @@
 
   Object.assign(Art,{spray,tree,tuft,bush,palm});
   Art.dress.push(k=>{
-    for (const [x,z,s,leaf] of k.def.trees||[]) tree(k,x,z,s,leaf==='round');
+    for (const [x,z,s,leaf] of k.def.trees||[]) {
+      if(k.name==='village'&&x===0&&z===0&&Art.worlds.village) continue;
+      const distant=k.name==='village'&&Math.max(Math.abs(x),Math.abs(z))>48;
+      tree(k,x,z,s,leaf==='round',0,distant);
+    }
   });
 })();
