@@ -34,7 +34,9 @@ let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
 for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
-  test.netStep(); H.start(G.hs,G.ros); test.netStep();
+  test.netStep();
+  if(mode==='snow') H.setMap(G.hs,'station');
+  H.start(G.hs,G.ros); test.netStep();
   test.frame(t+=50);
   G.hs.rem=0;
   for(let i=0;i<5;i++){test.netStep();test.frame(t+=50);}
@@ -48,6 +50,29 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow'].f
     assert(G.gwGhost,'a spectator gets free flight');
   }
   G.menu=true; test.renderMenu(); G.menu=false; test.renderMenu();
+  if(mode==='snow'){
+    const {snow}=win.LM, world=E.world(), s=G.st;
+    const lifts=E.scene.children.filter(o=>o.name==='Snow lift');
+    assert.equal(lifts.length,2);
+    const targets=world.solid.length;
+    for(const [elapsed,y] of [[-.1,.12],[1.25,2.26],[3,4.4],[6.75,2.26],[8.1,.12]]){
+      s.lifts=[elapsed<0?-1:0,-1];
+      snow.frame({s,me:s.pl[test.pid],m:G.me,id:test.pid,slot:0,views:new Map(),dt:.016,
+        rem:s.cfg.snow.time-Math.max(0,elapsed),age:0,alive:true,say:noop,snd:{at:noop,play:noop}});
+      assert(Math.abs(lifts[0].position.y-y)<1e-6);
+      assert.equal(lifts[1].position.y,.12);
+      assert.equal(world.solid.length,targets);
+      for(const [i,g] of lifts.entries()){
+        assert.equal(g.position.y,world.snowLifts[i].c.maxy);
+        assert.equal(g.userData.knob.material.color.getHex(),world.snowLifts[i].busy?0x35d07a:0xff3b30);
+        assert(world.solid.includes(g.userData.deck));
+        assert.equal(g.userData.trim.parent,g);
+      }
+    }
+    snow.clear();
+    assert.equal(world.solid.length,targets-2);
+    for(const g of lifts)assert(!g.parent&&!world.solid.includes(g.userData.deck));
+  }
   console.log(mode,E.world().name,'frame OK');
   test.leave();
 }
