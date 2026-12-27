@@ -26,10 +26,23 @@ const loaded=new Set();
 for(const [,file] of html.matchAll(/<script src="(src\/[\w-]+\.js)/g)){
   assert(!loaded.has(file),'duplicate script '+file); loaded.add(file);
   let src=fs.readFileSync(require.resolve('../'+file),'utf8');
-  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
+  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
   vm.runInContext(src,context,{filename:file});
 }
 const {test,G,H,E,IN,sfx}=win.LM;
+// Neither secret roles nor player identity can leak into the wardrobe.
+for(let sk=0;sk<win.LM.GW.SHIRTS;sk++){
+  const npc=test.gwc.look(sk);
+  const hider=test.charLook({id:'hx',cl:2},{t:'h',sk},{mode:'gw'});
+  assert.equal(hider.color,npc.color);
+  assert.deepEqual(hider.opts,npc.opts);
+}
+for(let cn=0;cn<10;cn++){
+  const look=(id,t)=>test.charLook({id,cl:0},{t,cn},{mode:'mur'});
+  assert.deepEqual(look('aa','m'),look('zz','b'));
+  assert.deepEqual(look('aa','m'),look('bb','s'));
+}
+assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
 for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow'].filter(want)){

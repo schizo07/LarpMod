@@ -81,6 +81,7 @@ assert.equal(rotation.size,36);
   geo.dispose();mat.dispose();
 }
 for(const key of Object.keys(MAPS)) {
+  assert(Art.worlds[key]?.sky,key+' missing a panorama');
   const w=E.loadMap(key);
   w.animateSet(E.camera,17.5);
   w.root.traverse(check);
@@ -127,7 +128,6 @@ for(const key of Object.keys(MAPS)) {
     assert.equal(first.children[0].geometry,other.children[0].geometry);
   }
   if (MAP_MODES.dr.includes(key)) {
-    assert(Art.worlds[key].sky,key+' missing a panorama');
     for(const t of w.traps){
       E.updateTraps({[t.i]:.8},[]);
       assert.equal(t.btn.material.color.getHex(),0xffd23f);
@@ -164,6 +164,43 @@ for(const key of Object.keys(PROPS)) {
   }
 }
 for(const opts of [{},{killer:true},{outfit:'npc'}]) E.makeChar(0x234553,opts).traverse(check);
+// A rig and a matching second player share immutable meshes. Attachments
+// stay in elbow space after pitches, recoil and transitions to/from crouch.
+for(const opts of [{armor:true},{outfit:'npc'},{santa:true},{killer:true}]){
+  const actor=E.makeChar(0xffd23f,opts), twin=E.makeChar(0xffd23f,opts);
+  const parts=g=>{const a=[];g.traverse(o=>{if(o.isMesh)a.push(o.geometry);});return a;};
+  const geos=parts(actor), other=parts(twin);
+  assert(geos.length<=20);
+  geos.forEach((g,i)=>{
+    assert.equal(g,other[i]);
+    for(const a of Object.values(g.attributes))assert(a.array.every(Number.isFinite));
+  });
+  actor.traverse(check);
+  if(!opts.armor)continue;
+  const u=actor.userData;
+  assert.equal(u.handR,u.elbR);
+  for(let kind=0;kind<4;kind++){
+    const gun=E.makeWeapon(kind,kind===3?1.1:1.2);
+    u.handR.add(gun);
+    assert.equal(gun.userData.muzzle.z,[-.63,-.37,-.73,-.32][kind]-.025);
+    for(const speed of [0,6])for(const crouch of [false,true])for(const kick of [0,1]){
+      for(const pitch of [-1.47,-.8,0,.5,1.47]){
+        E.animChar(actor,speed,.1,0,true,{pitch,gun,crouch,kick});
+        actor.updateMatrixWorld(true);
+        const grip=gun.localToWorld(new T.Vector3(0,-.102,.071));
+        const hold=gun.localToWorld(gun.userData.support.clone());
+        assert(grip.distanceTo(u.elbR.localToWorld(new T.Vector3(0,-.31,0)))<.001);
+        assert(hold.distanceTo(u.elbL.localToWorld(new T.Vector3(0,-.31,0)))<.001);
+        const a=pitch+kick*.069,forward=new T.Vector3(0,Math.sin(a),-Math.cos(a));
+        assert(new T.Vector3(0,0,-1).transformDirection(gun.matrixWorld).distanceTo(forward)<1e-5);
+      }
+    }
+    u.handR.remove(gun);
+    E.animChar(actor,0,.1,.5,false,{});
+    assert.equal(u.elbL.rotation.y,0);
+    assert.equal(u.elbR.rotation.z,0);
+  }
+}
 assert(types.size>=2);
 console.log('Geometry and shader hooks OK',Object.keys(MAPS).length,'maps,',Object.keys(PROPS).length,'disguises',...types);
 
