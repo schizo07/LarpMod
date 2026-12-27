@@ -37,10 +37,11 @@ for(let sk=0;sk<win.LM.GW.SHIRTS;sk++){
   assert.equal(hider.color,npc.color);
   assert.deepEqual(hider.opts,npc.opts);
 }
-for(let cn=0;cn<10;cn++){
-  const look=(id,t)=>test.charLook({id,cl:0},{t,cn},{mode:'mur'});
-  assert.deepEqual(look('aa','m'),look('zz','b'));
-  assert.deepEqual(look('aa','m'),look('bb','s'));
+for(let cn=0;cn<12;cn++){
+  const look=(id,cl,role)=>test.charLook({id,cl},{cn,...role},{mode:'mur'});
+  const hidden=look('aa',0,{t:'m',hidden:1,gn:0});
+  assert.deepEqual(hidden,look('zz',3,{t:'i',gn:0}));
+  assert.deepEqual(hidden,look('bb',7,{t:'i',gn:1}));
 }
 assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
 let t=performance.now();
