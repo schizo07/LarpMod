@@ -10,6 +10,7 @@
     plans.get(boxes).push({rooms,edges,floor,h});
   };
   const themes={
+    yard:[0x203f54,0xe3ae4d,0x447783,'inland','seaport'],
     house:[0x86502f,0xf2dfba,0x8baba0,'autumn','seaport'],
     manor:[0x4c2920,0xbd9156,0x63402f,'autumn','steeples'],
     lodge:[0x573327,0xb78344,0x834932,'glacier','solstice'],
@@ -193,7 +194,9 @@
         k.window(x,floor+1.771,z,1.612,.913,ry,'street',scheme[1],1);
       } else if(['storage','workshop','packing','office','meeting','design','breakroom','kitchen','paint','skiroom'].includes(type)){
         const title=({kitchen:'MENU',packing:'DISPATCH',skiroom:'TRAILS',design:'SKETCHES'})[type]||'NOTICES';
-        k.bulletin(x,floor+1.916,z,width,1.037,ry,title,n%3);
+        // Leave the shelf on the office partition clear of the notice board.
+        const dx=k.name==='yard'&&type==='office'&&floor===0?-.836:0;
+        k.bulletin(x+dx,floor+1.916,z,dx?1.987:width,1.037,ry,title,n%3);
       } else if(type==='server') k.console(x,floor+1.849,z,width,.833,'SYSTEMS',ry);
       else k.frameArt(x,floor+1.965,z,width,1.146,arts[n%arts.length],ry,scheme[1],k.name==='manor'||k.name==='museum');
     }

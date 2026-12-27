@@ -50,7 +50,7 @@
     const g=new T.RingGeometry(r-width,r,64);
     k.mesh(g,x,y,z,1,1,1,color,style,-pi/2); g.dispose();
   }
-  function freight(k,x,y,z,w,h,d,color,ry=0,code='R  /  09'){
+  function freight(k,x,y,z,w,h,d,color,ry=0,code='R  /  09',wheels=true){
     k.at(x,y,z,ry,()=>{
       for(const s of sides) {
         k.at(0,0,0,s>0?0:pi,()=>{
@@ -64,7 +64,7 @@
           for(const t of sides) {
             k.box(t*(w*.5-.068),h*.49,side+.022,.125,h-.04,.083,iron);
             k.box(t*(w*.5-.1),.359,side+.066,.167,.085,.027,amber);
-            if(h>1.347 && w>3){
+            if(wheels && h>1.347 && w>3){
               k.pipe([t*(w*.5-.692),.289,side+.029],[t*(w*.5-.692),.289,side+.097],.262,ink,'paint',12);
               k.pipe([t*(w*.5-.692),.289,side+.099],[t*(w*.5-.692),.289,side+.111],.131,steel,'paint',10);
             }
