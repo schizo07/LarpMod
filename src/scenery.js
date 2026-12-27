@@ -4,10 +4,10 @@
   'use strict';
   const { LM, THREE: T } = window, { E } = LM;
   const Art = LM.Art = { worlds: {}, dress: [], surfaces: [], scales: {
-    alloy: 4, deck: 2.8, metal: 3, works: 4, stone: 3.6, wood: 3.6, brick: 3.2, grass: 4.6, concrete: 4.7
+    alloy: 4, deck: 2.8, metal: 3, works: 4, stone: 3.6, wood: 3.6, brick: 3.2, grass: 4.6, strand: 5.74, concrete: 4.7
   }};
   const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
-  const packed = { concrete:'concrete', grass:'meadow', brick:'mortar', botany:'botany', metal:'works', alloy:'alloy', works:'works', wood:'timber', stone:'stone', deck:'deck' };
+  const packed = { concrete:'concrete', grass:'meadow', strand:'strand', brick:'mortar', botany:'botany', metal:'works', alloy:'alloy', works:'works', wood:'timber', stone:'stone', deck:'deck' };
   const pending = new Set();
   let local;
   function source(key) {
@@ -367,6 +367,10 @@
       const frac=Math.min(1,w/h*.36);
       this.add(plane,matrix(x,y,z,w,h,1,rx,ry,0),0xffffff,'picture/'+key,[offset*(1-frac),.035,frac,.93]);
     }
+    travelPrint(x,y,z,side,id,ry=0) {
+      const u=id%4,v=3-Math.floor(id/4);
+      this.illustration(x,y,z,side,side,'prints',[u*.25+.009,v*.25+.009,.232,.232],ry);
+    }
     glazing(x,y,z,w,h) {
       this.add(plane,matrix(x,y,z,w,h,1),0xffffff,'glazing',[0,0,1,1]);
     }
@@ -426,7 +430,7 @@
         const ctx=blank.getContext('2d');
         ctx.fillStyle='#536577';ctx.fillRect(0,0,4,4);
         const map=new T.CanvasTexture(blank);
-        const atlas=style==='picture/shops';
+        const atlas=style==='picture/shops'||style==='picture/prints';
         paint(map,style.slice(8),(E.mobile?512:1024)*(atlas?2:1));
         return E.ink(new T.MeshLambertMaterial({map,emissive:0x161117}));
       }

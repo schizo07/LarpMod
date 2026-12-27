@@ -12,7 +12,7 @@
     const material=new T.ShaderMaterial({
       uniforms:{...k.horizon,time,coast:{value:new T.Vector3(...coast)},
         deep:{value:new T.Color(deep)},shoal:{value:new T.Color(surf)}},
-      defines:{...(k.horizon.skyBack?{SECOND_SKY:1}:{}),...(k.name==='ship'?{HULL:1}:{}),...(k.name==='ship'||k.name==='gwredux'?{DUSK:1}:{})},
+      defines:{...(k.name==='gwbeach'?{BEACH:1}:{}),...(k.horizon.skyBack?{SECOND_SKY:1}:{}),...(k.name==='ship'?{HULL:1}:{}),...(k.name==='ship'||k.name==='gwredux'?{DUSK:1}:{})},
       vertexShader:`
         varying vec3 world;
         void main(){
@@ -55,6 +55,10 @@
           c=mix(c,.5,smoothstep(17.,46.,r));
           b=mix(b,.5,smoothstep(43.,113.,r));
           float w=.34*a+.31*b+.14*c+.21*n;
+          #ifdef BEACH
+            shore+=.34*sin(.716*p.x+t*.748)+.869*(n-.42)+.069*(b-.5);
+            if(shore<-.35) discard;
+          #endif
           float wave=.25*sin(t*1.6+2.7*shore+n*6.)+w*.88;
           vec3 refl=ray*vec3(1.,-1.,1.);
           refl.xz+=vec2(a-.5,b-.5)*.118;
@@ -81,6 +85,10 @@
           float foam=1.-smoothstep(.06,.199,abs(shore-.117-wave*.68));
           foam+=.7*(1.-smoothstep(.04,.177,abs(shore-.954-.51*wave)));
           foam*=smoothstep(.29,.66,b*.5+c*.5);
+          #ifdef BEACH
+            col=mix(vec3(.758,.677,.51),col,smoothstep(-.35,1.14,shore));
+            foam+=.97*(1.-smoothstep(.055,.32,abs(shore+.101-.24*wave)))*(.51+.57*c);
+          #endif
           col=mix(col,vec3(.87,.967,.938),min(.94,foam));
           gl_FragColor=vec4(mix(col,paintSky(ray),smoothstep(66.,203.,r)),1.);
         }`

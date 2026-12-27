@@ -1308,6 +1308,7 @@
       def.gw.tasks = tasks; def.gw.paths = def.gw.paths.map(([x, z]) => ({ x, z }));
       return Object.assign({ boxes: K.B, props: K.P, lights: K.L, climbs: K.B.climbs || [] }, def);
     };
+    LM.Art?.recordTown?.(K,stations);
     return K;
   }
 

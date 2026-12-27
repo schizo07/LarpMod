@@ -22,9 +22,9 @@
     }
     spray(k,0,x,y+s*.71,z,1.36*s,s*1.24,0,-1.39,color);
   }
-  function palm(k,x,y,z,s=1,lean=.127) {
+  function palm(k,x,y,z,s=1,lean=.127,heading) {
     const bark=0x705239;
-    k.at(x,y,z,k.r()*turn,()=>{
+    k.at(x,y,z,heading??k.r()*turn,()=>{
       const at=t=>[Math.sin(t*PI*.76)*lean*9,6.33*t,0];
       for(let i=0;i<7;i++) {
         k.pipe(at(i/7),at((i+1)/7),.216-i*.011,bark,'wood',8,.191-i*.011);
