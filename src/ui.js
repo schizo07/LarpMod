@@ -1581,8 +1581,11 @@
     if (md === 'gw' && pl.t === 'h') { const L = gwc.look(pl.sk | 0); return { key: 'g' + (pl.sk | 0), color: L.color, opts: L.opts }; }
     if (md === 'mur') { const c = pl.cn | 0; return { key: 'm' + c, color: COLORS[c % 10], opts: { skin: c, hat: -1, hair: c % 5 } }; }
     if (md === 'dr' && pl.t === 'd') return { key: 'k', color: 0, opts: { killer: true } };
+    // Only public team assignments affect equipment. Hidden roles and
+    // townsfolk return above, before the uniform selection.
+    const armor = md === 'dr' || (md === 'ph' && pl.t === 'h') || (md === 'gw' && pl.t === 's');
     const killer = pl.t === 'k';
-    return { key: killer ? 'k' : 'n' + e.cl, color: COLORS[e.cl] || 0xffffff, opts: { killer, skin: sk, hat: COLORS[(e.cl + 3) % 10] } };
+    return { key: killer ? 'k' : (armor ? 'a' : 'n') + e.cl, color: COLORS[e.cl] || 0xffffff, opts: { killer, armor, skin: sk, hat: COLORS[(e.cl + 3) % 10] } };
   }
 
   const boxGeo = new T.BoxGeometry(1,1,1);
@@ -1671,7 +1674,7 @@
           v.prop.position.y = -Math.max(0, E.propInfo(type).miny); // sit exactly like the real prop
         }
         v.prop.rotation.y = e.r; v.prop.visible = !fp;
-        if (pl.al === 1) for (const c of v.prop.children) ppMeshes.push(c);
+        if (pl.al === 1) for (const c of v.prop.children) if (!c.userData.renderOnly) ppMeshes.push(c);
       } else {
         if (v.prop) { v.root.remove(v.prop); v.prop = null; v.propType = ''; }
         const look = charLook(e, pl, s);
@@ -1703,7 +1706,8 @@
           (v.char.userData.handR || v.char.userData.armR).add(v.pie);
         }
         if (v.pie) v.pie.visible=carrying;
-        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying, { air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
+        v.recoil = Math.max(0,(v.recoil || 0) - dt * 6);
+        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying, { gun: armed && v.hgun, kick:v.recoil, air: air && !v.sit, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
         if (s.mode==='snow') LM.snow.pose(v,pl,dt,SND);
         // Slasher: the killer glows faint red for 2 s for a survivor they have just spotted
         if (pl.t === 'k' && (v.char.userData.glow || (G.glow && G.glow.id === e.id))) {
@@ -1978,23 +1982,6 @@
     gd.forEach((l, i) => { const m = gunMeshes[i]; m.position.set(l[0], fin(l[2]) ? l[2] : E.groundAt(l[0], l[1], .2, 2.2), l[1]); m.rotation.y = t * .8; });
   }
   // Portable generators, with a status lamp and a filling strip.
-  function stationModel() {
-    const g=new T.Group();
-    const add=(x,y,z,w,h,d,c)=>{
-      const part=new T.Mesh(boxGeo,E.mat(c)); part.scale.set(w,h,d); part.position.set(x,y,z); g.add(part); return part;
-    };
-    add(0,.16,0,1.2,.32,.82,0x26282b);
-    add(0,.61,0,1.08,.72,.74,0xab5224);
-    for (const side of [-1,1]) {
-      add(.55*side,.62,0,.08,1,.85,0x454f50);
-      for (let j=0;j<5;j++) add(-.31+j*.15,.61,side*.38,.065,.44,.04,0x232627);
-    }
-    add(.38,1.07,0,.17,.4,.2,0x393f40);
-    g.userData.light=add(-.28,1.07,0,.23,.22,.23,0xffb030);
-    g.userData.bar=add(0,1.32,0,1,.055,.09,0x52fac5);
-    return g;
-  }
-
   const fuseMeshes = [];
   // What each generator was doing last frame, for the cue when work starts. A new round, room or late join
   // only takes note of the current state.
@@ -2016,7 +2003,7 @@
       if (f.in) G.machines.push({ key: id + '|' + i, name: 'gen_run', pos });
       else if (work) G.machines.push({ key: id + '|' + i, name: 'gen_whir', pos, rate: .78 + .5 * f.progress / H.genWork });
       let m = fuseMeshes[n];
-      if (!m) { m=stationModel(); fuseMeshes.push(m); E.scene.add(m); }
+      if (!m) { m=LM.Art.generator(); fuseMeshes.push(m); E.scene.add(m); }
       const shake = f.in ? .007 : work ? .0035 : 0; // it rattles on its feet
       m.visible=true; m.position.set(f.x + shake * Math.sin(G.gt * 83 + i), f.y, f.z + shake * Math.sin(G.gt * 67 + i * 2));
       if (f.in && G.gt >= (m.userData.puff || 0) && Math.hypot(f.x - cam.x, f.z - cam.z) < 26) {
@@ -2070,6 +2057,7 @@
         const hitP = act[2] && (typeof act[2] === 'string' ? act[2] : typeof act[2] === 'object');
         impactAt(act[4], act[5], act[6], null, !!hitP, 'ri' + e.id);
         if (s0.mode === 'ph') v.hw = wi;
+        v.recoil = 1;
       }
       // taunts come as host events ('u'), so the host can hold them to its cooldown
       else if (kd === 'k' || kd === 'w' || kd === 't' || kd === 'kt') { v.swing = 1; snd3('swing', [c.x, c.y + 1.3, c.z], .8, 'sw' + e.id); }
@@ -2083,30 +2071,29 @@
   const gun = E.makeGun(.94); vm.add(gun);
   const phGuns = [0, 1, 2].map(k => { const g = E.makeWeapon(k, .74); g.visible = false; vm.add(g); return g; });
   const blade = E.makeKnife(.86); blade.position.set(.226,-.211,-.403); vm.add(blade);
-  // Anchor the grip to a gloved hand and sleeve extending behind the near plane.
-  for (const item of [gun,...phGuns,blade]) {
-    const sleeve = new T.Mesh(new T.CylinderGeometry(.079,.114,.64,9),E.mat(0x40473e));
-    sleeve.rotation.x=-1.24; sleeve.position.set(.028,-.199,.414);
-    const palm = new T.Mesh(new T.DodecahedronGeometry(.098,0),E.mat(0x292927));
-    palm.scale.set(.88,1,1.24); palm.position.set(0,item===blade?-.027:-.102,.081);
-    const cuff = new T.Mesh(new T.CylinderGeometry(.089,.092,.084,10),E.mat(0x222529));
-    cuff.rotation.x=-1.24; cuff.position.set(.007,-.133,.176);
-    item.add(sleeve,palm,cuff);
+  for(const item of [gun,...phGuns,blade]){
+    const hand=E.makeGlove();
+    hand.position.set(0,item===blade?-.027:-.102,.071);
+    item.add(hand);
+    if(item!==blade && item!==gun){
+      const support=E.makeGlove(true);
+      support.position.copy(item.userData.support);
+      item.add(support);
+    }
   }
   const fists=[-1,1].map(side=>{
-    const hand=new T.Group();
-    for (const part of blade.children.slice(-3)) hand.add(part.clone());
-    for (let i=0;i<4;i++) {
-      const finger=new T.Mesh(boxGeo,E.mat(0x444640));
-      finger.scale.set(.036,.069,.064); finger.position.set((i-1.5)*.037,-.063,-.013);
-      hand.add(finger);
-    }
+    const hand=E.makeGlove(false,true);
     hand.scale.x=side; vm.add(hand); return hand;
   });
   const torch = new T.Group(); vm.add(torch);
   (function () {
     const a = new T.Mesh(new T.CylinderGeometry(.035, .045, .22, 10), E.mat(0x333a44)); a.rotation.x = Math.PI / 2; torch.add(a);
     const l = new T.Mesh(new T.CylinderGeometry(.04, .04, .01, 10), new T.MeshBasicMaterial({ color: 0xfff4c8 })); l.rotation.x = Math.PI / 2; l.position.z = -.115; torch.add(l);
+    const grip=E.makeGlove();grip.position.set(0,-.049,.036);torch.add(grip);
+    for(const z of [-.091,-.057,.084]){
+      const ring=new T.Mesh(new T.CylinderGeometry(.048,.048,.012,10),E.mat(z<-.08?0xe8a844:0x1d202e));
+      ring.rotation.x=Math.PI/2;ring.position.z=z;torch.add(ring);
+    }
     torch.scale.setScalar(.7); torch.position.set(.26, -.25, -.5);
   })();
   const handPie=creamPie(); handPie.scale.setScalar(.45); vm.add(handPie);

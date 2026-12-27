@@ -766,7 +766,8 @@
     g.ghostBall = g.white.clone(); g.ghostBall.transparent = true; g.ghostBall.opacity = S.ghost;
     // flat-bottomed, so nothing hangs through the floor into the level below
     const flat = (geo, y) => { const a = geo.attributes.position; for (let i = 0; i < a.count; i++) a.setY(i, Math.max(y, a.getY(i))); geo.computeVertexNormals(); return geo; };
-    g.dome = flat(new T.IcosahedronGeometry(1, 2), -.02); g.shardBig = flat(new T.OctahedronGeometry(1, 0), -.04); g.iceMat = new T.MeshPhongMaterial({ color: 0x86c5ee, emissive: 0x1b4a72, shininess: 90, flatShading: true });
+    g.dome = new T.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2);
+    g.shardBig = flat(new T.OctahedronGeometry(1, 0), -.04);
     g.packed = new T.MeshPhongMaterial({ color: 0xd2e3f3, emissive: 0x1d2b3c, shininess: 14 }); // a touch bluer, so it stands out against the pile
     g.lump = new T.IcosahedronGeometry(1, 1);
     g.discGeo = new T.CircleGeometry(1, 28); g.discGeo.rotateX(-Math.PI / 2);
@@ -800,28 +801,116 @@
     g.bubble = new T.IcosahedronGeometry(1, 2); g.bubbleMat = new T.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: .2, depthWrite: false, blending: T.AdditiveBlending });
     return g;
   }
-  function pileMesh(big) {
-    const g = new T.Group(), heap = new T.Group(), rim = big ? 0x8b5cff : 0x3d8fd6;
-    const lump = (x, y, z, s, h, mat, to) => { const m = new T.Mesh(V.dome, mat); m.position.set(x, y, z); m.scale.set(s, h, s); m.castShadow = true; to.add(m); return m; };
+  // All piles of a size share one geometry for the snow and one for the
+  // shovel and ice. Only the snow shrinks when someone scoops from it.
+  function driftModel(big) {
+    const heap = new T.Group(), gear = new T.Group();
+    const pack = new LM.Art.SetBuilder('drift', {}, {});
+    const banks = big
+      ? [[0,0,0,.95,.516], [.102,.26,-.05,.689,.547], [-.077,.571,.023,.441,.49],
+         [.493,0,.403,.5,.371], [-.52,0,-.36,.52,.401], [.175,.104,-.569,.461,.419]]
+      : [[0,0,0,.62,.52], [.42,0,.12,.4,.3], [-.36,0,.24,.44,.34], [.05,0,-.42,.42,.3]];
+    for (const [i,[x,y,z,r,h]] of banks.entries()) {
+      pack.mesh(V.dome,x,y,z,r,h,r*.97,[0xacc5dd,0xc2d9ed,0xe2effa,0xbcd1e9][i%4],'snow',0,i*.8);
+    }
+    for (let i=0;i<(big?13:6);i++) {
+      const a=i*2.4, r=(big?.851:.536)+.144*Math.cos(i*5);
+      pack.mesh(V.dome,Math.sin(a)*r,.007,Math.cos(a)*r,.189,.074+.092*(i%4)/3,.202,0xb9d1e3,'snow');
+    }
+    pack.finish(heap);
+    for (const piece of heap.children) {
+      piece.material.emissive.setHex(0x0e1720);
+      piece.receiveShadow = true;
+    }
     if (big) {
-      // a snow mountain: three stacked peaks, blue ice boulders around the foot and a shovel left in the side
-      lump(0, 0, 0, .95, .55, V.white, heap); lump(.1, .32, -.05, .66, .5, V.white, heap); lump(-.04, .64, .03, .38, .42, V.white, heap); lump(.5, 0, .4, .5, .34, V.white, heap); lump(-.52, 0, -.36, .52, .4, V.white, heap);
-      const ice = new T.Group();
-      for (let i = 0; i < 7; i++) { const a = i * .9 + .3, s = .3 + (i * 37 % 10) * .022, m = new T.Mesh(V.shardBig, V.iceMat); m.position.set(Math.cos(a) * 1.35, 0, Math.sin(a) * 1.35); m.scale.set(s, s * (1.5 + i % 3 * .55), s); m.rotation.set(Math.sin(a) * .32, a, -Math.cos(a) * .32); m.castShadow = true; ice.add(m); }
-      const pole = new T.Mesh(V.cyl, E.mat(0x9a6b42)); pole.scale.set(.03, 1.3, .03); pole.position.set(.75, 1.05, .55); pole.rotation.z = -.35; const grip = new T.Mesh(V.cyl, E.mat(0xc8322b)); grip.scale.set(.035, .3, .035); grip.rotation.x = Math.PI / 2; grip.position.set(.97, 1.67, .55);
-      ice.add(pole, grip); g.add(ice);
-    } else for (const [x, y, z, s, h] of [[0, 0, 0, .62, .52], [.42, 0, .12, .4, .3], [-.36, 0, .24, .44, .34], [.05, 0, -.42, .42, .3]]) lump(x, y, z, s, h, V.white, heap);
+      const k=new LM.Art.SetBuilder('shovel', {}, {});
+      for (let j=0;j<7;j++) {
+        const a=j*.9+.3, s=.3+(j*37%10)*.022;
+        k.at(Math.cos(a)*1.35,0,Math.sin(a)*1.35,-a,()=>{
+          k.mesh(V.shardBig,0,0,0,s,s*(1.5+j%3*.55),s,j%2?0x69b4dc:0x438dc7,'paint',.091,0,-.198);
+          k.mesh(V.shardBig,.138,.024,.208,s*.452,s*1.34,s*.48,0x9fdcf7,'paint',0,.34,-.447);
+        });
+      }
+      k.at(1.093,1.079,.711,.263,()=>{
+        k.cyl(0,0,0,.034,1.393,0x99542d,'paint',10);
+        k.cyl(0,.524,0,.042,.197,0xd92d28,'paint',10);
+        k.plate(0,-.591,0,.393,.431,.077,0x546e88,'paint',.119);
+        for(const a of [-1,1]){
+          k.pipe([0,.527,0],[.116*a,.706,0],.023,0xc32d22,'paint',7);
+          k.box(.113*a,-.592,.043,.023,.306,.082,0x9fb7c8);
+        }
+        k.pipe([-.14,.711,0],[.14,.711,0],.037,0xe34629);
+      },0,-.56);
+      k.finish(gear);
+    }
+    return {heap,gear};
+  }
+  function pileMesh(big) {
+    const g = new T.Group(), rim = big ? 0x8b5cff : 0x3d8fd6;
+    const key=big?'deepSnow':'looseSnow', model=V[key]||(V[key]=driftModel(big));
+    const heap=model.heap.clone();
+    if (big) g.add(model.gear.clone());
     const disc = new T.Mesh(V.discGeo, new T.MeshBasicMaterial({ color: big ? 0x7a6cf0 : 0x5f9fd4, transparent: true, opacity: .34, depthWrite: false })); disc.position.y = .025;
     const ring = new T.Mesh(V.ringGeo, new T.MeshBasicMaterial({ color: rim, transparent: true, opacity: .9, depthWrite: false })); ring.position.y = .035;
     g.add(heap, disc, ring); g.userData = { heap, disc, ring, rim, a: 0 };
     return g;
   }
+  // Only the moving deck is a shot target. Retiring a lift also unhooks that
+  // deck from the world so a second round cannot hit a stale platform.
+  function clearLifts() {
+    const world = V.lifts.world;
+    for (const g of V.lifts) {
+      const { deck, trim, knob } = g.userData;
+      const index = world.solid.indexOf(deck);
+      if (index !== -1) world.solid.splice(index, 1);
+      E.scene.remove(g);
+      for (const child of g.children) {
+        if (child === trim) continue;
+        if (child.geometry !== V.cyl) child.geometry.dispose();
+        if (child !== knob && child.material.isMeshBasicMaterial) child.material.dispose();
+      }
+      if (trim) trim.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      knob.material.dispose();
+    }
+    V.lifts = [];
+  }
+  function addLift(W, l) {
+    const g = new T.Group(), px = l.w / 2 - .3;
+    const deck = new T.Mesh(new T.BoxGeometry(l.w - .06, .25, l.w - .06), E.texMat(0x55636f, 'metal'));
+    const stripe = new T.Mesh(new T.BoxGeometry(l.w - .5, .02, l.w - .5), new T.MeshBasicMaterial({ color: 0x2fc4b2 }));
+    const top = new T.Mesh(new T.BoxGeometry(l.w - .75, .03, l.w - .75), E.texMat(0x6f7f8c, 'metal'));
+    deck.position.y = -.125; stripe.position.y = .005; top.position.y = .006;
+    deck.receiveShadow = top.receiveShadow = true;
+    deck.userData = { solid: 1, mk: 'metal' };
+    const post = new T.Mesh(new T.BoxGeometry(.16, 1.05, .16), E.mat(0x2b3138));
+    const face = new T.Mesh(new T.BoxGeometry(.34, .1, .34), E.mat(0xffb648));
+    const knob = new T.Mesh(V.cyl, new T.MeshBasicMaterial({ color: 0xff3b30 }));
+    post.position.set(px, .52, px); face.position.set(px, 1.08, px);
+    knob.scale.set(.115, .09, .115); knob.position.set(px, 1.17, px);
+    g.name = 'Snow lift'; g.add(deck, stripe, top, post, face, knob);
+    const trim = LM.Art?.liftTrim?.(g, l.w);
+    g.userData = { deck, knob, trim };
+    g.position.set(l.x, 0, l.z); E.scene.add(g);
+    W.solid.push(deck); V.lifts.push(g);
+  }
+  function releaseItem(g) {
+    E.scene.remove(g);
+    const { it, beam, ring } = g.userData;
+    beam.geometry.dispose(); beam.material.dispose(); ring.material.dispose();
+    if (it.userData.glass) {
+      it.userData.glass.dispose();
+      for (const child of it.children) if (child.geometry !== V.cyl) child.geometry.dispose();
+    }
+  }
   function hideAll() {
     if (!V) return;
-    for (const g of V.piles.values()) E.scene.remove(g);
+    for (const g of V.piles.values()) { E.scene.remove(g); g.userData.disc.material.dispose(); g.userData.ring.material.dispose(); }
     V.piles.clear(); seen.clear(); V.round = '';
-    for (const g of V.items.values()) E.scene.remove(g);
-    V.items.clear(); for (const t of V.trails.values()) E.scene.remove(t.mesh); V.trails.clear();
+    for (const g of V.items.values()) releaseItem(g);
+    V.items.clear(); for (const t of V.trails.values()) { E.scene.remove(t.mesh); t.mesh.geometry.dispose(); } V.trails.clear();
     for (const b of V.balls) b.visible = false;
     for (const m of V.held.values()) if (m.parent) m.parent.remove(m);
     V.held.clear();
@@ -831,7 +920,7 @@
     for (const n of numbers.splice(0)) n.el.remove();
     papers.length = 0; if (V.paper) V.paper.count = 0;
     V.dash.visible = false; V.pow.classList.add('hide'); V.frost.style.opacity = 0;
-    if (V.edge2) V.edge2.visible = false; for (const q of V.lifts) E.scene.remove(q); V.lifts = [];
+    if (V.edge2) V.edge2.visible = false; clearLifts();
     V.edge.visible = V.wall.visible = V.flakes.visible = V.hand.visible = false;
     V.storm.style.opacity = 0; V.bar.classList.add('hide'); V.bar.dataset.k = ''; drink.t = 0; document.body.classList.remove('snowing'); stage = -1;
   }
@@ -1090,7 +1179,7 @@
     const g = new T.Group(), it = drinkModel(kind), glow = kind ? 0xb46bff : 0xff5a4a;
     const beam = new T.Mesh(new T.CylinderGeometry(.32, .32, 3.4, 16, 1, true), new T.MeshBasicMaterial({ color: glow, transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false })); beam.position.y = 1.7;
     const ring = new T.Mesh(V.ringGeo, new T.MeshBasicMaterial({ color: glow, transparent: true, opacity: .9, depthWrite: false })); ring.position.y = .04; ring.scale.setScalar(.55);
-    g.add(it, beam, ring); g.userData = { it, beam, kind };
+    g.add(it, beam, ring); g.userData = { it, beam, ring, kind };
     return g;
   }
   const FX = { ghost: ['Ghost', 'You are almost invisible', '#d8c6ff'], tiny: ['Tiny', 'Harder to hit, but hits hurt more', '#8dffb0'], huge: ['Huge', 'Easier to hit, but hits hurt less', '#ffb35c'] };
@@ -1149,7 +1238,7 @@
     if (V.round !== s.rd + W.name) {
       V.round = s.rd + W.name;
       for (const g of V.piles.values()) { E.scene.remove(g); g.userData.disc.material.dispose(); g.userData.ring.material.dispose(); }
-      for (const g of V.items.values()) E.scene.remove(g);
+      for (const g of V.items.values()) releaseItem(g);
       for (const q of V.trails.values()) { E.scene.remove(q.mesh); q.mesh.geometry.dispose(); }
       V.piles.clear(); V.items.clear(); V.trails.clear(); seen.clear(); landed.clear(); shove.clear(); stage = -1;
     }
@@ -1176,7 +1265,7 @@
       const u = g.userData; u.it.rotation.y = t * 2.2; u.it.position.y = .42 + Math.sin(t * 2.6 + id) * .09; u.beam.material.opacity = .13 + .05 * Math.sin(t * 4);
       shimmer(u.it, t);
     }
-    for (const [id, g] of V.items) if (!its.has(id)) { E.scene.remove(g); V.items.delete(id); }
+    for (const [id, g] of V.items) if (!its.has(id)) { releaseItem(g); V.items.delete(id); }
     // snowballs, moved on a little between host updates
     const L = s.balls || [], lead = Math.min(.1, c.age);
     while (V.balls.length < L.length) { const b = new T.Mesh(V.lump, V.white); b.castShadow = true; E.scene.add(b); V.balls.push(b); }
@@ -1269,11 +1358,11 @@
     V.storm.style.opacity = Math.max(out ? .62 + .12 * Math.sin(t * 3) : 0, flash).toFixed(2);
     // lifts
     const run = lifts(roundTime(s, c.rem), s.lifts);
-    if (V.lifts.world !== W) { for (const q of V.lifts) E.scene.remove(q); V.lifts = []; V.lifts.world = W; for (const l of run) { const g = new T.Group(), a = new T.Mesh(new T.BoxGeometry(l.w - .06, .25, l.w - .06), E.texMat(0x55636f, 'metal')), b = new T.Mesh(new T.BoxGeometry(l.w - .5, .02, l.w - .5), new T.MeshBasicMaterial({ color: 0x2fc4b2 })), d = new T.Mesh(new T.BoxGeometry(l.w - .75, .03, l.w - .75), E.texMat(0x6f7f8c, 'metal')); a.position.y = -.125; b.position.y = .005; d.position.y = .006; a.receiveShadow = d.receiveShadow = true; a.userData = { solid: 1, mk: 'metal' }; 
-      // the button stands in the corner and rides along
-      const post = new T.Mesh(new T.BoxGeometry(.16, 1.05, .16), E.mat(0x2b3138)), face = new T.Mesh(new T.BoxGeometry(.34, .1, .34), E.mat(0xffb648)), knob = new T.Mesh(V.cyl, new T.MeshBasicMaterial({ color: 0xff3b30 })), px = l.w / 2 - .3;
-      post.position.set(px, .52, px); face.position.set(px, 1.08, px); knob.scale.set(.115, .09, .115); knob.position.set(px, 1.17, px); g.userData.knob = knob;
-      g.add(a, b, d, post, face, knob); g.position.set(l.x, 0, l.z); E.scene.add(g); W.solid.push(a); V.lifts.push(g); } }
+    if (V.lifts.world !== W) {
+      clearLifts();
+      V.lifts.world = W;
+      for (const l of run) addLift(W, l);
+    }
     run.forEach((l, i) => { const q = V.lifts[i]; if (Math.abs(q.position.y - l.y) > .001 && !q.userData.go) c.snd.at('install', l.x, l.y, l.z, .7, 'lift' + i); q.userData.go = Math.abs(q.position.y - l.y) > .001; q.position.y = l.y; const n = q.userData.knob; n.material.color.setHex(l.busy ? 0x35d07a : 0xff3b30); n.position.y = l.busy ? 1.14 : 1.17; });
     if (!V.edge2) { V.edge2 = V.edge.clone(); E.scene.add(V.edge2); }
     V.edge2.visible = V.edge.visible && !!W.def.levels; V.edge2.position.set(z.x, (W.def.levels || [0, 0])[1] + .16, z.z); V.edge2.scale.copy(V.edge.scale);

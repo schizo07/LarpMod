@@ -100,6 +100,12 @@ if (rules) {
   E.loadMap = (map, force, seed) => {
     loads.push([map, seed]); seedSeen = seed;
     const def = LM.PH.layout(LM.MAPS[map](), seed);
+    // Mirror loadMap's generated starts. This rules-only fixture stubs
+    // freeSpot below, while the layout audits above use real navigation.
+    if (!def.spawns?.length) {
+      const rand = LM.rng(77);
+      def.spawns = Array.from({ length: 16 }, () => E.freeSpot(rand, .45, def.spawnArea));
+    }
     W = { name: map, seed, def, spawns: def.spawns, props: def.props.map((p, id) => ({ id, type: p[0], x: p[1], z: p[2], y: p[4] || 0 })) };
   };
   E.world = () => W;
@@ -131,6 +137,12 @@ if (rules) {
   assert.equal(moved.ps, hs.ps);
   const first = hs.ps; hs.ph = 'end'; hs.rem = 0; H.tick(hs, ros, .05);
   assert.ok(hs.ps > 0 && hs.ps !== first, 'a new round gets a new layout');
+  // Manor has no authored spawns. Always exercise it, even if the random
+  // second round above drew a map with fixed starts.
+  H.setMap(hs, 'manor'); H.start(hs, ros);
+  assert.equal(W.name, 'manor');
+  assert.equal(W.spawns.length, 16);
+  for (const p of Object.values(hs.pl)) assert.ok(p.sp.every(Number.isFinite));
   H.setMode(hs, 'mur'); H.start(hs, ros);
   assert.equal(loads[loads.length - 1][1], 0, 'other modes keep their fixed props');
   assert.ok(!('ps' in H.pub(hs)));
