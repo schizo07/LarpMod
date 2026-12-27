@@ -64,7 +64,7 @@
 
   // The procedural surface sits at the existing pit height. Blend the last
   // ripples into a reflected sky colour before the panorama takes over.
-  function liquid(k,root,y,deep,shoal,crest,fog,magma=false) {
+  function liquid(k,root,y,deep,shoal,crest,fog,magma=false,patch) {
     const [x1,x2,z1,z2] = k.def.bounds, time={value:0};
     const material=new T.ShaderMaterial({
       uniforms:{time,deep:{value:new T.Color(deep)},shoal:{value:new T.Color(shoal)},
@@ -116,8 +116,9 @@
           gl_FragColor=vec4(mix(c,haze,smoothstep(19.,99.,viewZ)),1.);
         }`
     });
-    const mesh=new T.Mesh(new T.PlaneGeometry(480,480),material);
-    mesh.rotation.x=-PI/2;mesh.position.set((x1+x2)/2,y,(z1+z2)/2);
+    const [x,z,w,d]=patch||[(x1+x2)/2,(z1+z2)/2,480,480];
+    const mesh=new T.Mesh(new T.PlaneGeometry(w,d),material);
+    mesh.rotation.x=-PI/2;mesh.position.set(x,y,z);
     root.add(mesh);
     k.movers.push(t=>{time.value=t;});
   }
