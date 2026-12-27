@@ -12,7 +12,7 @@
     const material=new T.ShaderMaterial({
       uniforms:{...k.horizon,time,coast:{value:new T.Vector3(...coast)},
         deep:{value:new T.Color(deep)},shoal:{value:new T.Color(surf)}},
-      defines:{...(k.name==='gwbeach'?{BEACH:1}:{}),...(k.horizon.skyBack?{SECOND_SKY:1}:{}),...(k.name==='ship'?{HULL:1}:{}),...(k.name==='ship'||k.name==='gwredux'?{DUSK:1}:{})},
+      defines:{...(k.name==='gwbeach'||k.name==='gwredux'&&coast[0]<0?{BEACH:1}:{}),...(k.horizon.skyBack?{SECOND_SKY:1}:{}),...(k.name==='ship'?{HULL:1}:{}),...(k.name==='ship'||k.name==='gwredux'?{DUSK:1}:{})},
       vertexShader:`
         varying vec3 world;
         void main(){
@@ -56,7 +56,7 @@
           b=mix(b,.5,smoothstep(43.,113.,r));
           float w=.34*a+.31*b+.14*c+.21*n;
           #ifdef BEACH
-            shore+=.34*sin(.716*p.x+t*.748)+.869*(n-.42)+.069*(b-.5);
+            shore+=.34*sin(.716*dot(p,vec2(coast.y,-coast.x))+t*.748)+.869*(n-.42)+.069*(b-.5);
             if(shore<-.35) discard;
           #endif
           float wave=.25*sin(t*1.6+2.7*shore+n*6.)+w*.88;
