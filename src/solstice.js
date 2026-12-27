@@ -7,7 +7,10 @@
   const pine=0x22563d,brass=0xbc8541,amber=0xffbb44,warm=0xffcd77,bone=0xffe7b9;
   const white=0xeaf7ff,snow=0xd5e6f9,ice=0x95beda,oak=0x895532,dark=0x553327;
   const bulb=[0xff5442,0xffdf78,0x7ce5ff,0xff78ae],orb=new T.SphereGeometry(1,9,6);
-  const jewel=new T.IcosahedronGeometry(1,0),ring=new T.TorusGeometry(1,.127,6,20);
+  const jewel=new T.IcosahedronGeometry(1,0),ring=new T.TorusGeometry(1,.127,5,14);
+  // Hulls for shallow snow caps and distant ornaments don't need the
+  // additional latitude rings used for the toys on the market counters.
+  const cap=new T.SphereGeometry(1,7,4);
   const names=['CEDAR HOUSE','BLUE FINCH','HONEY BELL','RED ROBIN','NORTH STAR','PINE CONE','SILVER FOX','HOLLY INN','MOONRISE'];
   const stalls=[[33.5,-14,wine,'HOT COCOA'],[33.5,-9.5,teal,'LITTLE TOYS'],[39.5,-14,navy,'MITTENS'],[39.5,-9.5,red,'GINGERBREAD']];
   const star=(()=>{
@@ -41,7 +44,7 @@
     k.cable([x1,y,z],[x2,y,z],sag,.016,ink,'paint',n);
     for(let j=1;j<n;j++){
       const t=j/n,u=x1+t*(x2-x1),h=y-4*sag*t*(1-t),col=palette[(j+1)%palette.length];
-      k.cyl(u,h-.029,z,.027,.068,iron,'paint',5);
+      if(k.high)k.box(u,h-.029,z,.042,.068,.042,iron);
       k.mesh(jewel,u,h-.121,z,.077,.109,.077,col,'lit');
       if(j%3===0)k.halo(u,h-.121,z+.073,col,.673,.571);
     }
@@ -58,12 +61,12 @@
           k.pipe(pos(.141,1.078),pos(rr,-.154),.099,0x52372e,'wood',6,.042);
           bough(k,...pos(rr*.77,.261),1.423-j*.065,a);
           if((i+j)%3!==0){
-            k.mesh(orb,...pos(rr*.743,.637),.731-j*.046,.193,1.153-j*.097,0xb6d0e4,'snow',.279,a,.035);
+            k.mesh(cap,...pos(rr*.743,.637),.731-j*.046,.193,1.153-j*.097,0xb6d0e4,'snow',.279,a,.035);
           }
           if(i%2) {
             const c=bulb[(j*3+i)%4];
             k.cyl(...pos(rr,.045),.026,.299,brass,'paint',6);
-            k.mesh(orb,...pos(rr,-.207),.151,.179,.15,c);
+            k.mesh(cap,...pos(rr,-.207),.151,.179,.15,c);
             k.mesh(jewel,...pos(rr+.088,-.182),.081,.079,.081,c,'lit');
           }
         }
@@ -155,20 +158,24 @@
             const u=a*w*.337;
             k.window(u,1.615,.064,1.388,1.347,0,'lit',trim,2);
             k.box(u,.874,.188,1.612,.114,.396,trim,'wood');
-            k.mesh(orb,u,.979,.24,.771,.089,.159,white,'snow');
+            k.mesh(cap,u,.979,.24,.771,.089,.159,white,'snow');
             for(const b of sides){
               k.box(u+.903*b,1.604,.097,.287,1.411,.139,primary,'wood');
-              for(let j=0;j<6;j++)k.box(u+.901*b,1.173+j*.173,.181,.264,.057,.06,dark,'paint',-.276);
+              k.detail(()=>{
+                for(let j=0;j<6;j++)k.box(u+.901*b,1.173+j*.173,.181,.264,.057,.06,dark,'paint',-.276);
+              });
             }
             k.spill(u,.778,.677,0xffaa3f,.705,2.863,2.657,2.717);
             k.beam([a*(w*.5-.112),2.347,.119],[a*(w*.5-.683),2.867,.196],.128,dark,'wood');
           }
           k.board(0,2.638,.141,2.183,.298,names[i],0,primary,bone,true);
           garland(k,-w*.52,3.251,.55,w*.52,.298,17,i%2?[warm,0xff5b4f]:bulb);
-          for(let j=0;j<14;j++){
-            const h=.109+.31*k.r();
-            k.cyl((j-6.5)*rw/14,3.138-h*.5,.464,.006,h,0xa7d7f6,'paint',5,.047);
-          }
+          k.detail(()=>{
+            for(let j=0;j<14;j++){
+              const h=.109+.31*k.r();
+              k.cyl((j-6.5)*rw/14,3.138-h*.5,.464,.006,h,0xa7d7f6,'paint',5,.047);
+            }
+          });
           k.spill(0,1.515,.03,warm,.419,2.591,2.977,2.958);
           for(const a of sides) {
             const u=a*w*.329;
@@ -263,7 +270,7 @@
           k.pipe([-d,y,a*.247],[d,y,a*.247],.232,i%2?oak:dark,'wood',12);
           for(const b of sides){
             k.pipe([d*b,y,.247*a],[(d+.017)*b,y,.247*a],.189,0xc48d56,'paint',12);
-            k.mesh(ring,(d+.037)*b,y,.247*a,.121,.121,.108,oak,'paint',0,pi/2);
+            k.detail(()=>k.mesh(ring,(d+.037)*b,y,.247*a,.121,.121,.108,oak,'paint',0,pi/2));
           }
         }
       }
@@ -316,7 +323,7 @@
       sheet.rotation.x=-pi/2;root.add(sheet);
       for(const s of sides)for(let j=0;j<14;j++){
         const h=.031+k.r()*.041;
-        k.mesh(orb,x+w*((j+.5)/14-.5),.011,z+s*(d/2-.016),w/23,h,.119+k.r()*.214,snow,'snow');
+        k.mesh(cap,x+w*((j+.5)/14-.5),.011,z+s*(d/2-.016),w/23,h,.119+k.r()*.214,snow,'snow');
       }
     }
   }
@@ -326,8 +333,8 @@
       if(f||c!==0xf1f7fc||Math.max(Math.abs(x),Math.abs(z))<48)continue;
       k.at(x,0,z,w>d?0:pi/2,()=>{
         k.box(0,h*.466,0,4.021,h*.934,2.957,0xadc6df,'snow');
-        k.mesh(orb,0,h*.834,0,3.014,.81,2.151,snow,'snow');
-        k.mesh(orb,-.746,h*.534,0,2.515,h*.566,1.821,0xd5e6f8,'snow');
+        k.mesh(cap,0,h*.834,0,3.014,.81,2.151,snow,'snow');
+        k.mesh(cap,-.746,h*.534,0,2.515,h*.566,1.821,0xd5e6f8,'snow');
       });
     }
     k.backdrop(()=>{
@@ -342,7 +349,15 @@
           k.box(2.397,h+4.344,1.732,1.242,.161,1.217,white);
           for(let i=0;i<2;i++){
             k.box(0,h-3.411*i-.34,4.804,w+.31,.293,.49,oak);
-            for(let q=-1;q<=1;q++) k.window(q*w*.291,h-3.414*i-1.96,4.779,1.634,1.871,0,(i+j+q)%4?'lit':'night',dark,2);
+            for(let q=-1;q<=1;q++){
+              // Beyond the banks, keep mullions in silhouette. The cottage
+              // is too far from the playfield to cast a pool of light.
+              const x=q*w*.291,y=h-3.414*i-1.96;
+              k.box(x,y,4.772,1.766,2.003,.068,dark);
+              k.box(x,y,4.827,1.613,1.823,.055,(i+j+q)%4?warm:navy,'lit');
+              k.box(x,y,4.874,.092,1.838,.056,dark);
+              k.box(x,y+.28,4.878,1.615,.08,.053,dark);
+            }
           }
         });
       }
@@ -375,7 +390,7 @@
             for(const s of sides)k.box(s*.586,.626,j*1.023,.477,.072,.023,0x839fbd);
           }
         }
-        k.mesh(orb,0,1.292,0,n*.519,.08,.371,snow,'snow');
+        k.mesh(cap,0,1.292,0,n*.519,.08,.371,snow,'snow');
       });
     }
   }
