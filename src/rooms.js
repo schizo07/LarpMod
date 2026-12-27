@@ -11,6 +11,7 @@
   };
   const themes={
     yard:[0x203f54,0xe3ae4d,0x447783,'inland','seaport'],
+    plaza:[0x47453c,0xf2d89d,0x709990,'borough','autumn'],
     house:[0x86502f,0xf2dfba,0x8baba0,'autumn','seaport'],
     manor:[0x4c2920,0xbd9156,0x63402f,'autumn','steeples'],
     lodge:[0x573327,0xb78344,0x834932,'glacier','solstice'],
