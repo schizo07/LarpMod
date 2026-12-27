@@ -177,7 +177,7 @@
     const id=style[variant%style.length];
     k.at(x,1.817,-.365,pi,()=>{
       k.box(0,0,0,width-.112,1.833,.094,frame,'wood');
-      const pair=width>3.189;
+      const pair=width>3.189&&style.length>1;
       const posters=pair?[id,style[(variant+1)%style.length]]:[id];
       for(const [j,n] of posters.entries()) {
         const at=pair?(j-.5)*side*1.058:0;
@@ -248,7 +248,8 @@
             for(let j=0;j<n;j++){
               const m=start+(j+.5)*len/n;
               const style=exhibitions[k.name][number],variant='senw'.indexOf(side)+j;
-              const active=side==='n'||side==='s'&&j===0||!ax&&(j+number)%2===0;
+              const active=western?(j===0&&side===['e','w','s','e','w','e','n','n'][number]):
+                side==='n'||side==='s'&&j===0||!ax&&(j+number)%2===0;
               if(active && style && !o.shutDoors) {
                 if(side==='n'&&j===0&&number%3===2) {
                   k.bulletin(m,1.811,-.339,Math.min(3.341,len/n-.537),1.314,pi,western?'NOTICE':cliff?'REGATTA':'BOARDWALK',number);
