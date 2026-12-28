@@ -432,7 +432,18 @@
       if (f.frozen > 0) { f.frozen -= DT; if (f.frozen <= 0) { f.frozen = 0; this.emit('thaw', f.x, f.y + .8, f.z, 1, f.id); } }
 
       if (f.held) {   // carried overhead: mash to slip free sooner
-        if (hit('punch') || hit('jump') || hit('grab') || hit('bomb')) f.held.holdT += .28;
+        if(hit('punch') && !f.frozen && f.punchCd<=0){
+          const holder=f.held, protectedByShield=holder.shield>0;
+          f.punchCd=P.punchCd; f.punchT=.26; f.hits=new Set(this.men.map(p=>p.id));
+          // Release the actual carried masses, not just their display position.
+          if(!protectedByShield) this.letGo(holder,[
+            holder.vx-Math.sin(holder.yaw)*2.6,2.4,holder.vz-Math.cos(holder.yaw)*2.6
+          ]);
+          this.hurt(holder,6,{by:f.id,how:'punch'});
+          this.emit('punch',holder.x,holder.y+1,holder.z,.35,f.id);
+          if(!f.held) return;
+        }
+        if (hit('jump') || hit('grab') || hit('bomb')) f.held.holdT += .28;
         if (!f.frozen && f.held.holdT > P.hold) { this.freeFrom(f); f.vy = 3; }
         if (f.rag) this.stepRag(f); return;
       }

@@ -32,14 +32,14 @@
       blurb: 'Bombs, fists and a long way down. Throw them, punch them or carry your friends off the edge. Fifteen games in three playlists.',
       how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick. Keep moving and you break into a run. The view never turns, so up is always up the screen.',
         '<b>Bomb:</b> press <kbd>E</kbd> or <b>Bomb</b> to pull one out with the fuse already burning, then press again to throw. It blows three seconds after you took it out, even in your hands.',
-        '<b>Punch:</b> left click or <b>Punch</b>. A running punch hits harder. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
-        '<b>Grab:</b> right click or <b>Grab</b> picks up a player, a lit bomb, a flag or a crate of TNT. Do it again to throw. If you are carried, mash <kbd>Space</kbd> or <b>Jump</b> to wriggle free.',
+        '<b>Punch:</b> left click or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
+        '<b>Grab:</b> right click or <b>Grab</b> picks up a player, a lit bomb, a flag or a crate of TNT. Do it again to throw. Punch to break free immediately. If the grabber has a shield, mash <kbd>Space</kbd> or <b>Jump</b> to wriggle free.',
         'Explosions set off other bombs. Ice freezes you for five seconds, and one good hit while frozen shatters you.',
         'Boxes give new bombs, boxing gloves, a shield, a med pack and more for 20 seconds. The odd one is cursed: find a med pack before the count runs out.'],
     },
     slash: {
       blurb: 'Restore the generators to power the exits, then open a gate and get out before the Slasher catches you.',
-      how: ['Choose a survivor and a slasher before the match. Each has one ability and one passive. Press Q or tap the ability to use it. Several survivors can be the same character.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E to start charging. When the needle appears, press again as it crosses green. Gold gives a bonus. Missing makes noise and costs charge. More hands charge faster.',
+      how: ['Choose your character for the assigned role during warmup. Each has one ability and one passive. Press Q or tap the ability to use it. Several survivors can be the same character.', '<b>Repair</b> — Search for amber lamps on generators. Tap Repair or press E to start charging. When the needle appears, press again as it crosses green. Gold gives a bonus. Missing makes noise and costs charge. More hands charge faster.',
         '<b>Exits</b> — Generators only power the gates. Markers then show both exits. Hold your ground at one for 12 seconds to open it.',
         '<b>Escape a chase</b> — Press Space or E at a yellow sill to vault it. Drop a pallet on the Slasher to stun them. They must break it to follow. Shine your torch in their face for about a second to blind them.',
         '<b>Survive</b> — Sprint with Shift and switch your torch with F. The first hit gives a short escape burst. The next knocks you down. A teammate can rescue you once in 4 seconds before you bleed out.',
@@ -492,7 +492,7 @@
     publish(urgent || (G.host && G.st && G.st.ph !== lastPh));
     onState();
   }
-  setInterval(netStep, 50);
+  LM.net.ticker(() => netStep(), 50);
   function publish(force) {
     if (!G.net || G.solo) return;
     const t = Date.now();
@@ -540,6 +540,9 @@
     const seed = mode === 'ph' ? s.ps | 0 : 0;
     if (mode !== lastMode || mapName !== lastMap || seed !== lastSeed) { lastMode = mode; lastMap = mapName; lastSeed = seed; stainFor(mode); E.loadMap(mapName, false, seed); clearViews(); applyNight(); G.camSnap = true; }
     if (s.ph !== lastPh) {
+      if(lastPh==='pre' && s.ph==='play' && ['slash','bomb'].includes(mode) && meP()){
+        firstRoundKeys(s,meP()); if(mode==='slash') roleBanner(meP().t);
+      }
       lastPh = s.ph;
       if (s.ph === 'lobby') {
         G.myRd = -1;
@@ -575,7 +578,7 @@
       G.slot = 0;
       if (s.mode === 'brawl') m.pitch = -.24;
       if (me.t) roleBanner(me.t);
-      firstRoundKeys(s,me);
+      if(!['bomb','slash'].includes(s.mode) || s.ph!=='pre') firstRoundKeys(s,me);
       applyNight();
       renderBoard();
     }
@@ -661,25 +664,10 @@
     if (v) v.root.visible=false;
     return true;
   }
-  // Evaluate credit locally before mode-specific handlers consume the event.
-  // One explosion is one feed entry regardless of how many players it catches.
-  function eliminationAudio(e, mode) {
-    const [,kind,victim] = e;
-    if (kind === 'wf') {
-      const [x,y,z] = e.slice(3);
-      if (victim === pid) SND.play('fallscream');
-      else SND.at('fallscream',x,y,z,1,'fall'+victim);
-    }
-    if (kind === 'k' && e[7] !== 'left') {
-      const killer = e[3];
-      if (killer === pid && victim !== pid) SND.play('killpump');
-    }
-  }
   function onEv(e) {
     const k = e[1], s = G.st, mine = meP();
     const posOf = (id) => { if (id === pid) return [G.me.x, G.me.y, G.me.z]; const v = views.get(id); return v ? [v.cur.x, v.cur.y, v.cur.z] : null; };
     const up = (p, h) => p ? [p[0], p[1] + h, p[2]] : null;
-    eliminationAudio(e,s.mode);
     if (gwc.event(e)) return;
     if (s.mode === 'brawl' && LM.brawl.event(e, brawlCtx(0))) return;
     if (s.mode === 'bomb' && LM.bomb.event(e, brawlCtx(0))) return;
@@ -940,7 +928,7 @@
     }
     switch(mode){
       case 'bomb':
-        add('LMB / J','Punch or drop','Punch');add('E / K','Pull bomb / throw','Bomb');add('RMB / L','Grab / throw','Grab');break;
+        add('LMB / J','Punch / escape / drop','Punch');add('E / K','Pull bomb / throw','Bomb');add('RMB / L','Grab / throw','Grab');break;
       case 'brawl':
         add('LMB / RMB','Hold to reach and grab','Left / Right');
         add('Both + Space','Lift, release to throw','Both + Jump');add('E / F','Headbutt','Head');break;
@@ -2401,6 +2389,7 @@
     $('#lobby').classList.toggle('hide', !lobby);
     const play = room && !!s && s.ph !== 'lobby';
     $('#hud').classList.toggle('hide', !play);
+    if(!play || s.ph!=='pre') $('#hero-pick').hidden=true;
     if(!play || s.ph==='end' || s.ph==='over') $('#round-keys').hidden=true;
     $('#top-l').classList.toggle('hide', !play);
     $('#chat').classList.toggle('hide', !room);
@@ -2561,19 +2550,30 @@
   }
   setInterval(renderRooms, 700);
 
-  // The Slasher cast: everyone picks a survivor and a slasher, and gets whichever the round asks for.
-  function castCard() {
-    const swatch = id => { const L = LM.castLooks[id] || {}; return `<i style="background:linear-gradient(135deg,${hex(L.fabric || 0x332538)} 55%,${hex(L.pants || 0xff812c)} 55%)"></i>`; };
-    const row = (t, i) => {
-      const card = (id, c) => `<button class="who" data-a="cast" data-r="${i}" data-w="${id}" aria-pressed="${G.cast[i] === id}">${c ? swatch(id) + '<b>' + esc(c.name) + '</b><span><em>' + esc(c.power) + '</em> ' + esc(H.slashPowers[c.power].info) + '</span><span><em>' + esc(c.trait) + '</em> ' + esc(c.info) + '</span>' : '<i>?</i><b>Surprise me</b><span>A random ' + (i ? 'slasher' : 'survivor') + ' every round</span>'}</button>`;
-      return `<h3 class="logo" style="font-size:18px;margin:${i ? 16 : 0}px 0 8px">${i ? 'When you are the Slasher' : 'When you survive'}</h3><div class="whos">${card('')}${Object.entries(H.slashCast[t]).map(([id, c]) => card(id, c)).join('')}</div>`;
-    };
-    return `<div class="card">${row('s', 0)}${row('k', 1)}</div>`;
+  function fighterBadge(i,color){
+    const ears=[
+      '<path d="M12 30L9 5L30 20M52 30L55 5L34 20"/>',
+      '<ellipse cx="21" cy="18" rx="8" ry="17"/><ellipse cx="43" cy="18" rx="8" ry="17"/>',
+      '<circle cx="13" cy="23" r="10"/><circle cx="51" cy="23" r="10"/>',
+      '<path d="M25 22Q18 0 36 9L44 18"/><circle cx="9" cy="38" r="8" fill="#ffbc36"/><circle cx="55" cy="38" r="8" fill="#ffbc36"/>',
+      '<path fill="#ffbc36" d="M11 32L5 7L29 22M53 32L59 7L35 22"/>'
+    ];
+    return '<svg width="58" height="58" viewBox="0 0 64 64" aria-hidden="true"><g fill="'+hex(color)+'" stroke="#241b31" stroke-width="3" stroke-linejoin="round">'+ears[i]+'<ellipse cx="32" cy="38" rx="25" ry="22"/></g><ellipse cx="32" cy="41" rx="19" ry="15" fill="#ffedcf"/><g fill="#271f36"><ellipse cx="24" cy="38" rx="4" ry="6"/><ellipse cx="40" cy="38" rx="4" ry="6"/><path fill="'+(i===3?'#ed8725':'#271f36')+'" d="M26 46Q32 42 38 46L32 52Z"/></g><g fill="#fff"><circle cx="23" cy="36" r="1.6"/><circle cx="39" cy="36" r="1.6"/></g></svg>';
   }
-  function picks(p) {
-    if (p.bot) return '';
-    const [a, b] = G.ros.get(p.id)?.cast || ['', ''];
-    return ` <span class="badge">${esc(H.slashCast.s[a]?.name || 'Random')} · ${esc(H.slashCast.k[b]?.name || 'Random')}</span>`;
+  function heroPick(s,p){
+    const panel=$('#hero-pick');
+    const bomb=s.mode==='bomb', slash=s.mode==='slash';
+    panel.hidden=s.ph!=='pre'||!(slash || bomb && s.rd===1)||!p||(!bomb && !p.al)||G.menu;
+    if(panel.hidden){panel.dataset.key='';return;}
+    if(locked()) document.exitPointerLock();
+    const chosen=bomb?p.fighter:p.who, key=[s.mode,p.t,chosen].join('/');
+    if(panel.dataset.key===key) return;
+    panel.dataset.key=key;
+    const buttons=bomb ? LM.Bomb.View.heroes.map(([name,color,look],i)=>
+      '<button class="who mascot" data-a="hero" data-w="'+i+'" aria-pressed="'+(chosen===i)+'">'+fighterBadge(i,color)+'<b>'+name+'</b><span>'+look+'</span></button>') :
+      Object.entries(H.slashCast[p.t]||{}).map(([id,c])=>
+      '<button class="who" data-a="hero" data-w="'+id+'" aria-pressed="'+(chosen===id)+'"><i style="background:'+hex(LM.castLooks[id]?.fabric||0x49334a)+'"></i><b>'+esc(c.name)+'</b><span><em>'+esc(c.power)+'</em> '+esc(H.slashPowers[c.power].info)+'</span><span><em>'+esc(c.trait)+'</em> '+esc(c.info)+'</span></button>');
+    panel.innerHTML='<h3>Choose your '+(bomb?'fighter':p.t==='k'?'slasher':'survivor')+' &middot; <span id="hero-clock"></span></h3><div class="whos">'+buttons.join('')+'</div>';
   }
   let lobbyKey = '';
   function renderLobby(force) {
@@ -2624,10 +2624,10 @@
         ${results || IN.touch ? `<div style="margin-top:10px">${startButton}</div>` : ''}
         <p class="how" style="margin:12px 0 4px">${esc(info.blurb)}</p>
         <div class="sets" style="margin-top:10px">${sets}</div></div>
-      ${mode === 'slash' ? castCard() : ''}
+
       <div class="card"><div class="row" style="justify-content:space-between"><h3 class="logo" style="font-size:20px">Players (${n})</h3>
         ${host ? '<div class="row"><button class="btn alt" data-a="bot-" aria-label="Remove a bot">− Bot</button><button class="btn alt" data-a="bot+" aria-label="Add a bot">+ Bot</button></div>' : ''}</div>
-        <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}${mode === 'slash' ? picks(p) : ''}${mode === 'gw' && s.odds && s.odds[p.id] !== undefined ? ' <span class="badge">Hunter ' + s.odds[p.id] + '%</span>' : ''}</div>`).join('')}</div>
+        <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}${mode === 'gw' && s.odds && s.odds[p.id] !== undefined ? ' <span class="badge">Hunter ' + s.odds[p.id] + '%</span>' : ''}</div>`).join('')}</div>
         ${results || IN.touch ? '' : startButton}
       </div>
       <div class="card how"><b>How to play</b><ul>${info.how.map(h => `<li>${h}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${controls}</p></div>`;
@@ -2647,6 +2647,8 @@
     if (!force && t - hudT < 120) return;
     hudT = t;
     const me = meP(), m = G.me, mode = s.mode;
+    heroPick(s,me);
+    if(!$('#hero-pick').hidden) $('#hero-clock').textContent=Math.ceil(s.rem)+'s';
     const rounds = (s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?', round = mode === 'brawl' ? `Round ${s.rd} · First to ${rounds}` : `Round ${s.rd}/${rounds}`;
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
     top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${mode === 'bomb' && LM.bomb.clock(s, 1) === '' ? '' : fmt(remLeft())}</span>`;
@@ -3012,10 +3014,10 @@
     else if (a === 'leave') leave();
     else if (a === 'copy') { try { navigator.clipboard.writeText(G.code).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = G.code; }); } catch (x) { b.textContent = G.code; } }
     else if (a === 'mode' && G.host && G.hs.ph === 'lobby' && G.hs.mode !== b.dataset.m) { H.setMode(G.hs, b.dataset.m); netStep(); renderLobby(true); }
-    else if (a === 'cast') {
-      G.cast = G.cast.slice(); G.cast[+b.dataset.r] = b.dataset.w; G.cast = H.castPick(G.cast);
-      store.set('lm-cast', G.cast);
-      publish(true); netStep(); renderLobby(true);
+    else if(a==='hero' && G.st?.ph==='pre'){
+      const choice=G.st.mode==='bomb'?Number(b.dataset.w):b.dataset.w;
+      pushAct(['pickHero',G.st.rd,choice]);
+      netStep(); renderHud(true);
     }
     else if (a === 'bot+' && G.host) { if (Object.keys(G.hs.pl).length < (G.hs.mode === 'trash' ? LM.Jenga.MAX : 12)) H.addBot(G.hs); netStep(); }
     else if (a === 'jvote') { jengaVote(b.dataset.m); if (G.screen === 'room' && G.st?.ph === 'lobby') { netStep(); renderLobby(true); } }

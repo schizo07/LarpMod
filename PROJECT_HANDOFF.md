@@ -49,7 +49,7 @@ Expect `5ed6dde` and 23 entries: 19 modified, 4 untracked. Do not run `git reset
 | Chaos Jenga scenery and launcher fix | `src/jenga/maps.js`, `props.js` |
 | Slasher wall details | `src/night.js` |
 | Round-one controls card | `src/ui.js`, `index.html` |
-| Audio | `src/audio.js`, `audio/local-bank.js`, `audio/taunts/fallscream.ogg`, `audio/taunts/killpump.ogg`, `tools/taunt-audio.py`, `SOUND_CREDITS.md` |
+| Audio | `src/audio.js`, `audio/local-bank.js`, `audio/arena/`, `tools/taunt-audio.py`, `SOUND_CREDITS.md` |
 | Tests | `tests/audio.js`, `bomb.js`, `bomb-mode.js`, `client.js`, `jenga-view.js` |
 | **Untracked, easiest to lose** | `audio/ctx/bomb_fuse.ogg`, `tools/fuse-audio.py`, `BOMB_BRAWL_VISUAL_HANDOFF.md`, `PROJECT_HANDOFF.md` |
 
@@ -62,7 +62,7 @@ All were present on the owner's PC. The game runs without them; they are source 
 | Item | Location on the owner's PC | Needed for |
 | --- | --- | --- |
 | `CTX AUDIO (1)` (1.9 GB) | Downloads | Rebuilding effects. Every source named in the credits is there |
-| `taunt_audios` (3 MB) | Downloads | Rebuilding taunts, the fall scream and the kill sound |
+| `taunt_audios` (3 MB) | Downloads | Rebuilding taunts |
 | `LarpMod-Art-Handoff` (10 MB; also a `.zip`) | Downloads | Art direction and its three reference images |
 | `Bomb_Brawl.txt`, `Chaos_Jenga.txt` | Downloads | The owner's original rules for both modes |
 | Bomb Brawl reference screenshots | `%USERPROFILE%\.t3\userdata\attachments`: five PNGs starting `cb1ebeed-`, saved 28 Dec 19:52 to 19:53 | Camera and arena feel. One was opened and is a hockey arena; the time matches the owner's message about references |
@@ -272,7 +272,7 @@ Common desktop controls: WASD move, mouse look, Space jump, Shift sprint, C or C
 - Keep Murder's kill feed hidden, props resting on surfaces, and mobile controls working.
 - Slashers see machines only as On or Off, without percentages.
 - The Fukumanige sound belongs on the taunt wheel only, not on kills.
-- Fall screams play only for falls that will eliminate the player.
+- Fall screams and the personal kill pump have been removed.
 
 ## 10. Current work and known issues
 
@@ -281,7 +281,7 @@ Common desktop controls: WASD move, mouse look, Space jump, Shift sprint, C or C
 | Change | Automated check | Still needs |
 | --- | --- | --- |
 | Removed the giant black X across the Jenga launcher view. A colour value was being used as a size | Yes | A look on all four maps |
-| Fall scream starts 170 ms after a confirmed fall and lasts 1.22 s. Scream and kill sound are quieter | Yes | Listening |
+| No automatic scream or pump on death | Yes | Listening |
 | Real burning fuse sound that follows bombs and stops on explosion | Yes | Listening with several bombs |
 | Running turns add power to punches; normal hits are softer; double knockback removed | Yes | Human balance test |
 | Frozen players topple, slide and can fall off edges | Physics only | Ice visual fix below |
@@ -337,7 +337,6 @@ node tools/local-audio.js
 node tests/audio.js
 ```
 
-- `--effects-only` rebuilds just the kill sound and fall scream.
 - **Always run `local-audio.js` after any sound change.** It rebuilds `audio/local-bank.js` and updates the version in `index.html`. Commit them together and update `SOUND_CREDITS.md`.
 - The scripts overwrite game sounds, so commit first. They were read but not rerun for this guide.
 - After changing a `.webp` texture, run `node tools/world-bank.js`.

@@ -93,6 +93,62 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     return Object.assign({}, f, { men });
   }
 
+  // Predict only the local pelvis. Move all eleven body parts together so the
+  // host's joint pose stays intact. Never edit the snapshots used by replays.
+  let lead=null;
+  function runner(){
+    const clock=new LM.Ahead(B.DT), glide=new LM.Glide(), dt=B.DT;
+    let pos=null, received=0;
+    const sim={
+      ready:true,save(){return null;},
+      step(i){
+        if(!pos || !i) return;
+        const p=pos, tune=B.DEFAULTS;
+        if(i.jump && !p.jump && p.ground){
+          p.vy+=tune.jumpSpeed; p.ground=false;
+        }
+        p.jump=i.jump;
+        const k=dt*(p.ground?1:.25);
+        p.vx+=clamp((tune.moveSpeed*i.mx+p.gx-p.vx)*7,-16,16)*k;
+        p.vz+=clamp((tune.moveSpeed*i.mz+p.gz-p.vz)*7,-16,16)*k;
+        if(!p.ground){p.vy-=tune.gravity*dt;p.y+=p.vy*dt;}
+        p.x+=p.vx*dt;p.z+=p.vz*dt;
+      }
+    };
+    return {
+      input(a,now){
+        clock.advance(now,sim);
+        const i=B.unpackInput(a);
+        a.push(clock.send([a[1],a[2],i.jump].join(),i,now));
+        return a;
+      },
+      sync(f,id,ack,now){
+        const m=f.men.get(id);
+        clock.advance(now,sim);
+        if(!m || !Array.isArray(ack) || m.flags&(F.KO|F.DAZE|F.LIFT|F.CLIMB|F.HOLD_L|F.HOLD_R)){
+          pos=null; glide.clear(); return;
+        }
+        const before=pos;
+        sim.load=()=>{pos={x:m.xf[0],y:m.xf[1],z:m.xf[2],vx:ack[2],vy:ack[3],vz:ack[4],
+          gx:ack[5],gz:ack[6],ground:ack[7],jump:ack[8]};};
+        if(!clock.rewind(ack,sim)){pos=null;glide.clear();return;}
+        if(before) glide.add(before,pos);
+        received=now;
+      },
+      draw(f,id,now,elapsed){
+        clock.advance(now,sim);
+        const m=f?.men.get(id);
+        if(!m || !pos || now-received>.3 || m.flags&(F.KO|F.DAZE|F.LIFT|F.CLIMB|F.HOLD_L|F.HOLD_R)) return f;
+        glide.fade(elapsed);
+        const xf=m.xf.slice(), dx=pos.x+glide.x-xf[0], dy=pos.y+glide.y-xf[1], dz=pos.z+glide.z-xf[2];
+        const weight=Math.min(1,1.25/(Math.hypot(dx,dy,dz)||1));
+        for(let j=0;j<xf.length;j+=7){xf[j]+=dx*weight;xf[j+1]+=dy*weight;xf[j+2]+=dz*weight;}
+        const men=new Map(f.men);men.set(id,{...m,xf});
+        return {...f,men};
+      }
+    };
+  }
+
   // ---------- small effects ----------
   // One shared pool of tumbling chips: stuffing, sparks, splinters and confetti.
   const CHIPS = 260;
@@ -290,9 +346,10 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     scenery.crates = new Map();
     // the shared view draws fighters from a stand-in world, and takes real models if any are ever added
     view = new B.View(root, { boxes: [], fighters: [] }, { poll: false, watch: online });
-    snaps = []; history = []; lastWb = null; offset = null; heard = -1; shown = live = null; replay = null; lastOut = null; cam = null; gap = .05; late = 0; delay = .085; arms.l = arms.r = 0;
+    lead=null; snaps = []; history = []; lastWb = null; offset = null; heard = -1; shown = live = null; replay = null; lastOut = null; cam = null; gap = .05; late = 0; delay = .085; arms.l = arms.r = 0;
   }
   function close() {
+    lead=null;
     if (!root) return;
     for (const t of tags.values()) { root.remove(t); E.disposeLabel(t); }
     tags.clear(); steps.clear();
@@ -346,7 +403,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     if (key !== s.map) open(s.map);
     if (!c.inPlay) {   // the lobby shows the arena before anything has broken
       if (shown !== IDLE || !root.userData.idle) { for (const q of [...view.fv.keys()]) { q.s.alive = false; } for (const t of tags.values()) t.visible = false; view.update(1, 0); root.userData.idle = true; }
-      shown = IDLE; live = null; replay = null; G.brawlRd = -1; G.machines = [];
+      lead=null; shown = IDLE; live = null; replay = null; G.brawlRd = -1; G.machines = [];
       hideCine();
       scenery.update(IDLE, 90, 1, performance.now() / 1000, c.dt); drawCrates(IDLE); countdown(c);
       return;
@@ -355,10 +412,12 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     if (G.brawlRd !== s.rd) { G.brawlRd = s.rd; snaps = []; history = []; offset = null; replay = null; lastOut = null; cam = null; shown = live = null; hideCine(); }
     const now = performance.now() / 1000;
     const W = c.host ? X.pump(c.hs, c.dt) : null;
+    if(c.host || s.ph!=='play' || lead?.round!==s.rd || lead?.map!==key) lead=null;
+    if(!lead && !c.host && s.ph==='play') lead={...runner(),round:s.rd,map:key};
     if (s.wb && s.wb !== lastWb && Array.isArray(s.wb)) {
       lastWb = s.wb;
       const f = decode(s.wb), prev = snaps[snaps.length - 1];
-      if (prev && f.t < prev.t - 1) { snaps = []; history = []; offset = null; }
+      if (prev && f.t < prev.t - 1) { lead=null; snaps = []; history = []; offset = null; }
       if (!prev || f.t > prev.t || !snaps.length) { snaps.push(f); history.push(f); }
       while (snaps.length > 40) snaps.shift();
       while (history.length && history[0].t < f.t - KEEP) history.shift();
@@ -367,10 +426,12 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       late = Math.max(late * .985, offset === null ? 0 : Math.min(.15, offset - o));
       delay += (clamp(gap + late + .015, .06, .25) - delay) * .08;
       offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06);
+      lead?.sync(f,c.id,s.wb[5]?.[c.id],now);
       playSounds(s.wb[4]);
     }
     // stay a little over one update behind: about 75 ms on a good connection, more when updates come unevenly
     live = W && W.sim ? hostFrame(W) : ahead(at(snaps, now + (offset || 0) - delay), c.id);
+    if(lead && !replay) live=lead.draw(live,c.id,now,c.dt);
     shown = live;
     if (replay) {
       const k = now - replay.t0;
@@ -528,6 +589,11 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     arms.yaw = i.yaw; arms.pitch = i.pitch; arms.l += (i.gl - arms.l) * k; arms.r += (i.gr - arms.r) * k;
     // a swing is a moving aim, so with a hand out it is sent about 30 times a second rather than 20
     const now = performance.now(), aim = !!(i.gl || i.gr) && now - sent > 30 && !!last && (last[3] !== a[3] || last[4] !== a[4]);
+    if(lead){
+      lead.input(a,now/1000);
+      if(!last || (last[1]===0 && last[2]===0)!==(a[1]===0 && a[2]===0) ||
+          Math.hypot(a[1]-last[1],a[2]-last[2])>45) changed=true;
+    }
     if (changed || aim) sent = now;
     last = a;
     return { a, changed, aim };
@@ -538,7 +604,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
   Object.assign(X, {
     frame, camera, control, close,
     // everything let go, for when the page loses focus
-    rest() { held.fill(0); touch.kick = 0; arms.l = arms.r = 0; return last = last ? [0, 0, 0, last[3], last[4], last[5]] : X.packInput(B.blankInput(), counts); },
+    rest() { held.fill(0); touch.kick = 0; arms.l = arms.r = 0; last = last ? [0, 0, 0, last[3], last[4], last[5]] : X.packInput(B.blankInput(), counts); return lead?lead.input(last,performance.now()/1000):last; },
     replaying: () => !!(replay && replay.on),
     watching: id => !!(shown && shown.men.has(id)),
     // events from the host. Returns true when handled here.

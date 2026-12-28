@@ -83,10 +83,8 @@ async function run() {
     assert.ok(b.length > 1000, f);
   }
   const used = id => sfx.manifest.find(e => e.id === id);
-  for (const [id, file] of [['go', 'go'], ['win', 'you_win'], ['lose', 'you_lose']])
-    assert.deepEqual([...used(id).files], [`audio/kenney/voiceover-pack/Female/${file}.ogg`]);
-  for (const e of sfx.manifest) if (!['go', 'win', 'lose'].includes(e.id))
-    assert.ok(e.files.every(f => /^audio\/(ctx|taunts)\//.test(f)), e.id + ' still uses an old sample');
+  for(const e of sfx.manifest) assert(e.files.every(f=>/^audio\/(ctx|arena|taunts)\//.test(f)), e.id);
+  assert(!sfx.has('fallscream') && !sfx.has('killpump'));
   // cue names written in the game exist
   for (const file of ['ui.js', 'ragdoll.js'])
     for (const m of read('src/' + file).matchAll(/(?:SND\.(?:play|at)|sfx\??\.(?:play|at)|snd3)\('(\w+)'/g)) assert.ok(sfx.has(m[1]), 'unknown cue ' + m[1]);
@@ -108,9 +106,8 @@ async function run() {
   }
   assert.ok(!/synth/i.test(credits), 'every clip is a recording');
   assert.equal(sfx.taunts, 20);
-  assert.equal(seconds(used('fallscream').files[0]), 1.22);
   assert.equal(used('taunt15').files[0],'audio/taunts/fukumanige.ogg');
-  assert(!taunts.includes(used('killpump').files[0]));
+
   for (let i = 0; i < sfx.taunts; i++) assert.ok(credits.includes(used('taunt' + i).files[0]), 'uncredited taunt');
   for (const e of sfx.manifest) if (e.files[0].startsWith('audio/ctx/')) assert.ok(credits.includes('| `' + e.id + '` |'), 'uncredited ' + e.id);
 
@@ -145,12 +142,6 @@ async function run() {
   sfx.followTaunts(id => id === 'b' ? null : at);
   assert.ok(made.sources[1].stopped);
   assert.ok(!made.sources[2].stopped);
-  const before=made.panners.length;
-  sfx.at('fallscream',55,0,0,1,'distant');
-  assert.equal(made.panners.length,before+1,'screams reach across the arena');
-  const fall=made.panners.at(-1);
-  assert.ok(fall.refDistance/(fall.refDistance+fall.rolloffFactor*(55-fall.refDistance))>.45);
-  assert.deepEqual(made.sources.at(-1).started,[clock.t+.17,0]);
   const b={id:4,x:2,y:1,z:0,fuse:2,type:'normal'};
   sfx.fuses([b]);
   const wick=made.sources.at(-1);

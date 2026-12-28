@@ -100,6 +100,13 @@ if (!only || only === 'rules') {
     const s = world({}, [9, 9]); s.setTnt([[0, 0, 0], [3, 0, 0]]); run(s, 1); assert.equal(s.bombs.length, 2); s.addBomb('normal', -2, .3, 0, { fuse: .1 }); run(s, .5); assert.equal(said(s, 'blast').length, 3, 'chain reaction'); s.boxesOn = false; run(s, X.P.tntBack + 1); assert.equal(s.bombs.length, 2);
     const d = s.addBomb('tnt', 0, 9, -9); run(s, 2); assert.ok(d.gone, 'dropped from high up');
   }
+  for(const shield of [true,false]){
+    const s=world({},[0,1],[0,.1]),[a,b]=s.men;
+    if(shield) s.apply(a,'shield');
+    tap(s,a,'grab'); assert.equal(b.held,a);
+    tap(s,b,'punch'); run(s,.22);
+    assert.equal(!!b.held,shield); assert.equal(a.hp,shield?100:94);
+  }
   { // grab, carry, throw; a throw over the edge is a knockout for the thrower
     const s = world({ solids: [X.solid([0, -.5, 5], [6, .5, 6])] }, [0, 1], [0, .1]), [a, b] = s.men; const outs = []; s.onKill = (f, by, how) => outs.push([f.id, by, how]);
     tap(s, a, 'grab'); assert.equal(a.hold, b); run(s, .2); assert.ok(b.rag && b.rag[1].y > 1.3, 'overhead'); tap(s, a, 'grab'); assert.equal(b.held, null); run(s, 3); assert.deepEqual(outs, [['p1', 'p0', 'fall']]);

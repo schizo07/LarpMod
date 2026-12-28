@@ -46,7 +46,7 @@
       const f = this.f, m = this.m, S = m.sim, i = X.blank();
       for (const k in this.press) this.press[k] -= DT;
       if (!f.alive || m.result) { if (f.alive && m.result && (m.result.key === f.team || m.result.key === f.id)) { if (S.t % .8 < .06) i.jump = 1; } return i; }
-      if (f.held) { if (this.r() < .08) this.tap(i, 'jump'); return i; }
+      if (f.held) { if (f.held.holdT>.45 && this.r()<.08) this.tap(i, f.held.shield>0?'jump':'punch'); return i; }
       if (f.rag || f.frozen) return i;
       this.tick -= DT; if (this.tick > 0) { Object.assign(i, this.last, { punch: 0, grab: 0, bomb: 0, jump: 0 }); this.move(i, this.plan); return this.done(i); }
       this.tick = this.react; this.plan = f.team === 'foe' ? (m.game.foe ? m.game.foe(m, f) : m.key === 'football' ? m.game.think(m, f) : null) : m.game.think ? m.game.think(m, f) : null;

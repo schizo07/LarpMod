@@ -7,6 +7,7 @@
   let root = null, key = '', G = null, blocks = new Map(), shots = new Map(), men = new Map(), launcher = null, ring = null, chips = null;
   let snaps = [], lastWire = null, lastBlocks = '', decoded = [], offset = null, delay = .09, heard = -1, round = -1, shown = null, cam = null, dist = 6.2, voteEl = null, voteKey = '';
   const counts = [0, 0, 0], held = [0, 0, 0]; let last = null, sent = null, sentAt = 0, prop = 0;
+  let own = null, led = false, drawn = null;   // you, ahead of the host
   const style = `#jenga-vote{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:min(720px,94vw);background:#12182bee;border-left:5px solid #ffc534;padding:10px 14px 12px;color:#fffdf5;pointer-events:auto}
 #jenga-vote h3{margin:0 0 8px;font:700 20px/1.1 var(--f-cond);text-transform:uppercase;letter-spacing:.03em}.jenga-ballot{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;margin-top:6px}
 .jenga-ballot button{min-height:56px;padding:7px 8px;text-align:left;border:2px solid #ffffff2e;background:#1f252b;color:#fffdf5;font:700 17px/1.1 var(--f-cond);cursor:pointer}.jenga-ballot button.on{border-color:#ffc534;background:#4a3d1c}.jenga-ballot button:focus-visible{outline:3px solid #fff}
@@ -92,7 +93,7 @@ body.touch #jenga-vote{bottom:auto;top:64px}`;
     ring = new T.Mesh(new T.RingGeometry(.55, .8, 32), new T.MeshBasicMaterial({ color: 0xffda55, side: T.DoubleSide, transparent: true, opacity: .9, depthTest: false })); ring.renderOrder = 5; ring.visible = false; root.add(ring);
     reset();
   }
-  function reset() { snaps = []; lastWire = null; lastBlocks = ''; decoded = new Map(); offset = null; heard = -1; shown = null; cam = null; }
+  function reset() { if (own) own.free(); own = null; led = false; drawn = null; snaps = []; lastWire = null; lastBlocks = ''; decoded = new Map(); offset = null; heard = -1; shown = null; cam = null; }
   function dropMan(id) { const v = men.get(id); if (!v) return; root.remove(v.g); E.disposeLabel(v.tag); men.delete(id); }
   function close() {
     if (voteEl) { voteEl.remove(); voteEl = null; voteKey = ''; }
@@ -128,12 +129,24 @@ body.touch #jenga-vote{bottom:auto;top:64px}`;
       if (prev && f.t > prev.t) delay += (clamp((f.t - prev.t) * 1.3 + .025, .07, .28) - delay) * .1;
       offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06);
       playCues(s.jw[4]);
+      if (!W && c.id && J.engine.R) { const me = s.pl[c.id]; if (!own) own = new J.Climber(J.engine.R, key, c.id); own.snapshot(f, s.jw[5] && s.jw[5][c.id], !!me && me.t === 'boss' && me.al === 1 && s.ph !== 'end'); }
     }
-    shown = W && W.sim ? hostFrame(W) : at(now + (offset || 0) - delay);
+    shown = W && W.sim ? hostFrame(W) : lead(at(now + (offset || 0) - delay), c, now);
     G.machines = [];
     vote(c);
     if (!shown) return;
     draw(c, shown); drawChips(c.dt);
+  }
+  // Your own survivor or launcher where your keys have it by now. Moving between that and the host's version is smooth.
+  function lead(f, c, now) {
+    if (!f || !own) return f;
+    const p = own.now(now), old = f.men.get(c.id), g = own.glide;
+    const to = p && p.car ? [p.car[0], p.car[1], 0] : p ? p.man : old && old.slice(); if (!to) { led = false; drawn = null; return f; }
+    if (drawn && led !== !!p) { g.clear(); g.add({ x: drawn[0], y: drawn[1], z: drawn[2] }, { x: to[0], y: to[1], z: to[2] }); }
+    led = !!p; g.fade(c.dt); to[0] += g.x; to[1] += g.y; to[2] += g.z; drawn = to;
+    if (p && p.car) return Object.assign({}, f, { car: [to[0], to[1], ...f.car.slice(2)] });
+    if (old && p) to[4] |= old[4] & F.ISLE;
+    return Object.assign({}, f, { men: new Map(f.men).set(c.id, to) });
   }
   const place = (g, k) => { g.position.set(k[2], k[3], k[4]); g.quaternion.set(k[5], k[6], k[7], k[8]); };
   function draw(c, f) {
@@ -232,7 +245,7 @@ body.touch #jenga-vote{bottom:auto;top:64px}`;
     if (!o || Math.hypot(o[1] - a[1], o[2] - a[2]) > .3 || (o[1] || o[2]) && !(a[1] || a[2]) || o[6] !== a[6]) changed = true;
     else if (now - sentAt > 33 && a.some((v, k) => v !== o[k])) aim = true;
     if (changed || aim) { sent = a; sentAt = now; }
-    return { a, changed, aim };
+    return { a: own ? a.concat(own.input(a, now / 1000)) : a, changed, aim };
   }
 
   // ---------- words ----------
@@ -249,7 +262,7 @@ body.touch #jenga-vote{bottom:auto;top:64px}`;
   const layerOf = y => clamp(Math.round(y / S.H), 0, S.layers);
   Object.assign(X, {
     frame, camera, control, close, ballot,
-    rest() { held.fill(0); return last = last ? [0, 0, 0, last[3], last[4], last[5], last[6]] : X.packInput(J.blank(), counts); },
+    rest() { held.fill(0); last = last ? [0, 0, 0, last[3], last[4], last[5], last[6]] : X.packInput(J.blank(), counts); return own ? last.concat(own.input(last, performance.now() / 1000)) : last; },
     event(e, c) {
       const k = e[1], s = c.s;
       if (k === 'jx') { c.toast('Couldn’t load the physics engine. Check the connection and try again.'); return true; }

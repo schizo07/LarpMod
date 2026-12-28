@@ -39,6 +39,9 @@
   function feed(q, a) {
     if (!Array.isArray(a) || a.length < 5 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
     const yaw = q.cur.yaw, pitch = q.cur.pitch;
+    // Optional sequence number after the button counters. Old clients omit it.
+    const seq=Number.isSafeInteger(a[6]) && a[6]>0 ? a[6] : 0;
+    if(seq!==q.seq){ q.seq=seq; q.steps=0; }
     q.cur = B.unpackInput(a);
     if (q.yaw === null) { q.yaw = q.cur.yaw; q.pitch = q.cur.pitch; q.age = 0; }
     else if (yaw !== q.cur.yaw || pitch !== q.cur.pitch) { q.left = Math.max(1, Math.min(4, q.age)); q.age = 0; }
@@ -50,6 +53,7 @@
   // what the next physics step sees: a pending press is let go first if the button still looks held
   function read(q) {
     const i = Object.assign({}, q.cur);
+    if(q.seq) q.steps++;
     q.age++;
     if (q.yaw !== null) {
       if (q.left > 0) { q.yaw += arc(q.yaw, i.yaw) / q.left; q.pitch += (i.pitch - q.pitch) / q.left; q.left--; }
@@ -64,7 +68,7 @@
   }
 
   // Somebody whose page went quiet lets go of everything instead of running on with the last keys they held.
-  function rest(q) { const c = q.cur; q.cur = Object.assign(B.blankInput(), { yaw: c.yaw, pitch: c.pitch }); q.pend.fill(0); }
+  function rest(q) { q.seq=0; const c = q.cur; q.cur = Object.assign(B.blankInput(), { yaw: c.yaw, pitch: c.pitch }); q.pend.fill(0); }
 
   // ---------- the host's world ----------
   function dispose(hs) { const W = hs._ && hs._.brawl; if (W) { W.sim.free(); hs._.brawl = null; } }
@@ -243,9 +247,17 @@
       delete out.wb;
       const W = hs._ && hs._.brawl;
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
-      const poses = {};
+      const poses = {}, motion = Object.create(null), held = new Set();
+      for(const f of W.who.values()) for(const hand of [f.s.arms.l,f.s.arms.r])
+        if(hand.otherF) held.add(hand.otherF);
+      for(const [id,q] of W.feeds){
+        const f=W.who.get(id);
+        if(!q.seq || !q.steps || !f?.s.alive || held.has(f)) continue;
+        const v=f.bodies[0].linvel(),s=f.s;
+        motion[id]=[q.seq,q.steps,r2(v.x),r2(v.y),r2(v.z),r2(s.gvx||0),r2(s.gvz||0),s.grounded?1:0,f.prev.jump?1:0];
+      }
       for (const [id, f] of W.who) if (f.s.alive) poses[id] = B.packPose(f.xf, W.sim.flagsOf(f), f.s.stam);
-      out.wb = [Math.round(W.A * 1000) / 1000, Math.round(W.t * 1000) / 1000, poses, B.packBodies(W.bodies), W.sounds.map(s => s.cue)];
+      out.wb = [Math.round(W.A * 1000) / 1000, Math.round(W.t * 1000) / 1000, poses, B.packBodies(W.bodies), W.sounds.map(s => s.cue), motion];
     },
   };
   H.addMode('brawl', { name: 'Wobble Royale', map: 'gondola', min: 2 }, { rounds: 3, time: 90 }, RULES);

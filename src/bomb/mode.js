@@ -4,7 +4,8 @@
 //   hs.bk   [game, playlist, length] of this round
 //   hs.bb   snapshot: Sim.pack() plus g (the game's public state), r (round) and e (recent sounds and effects).
 //           A new host rebuilds the match from it.
-//   bi      [buttons, move x, move z, press counters]
+//   bi      [buttons, move x, move z, press counters, input number]
+//   bb.a    { id: [input number, steps run with it] }, so a page can run ahead with its own keys (see ahead.js)
 // Points: teams and co-op give 3 for a win, free-for-all gives 5, 3, 2 and 1 to the first four.
 (function () {
   'use strict';
@@ -26,6 +27,7 @@
   const blankFeed = () => ({ cur: X.blank(), seen: null, pend: [0, 0, 0, 0, 0], was: [0, 0, 0, 0, 0] });
   const pack = (i, counts) => [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(i.mx * 100), Math.round(i.mz * 100), counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0)];
   function feed(q, a) {
+    if (Array.isArray(a) && a.length > 4 && a[4] !== q.seq && a.every(Number.isFinite)) { q.seq = a[4]; q.age = 0; }
     if (!Array.isArray(a) || a.length < 4 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
     let mx = a[1] / 100, mz = a[2] / 100; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
     q.cur = { mx, mz }; BUTTONS.forEach((k, b) => { q.cur[k] = a[0] >> b & 1; });
@@ -34,7 +36,7 @@
     q.seen = n;
   }
   function read(q) {   // a pending press is let go first if the button still looks held
-    const i = Object.assign({}, q.cur);
+    const i = Object.assign({}, q.cur); if (q.seq !== undefined) q.age++;
     BUTTONS.forEach((k, b) => { if (k !== 'run' && q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } q.was[b] = i[k] ? 1 : 0; });
     return i;
   }
@@ -104,7 +106,7 @@
     rounds: hs => hs.cfg.bomb.rounds,
     maps(hs) { const c = hs.cfg.bomb, L = X.arenasFor(listOf(c), gameOf(c)); return L.length ? L : Object.keys(X.ARENAS); },
     least: hs => least(hs.cfg.bomb),
-    pre: () => PRE, play: () => 999,
+    pre: hs => hs.rd===1 ? 15 : PRE, play: () => 999,
     assign(hs, ids) {
       const c = hs.cfg.bomb, list = listOf(c), last = Array.isArray(hs.bk) ? hs.bk[0] : '';
       let pool = X.gamesFor(list, hs.map); const want = gameOf(c);
@@ -113,7 +115,7 @@
       delete hs.bb; hs._.bomb = null;
       // eight fight; with more, the ones who sat out longest go first
       const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = line.slice(0, MAX), pairs = list === 'teams' ? sides(hs, men) : shuffle(men).map(id => [id, list === 'coop' ? 'us' : 'f']);
-      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.fighter=ids.indexOf(id)%5; p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
       pairs.forEach(([id, t], i) => { const p = hs.pl[id]; p.t = t; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
       build(hs);
     },
@@ -141,6 +143,7 @@
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
       const s = W.m.pack(); s.r = hs.rd; s.e = W.fx.map(e => e.slice(0, 7));
       if (s.g.q.length > 40) s.g.q.length = 40;
+      s.a = {}; for (const [id, q] of W.feeds) if (q.seq !== undefined) s.a[id] = [q.seq, q.age];
       out.bb = s;
     },
   };

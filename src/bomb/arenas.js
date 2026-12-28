@@ -27,7 +27,7 @@
   }
   const both = f => { f(-1); f(1); };
   const span = (K, s, a, b, ...r) => K.box(s < 0 ? -b : a, s < 0 ? -a : b, ...r);
-  const pine = { k: 'wood', tint: 0xe2b579 }, oak = { k: 'wood', tint: 0xc58d52 }, birch = { k: 'wood', tint: 0xf0d3a0 }, dark = { k: 'wood', tint: 0x7d4f34 }, red = { k: 'wood', tint: 0xcf5b46 }, blue = { k: 'wood', tint: 0x4a86c5 }, stone = { k: 'stone', tint: 0x8f9a7a }, slab = { k: 'stone', tint: 0xc9bd8e }, moss = { k: 'stone', tint: 0x5f8a62 };
+  const pine = { k: 'wood', tint: 0xffbd69 }, oak = { k: 'wood', tint: 0xdf8345 }, birch = { k: 'wood', tint: 0xf0d3a0 }, dark = { k: 'wood', tint: 0x7d4f34 }, red = { k: 'wood', tint: 0xcf5b46 }, blue = { k: 'wood', tint: 0x4a86c5 }, stone = { k: 'stone', tint: 0x6695a4 }, slab = { k: 'stone', tint: 0xffd183 }, moss = { k: 'stone', tint: 0x54c69a };
   const mirror = list => list.concat(list.map(([x, z, y]) => [-x, z, y]));
   const T = (red) => ({ red, blue: red.map(([x, z, y]) => [-x, z, y]) });
   const ALL = ['dm', 'elim', 'koth', 'keep'], TEAM = ['ctf', 'assault', 'conquest'], WAVES = ['onslaught', 'ninja', 'last'];
@@ -223,8 +223,8 @@
   // ---------- register with the shared engine ----------
   // The engine only supplies sky, light and fog. These maps hold invisible boxes, and client.js draws the arena.
   const SKY = {
-    yard: { bg: 0x17120f, sky: [0x0e0b0b, 0x3a2c22, 0x120e0c], fog: [0x1c1511, 34, 78], hemi: [0xffeccd, 0x4a3a33, .72], sun: [0xffe0ae, .78, [-9, 22, 12]] },
-    mist: { bg: 0xb79352, sky: [0x8d6b3a, 0xe2bd72, 0xa9854a], fog: [0xc29c58, 30, 62], hemi: [0xfff0c4, 0x7d8a52, .78], sun: [0xffe29a, .7, [10, 20, 9]] },
+    yard: { bg: 0x17120f, sky: [0x0e0b0b, 0x3a2c22, 0x120e0c], fog: [0x1c1511, 34, 78], hemi: [0xfff1e6, 0x7464a0, .91], sun: [0xffdda6, .84, [-9, 22, 12]] },
+    mist: { bg: 0xb79352, sky: [0x8d6b3a, 0xe2bd72, 0xa9854a], fog: [0x539599, 34, 68], hemi: [0xe8ffff, 0x526695, .94], sun: [0xffe29a, .7, [10, 20, 9]] },
     rink: { bg: 0x1d1a24, sky: [0x17141d, 0x453a4c, 0x17141d], fog: [0x231e2b, 40, 90], hemi: [0xf1f3ff, 0x8a6f63, .85], sun: [0xfff3da, .6, [-6, 24, 10]] },
     quilt: { bg: 0x3a2b4d, sky: [0x2b2140, 0x8a5b78, 0x2b2140], fog: [0x49365c, 38, 90], hemi: [0xffeedd, 0x6e5a80, .82], sun: [0xffe2b8, .72, [9, 20, 12]] },
     frost: { bg: 0x1c3550, sky: [0x122a48, 0x6fb0c8, 0x1c3550], fog: [0x2c4d68, 34, 80], hemi: [0xe6f6ff, 0x4d6f8a, .85], sun: [0xe8f4ff, .66, [-10, 20, 8]] },

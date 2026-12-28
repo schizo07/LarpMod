@@ -35,7 +35,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `src/jenga/` | Chaos Jenga (mode key `trash`). See its own section below. Test with `node tests/jenga.js` and `node tests/jenga-view.js`. |
 | `src/ui.js` | The client: input, camera, HUD, menus, chat, event handling and the main loop. |
 | `audio/ctx/`, `audio/taunts/` | Effects, ambience and taunts in use. |
-| `audio/kenney/` | Original CC0 clips with pack licenses. Only the Go, You win and You lose lines and two ambience clips are used. |
+| audio/arena/ | Supplied arena recordings, including countdown and result cues. |
 | `audio/edits/` | Earlier edited effects. Only the garden ambience is used. |
 | `server.js` | Self-hosting server: static files plus a WebSocket at `/ws`. Needs no packages. |
 | `ENGINE_NOTES.md` | Rules for map geometry: flicker (z-fighting), stairs, floors, headroom. Read it before editing maps. |

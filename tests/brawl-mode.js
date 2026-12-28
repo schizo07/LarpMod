@@ -141,7 +141,10 @@ const only = process.argv[2];
     }
     { // a full room still fits in one network message
       const g = game(12, 0, 'ring', { time: 60 }), { hs } = g; let most = 0, all = 0;
-      for (const id in hs.pl) hs.pl[id].nm = 'Sixteen letters!';
+      for (const id in hs.pl) {
+        hs.pl[id].nm = 'Sixteen letters!';
+        g.ros.get(id).bi.push(1234567); // include prediction acknowledgements in the size budget
+      }
       g.until(() => { if (hs.ph !== 'play') return false; const p = H.pub(hs); most = Math.max(most, JSON.stringify(p.wb).length); all = Math.max(all, JSON.stringify(p).length); return hs._.brawl.A > 25; }, 40);
       console.log('brawl-mode: largest snapshot', most, 'characters, whole state', all); assert.ok(most < 2300); assert.ok(all < 8000);
     }

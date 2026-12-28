@@ -1,3 +1,7 @@
+# Update
+
+The following is a historical brief. The first clay character and arena pass, warmup selection, frozen shell alignment and fuse sparks are now implemented. The fall scream and kill pump were removed.
+
 ﻿# Bomb Brawl visual pass handoff
 
 ## Next request

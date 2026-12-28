@@ -51,7 +51,7 @@ Notes
   Use the server to play with friends.
 - Up to 64 players can connect at once (MAX_PEERS=100 node server.js to change it).
 
-Audio uses Kenney and SoundBible clips. The browser must support Ogg Vorbis in Web Audio. See SOUND_CREDITS.md for credits and licenses.
+Audio uses supplied arena, CTX, taunt and SoundBible clips. The browser must support Ogg Vorbis in Web Audio. See SOUND_CREDITS.md for credits and licenses.
 
 Optional room moderation
 ------------------------

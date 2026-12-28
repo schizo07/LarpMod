@@ -36,17 +36,3 @@ for name, source in {**SOURCES, **WAV}.items():
         x[-n:] *= .5 + .5 * np.cos(np.linspace(0, np.pi, n))
     print('cut ' if cut else 'whole', end=' ')
     write(OUT / (name + '.ogg'), x)
-
-# Remove the pump's silent lead-in. Cut the scream off mid-vowel with a
-# millisecond-scale fade to avoid a click. Keep the original wheel clip intact.
-for name, source, start, end in [
-    ('killpump', 'fortnite-shotgun-pump.wav', .19, None),
-    ('fallscream', SOURCES['lutador'] + '.mp3', .19, 1.41),
-]:
-    x = read(folder / source)[round(start * SR):None if end is None else round(end * SR)]
-    x = level(x, -14, .85, most=12)
-    n = round(.006 * SR)
-    x[:n] *= np.linspace(0, 1, n)
-    if name == 'fallscream': n = round(.095 * SR)
-    x[-n:] *= np.linspace(1, 0, n)
-    write(OUT / (name + '.ogg'), x)

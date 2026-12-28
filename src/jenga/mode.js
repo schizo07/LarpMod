@@ -4,9 +4,10 @@
 // they want next (`jv`). The host publishes, next to the usual game state:
 //   js   seed of this round's tower
 //   jb   every block, packed. It doesn't change while the tower is still, so it costs nothing then
-//   jw   [world time, { id: person }, props, [launcher x, y, reload left, charge, prop], recent sounds]
+//   jw   [world time, { id: person }, props, [launcher x, y, reload left, charge, prop], recent sounds,
+//        { id: [input number, steps run with it] }] (see ahead.js)
 //   jt   [survivor wins, attacker wins] since the room opened      jv   votes per map
-//   ji   [buttons, move x, move z, yaw, pitch, press counters, prop]
+//   ji   [buttons, move x, move z, yaw, pitch, press counters, prop, input number]
 (function () {
   'use strict';
   const LM = window.LM, H = LM.H, J = LM.Jenga, S = J.S, DT = J.DT, clamp = J.clamp;
@@ -30,6 +31,7 @@
   const blankFeed = () => ({ cur: J.blank(), seen: null, pend: [0, 0, 0], was: [0, 0, 0] });
   function feed(q, a) {
     if (!Array.isArray(a) || a.length < 7 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
+    if (a.length > 7 && a[7] !== q.seq) { q.seq = a[7]; q.age = 0; }
     const c = q.cur, L = Math.max(1, Math.hypot(a[1], a[2]));
     BTN.forEach((k, j) => { c[k] = a[0] >> j & 1; });
     c.mx = a[1] / L; c.mz = a[2] / L; c.yaw = a[3]; c.pitch = clamp(a[4], -1.5, 1.5); c.prop = J.PROPS[a[6] | 0] ? a[6] | 0 : 0;
@@ -38,7 +40,7 @@
     q.seen = n;
   }
   function read(q) {
-    const i = Object.assign({}, q.cur);
+    const i = Object.assign({}, q.cur); if (q.seq !== undefined) q.age++;
     for (let j = 0; j < 3; j++) { const k = BTN[j]; if (q.pend[j] > 0) { if (q.was[j]) i[k] = 0; else { i[k] = 1; q.pend[j]--; } } q.was[j] = i[k]; }
     return i;
   }
@@ -340,9 +342,10 @@
       if (hs.ph === 'end') o.jo = hs.jo;
       const W = hs._ && hs._.jenga;
       if (!W || W.rd !== hs.rd) return;
-      const men = {};
+      const men = {}, acks = {};
+      for (const [id, q] of W.feeds) if (q.seq !== undefined) acks[id] = [q.seq, q.age];
       for (const [id, m] of W.sim.men) men[id] = J.packMan([...W.sim.feet(m), m.yaw, (m.og ? 0 : J.FLAGS.AIR) | (m.hit > 0 ? J.FLAGS.HIT : 0) | (m.isle ? J.FLAGS.ISLE : 0), m.spd, m.vy]);
-      o.jw = [r3(W.t), men, J.packShots(shots(W.sim)), [r2(W.sim.car[0]), r2(W.sim.car[1]), r2(W.sim.cool), r2(W.power), W.prop | 0], W.sounds.map(s => s.cue)];
+      o.jw = [r3(W.t), men, J.packShots(shots(W.sim)), [r2(W.sim.car[0]), r2(W.sim.car[1]), r2(W.sim.cool), r2(W.power), W.prop | 0], W.sounds.map(s => s.cue), acks];
       o.jb = W.blocks;
     },
   };

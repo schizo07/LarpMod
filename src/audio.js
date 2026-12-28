@@ -1,8 +1,7 @@
-// Edited CTX samples, supplied taunts and Kenney announcer lines. See SOUND_CREDITS.md for sources.
+// Edited CTX samples, supplied taunts and arena sounds. See SOUND_CREDITS.md for sources.
 (function () {
   'use strict';
   const LM = window.LM = window.LM || {};
-  const BANK = 'audio/kenney/';
   // index.html loads this file as audio.js?bank=<hash of every clip>. Clips are requested with the same
   // query, so a browser holding older copies downloads the new ones. node tools/local-audio.js updates it.
   const VERSION = (/\?.+/.exec(document.currentScript?.src || '') || [''])[0];
@@ -18,14 +17,10 @@
   const TAUNT_NAMES = TAUNTS.map(t => t[1]);
 
   // Cue, pack, filenames, gain, pitch variation, 3D, range, cooldown, bus.
-  // Voiceover Pack organizes clips by speaker. Other Kenney packs use an Audio folder.
   function clip(pack, file) {
-    if (pack === 'edits' || pack === 'ctx' || pack === 'taunts') return 'audio/' + pack + '/' + file + '.ogg';
-    return BANK + pack + (pack === 'voiceover-pack' ? '/' : '/Audio/') + file + '.ogg';
+    return 'audio/' + pack + '/' + file + '.ogg';
   }
   const ROWS = [
-    ['killpump', 'taunts', 'killpump', .32, 0, 0, 0, 0, 'sfx'],
-    ['fallscream', 'taunts', 'fallscream', .43, 0, 1, 110, 0, 'sfx'],
     ['shot', 'ctx', 'shot1 shot2 shot3', 0.46, 0.025, 1, 90, 25, 'sfx'],
     ['smg', 'ctx', 'smg1 smg2 smg3', 0.28, 0.027, 1, 80, 25, 'sfx'],
     ['shotgun', 'ctx', 'shotgun1 shotgun2 shotgun3', 0.26, 0.018, 1, 90, 40, 'sfx'],
@@ -39,6 +34,48 @@
     ['reload', 'ctx', 'reload1', 0.28, 0.02, 1, 20, 300, 'sfx'],
     ['revolver_reload', 'ctx', 'revolver_reload1', 0.17, 0.02, 1, 20, 300, 'sfx'],
     ['bomb_fuse', 'ctx', 'bomb_fuse', .35, 0, 1, 55, 0, 'sfx'],
+    ['win', 'arena', 'yeah', 0.47, 0, 0, 55, 150, 'ui'],
+    ['lose', 'arena', 'aww', 0.47, 0, 0, 55, 150, 'ui'],
+    ['go', 'arena', 'refWhistle', 0.47, 0, 0, 55, 150, 'ui'],
+    ['bb_hurt0','arena','pixieHit1 pixieHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die0','arena','pixieDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_hurt1','arena','bunnyHit1 bunnyHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die1','arena','bunnyDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_hurt2','arena','bearHit1 bearHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die2','arena','bearDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_hurt3','arena','penguinHit1 penguinHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die3','arena','penguinDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_hurt4','arena','wizardHit1 wizardHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die4','arena','wizardDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_blast', 'arena', 'explosion01 explosion02 explosion03 explosion04 explosion05', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_throw', 'arena', 'swip swip2', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_grab', 'arena', 'block', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_punch', 'arena', 'punch01 punchWeak01', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_heavy', 'arena', 'punchStrong01 punchStrong02 superPunch', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_swing', 'arena', 'punchSwish', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_jump', 'arena', 'bunnyJump', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_land', 'arena', 'footImpact01 footImpact02 footImpact03', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_thud', 'arena', 'impactHard impactHard2 impactHard3', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_stick', 'arena', 'stickyImpact', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_clunk', 'arena', 'bombDrop01 bombDrop02', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_arm', 'arena', 'activateBeep', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_box', 'arena', 'boxDrop', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_freeze', 'arena', 'freeze', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_thaw', 'arena', 'powerdown01', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_shatter', 'arena', 'shatter', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_die', 'arena', 'playerDeath', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_shield', 'arena', 'shieldHit', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_shieldBreak', 'arena', 'shieldDown', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_spawn', 'arena', 'spawn', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_foe', 'arena', 'scamper01', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_tick', 'arena', 'ticking', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_curse', 'arena', 'warnBeep', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_power', 'arena', 'powerup01', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_med', 'arena', 'healthPowerup', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_armor', 'arena', 'shieldUp', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_three', 'arena', 'announceThree', 0.47, 0, 0, 55, 150, 'ui'],
+    ['bb_two', 'arena', 'announceTwo', 0.47, 0, 0, 55, 150, 'ui'],
+    ['bb_one', 'arena', 'announceOne', 0.47, 0, 0, 55, 150, 'ui'],
     ['dryfire', 'ctx', 'dryfire1 dryfire2 dryfire3', 0.18, 0.10, 1, 15, 60, 'sfx'],
     ['beep', 'ctx', 'beep1', 0.13, 0, 1, 45, 60, 'sfx'],
     ['countdown', 'ctx', 'countdown1', 0.22, 0, 1, 45, 40, 'sfx'],
@@ -55,9 +92,6 @@
     ['install', 'ctx', 'install1', 0.44, 0.06, 1, 40, 150, 'sfx'],
     ['gate', 'ctx', 'gate1', 0.87, 0.06, 1, 80, 500, 'sfx'],
     ['sense', 'ctx', 'sense1', 0.69, 0.06, 0, 45, 300, 'sfx'],
-    ['win', 'voiceover-pack', 'Female/you_win', 0.66, 0, 0, 45, 500, 'ui'],
-    ['lose', 'voiceover-pack', 'Female/you_lose', 0.59, 0, 0, 45, 500, 'ui'],
-    ['go', 'voiceover-pack', 'Female/go', 0.58, 0, 0, 45, 200, 'ui'],
     ['tick', 'ctx', 'tick1', 0.23, 0.08, 0, 45, 40, 'ui'],
     ['step_carpet', 'ctx', 'step_carpet1 step_carpet2 step_carpet3 step_carpet4', 0.24, 0.05, 1, 21, 60, 'sfx'],
     ['step_wood', 'ctx', 'step_wood1 step_wood2 step_wood3 step_wood4', 0.53, 0.10, 1, 25, 60, 'sfx'],
@@ -318,7 +352,7 @@
     const q = [];
     MANIFEST.forEach(e => e.files.forEach((_, i) => q.push([e,i])));
     // Get one usable variant of each cue before downloading alternates.
-    const priority = ([e,i]) => i ? 3 : e.id === 'fallscream' ? 0 : e.id.startsWith('ui_') ? 0 : e.bus === 'taunts' ? 1 : 2;
+    const priority = ([e,i]) => i ? 3 : e.id.startsWith('ui_') ? 0 : e.bus === 'taunts' ? 1 : 2;
     q.sort((a,b) => priority(a) - priority(b));
     stats.total = new Set(q.map(([e,i]) => e.files[i])).size;
     let k = 0;
@@ -348,9 +382,7 @@
   // Taunts give a hiding place away, so they carry further and walls muffle them less than other sounds.
   const FIELD = { ref: 2, rolloff: 1.2, wall: .54, wallHz: 1450, minHz: 0, losRange: 55 };
   const TAUNT_FIELD = { ref: 8, rolloff: .7, wall: .8, wallHz: 4500, minHz: 6000, losRange: 160 };
-  // Keep a short scream directional even from the overview camera and below a deck.
-  const FALL_FIELD = { ref: 14, rolloff: .38, wall: .86, wallHz: 6200, minHz: 6500, losRange: 65 };
-  const fieldOf = e => e.id === 'fallscream' ? FALL_FIELD : e.bus === 'taunts' ? TAUNT_FIELD : FIELD;
+  const fieldOf = e => e.bus === 'taunts' ? TAUNT_FIELD : FIELD;
   function occluded(e, pos, d) { return d > 3 && d < fieldOf(e).losRange && !!LM.E?.world() && !LM.E.los([L.x,L.y,L.z],pos); }
   function toneHz(e, d, blocked) { const f = fieldOf(e); return blocked ? f.wallHz : Math.max(f.minHz, cutoff(d, e.maxDistance)); }
   function cutoff(d, maxD) { return 18000 * Math.pow(1500 / 18000, clamp(d / maxD, 0, 1)); }
@@ -409,7 +441,7 @@
       g.connect(sp); sp.connect(out);
     } else g.connect(out);
     src.onended = () => { const i = voices.indexOf(rec); if (i >= 0) voices.splice(i, 1); try { g.disconnect(); } catch (er) { } };
-    src.start(t + (e.id === 'fallscream' ? .17 : 0), offset);
+    src.start(t, offset);
     stats.plays[e.id] = (stats.plays[e.id] || 0) + 1;
     voices.push(rec);
     return rec;
@@ -598,8 +630,8 @@
   // Pack, filename, gain, minimum and maximum silence in seconds.
   const environments = {
     garden: ['edits','garden',0.089,12,23],
-    wharf: ['rpg-audio','creak1',.13,11,23],
-    street: ['rpg-audio','doorClose_4',.048,15,31],
+    wharf: ['ctx','amb_draft',.13,11,23],
+    street: ['arena','boxDrop',.048,15,31],
     pines: ['ctx','amb_pines',.18,12,27],
     draft: ['ctx','amb_draft',.18,5,12],
     boiler: ['ctx','amb_boiler',.15,6,13],

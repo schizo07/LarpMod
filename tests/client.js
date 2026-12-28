@@ -27,7 +27,7 @@ const loaded=new Set();
 for(const [,file] of html.matchAll(/<script src="(src\/[\w\/-]+\.js)/g)){
   assert(!loaded.has(file),'duplicate script '+file); loaded.add(file);
   let src=fs.readFileSync(require.resolve('../'+file),'utf8');
-  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={firstRoundKeys,onState,eliminationAudio,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
+  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={firstRoundKeys,onState,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
   vm.runInContext(src,context,{filename:file});
 }
 const {test,G,H,E,IN,sfx}=win.LM;
@@ -41,30 +41,6 @@ const {test,G,H,E,IN,sfx}=win.LM;
   IN.touch=true; test.firstRoundKeys({rd:1,mode:'bomb'},{al:1});
   assert(card.innerHTML.includes('Punch') && !card.innerHTML.includes('LMB'));
   IN.touch=false; test.firstRoundKeys({rd:1,mode:'bomb'},{al:0}); assert(card.hidden);
-}
-{
-  const {play,at}=sfx;
-  const cues=[];
-  sfx.play=name=>cues.push(name);
-  sfx.at=(name,x,y,z)=>cues.push([name,x,y,z]);
-  const me=test.pid;
-  for(const mode of ['gw','brawl','bomb','ph','slash','mur','snow','dr','trash','dodge']){
-    for(const [vic,by,expected] of [['v',me,'killpump'],['v','other',null],[me,me,null],[me,'',null]]){
-      test.eliminationAudio([1,'k',vic,by,1,2,3,'g'],mode);
-      assert.deepEqual(cues.splice(0),expected ? [expected] : []);
-    }
-  }
-  test.eliminationAudio([2,'wf','other',4,-3,6],'brawl');
-  test.eliminationAudio([3,'k','other',me,4,-12,6,'fall'],'brawl');
-  test.eliminationAudio([4,'k','gone','',0,0,0,'left'],'brawl');
-  assert.deepEqual(cues.splice(0),[['fallscream',4,-3,6],'killpump']);
-  test.eliminationAudio([5,'wf',me,1,-.6,3],'dr');
-  test.eliminationAudio([5,'k',me,'',1,-3,3,'fall'],'dr');
-  assert.deepEqual(cues.splice(0),['fallscream']);
-  test.eliminationAudio([6,'k',me,'',1,-3,3,'fall'],'bomb');
-  test.eliminationAudio([7,'k','v',me,1,-3,3,'blast'],'bomb');
-  assert.deepEqual(cues,['killpump']);
-  Object.assign(sfx,{play,at});
 }
 // Neither secret roles nor player identity can leak into the wardrobe.
 for(let sk=0;sk<win.LM.GW.SHIRTS;sk++){
@@ -205,15 +181,15 @@ if(want('slash')) {
 
   test.enterRoom('SOLO',true,'slash',true); test.netStep();
   test.renderLobby(true); const lobby=select('#lobbyin').innerHTML;
-  for(const c of [...Object.values(cast.s),...Object.values(cast.k)]) assert(lobby.includes(c.name)&&lobby.includes(c.power)&&lobby.includes(c.trait),c.name);
-  const choose=(r,w)=>{const b={dataset:{a:'cast',r:String(r),w},closest:()=>b}; for(const f of document.on.click) f({target:b});};
-  choose(0,'acrobat'); choose(1,'stag'); assert.deepEqual([...G.cast],['acrobat','stag']);
-  assert.deepEqual([...G.ros.get(test.pid).cast],['acrobat','stag'],'the host reads the same pick');
-  assert(select('#lobbyin').innerHTML.includes('Wren Sable · The Stag'));
-  choose(0,'stag'); assert.deepEqual([...G.cast],['','stag'],'a slasher is no survivor'); choose(0,'acrobat');
+  assert(!lobby.includes('data-a="cast"'));
   const step=(n=1)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
   const start=role=>{ // everyone else stands still, far off
     for(let i=0;i<99;i++){H.start(G.hs,G.ros); if(G.hs.pl[test.pid].t===role)break;}
+    step(1); test.renderHud(true);
+    const w=role==='k'?'stag':'acrobat',b={dataset:{a:'hero',w},closest:()=>b};
+    assert(select('#hero-pick').innerHTML.includes(cast[role][w].name));
+    for(const f of document.on.click) f({target:b});
+    step(1);
     assert.equal(G.hs.pl[test.pid].t,role); assert.equal(G.hs.pl[test.pid].who,role==='k'?'stag':'acrobat');
     G.hs.rem=0; step(2);
     for(const id of Object.keys(G.hs.bots)) if(G.hs.pl[id].t==='s') G.hs.pl[id].al=0;
@@ -261,15 +237,15 @@ if(want('slash')) {
   const net=G.net, sent=[], friend={lm:1,pid:'friend1',nm:'Pal',cl:2,gc:'ABCD',j:1,p:[0,0,0,0,0],fl:1,a:null,cast:['acrobat','butcher']};
   G.net={peers:()=>[{peer:'x',presence:friend,updatedAt:Date.now()}],presence:p=>{sent.push(p);}};
   test.enterRoom('ABCD',true,'slash'); test.netStep();
-  test.renderLobby(true); assert(select('#lobbyin').innerHTML.includes('Wren Sable · The Butcher'),'the room sees the friend\'s picks');
-  assert.deepEqual([...sent.at(-1).cast],['acrobat','stag'],'and this page publishes its own');
-  const roles=new Set();
-  for(let i=0;i<40&&roles.size<2;i++){
-    H.start(G.hs,G.ros); const f=G.hs.pl.friend1, me=G.hs.pl[test.pid]; roles.add(f.t);
-    assert.equal(f.who,f.t==='k'?'butcher':'acrobat'); assert.equal(me.who,me.t==='k'?'stag':'acrobat');
-  }
-  assert.equal(roles.size,2); friend.cast=['<b>','nobody']; H.toLobby(G.hs); test.netStep(); test.renderLobby(true);
-  assert(select('#lobbyin').innerHTML.includes('Random · Random')); H.start(G.hs,G.ros); assert(cast[G.hs.pl.friend1.t][G.hs.pl.friend1.who]);
+  test.renderLobby(true); assert(!select('#lobbyin').innerHTML.includes('data-a="cast"'));
+  friend.a={s:'warmup',n:0,l:[]};
+  H.start(G.hs,G.ros); test.netStep();
+  const p=G.hs.pl.friend1, choice=p.t==='k'?'stag':'acrobat';
+  friend.a={s:'warmup',n:1,l:[[1,'pickHero',1,choice]]};test.netStep();
+  assert.equal(p.who,choice);assert.equal(p.power,cast[p.t][choice].power);
+  G.hs.rem=0;test.netStep();
+  friend.a={s:'warmup',n:2,l:[[2,'pickHero',1,Object.keys(cast[p.t]).find(x=>x!==choice)]]};
+  test.netStep(); assert.equal(p.who,choice,'cannot swap after warmup');
   test.leave(); G.net=net; G.cast=kept;
   assert.deepEqual([...H.castPick(['runner','hollow'])],['runner','hollow']);
   console.log('Slasher cast, third person, vault, red light and killer markers OK');
@@ -440,7 +416,12 @@ if(want('bomb')){
   // Controls. Up the screen is always -Z.
   const think=X.Brain.prototype.think; X.Brain.prototype.think=()=>X.blank(); // nobody interrupts
   const wall=win.performance; win.performance={now:()=>t}; // the match runs on these frames, however slow this computer is
-  begin('bbyard',2,'dm'); G.hs.rem=0; test.netStep(); run(1); assert.equal(G.st.ph,'play');
+  begin('bbyard',2,'dm'); test.renderHud(true);
+  assert(select('#hero-pick').innerHTML.includes('Bramble'));
+  const pick={dataset:{a:'hero',w:'2'},closest:()=>pick};
+  for(const fn of document.on.click) fn({target:pick});
+  test.netStep(); assert.equal(G.hs.pl[test.pid].fighter,2);
+  G.hs.rem=0; test.netStep(); run(1); assert.equal(G.st.ph,'play');
   document.pointerLockElement=canvas; IN.touch=false; Object.assign(IN,{keys:{},edge:{},tap:0,fire:false,alt:false}); run(12);
   const bi=()=>{const q=G.bi, o={mx:q[1]/100,mz:q[2]/100}; M.BUTTONS.forEach((b,i)=>o[b]=q[0]>>i&1); return o;};
   const only=k=>{const q=bi(); return M.BUTTONS.filter(b=>q[b]).join()===k;};

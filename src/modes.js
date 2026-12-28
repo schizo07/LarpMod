@@ -1760,6 +1760,15 @@
         const n = +act[0];
         if (!(n > seen[key])) continue;
         seen[key] = n;
+        if(act[1]==='pickHero'){
+          const p=hs.pl[id], choice=act[3];
+          if(hs.ph!=='pre' || act[2]!==hs.rd || !p) continue;
+          if(hs.mode==='bomb' && hs.rd===1 && Number.isInteger(choice) && choice>=0 && choice<5) p.fighter=choice;
+          if(hs.mode==='slash' && typeof choice==='string' && Object.hasOwn(cast[p.t]||{},choice)){
+            p.who=choice; p.power=cast[p.t][choice].power;
+          }
+          continue;
+        }
         if (hs.ph === 'pre' || hs.ph === 'play') mode.act(hs, id, act, ros);
       }
     }

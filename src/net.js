@@ -64,11 +64,58 @@
     return api;
   }
 
+  // Keeps old updates from piling up on a slow connection. Each side counts the updates the other has confirmed and
+  // holds back while the oldest unconfirmed one is later than the connection's own round trip explains. What is held
+  // merges into one newest update, so a slow player skips frames instead of falling further and further behind.
+  // server.js has a copy of this.
+  const SLACK = 90;    // ms of queue allowed on top of the round trip
+  class Flow {
+    constructor() { this.sent = this.acked = this.turn = this.probe = 0; this.wait = []; this.low = this.next = Infinity; this.held = this.quiet = false; }
+    ready(t) {
+      if (!this.wait.length) return true;
+      if (!this.quiet && t - this.wait[0] < Math.min(this.low, 1000) + SLACK) return true;
+      this.held = true; return false;
+    }
+    push(t) {
+      if (!this.turn) this.turn = t;
+      this.sent++;
+      if (this.quiet && !this.wait.length) this.probe = this.sent;
+      this.wait.push(t);
+    }
+    ack(n, t) {
+      if (!Number.isInteger(n) || n <= this.acked || n > this.sent) return;
+      const rtt = t - this.wait[n - this.acked - 1];
+      this.wait.splice(0, n - this.acked); this.acked = n;
+      this.low = Math.min(this.low, rtt); this.next = Math.min(this.next, rtt);
+      // Measure the round trip afresh now and then. On a busy line that takes one update sent with nothing queued
+      // ahead of it, or the queue itself would slowly be counted as distance.
+      const clean = this.quiet && this.probe && n >= this.probe;
+      if (clean) this.next = rtt;
+      else if (this.quiet || t - this.turn < 15000) return;
+      else if (this.held) { this.quiet = true; return; }
+      this.low = this.next; this.next = Infinity; this.turn = t; this.probe = 0; this.held = this.quiet = false;
+    }
+  }
+
+  // Browsers slow a hidden page's timers to one a second, which would stall a match for everyone but its host.
+  // Timers in a worker keep their pace.
+  function ticker(fn, ms) {
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),' + ms + ')'], { type: 'text/javascript' }));
+      const w = new Worker(url);
+      let plain = 0;
+      w.onmessage = () => fn();
+      w.onerror = () => { w.terminate(); plain ||= setInterval(fn, ms); };
+      return w;
+    } catch (e) { return setInterval(fn, ms); }
+  }
+
   // A LarpMod server you run yourself (node server.js) links pages over a WebSocket at /ws.
   function wsRoom(url) {
     return new Promise((resolve) => {
       let ws, done = false, myId = '', mine = {}, cache = null, open = false;
       let probe=0, lastPong=0, latency=null, patches=false;
+      let sent={}, flow=null, got=0, told=0, ackT=0;   // what the server has, and updates confirmed both ways
       const all = new Map(), fns = new Set();
       const emit = change => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps, change }); } catch (e) { console.error(e); } } };
       const api = {
@@ -86,31 +133,41 @@
         },
         onPeers(fn) { fns.add(fn); setTimeout(() => fn({ peers: api.peers() })); return () => fns.delete(fn); },
         presence(p) {
-          const m={...mine}, d={};
+          const m={...mine};
           for (const [key,value] of Object.entries(p)) {
-            if (value==null) {
-              if (key in mine) { delete m[key]; d[key]=null; }
-            } else {
+            if (value==null) delete m[key];
+            else {
               const data=JSON.stringify(value);
-              if (data!==JSON.stringify(mine[key])) m[key]=d[key]=JSON.parse(data);
+              if (data!==JSON.stringify(mine[key])) m[key]=JSON.parse(data);
             }
           }
-          const msg={t:'d',p:d};
-          if (patches && d.h && mine.h && d.h.mode===mine.h.mode && d.h.rd===mine.h.rd && d.h.ph===mine.h.ph) {
-            msg.hd={};
-            for (const key of new Set([...Object.keys(mine.h),...Object.keys(d.h)]))
-              if (JSON.stringify(mine.h[key])!==JSON.stringify(d.h[key])) msg.hd[key]=d.h[key]??null;
-            delete d.h;
-          }
           mine=m; cache=null;
-          if (open) {
-            if (now()-probe>=2000) msg.ping=probe=now();
-            if (!msg.ping && !msg.hd && !Object.keys(d).length) return Promise.resolve();
-            try { ws.send(JSON.stringify(msg)); } catch (e) { }
-          }
+          flush();
           return Promise.resolve();
         },
         connected: () => open,
+      };
+      // Sends whatever the server doesn't have yet, unless the line is still busy with earlier updates.
+      const flush = () => {
+        if (!open || (flow && (!flow.ready(now()) || ws.bufferedAmount>32768))) return;
+        const d={}, msg={t:'d',p:d}, was=sent.h, h=mine.h;
+        for (const key in sent) if (!(key in mine)) d[key]=null;
+        for (const key in mine) if (mine[key]!==sent[key]) d[key]=mine[key];
+        if (patches && d.h && was && h.mode===was.mode && h.rd===was.rd && h.ph===was.ph) {
+          msg.hd={};
+          for (const key of new Set([...Object.keys(was),...Object.keys(h)]))
+            if (JSON.stringify(was[key])!==JSON.stringify(h[key])) msg.hd[key]=h[key]??null;
+          delete d.h;
+        }
+        const t=now();
+        if (t-probe>=2000) msg.ping=probe=t;
+        if (!msg.ping && !msg.hd && !Object.keys(d).length) return;
+        sent=mine;
+        try { ws.send(JSON.stringify(msg)); flow?.push(t); } catch (e) { }
+      };
+      const confirm = () => {
+        clearTimeout(ackT); ackT=0;
+        if (open && told!==got) try { ws.send(JSON.stringify({t:'ack',n:told=got})); } catch (e) { }
       };
       const dial = () => {
         try { ws = new WebSocket(url); } catch (e) {
@@ -123,6 +180,7 @@
         const disconnected = () => {
           clearTimeout(timeout);
           ws.onmessage = ws.onclose = null;
+          if (ackT) { clearTimeout(ackT); ackT=0; }
           if (!done) { resolve(null); return; }
           if (open) { open = false; all.clear(); emit(); }
           setTimeout(dial, 2000);
@@ -142,16 +200,24 @@
             api.moderation=!!m.moderation; api.verified=false;
             myId = m.id; all.clear();
             for (const q of m.all || []) all.set(q.peer, { presence: Object.freeze(q.presence || {}), at: q.at });
-            if (Object.keys(mine).length) ws.send(JSON.stringify({ t: 'd', p: mine }));
+            flow=m.flow ? new Flow() : null; got=told=0; sent={};
+            if (flow) ws.send('{"t":"flow"}');
+            if (Object.keys(mine).length) { ws.send(JSON.stringify({ t: 'd', p: mine })); sent=mine; flow?.push(now()); }
             if (!done) { done = true; resolve(api); }
             emit();
           } else if (m.t==='mod') {
             if ('verified' in m) api.verified=!!m.verified;
-            if (m.removed && mine.gc===m.removed) { mine={}; cache=null; }
+            if (m.removed && mine.gc===m.removed) { mine={}; sent={}; cache=null; }
             api.onModeration?.(m);
           } else if (m.t==='pong' && m.ping===probe) {
             lastPong=now(); latency=Math.max(0,lastPong-probe);
+          } else if (m.t==='ack') {
+            flow?.ack(m.n,now()); flush();
           } else if (m.t === 'd' && m.peer) {
+            if (flow) {   // game snapshots are confirmed at once, small updates together
+              got++;
+              if (m.hd || m.p?.h) confirm(); else if (!ackT) ackT=setTimeout(confirm,30);
+            }
             const prev = all.get(m.peer), pr = Object.assign({}, prev && !m.replace ? prev.presence : {});
             if (m.hd && pr.h) {
               pr.h={...pr.h,...m.hd};
@@ -185,5 +251,5 @@
     return localRoom('larpmod-test');
   }
 
-  LM.net = { connect, localRoom, wsRoom };
+  LM.net = { connect, localRoom, wsRoom, ticker, Flow };
 })();

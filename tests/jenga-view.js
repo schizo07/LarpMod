@@ -29,7 +29,7 @@ const loaded=new Set();
 for(const [,file] of html.matchAll(/<script src="(src\/[\w\/-]+\.js)/g)){
   assert(!loaded.has(file),'duplicate script '+file); loaded.add(file);
   let src=fs.readFileSync(require.resolve('../'+file),'utf8');
-  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={onState,eliminationAudio,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
+  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={onState,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
   vm.runInContext(src,context,{filename:file});
 }
 const {test,G,H,E,IN,sfx,Jenga:J,jenga:X}=win.LM, S=J.S, same=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
@@ -111,7 +111,7 @@ const step=(n=1)=>{ for(let i=0;i<n;i++){ const W=X.world(G.hs); if(W) W.at-=50;
     assert.equal(screams().length,1,'scream before elimination');
     assert.equal(G.hs.pl[me].al,1);
     step(68);
-    assert.equal(G.st.pl[me].al,0); assert(X.island(me)); assert(G.hs.ph!=='play' || heard.includes('fallscream'));
+    assert.equal(G.st.pl[me].al,0); assert(X.island(me)); assert(!heard.includes('fallscream'));
     if(G.st.ph==='play'){ IN.edge.a=true; step(1); assert(G.specId && G.specId!==me); test.renderHud(true); assert(select('#spec').innerHTML.includes('Watching')); IN.edge.b=true; step(1); assert.equal(G.specId,''); }
     G.board=true; step(1); G.board=false; IN.touch=true; step(3); IN.touch=false;
     const root=X.debug().root; test.leave(); assert(!root.parent); assert.equal(X.debug().key,''); assert(!X.world(G.hs||{})); heard.length=0;

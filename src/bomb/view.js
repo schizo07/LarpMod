@@ -12,7 +12,7 @@
   class Blocks {
     constructor() { this.sets = {}; }
     add(kind, color, c, h, ax, r) {
-      const S = this.sets[kind] || (this.sets[kind] = { p: [], n: [], u: [], c: [] }), b = Math.min(.09, h[0] * .3, h[1] * .3, h[2] * .3), rgb = tone(color, 1), lit = tone(color, 1.22), ou = r() * 3, ov = r() * 3;
+      const S = this.sets[kind] || (this.sets[kind] = { p: [], n: [], u: [], c: [] }), b = Math.min(.145, h[0] * .3, h[1] * .3, h[2] * .3), rgb = tone(color, 1), lit = tone(color, 1.22), ou = r() * 3, ov = r() * 3;
       const at = (x, y, z) => [c[0] + ax[0][0] * x + ax[1][0] * y + ax[2][0] * z, c[1] + ax[0][1] * x + ax[1][1] * y + ax[2][1] * z, c[2] + ax[0][2] * x + ax[1][2] * y + ax[2][2] * z], dir = (x, y, z) => { const L = Math.hypot(x, y, z); x /= L; y /= L; z /= L; return [ax[0][0] * x + ax[1][0] * y + ax[2][0] * z, ax[0][1] * x + ax[1][1] * y + ax[2][1] * z, ax[0][2] * x + ax[1][2] * y + ax[2][2] * z]; };
       // Wind each face after transforming it, including mirrored ramp bases.
       const [u,v,w]=ax,hand=u[0]*(v[1]*w[2]-v[2]*w[1])+u[1]*(v[2]*w[0]-v[0]*w[2])+u[2]*(v[0]*w[1]-v[1]*w[0]);
@@ -20,7 +20,13 @@
         const [p, q, s] = pts, cx = (q[1] - p[1]) * (s[2] - p[2]) - (q[2] - p[2]) * (s[1] - p[1]), cy = (q[2] - p[2]) * (s[0] - p[0]) - (q[0] - p[0]) * (s[2] - p[2]), cz = (q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]);
         if ((cx * n[0] + cy * n[1] + cz * n[2]) * hand < 0) pts = pts.slice().reverse();
         const N = dir(...n);
-        for (let i = 1; i < pts.length - 1; i++) for (const v of [pts[0], pts[i], pts[i + 1]]) { S.p.push(...at(...v)); S.n.push(...N); S.u.push(v[uv[0]] * .5 + ou, v[uv[1]] * .5 + ov); S.c.push(...k); }
+        for (let i = 1; i < pts.length - 1; i++) for (const v of [pts[0], pts[i], pts[i + 1]]) { const point=at(...v);
+          // Identical displacement at shared edges keeps each little slab watertight.
+          const clay=kind!=='wood' && kind!=='plain';
+          if(clay && b>.035) point[1]+=.016*Math.sin(point[0]*3.1+point[2])*Math.cos(point[2]*2.7);
+          S.p.push(...point);
+          const normal=v.map((x,j)=>Math.sign(x)*Math.max(0,Math.abs(x)-h[j]+b));
+          S.n.push(...(b>.025?dir(...normal):N)); S.u.push(v[uv[0]] * .5 + ou, v[uv[1]] * .5 + ov); S.c.push(...k); }
       };
       const [X1, Y1, Z1] = h, a = X1 - b, d = Y1 - b, e = Z1 - b;
       for (const s of [-1, 1]) {
@@ -52,7 +58,7 @@
     meshes(own) {
       return Object.keys(this.sets).map(k => {
         const S = this.sets[k], g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(S.n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(S.u, 2)); g.setAttribute('color', new T.Float32BufferAttribute(S.c, 3));
-        const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, map: k === 'plain' ? null : E.surfaceTexture(k) })); E.ink(m.material,true); own.push(m.material); m.castShadow = m.receiveShadow = true; return m;
+        const m = new T.Mesh(g, new T.MeshPhongMaterial({vertexColors:true,map:k==='plain'||k==='stone'?null:E.surfaceTexture(k),shininess:k==='plain'?32:9,specular:0x231c22})); own.push(m.material); m.castShadow = m.receiveShadow = true; return m;
       });
     }
   }
@@ -61,8 +67,8 @@
 
   // ---------- what lies below and around ----------
   const LAND = {
-    yard: { rock: [0x4a3b45, 0x5b4650, 0x3a3038, 0x6a5250], floor: 0x231b20, y: -4.4 },
-    mist: { rock: [0x8c7a4c, 0xa08a55, 0x6f6a45, 0x76804a], floor: 0xb08c4c, y: -3.2, mist: 0xffe2a0 },
+    yard: { rock: [0x664093, 0x385991, 0x333567, 0x496e9d], floor: 0x272141, y: -4.4 },
+    mist: { rock: [0x34978b, 0x327481, 0x285872, 0x413d83], floor: 0x346874, y: -3.2, mist: 0x92ffdd },
     rink: { rock: [0x574a63, 0x6b5a70, 0x453b52], floor: 0x2a2431, y: -3.4 },
     quilt: { rock: [0xc78aa0, 0x8f7fc0, 0xe0b48c, 0x7fa6b8], floor: 0x4b3a62, y: -3.2, soft: 1 },
     frost: { rock: [0xc6dbe6, 0xdcebf2, 0xa9c8d8], floor: 0x2f6d8f, y: -1.5, sea: 1 },
@@ -269,7 +275,33 @@
         }
       }
     }
-    g.add(shell.mesh());
+    // A second, softer layer below the playable surfaces. Low-poly, baked into the rim.
+    const garden=a.scene==='mist'||a.scene==='table',snow=a.scene==='frost'||a.scene==='rink';
+    const candy=[0xff5867,0xffbf43,0xae6cf5,0x4de5dc];
+    for(let i=0;i<24;i++){
+      const x=(i%2?1:-1)*(right+1+r()*4),z=back-3+Math.floor(i/2)*1.58;
+      const radius=.63+r()*.95, y=LAND[a.scene].y+.35+r();
+      if(garden){
+        shell.tube(.18,.46,2.7,0xffdcaa,x,y-.65,z);
+        shell.ball(radius,candy[i%4],x,y+.68,z,1,.54,1);
+        for(let j=0;j<5;j++){
+          const angle=j*2.513;
+          lights.ball(radius*.116,0xffefaf,x+Math.cos(angle)*radius*.58,y+radius*.44+.68,z+Math.sin(angle)*radius*.58,1,.48,1);
+        }
+      }else if(snow){
+        for(let j=-1;j<=1;j++){
+          const h=radius*(j?1:1.9);
+          shell.add(new T.CylinderGeometry(.28,.45,h,5),j?0x49acce:0x74deda,x+j*.51,y+h*.5,z,0,0,-j*.23);
+          shell.add(new T.ConeGeometry(.29,.58,5),0xd8fffb,x+j*(.51+h*.14),y+h+.24,z,0,0,-j*.23);
+        }
+      }else{
+        shell.ball(radius,i%2?0x7772b0:0x5586b7,x,y,z,1.52,.69,1);
+        shell.ball(radius*.79,0x959bde,x+.27,y+radius*.36,z);
+        const tint=candy[i%4];
+        lights.add(new T.OctahedronGeometry(.19),tint,x,y+radius*1.85,z,0,0,.29,.78,1.86,.78);
+      }
+    }
+    g.add(shell.mesh(putty));
     if(lights.list.length){
       const lit=new T.MeshBasicMaterial({vertexColors:true});
       own.push(lit); g.add(lights.mesh(lit));
@@ -297,7 +329,7 @@
   // ---------- small things ----------
   // Geometry is built once per kind and shared. Only the glowing tip is a separate mesh.
   const cache = {}, shared = (k, f) => cache[k] || (cache[k] = f()), copy = (k, f) => { const m = shared(k, f), n = new T.Mesh(m.geometry, m.material); n.castShadow = true; return n; };
-  const BOMB = { normal: [0x2b2a38, 0x8b8798], sticky: [0x54b04a, 0xb6e86a], ice: [0x6fd0ee, 0xeafcff], impact: [0xe0483c, 0xffd23f], curse: [0x8a4fd0, 0xd9b6ff] };
+  const BOMB = { normal: [0x2b2a38, 0x8b8798], sticky: [0x54b04a, 0xb6e86a], ice: [0x5264ff, 0xa7fcff], impact: [0xe0483c, 0xffd23f], curse: [0x8a4fd0, 0xd9b6ff] };
   const lampOn = new T.MeshBasicMaterial({ color: 0xffe27a }), lampRed = new T.MeshBasicMaterial({ color: 0xff3b2a }), lampOff = new T.MeshBasicMaterial({ color: 0x5b2420 });
   V.lamps = { lampOn, lampRed, lampOff };
   V.bomb = function (type) {
@@ -334,7 +366,17 @@
     else { O(48, 42, 22); q.fillRect(36, 56, 24, 16); q.fillStyle = hex; O(39, 42, 6); O(57, 42, 6); }
     return new T.CanvasTexture(c);
   }
-  V.box = k => { const m = shared('box' + k, () => new T.Mesh(new T.BoxGeometry(.66, .66, .66), new T.MeshLambertMaterial({ map: icon(k) }))), n = new T.Mesh(m.geometry, m.material); n.castShadow = true; return n; };
+  function softCube(){
+    const g=new T.BoxGeometry(.66,.66,.66,5,5,5),p=g.attributes.position,n=g.attributes.normal;
+    const v=new T.Vector3(),h=new T.Vector3();
+    for(let i=0;i<p.count;i++){
+      v.fromBufferAttribute(p,i); h.copy(v).clampScalar(-.234,.234);
+      v.sub(h).normalize(); n.setXYZ(i,v.x,v.y,v.z);
+      h.addScaledVector(v,.096); p.setXYZ(i,h.x,h.y,h.z);
+    }
+    return g;
+  }
+  V.box = k => { const m = shared('box' + k, () => new T.Mesh(softCube(), new T.MeshPhongMaterial({ map: icon(k),shininess:22 }))), n = new T.Mesh(m.geometry, m.material); n.castShadow = true; return n; };
   V.thing = function (kind, team) {
     const g = new T.Group();
     if (kind === 'puck') g.add(copy('puck', () => new Clay().tube(.4, .4, .2, 0x1f1b26, 0, 0, 0).tube(.34, .34, .03, 0x4a4456, 0, .1, 0).mesh()));
@@ -347,17 +389,97 @@
   };
   const cube = new T.MeshPhongMaterial({ color: 0x9fe2ff, transparent: true, opacity: .5, shininess: 60, depthWrite: false }), bubble = new T.MeshBasicMaterial({ color: 0x7fb4ff, transparent: true, opacity: .28, depthWrite: false }), hex = new T.MeshBasicMaterial({ color: 0xa45cff, transparent: true, opacity: .35, depthWrite: false, blending: T.AdditiveBlending });
   // One runner: a big-headed figure with a team ring, and the props for whatever state they are in.
-  // From this far away the shared navy workwear hides whose figure it is, so its cloth takes most of the player's colour.
-  const dyed = new Map(), _hue = new T.Color();
-  function dye(geo, color) {
-    const k = geo.uuid + color; let g = dyed.get(k); if (g) return g;
-    dyed.set(k, g = geo.clone()); const C = g.attributes.color, hsl = {}; _hue.set(color).getHSL(hsl); const l = Math.max(.3, Math.min(.62, hsl.l * .82)), c = new T.Color().setHSL(hsl.h, hsl.s * .85, l);
-    for (let i = 0; i < C.count; i++) { const x = C.getX(i), y = C.getY(i), z = C.getZ(i), m = Math.max(x, y, z); if (z <= x * 1.25 || m < .12 || m > .5) continue; const v = .55 + Math.min(.6, m * 1.6); C.setXYZ(i, c.r * v, c.g * v, c.b * v); }
-    return g;
+  V.heroes=[
+    ['Pip',0xff9a40,'Fox courier'],['Mallow',0xe889bb,'Moon rabbit'],
+    ['Bramble',0x9bd349,'Forest cub'],['Pebble',0x68cddd,'Penguin pilot'],['Taro',0xad89ff,'Pocket dragon']
+  ];
+  const putty=new T.MeshPhongMaterial({vertexColors:true,shininess:12,specular:0x292035});
+  function mascot(color,hero,armor){
+    const c=new T.Group(),u=c.userData={mv:0,air:0,run:0,ph:0};
+    const coat=V.heroes[hero][1],dark=0x252039,cream=0xffecd3,gold=0xffc239;
+    function joint(parent,name,x,y,z){
+      const o=u[name]=new T.Group();parent.add(o);o.position.set(x,y,z);return o;
+    }
+    function sculpt(parent,name,make){
+      parent.add(copy(name,()=>make(new Clay()).mesh(putty)));
+    }
+    const body=joint(c,'body',0,0,0), waist=joint(body,'waist',0,.78,0);
+    const chest=joint(waist,'torso',0,.29,0), head=joint(waist,'neck',0,.63,0);
+    sculpt(chest,'jacket'+color+armor,b=>b.ball(.36,color,0,-.04,0,1,1.15,.86)
+      .tube(.333,.32,.116,armor?gold:dark,0,-.17,0)
+      .ball(.089,gold,0,-.17,-.31,1,1,.45).tube(.34,.31,.14,cream,0,.24,0));
+    // Accessories read as silhouettes from above. Keep all five collision bodies identical.
+    sculpt(chest,'gear'+hero,b=>{
+      if(hero===0){
+        b.box(.103,.67,.051,0x753e31,0,.03,-.294,0,0,-.83)
+          .box(.28,.23,.12,0xb65a2e,.2,-.06,-.29,0,-.25,-.09)
+          .box(.215,.053,.04,cream,.2,-.035,-.366);
+      }else if(hero===1){
+        for(const s of [-1,1])b.ball(.106,0xcf2853,.086*s,.18,-.306,1,.76,.64);
+        b.ball(.06,gold,0,.18,-.38).ball(.148,cream,0,-.17,.316);
+      }else if(hero===2){
+        b.ball(.205,cream,0,.025,-.19,1,.92,.7);
+        for(const s of [-1,1]) b.ball(.092,coat,.059*s,.068,-.332,.58,1,.24);
+      }else if(hero===3){
+        b.tube(.366,.356,.118,0xf54a32,0,.21,0);
+        b.box(.17,.39,.064,0xe43828,-.153,.073,-.32,0,0,-.33);
+      }else for(const s of [-1,1]){
+        b.add(new T.ConeGeometry(.248,.61,5),0x7336b2,.409*s,.134,.24,0,0,-s*.94,1,1,.33);
+        b.ball(.089,gold,s*.61,.29,.249);
+      }
+      return b;
+    });
+    sculpt(head,'mask'+hero,b=>{
+      b.ball(.415,coat,0,.14,0,1,.96,.95).ball(.342,cream,0,.129,-.134,1,.81,.87);
+      b.ball(.091,hero===3?gold:dark,0,.082,-.426,1,.73,1);
+      for(const side of [-1,1]){
+        b.ball(.054,0xf98677,side*.22,.077,-.348,1,.65,.55);
+        if(hero===3){
+          b.ball(.115,gold,side*.367,.185,0,.68,1,1);
+          b.ball(.15,dark,side*.147,.387,-.238,1,.86,.85);
+          b.ball(.116,0x67dbee,side*.147,.425,-.292,1,.78,.76);
+        }
+        if(hero===0)b.add(new T.ConeGeometry(.128,.23,6),cream,side*.34,.078,-.144,0,0,-side*1.27);
+        if(hero===4)b.ball(.043,gold,side*.17,.368,-.283);
+
+        if(hero===4)b.tube(.008,.112,.32,gold,side*.26,.488,.016,0,0,-side*.44);
+        if(hero===0)b.add(new T.ConeGeometry(.154,.37,8),coat,side*.26,.463,0,0,0,-side*.32);
+      }
+      return b;
+    });
+    const eyes=joint(head,'eyes',0,.208,-.371);
+    sculpt(eyes,'pupils',b=>{
+      for(const side of [-1,1]) b.ball(.109,0xfffdf5,side*.128,0,0,.98,1.22,.67)
+        .ball(.068,dark,side*.119,-.01,-.065,.94,1.27,.55)
+        .ball(.023,0xffffff,side*.119-.02,.022,-.098);
+      return b;
+    });
+    const ears=joint(head,'ears',0,.37,.04);
+    sculpt(ears,'ears'+hero,b=>{
+      if(hero===1 || hero===2) for(const side of [-1,1]){
+        const y=hero===1?.23:.084,h=hero===1?2.28:1;
+        b.ball(.161,coat,side*.234,y,0,.9,h,.78).ball(.107,0xffb8a0,side*.234,y,-.079,.9,h,.66);
+      }else for(let i=0;i<3;i++) b.ball(.11,hero===4?gold:coat,0,.134-i*.045,.165*i,.67,1.1,1);
+      return b;
+    });
+    for(const side of [-1,1]){
+      const k=side<0?'L':'R',arm=joint(waist,'arm'+k,side*.36,.37,0);
+      const elbow=joint(arm,'elb'+k,0,-.32,0), thigh=joint(body,'leg'+k,side*.17,.77,0);
+      const knee=joint(thigh,'knee'+k,0,-.36,0);
+      sculpt(arm,'sleeve'+color,b=>b.ball(.146,color,0,-.123,0,1,1.68,1));
+      sculpt(elbow,'paw'+side+hero,b=>b.ball(.106,dark,0,-.092,0,1,1.8,1)
+        .tube(.139,.151,.094,cream,0,-.192,0).ball(.166,coat,0,-.318,0)
+        .ball(.075,coat,-side*.116,-.27,-.088));
+      sculpt(thigh,'pants',b=>b.ball(.153,dark,0,-.149,0,1,1.75,1));
+      sculpt(knee,'boots'+color,b=>b.tube(.123,.134,.29,color,0,-.121,0)
+        .tube(.142,.134,.058,cream,0,-.113,0)
+        .ball(.174,dark,0,-.285,-.068,1,.78,1.48).ball(.152,color,0,-.27,-.127,1,.72,1.32));
+    }
+    return c;
   }
-  V.man = function (color, opts, team, size) {
-    opts = Object.assign({}, opts); if (team === 'red' || team === 'blue') opts.hat = TEAM[team];
-    const g = new T.Group(), tilt = new T.Group(), c = E.makeChar(color, opts), u = c.userData; g.add(tilt); tilt.add(c); c.traverse(o => { if (o.isMesh && o.geometry.attributes.color) o.geometry = dye(o.geometry, color); }); c.scale.setScalar(.98 * size); u.neck.scale.setScalar(1.42);
+  V.man = function(color,opts,team,size){
+    const g=new T.Group(), tilt=new T.Group(), c=mascot(color,opts.hero||0,!!opts.armor),u=c.userData;
+    g.add(tilt); tilt.add(c); c.scale.setScalar(.98*size);
     const put = (geo, mat, x, y, z, to) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.visible = false; (to || g).add(m); return m; };
     const ring = put(shared('ring', () => new T.RingGeometry(.4, .52, 26).rotateX(-Math.PI / 2)), new T.MeshBasicMaterial({ color: team === undefined ? color : TEAM[team], transparent: true, opacity: .85, depthWrite: false }), 0, .03, 0); ring.visible = true;
     const blob = shared('blob', () => new T.SphereGeometry(1, 14, 10)), sore = shared('sore', () => new T.MeshLambertMaterial({ color: 0x9a3f74 }));
@@ -375,21 +497,9 @@
       });
       mitt.position.set(0,-.327,0);mitt.visible=false;u[k].add(mitt);return mitt;
     });
-    // Twin racing stripes and a scarf knot stay readable from the high camera.
-    if(!opts.armor)u.neck.add(copy('relayCap',()=>{
-      const cap=new Clay();
-      for(const s of [-1,1]){
-        cap.box(.052,.018,.224,0xffedc6,s*.049,.308,0);
-        cap.box(.05,.015,.116,0xffedc6,s*.049,.283,s*.15,s*.5);
-        cap.box(.036,.074,.215,0x242137,s*.21,.125,.04);
-      }
-      cap.box(.18,.085,.058,0x211d2c,0,.092,.233);
-      cap.box(.1,.035,.065,0xffc04c,0,.096,.236);
-      return cap.mesh();
-    }));
-
-    const bruise = [[-.13, .2, -.17], [.12, .28, -.17], [.02, .1, -.19]].map(p => { const m = put(blob, sore, ...p, u.neck); m.scale.set(.05, .045, .025); return m; });
-    const ice = put(shared('icecube', () => new T.BoxGeometry(1.05, 1.75, 1.05)), cube, 0, .9, 0), dome = put(blob, bubble, 0, .85, 0), hexed = put(blob, hex, 0, .85, 0); dome.scale.setScalar(1.05); hexed.scale.setScalar(.95);
+    const bruise = [[-.23,.16,-.352],[.22,.24,-.34],[.06,.43,-.285]].map(p => { const m = put(blob, sore, ...p, u.neck); m.scale.set(.05, .045, .025); return m; });
+    const ice = put(shared('icecube', () => new T.BoxGeometry(1.23, 2.1, 1.12)), cube, 0, .98, 0, tilt), dome = put(blob, bubble, 0, .85, 0), hexed = put(blob, hex, 0, .85, 0); dome.scale.setScalar(1.05); hexed.scale.setScalar(.95);
+    ice.scale.setScalar(size); ice.position.y*=size;
     g.userData = { char: c, u, tilt, ring, gloves, bruise, ice, dome, hexed, size };
     return g;
   };

@@ -1,6 +1,6 @@
 # LarpMod audio
 
-The game plays 156 edited effects and 3 ambience beds in `audio/ctx/`, 20 taunts and two gameplay edits in `audio/taunts/`, plus a few Kenney and SoundBible files listed below. Everything is Ogg Vorbis.
+The game uses CTX, supplied arena sounds and taunts, and garden ambience.
 
 ## CTX audio pack
 
@@ -65,7 +65,7 @@ The project owner supplied this pack as "CTX AUDIO". It came without a license o
 | `shotgun` | `Scrapbook!/Weapons/Guns Unsorted/CTX_frm_shotgun-1.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/CTX_frm_shotgun-2.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/CTX_frm_shotgun-3.wav` |
 | `hit` | `Scrapbook!/Gore & Ouchies/PunchA_1b.wav`<br>`Scrapbook!/Gore & Ouchies/PunchA_2b.wav`<br>`Scrapbook!/Gore & Ouchies/PunchA_3b.wav` |
 | `reload` | `Scrapbook!/Weapons/Guns Unsorted/Handling/ak_mag_out.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/ak_mag_in.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/m4_boltback.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/m4_boltforward.wav` |
-| `bomb_fuse` | `LETS TAKE A BREAK/Loop - Crackle.wav` (filtered and layered in tools/fuse-audio.py) |
+| `bomb_fuse` | `LETS TAKE A BREAK/Loop - Crackle.wav + more_audio_assets/Gameplay/Gameplay Sounds/fuse01.ogg` (filtered and layered in tools/fuse-audio.py) |
 | `dryfire` | `Scrapbook!/Weapons/Guns Unsorted/Handling/2/emptied.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/6/emptied.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/7/emptied1.wav` |
 | `boom` | `Scrapbook!/Weapons/Explosions/expl5.wav` |
 | `blind` | `Madness-related/Old official/gun - flashbang.mp3` |
@@ -133,17 +133,10 @@ The project owner supplied these clips in `taunt_audios`. They came without lice
 | Speed STFU | `audio/taunts/stfu.ogg` | `ishowspeed-stfu.wav` |
 | Oof | `audio/taunts/oof.ogg` | `oof-death-sound.wav` |
 | Please Speed | `audio/taunts/speed.ogg` | `pls-speed-i-need-this.wav` |
-| Personal kill confirmation | `audio/taunts/killpump.ogg` | `fortnite-shotgun-pump.wav` from 0.19 s |
-| Fall scream | `audio/taunts/fallscream.ogg` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-e-lutador.mp3` from 0.19 to 1.41 s |
 
-## Kenney
+## Arena
 
-[Kenney](https://kenney.nl) released these packs under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-
-| Pack | In-game use |
-| --- | --- |
-| [Voiceover Pack](https://kenney.nl/assets/voiceover-pack) | "Go!", "You win!" and "You lose!" |
-| [RPG Audio](https://kenney.nl/assets/rpg-audio) | Harbor and street ambience |
+The owner supplied more_audio_assets. See audio/arena for source filenames and contributor lists. Confirm distribution rights before release.
 
 ## SoundBible
 
@@ -151,25 +144,7 @@ The project owner supplied these clips in `taunt_audios`. They came without lice
 | --- | --- | --- |
 | [Sunny Day](https://soundbible.com/1661-Sunny-Day.html) | stephan (public domain) | Garden ambience |
 
-## Earlier files
-
-The rest of `audio/kenney/` and `audio/edits/` is no longer played but is still in the repository, so its credits stay here.
-
-### Kenney (earlier)
-
-[Kenney](https://kenney.nl) released these packs under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Pack licenses are included in `audio/kenney/`.
-
-| Pack | In-game use |
-| --- | --- |
-| [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Footsteps, collisions, traps, landing and death |
-| [RPG Audio](https://kenney.nl/assets/rpg-audio) | Doors, gear, knives, movement and creaks |
-| [UI Audio](https://kenney.nl/assets/ui-audio) | Mechanical switches, reloads and flashlight |
-| [Interface Sounds](https://kenney.nl/assets/interface-sounds) | Buttons and timer |
-| [Casino Audio](https://kenney.nl/assets/casino-audio) | Clues, pickups and chat |
-| [Voiceover Pack](https://kenney.nl/assets/voiceover-pack) | Round announcements, warnings and Prop Hunt callouts |
-| [Voiceover Pack Fighter](https://kenney.nl/assets/voiceover-pack-fighter) | Prop Hunt taunts |
-
-### SoundBible (earlier)
+## SoundBible (earlier)
 
 The following sources and their edits are credited under [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/) unless marked public domain. Each title links to the source recording.
 
