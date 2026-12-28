@@ -13,7 +13,7 @@
     gravity: 18, walk: 2.6, run: 5.4, runAfter: .65, jump: 6.7,
     accel: 34, iceAccel: 7, airAccel: 9, turn: 15,
     radius: .36, height: 1.5,
-    punchCd: .42, punchBase: 4, punchSpeed: 3.1, punchMax: 46, glove: 2.6,
+    punchCd: .48, punchBase: 3, punchSpeed: 1.95, punchMax: 22, glove: 2.1,
     downAt: 18, downTime: 1.15, freeze: 5, shield: 65, shieldDecay: 2,
     timed: 20, curse: 5, mines: 3, hold: 3, credit: 5,
     boxEvery: 9, boxLife: 8, tntBack: 25, bodyMass: 10,
@@ -117,7 +117,7 @@
     // ---------- people ----------
     add(id, o) {
       const f = Object.assign({
-        id, team: '', kind: '', ai: false, cl: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, spin: 0, alive: true, hp: 100, speed: 1, power: 1, size: 1,
+        id, team: '', kind: '', ai: false, cl: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, wind: 0, rush: 0, alive: true, hp: 100, speed: 1, power: 1, size: 1,
         in: X.blank(), was: X.blank(), og: false, ice: false, mv: 0, running: false, air: 0,
         punchT: 0, punchCd: 0, hits: null, grabCd: 0, hold: null, held: null, holdT: 0, rag: null, down: 0, frozen: 0, safe: 0,
         type: 'normal', typeT: 0, gloves: 0, triple: 0, shield: 0, curse: 0, mines: 0, by: '', byT: -99, how: '', throwT: 0, jumpT: 0, landV: 0,
@@ -127,7 +127,7 @@
     remove(id) { const f = this.man(id); if (!f) return; this.letGo(f); this.freeFrom(f); this.men.splice(this.men.indexOf(f), 1); }
     spawn(f, at, safe) {
       this.letGo(f); this.freeFrom(f);
-      Object.assign(f, { screamed: false, x: at[0], y: at[2] || 0, z: at[1], yaw: at[3] === undefined ? Math.atan2(at[0], at[1]) : at[3], vx: 0, vy: 0, vz: 0, spin: 0, alive: true, hp: 100, rag: null, down: 0, frozen: 0, safe: safe || 0,
+      Object.assign(f, { screamed: false, x: at[0], y: at[2] || 0, z: at[1], yaw: at[3] === undefined ? Math.atan2(at[0], at[1]) : at[3], vx: 0, vy: 0, vz: 0, wind: 0, rush: 0, alive: true, hp: 100, rag: null, down: 0, frozen: 0, safe: safe || 0,
         type: f.base || 'normal', typeT: 0, gloves: 0, triple: 0, shield: 0, curse: 0, mines: 0, by: '', byT: -99, punchT: 0, punchCd: 0, grabCd: 0, mv: 0, was: Object.assign({}, f.in) });
     }
     // Don't announce a ring-out while air steering can reach a lower tier.
@@ -183,16 +183,23 @@
       const m = k / Math.sqrt(f.size);
       const v = [(o.vx || 0) * m, (o.vy || 0) * m, (o.vz || 0) * m];
       if (f.held && Math.hypot(...v) > 3) this.freeFrom(f);
+      const alreadyDown = !!f.rag;
       f.vx += v[0]; f.vy += v[1]; f.vz += v[2]; if (v[1] > 1) f.og = false;
       if (o.freeze && !f.shield && f.hp > 0) this.freeze(f);
       else if ((dmg >= P.downAt || o.limp) && !f.shield && !f.frozen) this.limp(f, P.downTime + Math.min(1, dmg / 100));
-      if (f.rag) f.rag.forEach((p, i) => { const h = .75 + i * .3; p.vx += v[0] * h; p.vy += v[1] * h; p.vz += v[2] * h; });
+      if (f.rag) f.rag.forEach((p, i) => {
+        // New particles already inherited the impulse. Only add torque on top.
+        const h = (alreadyDown ? 1 : 0) + (i-1)*.44; p.vx += v[0] * h; p.vy += v[1] * h; p.vz += v[2] * h; });
       if (f.hp <= 0) this.kill(f, o.how || 'hit', o.by);
       return dmg;
     }
     freeze(f) {
       this.letGo(f); this.freeFrom(f);
-      if (f.rag) { f.x = f.rag[1].x; f.y = f.rag[1].y - .3; f.z = f.rag[1].z; f.rag = null; f.down = 0; }
+      this.limp(f, P.freeze);
+      // Tip the rigid body in the direction of travel, even on a direct hit.
+      const speed=Math.hypot(f.vx,f.vz);
+      const dx=speed>.2?f.vx/speed:-Math.sin(f.yaw), dz=speed>.2?f.vz/speed:-Math.cos(f.yaw);
+      f.rag.forEach((p,i)=>{ p.vx+=(i-1)*dx*2; p.vz+=(i-1)*dz*2; });
       f.frozen = P.freeze; this.emit('freeze', f.x, f.y + .8, f.z, 1, f.id);
     }
     kill(f, how, by) {
@@ -421,7 +428,7 @@
       for (const k of ['punchCd', 'grabCd', 'punchT', 'throwT', 'safe', 'gloves', 'triple', 'jumpT']) if (f[k] > 0) f[k] -= DT;
       if (f.typeT > 0 && (f.typeT -= DT) <= 0) f.type = f.base || 'normal';
       if (f.shield > 0) { f.shield -= P.shieldDecay * DT; if (f.shield <= 0) { f.shield = 0; this.emit('shieldBreak', f.x, f.y + .9, f.z, .5, f.id); } }
-      if (f.curse > 0) { const was = Math.ceil(f.curse); f.curse -= DT; if (f.curse <= 0) { f.shield = 0; f.safe = 0; const y = this.height(f); this.kill(f, 'curse', ''); this.blast(f.x, y, f.z, 'curse', f.id); return; } if (Math.ceil(f.curse) !== was) this.emit('tick', f.x, f.y + 1, f.z, 1, f.id); }
+      if (f.curse > 0) { const was = Math.ceil(f.curse); f.curse -= DT; if (f.curse <= 0) { this.detonateCurse(f); return; } if (Math.ceil(f.curse) !== was) this.emit('tick', f.x, f.y + 1, f.z, 1, f.id); }
       if (f.frozen > 0) { f.frozen -= DT; if (f.frozen <= 0) { f.frozen = 0; this.emit('thaw', f.x, f.y + .8, f.z, 1, f.id); } }
 
       if (f.held) {   // carried overhead: mash to slip free sooner
@@ -432,7 +439,7 @@
       if (f.rag) {
         this.stepRag(f); if (!f.alive || !f.rag) return; f.down -= DT;
         const h = f.rag[1], slow = Math.hypot(h.vx, h.vy, h.vz) < 2.2;
-        if (f.down <= 0 && (slow || f.down < -2)) { const g = this.ground(h.x, h.z, h.y, .2); if (g !== null && h.y - g < 1.1) { Object.assign(f, { x: h.x, z: h.z, y: g + .02, vx: h.vx * .5, vy: 0, vz: h.vz * .5, rag: null, down: 0, og: true }); } }
+        if (!f.frozen && f.down <= 0 && (slow || f.down < -2)) { const g = this.ground(h.x, h.z, h.y, .2); if (g !== null && h.y - g < 1.1) { Object.assign(f, { x: h.x, z: h.z, y: g + .02, vx: h.vx * .5, vy: 0, vz: h.vz * .5, rag: null, down: 0, og: true }); } }
         return;
       }
       const can = !f.frozen;
@@ -445,7 +452,9 @@
       const dx = mx * top - f.vx, dz = mz * top - f.vz, dl = Math.hypot(dx, dz), k = dl > a ? a / dl : 1;
       if (f.og || L > .1) { f.vx += dx * k; f.vz += dz * k; }
       const yaw = f.yaw; if (L > .2) f.yaw += clamp(angle(f.yaw, Math.atan2(-mx, -mz)), -P.turn * DT, P.turn * DT);
-      f.spin += (angle(yaw, f.yaw) / DT - f.spin) * .3;
+      // A short run-up survives the pivot. Reversing direction unwinds the swing.
+      f.wind=clamp(f.wind*Math.exp(-DT*3.6)+angle(yaw,f.yaw),-3,3);
+      f.rush=Math.max(Math.hypot(f.vx,f.vz),f.rush-2.9*DT);
 
       if (can) {
         if (hit('jump')) f.jumpT = .12;
@@ -482,10 +491,19 @@
         if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(g, { x, y, z }) > reach) continue;
         f.hits.add(g.id);
         // Momentum does the work: closing speed, plus a share of how fast the puncher is spinning.
-        const v = Math.max(0, (g.vx - f.vx) * s + (g.vz - f.vz) * c) + Math.min(3, Math.abs(f.spin) * .22) + Math.max(0, -f.vy) * .25;
-        const glove = f.gloves > 0 ? P.glove : 1, dmg = Math.min(P.punchMax, P.punchBase + P.punchSpeed * Math.pow(v, 1.12)) * glove * f.power, kick = (2 + v * 1.05) * (glove > 1 ? 1.7 : 1);
-        this.hurt(g, dmg, { by: f.id, vx: -s * kick, vz: -c * kick, vy: 1 + kick * .33, how: 'punch' });
-        this.emit('punch', x, y, z, clamp(dmg / 60, .15, 1), f.id);
+        const forward=Math.max(0,-f.vx*s-f.vz*c);
+        const turn=clamp((Math.abs(f.wind)-.53)/1.95,0,1);
+        const charge=turn*clamp((f.rush-2.4)/2.4,0,1);
+        const v=clamp(forward+.22*(g.vx*s+g.vz*c),0,6.2)
+          + Math.min(1,Math.max(0,-f.vy)*.16);
+        const speed=Math.max(v,f.rush*charge);
+        const glove=f.gloves>0?P.glove:1;
+        const dmg=(Math.min(P.punchMax,P.punchBase+P.punchSpeed*Math.pow(speed,1.12))
+          + 4*turn + 10*charge)*glove*f.power;
+        const kick=Math.min(6.8,1.05+speed*.68+2*charge)*(glove>1?1.32:1);
+        const arc=.42*turn*Math.sign(f.wind), norm=kick/Math.hypot(1,arc);
+        this.hurt(g,dmg,{by:f.id,vx:-(s+c*arc)*norm,vz:-(c-s*arc)*norm,vy:.36+kick*.29+.65*charge,how:'punch'});
+        this.emit('punch', x, y, z, clamp(dmg / 32, .15, 1), f.id);
         f.vx *= .55; f.vz *= .55;
       }
       const shove = (o, m) => { if (o.held || f.hits.has(o)) return; if (Math.hypot(o.x - x, (o.y - y) * .6, o.z - z) > reach + (o.r || .3)) return; f.hits.add(o); const v = (4 + Math.max(0, -f.vx * s - f.vz * c) * 1.4) * (f.gloves > 0 ? 1.5 : 1) * m; o.vx -= s * v; o.vz -= c * v; o.vy += o.kind === 'puck' ? .2 : 1.5 * m; o.last = f.id; if (o.bomb) { o.stuck = false; o.free = 0; if (o.type !== 'tnt') o.by = f.id; } this.emit('punch', o.x, o.y, o.z, .4, f.id); };
@@ -495,22 +513,32 @@
     // Three linked balls (feet, hips, head) that fall, fold and roll.
     stepRag(f) {
       const R = f.rag, old = R.map(p => [p.x, p.y, p.z]);
+      // A conscious fighter can twist and tuck in the air and roll on contact.
+      // Opposing impulses redistribute momentum without creating a second jump.
+      if(f.alive && !f.frozen && !f.held){
+        const roll = DT * (R.some(p=>p.hit) ? 5 : 2.8);
+        const x = f.in.mx*roll, z = f.in.mz*roll;
+        R[0].vx-=x; R[0].vz-=z; R[2].vx+=x; R[2].vz+=z;
+        const tuck=DT*(f.in.jump ? 7 : 2.3);
+        R[1].vy-=tuck; R[0].vy+=tuck*.5; R[2].vy+=tuck*.5;
+      }
       for (const p of R) { p.vy -= P.gravity * DT; p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.hit = null; }
       if (f.held) { const h = f.held, k = Math.sin(h.yaw), c = Math.cos(h.yaw); Object.assign(R[1], { x: h.x - k * .28, y: h.y + 1.62, z: h.z - c * .28 }); }
       const link = (a, b, len, min) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-4; if (min && d >= len) return; const e = (d - len) / d * .5, hold = f.held ? (a === R[1] ? [0, 2] : b === R[1] ? [2, 0] : [1, 1]) : [1, 1]; a.x += dx * e * hold[0]; a.y += dy * e * hold[0]; a.z += dz * e * hold[0]; b.x -= dx * e * hold[1]; b.y -= dy * e * hold[1]; b.z -= dz * e * hold[1]; };
       for (let n = 0; n < 5; n++) {
-        link(R[0], R[1], .56 * f.size); link(R[1], R[2], .5 * f.size); link(R[0], R[2], .72 * f.size, true);
+        link(R[0], R[1], .56 * f.size); link(R[1], R[2], .5 * f.size); link(R[0], R[2], f.frozen ? 1.06*f.size : (f.alive && f.in.jump ? .53 : .64) * f.size, true);
         if (!f.held) for (const p of R) this.push(p, p.r, (c, s) => { p.hit = { x: c.x, y: c.y, z: c.z, ice: s.ice }; });
       }
       let slam = 0;
       R.forEach((p, i) => {
         const vx = (p.x - old[i][0]) / DT, vy = (p.y - old[i][1]) / DT, vz = (p.z - old[i][2]) / DT;
         if (p.hit) { const into = -(p.vx * p.hit.x + p.vy * p.hit.y + p.vz * p.hit.z); slam = Math.max(slam, into); }
-        const k = p.hit ? (p.hit.ice ? .995 : .93) : .999, L = Math.hypot(vx, vy, vz), m = L > 15 ? 15 / L : 1;
+        const k = p.hit ? (f.frozen ? .994 : p.hit.ice ? .995 : .93) : .999, L = Math.hypot(vx, vy, vz), m = L > 15 ? 15 / L : 1;
         p.vx = vx * k * m; p.vy = vy * m; p.vz = vz * k * m;
       });
       const h = R[1]; f.x = h.x; f.z = h.z; f.y = h.y - .55; f.vx = h.vx; f.vy = h.vy; f.vz = h.vz;
       if (slam > 3.5 && this.t - (f.thudT || -9) > .3) { f.thudT = this.t; this.emit('thud', h.x, h.y, h.z, clamp(slam / 12, .2, 1), f.id); }
+      if (f.alive && f.frozen && slam>12) { this.hurt(f,12,{how:'shatter'}); return; }
       if (f.alive && slam > 10) this.hurt(f, Math.min(35, (slam - 9) * 4), { how: 'fall' });
       if (f.alive && f.y < this.killY) this.kill(f, 'fall', '');
     }
@@ -523,10 +551,29 @@
         else { h.x = f.x - s * .12; h.y = y; h.z = f.z - c * .12; h.vx = f.vx; h.vy = f.vy; h.vz = f.vz; }
       }
     }
+    detonateCurse(f) {
+      f.shield=f.safe=f.curse=0;
+      const y=this.height(f);
+      this.kill(f,'curse','');
+      this.blast(f.x,y,f.z,'curse',f.id);
+    }
     apart() {
       const M = this.men;
       for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
-        const a = M[i], b = M[j]; if (!a.alive || !b.alive || a.held || b.held || a.rag || b.rag || Math.abs(a.y - b.y) > 1.3) continue;
+        const a = M[i], b = M[j];
+        if (!a.alive || !b.alive) continue;
+        if (a.curse>0 || b.curse>0) {
+          const r=.32*(a.size+b.size);
+          const contact=a.held===b || b.held===a || (a.rag ? a.rag.some(p=>this.gap(b,p)<=r)
+            : b.rag ? b.rag.some(p=>this.gap(a,p)<=r)
+            : Math.abs(a.y-b.y)<1.3 && Math.hypot(a.x-b.x,a.z-b.z)<=r);
+          if(contact){
+            if(a.curse>0) this.detonateCurse(a);
+            if(b.alive && b.curse>0) this.detonateCurse(b);
+            continue;
+          }
+        }
+        if(a.held || b.held || a.rag || b.rag || Math.abs(a.y - b.y) > 1.3) continue;
         const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), r = .31 * (a.size + b.size); if (d >= r || d < 1e-4) continue;
         const nx = dx / d, nz = dz / d, e = (r - d) * .5; a.x -= nx * e; a.z -= nz * e; b.x += nx * e; b.z += nz * e;
         const v = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (v < 0) { a.vx += nx * v * .5; a.vz += nz * v * .5; b.vx -= nx * v * .5; b.vz -= nz * v * .5; }

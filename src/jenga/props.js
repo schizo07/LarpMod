@@ -68,12 +68,70 @@
   J.model = type => { const d = J.PROPS[type]; if (!made[d.id]) { made[d.id] = new T.Group(); MODELS[d.id](kit(made[d.id])); } return made[d.id].clone(); };
 
   // ---------- blocks ----------
+  // One illustrated atlas per world. The broad faces have long grain and
+  // printed grading marks, the short ends have rings around a displaced pith.
+  const timber=new Map();
+  function stamp(look,tint){
+    if(timber.has(tint))return timber.get(tint);
+    let atlas=timber.get(look);
+    if(!atlas){
+      const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024;
+      const q=canvas.getContext('2d'),rand=J.rng(441);
+      const line=(x,y,w,h,c)=>{q.fillStyle=c;q.fillRect(x,y,w,h);};
+      const panels=[[0,0,1016,336],[0,344,1016,232],[0,584,512,344]];
+      for(const [x,y,w,h] of panels){
+        q.save();q.translate(x,y);q.beginPath();q.rect(0,0,w,h);q.clip();
+        line(0,0,w,h,'#fff5de');
+        for(let i=0;i<135;i++){
+          q.strokeStyle=i%4?'rgba(93,38,11,.13)':'rgba(255,255,248,.68)';
+          q.lineWidth=.45+rand()*2.4;q.beginPath();
+          if(y===584) q.ellipse(164,235,i*3.9+1,i*3+.5,-.27,0,Math.PI*2);
+          else{
+            const v=rand()*h,dx=rand()*250-210;
+            q.moveTo(dx,v);
+            for(let j=0;j<96;j++){
+              const u=dx+j*14;
+              q.lineTo(u,v+Math.sin(j*.16+i)*3+9*Math.exp(-((u-630)**2+(v-86)**2)/1700)+rand()*1.3);
+            }
+          }
+          q.stroke();
+        }
+        for(const inset of [0,5,10]){
+          q.strokeStyle=inset===0?'#653c34':inset===5?'#b78561':'#fff9d4';q.lineWidth=inset?4:12;
+          q.strokeRect(inset,inset,w-2*inset,h-2*inset);
+        }
+        const ink='#493838';
+        if(y===344){
+          for(const u of [44,w-73]){
+            line(u,0,24,h,ink);line(u+4,0,14,h,'#ffcc68');
+            for(let i=0;i<5;i++)line(u+4,15+i*49,14,7,ink);
+          }
+          q.font='bold 36px monospace';q.fillStyle=ink;q.fillText('XL  //  09',108,158);
+          line(108,167,221,5,ink);
+          for(let i=0;i<19;i++)line(w-244+i*7,52,2+i%4,42,ink);
+        }else if(y===584){
+          q.strokeStyle=ink;q.lineWidth=7;q.strokeRect(137,101,238,140);
+          q.font='bold 72px monospace';q.fillStyle=ink;q.fillText('LM',215,195);
+          for(const u of [154,328])for(let i=0;i<3;i++)line(u,138+i*28,28,15,ink);
+        }else{
+          for(let i=0;i<18;i++)line(37+i*55,16,4,i%3?13:25,ink);
+        }
+        for(let i=0;i<660;i++)line(rand()*w,rand()*h,rand()*12+1,rand()*2+.3,i%3?'#80442933':'#fff5deaa');
+        q.restore();
+      }
+      atlas=keep(new T.CanvasTexture(canvas));atlas.anisotropy=4;timber.set(look,atlas);
+    }
+    const mat=keep(E.ink(new T.MeshLambertMaterial({map:atlas,color:tint}),true));
+    timber.set(tint,mat);return mat;
+  }
   const shapes = {};
   function shape(half) {
     if (shapes[half]) return shapes[half];
     const e = J.ext(half ? J.HALF : 0), w = e[0] * 2, h = e[1] * 2 - .012, d = e[2] * 2, g = keep(new T.BoxGeometry(w, h, d)), uv = g.attributes.uv;
-    // boards the same size on every face, running along the block
-    [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]].forEach(([a, b], f) => { for (let i = 0; i < 4; i++) uv.setXY(f * 4 + i, uv.getX(f * 4 + i) * a / 3.1, uv.getY(f * 4 + i) * b / 3.1); });
+    for(let f=0;f<6;f++){
+      const [y,w0,h0]=f<2?[584,512,344]:f<4?[0,1016,336]:[344,1016,232];
+      for(let i=f*4;i<f*4+4;i++)uv.setXY(i,(2+uv.getX(i)*(w0-4))/1024,1-(y+2+(1-uv.getY(i))*(h0-4))/1024);
+    }
     // cracks: jagged dark strips round the middle, on every face
     const p = [], r = J.rng(half ? 3 : 8), strip = (pts, o) => { for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], t = .035 + .03 * r(); p.push(...o(a[0] - t, a[1]), ...o(b[0] - t, b[1]), ...o(b[0] + t, b[1]), ...o(a[0] - t, a[1]), ...o(b[0] + t, b[1]), ...o(a[0] + t, a[1])); } };
     const zig = (x, a, b) => Array.from({ length: 7 }, (_, i) => [x + (r() - .5) * .9, a + (b - a) * i / 6]);
@@ -84,7 +142,7 @@
   }
   const crackMat = new T.MeshBasicMaterial({ color: 0x2a120c, side: T.DoubleSide });
   J.blockMesh = function (id, half, look) {
-    const s = shape(half), g = new T.Group(), m = new T.Mesh(s.g, E.texMat(look.blocks[id % look.blocks.length], 'wood'));
+    const s = shape(half), g = new T.Group(), m = new T.Mesh(s.g, stamp(look,look.blocks[id % look.blocks.length]));
     m.castShadow = m.receiveShadow = true; g.add(m);
     const c = new T.Mesh(s.crack, crackMat); c.visible = false; g.add(c);
     // Winter: a bright lid that hangs over the edge, so it is hard to tell where the block stops
@@ -100,9 +158,18 @@
     for (const s of [-1, 1]) { k.box(look.trim, .1, .1, 5, s * 2.45, 1, .4); for (const q of [-1.9, .4, 2.8]) k.box(0x2b2e3a, .1, 1, .1, s * 2.45, .5, q); k.box(0x2b2e3a, .5, 1.2, .5, s * 2.2, -.8, 2.6); }
     const ramp = new T.Group(), r = kit(ramp); ramp.position.set(0, .5, -1); g.add(ramp);
     for (const s of [-1, 1]) { r.box(0xc9ccd6, .22, .16, 5, s * .75, 0, -.6); r.box(look.trim, .1, .3, 5, s * 1.05, .06, -.6); } for (let i = 0; i < 6; i++) r.box(0x2b2e3a, 1.7, .08, .16, 0, -.08, 1.5 - i * .85); r.tube(0x2b2e3a, .3, 2.2, 0, -.05, 1.7, 0, 0, pi / 2);
+    // Recessed feed rollers, hydraulic rams and enamel safety rails.
+    for(const side of [-1,1]){
+      r.tube(0x1d2332,.16,4.5,side*.59,0,-.62,pi/2);
+      r.tube(0x8399a6,.115,1.18,side*.59,.04,-2.48,pi/2);
+      r.tube(look.trim,.38,.22,side*1.17,-.05,1.7,0,0,pi/2);
+      r.tube(0x192130,.19,.26,side*1.18,-.05,1.7,0,0,pi/2);
+      for(let j=0;j<6;j++)r.box(0x271e29,.12,.018,.24,side*1.05,.219,-2.89+j*.44,0,.33*side);
+    }
+    for(let i=0;i<7;i++)r.tube(0x586170,.105,1.14,0,.01,-2.8+.52*i,0,0,pi/2);
     const sled = r.box(0xff5a3c, 1.8, .22, .5, 0, .14, 1.2);
     g.userData = { ramp, sled, load: null, type: -1 };
     return g;
   };
-  J.freeModels = function () { for (const g of own) g.dispose(); own.clear(); for (const k in made) delete made[k]; for (const k in shapes) delete shapes[k]; };
+  J.freeModels = function () { for (const g of own) g.dispose(); own.clear(); timber.clear(); for (const k in made) delete made[k]; for (const k in shapes) delete shapes[k]; };
 })();

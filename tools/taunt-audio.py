@@ -25,6 +25,7 @@ WAV = {
 }
 folder = Path(sys.argv[1])
 for name, source in {**SOURCES, **WAV}.items():
+    if '--effects-only' in sys.argv: continue
     if '--new-only' in sys.argv and name not in WAV:
         continue
     x = read(folder / (source + ('.wav' if name in WAV else '.mp3')))
@@ -40,11 +41,12 @@ for name, source in {**SOURCES, **WAV}.items():
 # millisecond-scale fade to avoid a click. Keep the original wheel clip intact.
 for name, source, start, end in [
     ('killpump', 'fortnite-shotgun-pump.wav', .19, None),
-    ('fallscream', SOURCES['lutador'] + '.mp3', .19, .83),
+    ('fallscream', SOURCES['lutador'] + '.mp3', .19, 1.41),
 ]:
     x = read(folder / source)[round(start * SR):None if end is None else round(end * SR)]
     x = level(x, -14, .85, most=12)
     n = round(.006 * SR)
     x[:n] *= np.linspace(0, 1, n)
+    if name == 'fallscream': n = round(.095 * SR)
     x[-n:] *= np.linspace(1, 0, n)
     write(OUT / (name + '.ogg'), x)

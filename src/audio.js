@@ -24,8 +24,8 @@
     return BANK + pack + (pack === 'voiceover-pack' ? '/' : '/Audio/') + file + '.ogg';
   }
   const ROWS = [
-    ['killpump', 'taunts', 'killpump', .56, 0, 0, 0, 0, 'sfx'],
-    ['fallscream', 'taunts', 'fallscream', .73, 0, 1, 110, 0, 'sfx'],
+    ['killpump', 'taunts', 'killpump', .32, 0, 0, 0, 0, 'sfx'],
+    ['fallscream', 'taunts', 'fallscream', .43, 0, 1, 110, 0, 'sfx'],
     ['shot', 'ctx', 'shot1 shot2 shot3', 0.46, 0.025, 1, 90, 25, 'sfx'],
     ['smg', 'ctx', 'smg1 smg2 smg3', 0.28, 0.027, 1, 80, 25, 'sfx'],
     ['shotgun', 'ctx', 'shotgun1 shotgun2 shotgun3', 0.26, 0.018, 1, 90, 40, 'sfx'],
@@ -38,6 +38,7 @@
     ['pump', 'ctx', 'pump1', 0.21, 0.018, 1, 20, 300, 'sfx'],
     ['reload', 'ctx', 'reload1', 0.28, 0.02, 1, 20, 300, 'sfx'],
     ['revolver_reload', 'ctx', 'revolver_reload1', 0.17, 0.02, 1, 20, 300, 'sfx'],
+    ['bomb_fuse', 'ctx', 'bomb_fuse', .35, 0, 1, 55, 0, 'sfx'],
     ['dryfire', 'ctx', 'dryfire1 dryfire2 dryfire3', 0.18, 0.10, 1, 15, 60, 'sfx'],
     ['beep', 'ctx', 'beep1', 0.13, 0, 1, 45, 60, 'sfx'],
     ['countdown', 'ctx', 'countdown1', 0.22, 0, 1, 45, 40, 'sfx'],
@@ -392,7 +393,7 @@
     const src = ctx.createBufferSource(); src.buffer = buf;
     const rate = rnd(e.pitch[0], e.pitch[1]);
     src.playbackRate.value = rate;
-    const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || (e.id === 'fallscream' ? .035 : 0);
+    const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || 0;
     const open = vol * rnd(e.volume[0], e.volume[1]), v = open * (blocked ? field.wall : 1), g = gainNode(v, null);
     src.connect(g);
     const out = bus[e.bus] || bus.sfx, rec = { src, g, v, open, t0: t, end: t + (buf.duration - offset) / rate + .05, e };
@@ -408,7 +409,7 @@
       g.connect(sp); sp.connect(out);
     } else g.connect(out);
     src.onended = () => { const i = voices.indexOf(rec); if (i >= 0) voices.splice(i, 1); try { g.disconnect(); } catch (er) { } };
-    src.start(t, offset);
+    src.start(t + (e.id === 'fallscream' ? .17 : 0), offset);
     stats.plays[e.id] = (stats.plays[e.id] || 0) + 1;
     voices.push(rec);
     return rec;
@@ -420,6 +421,28 @@
     return false;
   }
 
+  // Keep the loudest few burning wicks in sync with the arena, even on a late join.
+  const burning = new Map();
+  function fuses(bombs) {
+    const e=M.bomb_fuse, active=[];
+    if(bombs && canPlay()) for(const b of bombs.values()){
+      if(!(b.fuse>0 && b.fuse<=3) || b.type==='impact') continue;
+      const d=dist(b.x,b.y,b.z);
+      if(d<e.maxDistance) active.push({b,d});
+    }
+    active.sort((a,b)=>a.d-b.d); active.length=Math.min(active.length,4);
+    for(const [id,v] of burning) if(!active.some(a=>a.b.id===id) || !voices.includes(v)){
+      burning.delete(id);
+      try{v.g.gain.setTargetAtTime(0,ctx.currentTime,.01);v.src.stop(ctx.currentTime+.05);}catch(_){}
+    }
+    for(const {b,d} of active){
+      const v=burning.get(b.id);
+      if(v){setPos(v.pn,b.x,b.y,b.z);continue;}
+      if(!e.bufs.some(Boolean)){fetchSample(e,0);break;}
+      const rec=voice(e,1,{pos:[b.x,b.y,b.z],d,offset:3-b.fuse});
+      if(rec) burning.set(b.id,rec);
+    }
+  }
   function play(name, vol, pan) {
     const e = M[name];
     if (!e || !canPlay()) return;
@@ -765,7 +788,7 @@
 
   LM.sfx = {
     define, setFiles,
-    init, play, at, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
+    init, play, at, fuses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests
     manifest: MANIFEST, rooms: Object.keys(ROOMS),

@@ -575,6 +575,7 @@
       G.slot = 0;
       if (s.mode === 'brawl') m.pitch = -.24;
       if (me.t) roleBanner(me.t);
+      firstRoundKeys(s,me);
       applyNight();
       renderBoard();
     }
@@ -916,6 +917,58 @@
     clearTimeout(G.blindT);
     requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = 'opacity ' + sec + 's cubic-bezier(.5,0,.8,1)'; el.style.opacity = '0'; }));
     G.blindT = setTimeout(() => { el.className = ''; }, sec * 1000 + 100);
+  }
+  // A short, non-modal reference for the role actually assigned this match.
+  function firstRoundKeys(s,p) {
+    const card=$('#round-keys');
+    card.hidden=true;
+    if(s.rd!==1 || p.al!==1) return;
+    const mode=s.mode, t=p.t, touch=IN.touch, rows=[];
+    const add=(keys,label,button=keys)=>{ if(!touch || button) rows.push([touch?button:keys,label]); };
+    const launcher=mode==='trash' && t==='boss';
+    const hunter=mode==='gw' && t==='s';
+    if(launcher){
+      add('A D','Slide','Stick X'); add('W S','Raise or lower','Stick Y');
+      add('Mouse','Aim','Drag'); add('Hold LMB','Release to launch','Hold to fire');
+      add('Q F / Wheel','Cycle props','Next prop'); add('1-3','Select prop','');
+    }else{
+      add(mode==='bomb'?'WASD / Arrows':'WASD',mode==='bomb'?'Move / roll when down':'Move','Stick');
+      if(mode!=='bomb') add('Mouse',mode==='brawl'?'Turn / swing':'Look','Drag');
+      if(!hunter) add('Shift',mode==='brawl'?'Dropkick in air':'Sprint',mode==='brawl'?'Kick':'Sprint');
+      add('Space',mode==='brawl'?'Jump / lift / climb':mode==='bomb'?'Jump / mash to escape':'Jump','Jump');
+      if(!['bomb','brawl','trash'].includes(mode) && !(mode==='ph' && t==='p')) add('C / Ctrl','Crouch','Crouch');
+    }
+    switch(mode){
+      case 'bomb':
+        add('LMB / J','Punch or drop','Punch');add('E / K','Pull bomb / throw','Bomb');add('RMB / L','Grab / throw','Grab');break;
+      case 'brawl':
+        add('LMB / RMB','Hold to reach and grab','Left / Right');
+        add('Both + Space','Lift, release to throw','Both + Jump');add('E / F','Headbutt','Head');break;
+      case 'slash':
+        add('Q',p.power||'Ability',p.power||'Ability');
+        add('Space',t==='k'?'Vault / break pallet':'Vault / drop pallet','Jump');
+        if(t==='k') add('LMB','Strike','Strike');
+        else {add('E','Repair / sync / rescue / open','Repair');add('F','Toggle torch','Light');}break;
+      case 'ph':
+        if(t==='p'){add('E','Copy prop','Disguise');add('R','Lock rotation','Lock');add('G','Choose sound','Taunt');add('F','Random taunt','');}
+        else {add('LMB','Fire','Shoot');add('R','Reload','Reload');add('1-3 / F / Wheel','Switch weapon','Switch');}break;
+      case 'mur':
+        if(t==='m'){add('R','Draw / hide','Draw');add('LMB','Stab','Stab');add('RMB / F','Throw knife','Throw');add('E','Copy identity','Disguise');}
+        else add('LMB','Fire when armed','Shoot');break;
+      case 'gw':
+        if(hunter){add('Hold Shift','Aim','Aim');add('LMB','Fire','Shoot');}
+        else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
+      case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
+      case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
+        add('LMB','Duel attack','Attack');break;
+      case 'snow': add('E','Scoop / lift','Scoop');add('Hold LMB','Charge and release','Throw');
+        add('RMB / F','Cancel throw','Cancel');add('1','Equip drink','Drink slot');add('LMB','Drink when held','Drink');break;
+    }
+    card.innerHTML='<strong>'+esc(H.MODES[mode].name)+' <i>Controls</i></strong>'+
+      rows.map(([key,text])=>'<div><kbd>'+esc(key)+'</kbd><span>'+esc(text)+'</span></div>').join('')+
+      (touch?'':'<footer>Tab &middot; Scores &nbsp; T &middot; Chat &nbsp; Esc &middot; Release mouse</footer>');
+    void card.offsetWidth;
+    card.hidden=false;
   }
   function roleBanner(t) {
     const s = G.st;
@@ -2348,6 +2401,7 @@
     $('#lobby').classList.toggle('hide', !lobby);
     const play = room && !!s && s.ph !== 'lobby';
     $('#hud').classList.toggle('hide', !play);
+    if(!play || s.ph==='end' || s.ph==='over') $('#round-keys').hidden=true;
     $('#top-l').classList.toggle('hide', !play);
     $('#chat').classList.toggle('hide', !room);
     $('#chat').classList.toggle('lob', lobby);

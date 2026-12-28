@@ -9,6 +9,7 @@
     Art.worlds[name]={sky,light:{hemi,sun,phong:true,fog},build(k,w,root){
       exits(k,w);
       huts(k);
+      corners(k);
       build(k,w,root);
     }};
   }
@@ -100,6 +101,60 @@
 
   // Chase huts and generator cabins have different plans. Dress only the
   // full-length walls, leaving the entire threshold and vault rectangle clear.
+  // Give each return wall its own landmark on both approaches to the vault.
+  // The trim stays shallow so the end of a chase wall still reads accurately.
+  function corners(k) {
+    let n=0;
+    for(const [x,y,z,w,h,d] of k.def.boxes){
+      if(y!==0 || h!==2.36 || Math.min(w,d)!==.48) continue;
+      const half=Math.max(w,d)/2, dir=++n%2?1:-1;
+      k.at(x,0,z,w<d?PI/2:0,()=>{
+        for(const side of sides) k.at(0,0,side*.24,side<0?PI:0,()=>{
+          if(k.name==='shift'){
+            k.box(0,1.21,.012,1.37,1.13,.045,iron,'works');
+            k.box(0,1.21,.04,1.21,.96,.026,ink);
+            for(let i=0;i<6;i++) k.box(0,.84+i*.15,.068,1.14,.077,.052,i%2?iron:0x556676,'works',-.32);
+            k.box(.39,1.93,.038,.54,.155,.087,ink);
+            k.box(.39,1.93,.085,.426,.074,.02,0xff6e37);
+            k.halo(.39,1.93,.11,0xff5522,.54,.36);
+            for(const s of sides) for(const y of [.43,1.94]) k.box((half-.28)*s,y,.03,.098,.16,.06,gold);
+          }else if(k.name==='abbey'){
+            const rock=0x807985;
+            for(const s of sides){
+              k.box(.52*s,1.03,.034,.112,1.28,.09,rock,'stone');
+              k.beam([.52*s,1.66,.04],[0,2.12,.04],.11,rock,'stone');
+              k.box(s*.52,.36,.04,.27,.18,.115,rock,'stone');
+            }
+            k.box(0,1.36,.025,.38,.38,.063,ink,'stone',0,0,PI/4);
+            k.box(0,1.36,.063,.18,.18,.027,0xc49552,'paint',0,0,PI/4);
+            k.box(0,.6,.052,.57,.09,.11,iron);
+            for(const s of sides){
+              const top=.83+s*.049;
+              k.pipe([s*.118,.64,.076],[s*.118,top,.076],.044,cream,'paint',6);
+              k.pipe([s*.118,top,.076],[s*.118,top+.109,.076],.034,warm,'paint',5,.002);
+            }
+            k.halo(0,.9,.138,warm,.76,.45);
+          }else{
+            const camp=k.name==='camp', saw=k.name==='timber';
+            const stain=camp?0x30796b:saw?0xd87a2e:0x9f4132;
+            k.beam([dir*(.19-half),.45,.039],[dir*(half-.19),1.94,.039],.13,oak,'wood',.068);
+            for(const s of sides) for(const y of [.44,2.01])
+              k.pipe([s*(half-.33),y,.026],[s*(half-.33),y,.086],.047,iron,'works',6);
+            k.box(0,1.25,.084,.69,.69,.044,cream,'paint',0,0,PI/4);
+            k.box(0,1.25,.109,.607,.607,.018,stain,'paint',0,0,PI/4);
+            if(camp){
+              for(let i=0;i<3;i++) k.pipe([0,1.11+i*.108,.125],[0,1.31+i*.108,.125],.16-.033*i,cream,'paint',4,0);
+              k.box(0,1.07,.134,.056,.128,.022,cream);
+            }else if(saw){
+              for(const i of [-1,0,1]) k.box(i*.12,1.25,.133,.055,.312,.022,ink,'paint',0,0,-.33);
+            }else{
+              for(const s of sides) k.beam([-.15*s,1.1,.135],[.15*s,1.4,.135],.064,cream);
+            }
+          }
+        });
+      });
+    }
+  }
   function huts(k) {
     let i=0;
     const steel=k.name==='shift',stone=k.name==='abbey',mill=k.name==='timber';

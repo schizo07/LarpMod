@@ -34,6 +34,38 @@ if (!only || only === 'rules') {
     const hit = (setup, dist) => { const s = world({}, [0, 0], [0, -dist]), [a, b] = s.men; setup(a, s); let n = 0; while (!said(s, 'punch').length && n++ < 90) { if (Math.abs(b.z - a.z) < 1.25) a.in.punch = 1; s.step(); } return [100 - b.hp, Math.hypot(b.vx, b.vz)]; };
     const still = hit(() => { }, 1), fast = hit(a => { a.in.mz = -1; a.in.run = 1; }, 4), glove = hit(a => { a.in.mz = -1; a.in.run = 1; a.gloves = 20; }, 4);
     assert.ok(still[0] > 0 && still[0] < 8, 'standing punch ' + still); assert.ok(fast[0] > still[0] * 2.5, 'running punch ' + fast); assert.ok(glove[0] > fast[0] * 2 && glove[1] > fast[1], 'gloves ' + glove);
+    assert.ok(fast[0] < 18 && fast[1] < 5.4, 'ordinary run stays below knockdown ' + fast);
+    assert.ok(glove[0] < 37 && glove[1] < 7.1, 'glove limits ' + glove);
+  }
+  {
+    const s=world({},[0,0]), f=s.men[0];
+    s.hurt(f,20,{vx:4,vy:3,vz:0,how:'punch'});
+    near(f.rag.reduce((v,b)=>v+b.vx,0)/3,4,.01,'knockback applied once');
+    f.in.mx=1; run(s,.15);
+    assert.ok(f.rag.every(b=>Number.isFinite(b.y)) && Math.abs(f.rag[0].x-f.rag[2].x)>.01,'active tumble');
+  }
+  {
+    const hit=spin=>{
+      const s=world({},[0,0],[10,10]),[a,b]=s.men;
+      a.in.mz=-1; a.in.run=1; run(s,.45);
+      if(spin) run(s,.35,i=>{a.in.mx=-Math.sin(i*.24);a.in.mz=-Math.cos(i*.24);});
+      b.x=a.x-Math.sin(a.yaw)*1.05; b.z=a.z-Math.cos(a.yaw)*1.05;
+      a.in.punch=1; run(s,.1);
+      return 100-b.hp;
+    };
+    assert(hit(true)>hit(false)*1.4,'running turn carries energy into punch');
+  }
+  {
+    const s=world({},[0,0]), f=s.men[0]; f.vx=4; s.freeze(f); run(s,1);
+    assert(f.x>3 && f.rag.every(p=>p.y<.4),'ice topples and slides');
+    const ledge=world({},[18,0]), g=ledge.men[0]; g.vx=5; ledge.freeze(g); run(ledge,2);
+    assert.equal(g.how,'fall');
+  }
+  {
+    const s=world({},[0,0],[.6,0]),[a,b]=s.men;
+    s.apply(a,'shield'); s.apply(b,'shield'); s.apply(a,'curse'); s.step();
+    assert.equal(a.how,'curse'); assert.equal(a.shield,0);
+    assert.equal(said(s,'blast').length,1); assert(b.alive && !b.shield);
   }
   { // one bomb at a time, three with Triple; the fuse burns from the moment it is pulled out
     const s = world({}, [0, 0]), f = s.men[0]; tap(s, f, 'bomb'); const b = f.hold; assert.equal(b.type, 'normal'); near(b.fuse, 3, .06, 'fuse');

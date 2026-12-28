@@ -42,6 +42,10 @@ const step=(n=1)=>{ for(let i=0;i<n;i++){ const W=X.world(G.hs); if(W) W.at-=50;
 (async()=>{
   // the ammunition: all eleven models are solid, distinct and about the size of the body the physics uses
   if(!only || only==='props'){
+    for(const look of Object.values(J.LOOK)){
+      const car=J.launcher(look), bounds=new THREE.Box3().setFromObject(car);
+      assert(bounds.getSize(new THREE.Vector3()).length()<10,'launcher trim must fit on deck');
+    }
     assert.equal(J.PROPS.length,11);
     J.PROPS.forEach((d,i)=>{
       const g=J.model(i), tris=finite(g), b=new THREE.Box3().setFromObject(g), size=b.getSize(new THREE.Vector3()).toArray(), c=b.getCenter(new THREE.Vector3());

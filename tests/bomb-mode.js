@@ -40,7 +40,10 @@ assert.equal(H.MODES.bomb.name, 'Bomb Brawl'); assert.deepEqual(LM.MAP_MODES.bom
   g.until(() => hs.ph === 'play', 8); hs._.bomb.m.end('red'); const reds = side('red'); g.step(); assert.ok(reds.every(id => hs.pl[id].sc === 3)); g.until(() => hs.rd === 2, 12); assert.ok(sat.every(id => hs.pl[id].t), 'the bench plays');
 }
 { // co-op: alone is fine, enemies stay out of the scoreboard, everybody shares the points
-  const g = game(1, 1, 'bbtable', { list: COOP, game: at('ninja') }), { hs } = g; g.until(() => hs.ph === 'play', 8); for (let i = 0; i < 50; i++) g.step(); assert.equal(Object.keys(hs.pl).length, 2); const m = hs._.bomb.m; assert.ok(m.foes().length > 0); m.sim.kill(m.sim.man('p0'), 'blast', m.foes()[0].id); g.step(); const k = hs.ev.find(e => e[1] === 'k'); assert.equal(k[2], 'p0'); assert.equal(k[8], 'charger'); assert.equal(hs.pl.p0.al, 0, 'one life'); m.end('us'); g.step(); assert.ok(Object.values(hs.pl).every(p => p.sc === 3));
+  const g = game(1, 1, 'bbtable', { list: COOP, game: at('ninja') }), { hs } = g; g.until(() => hs.ph === 'play', 8); const m = hs._.bomb.m;
+  // Trigger the controlled kill as soon as the charger spawns, before bots can trade kills.
+  assert.ok(g.until(() => m.foes().length > 0, 3) >= 0); assert.equal(Object.keys(hs.pl).length, 2);
+  m.sim.kill(m.sim.man('p0'), 'blast', m.foes()[0].id); g.step(); const k = hs.ev.find(e => e[1] === 'k' && e[2] === 'p0'); assert.ok(k, 'player kill event'); assert.equal(k[8], 'charger'); assert.equal(hs.pl.p0.al, 0, 'one life'); m.end('us'); g.step(); assert.ok(Object.values(hs.pl).every(p => p.sc === 3));
 }
 { // someone leaves: their side is empty, so the round is over
   const g = game(2, 0, 'bbyard', { list: FFA, game: at('dm') }), { hs, ros } = g; g.until(() => hs.ph === 'play', 8); ros.delete('p1'); g.step(); g.step(); assert.equal(hs.ph, 'end'); assert.equal(hs.win, 'b:p0');

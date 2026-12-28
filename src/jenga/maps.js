@@ -56,6 +56,83 @@
   function under(k, L, moss) {   // floating rock under the island, the deck and the plinth
     const I = S.island;
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 1 + i * .5; Art.rock(k, I.x + Math.cos(a) * r, I.y - 3.4 - (9 - i) * .5, I.z + Math.sin(a) * r, 2.4, 2.2 + (9 - i) * .35, 2.4, i % 3 ? L.rock : moss); }
+    // Riveted lift towers with cross-braces, cable guides and a beacon at each end.
+    const steel=0x293042, gold=0xffce6c, z=S.car.z+4.3;
+    for(const s of [-1,1]){
+      const x=s*(S.car.x+3.2);
+      for(const b of [-1,1]) k.box(x+b*.58,15,z,.16,32,.26,steel,'alloy');
+      for(let i=0;i<10;i++){
+        const y=i*3;
+        k.beam([x-.55,y,z],[x+.55,y+3,z],.14,L.deck,'alloy');
+        k.beam([x+.55,y,z],[x-.55,y+3,z],.14,L.deck,'alloy');
+        k.box(x,y,z,1.54,.21,.5,steel,'alloy');
+        k.box(x,y+.25,z-.3,.66,.12,.15,L.trim,'paint');
+      }
+      k.cyl(x,31,z,.42,.36,steel,'alloy');
+      k.cyl(x,31.5,z,.25,.78,gold,'lit');k.halo(x,31.6,z,gold,3,.75);
+      k.cable([x,30,z],[s*5.4,30,z],1.2,.045,steel,'alloy');
+      for(let i=0;i<4;i++){
+        const y=I.y-1.2-i*.25;
+        k.box(I.x+s*4.95,y,I.z,.4,.25,9-i*1.1,L.deck,'alloy');
+      }
+      for(const dx of [-1,1]){
+        k.box(I.x+dx*5,I.y+.015,I.z+4.7*s,1.38,.025,.14,L.trim,'paint');
+        k.box(I.x+dx*5.61,I.y+.015,I.z+4.1*s,.14,.025,1.2,L.trim,'paint');
+      }
+    }
+    k.backdrop(()=>{
+      // Distinct middle-distance silhouettes between the pit and the sky.
+      for(const s of [-1,1]) k.at(s*32,0,-31,s*-.4,()=>{
+        if(L===LOOK.jmoon){
+          k.cyl(0,5,0,1.7,19,steel,'alloy');
+          for(let i=0;i<3;i++)k.cyl(0,3+i*5,0,2.1,.8,L.trim,'paint');
+          k.cyl(0,16,0,1.7,4,0xc9d7ef,'alloy',16,7);
+          k.cyl(0,18,0,7,.28,0x65dfff,'lit',16);
+          k.cyl(0,20,0,.14,6,steel,'alloy');
+          for(const a of [-1,1]){
+            k.beam([0,22,0],[a*6,18,0],.14,steel,'alloy');
+            k.box(a*9,7,0,14,.45,1,steel,'alloy');
+            for(let j=0;j<4;j++)k.box(a*(4.6+3.15*j),7,.6,3,5,.3,0x254985,'paint',-.32);
+          }
+          k.halo(0,22.8,0,0x65dfff,5,.8);
+        }else if(L===LOOK.jvolcano){
+          for(let i=0;i<3;i++){
+            const x=i*6-6,y=12+i*4;
+            k.cyl(x,y/2-3,0,3,y+6,steel,'alloy',12,2);
+            for(let j=0;j<5;j++)k.cyl(x,y-j*3,0,2.25+j*.14,.33,0x7c4640,'alloy');
+            k.cyl(x,y+.1,0,1.94,.25,0xff8739,'lit');
+            k.halo(x,y+.6,0,0xff682a,8,.78);
+            k.pipe([x,3,1],[x,3,6],.91,0x6f4846,'alloy');
+            k.pipe([x,3,6],[x,-6,6],.88,0x86524b,'alloy');
+          }
+          k.box(0,9,2.8,20,1.2,1,steel,'alloy');
+          for(let j=-4;j<=4;j++)k.box(j*2,9,3.35,1,.44,.1,gold,'lit');
+        }else{
+          const snow=!!L.snow;
+          Art.rock(k,0,-6,0,14,13,13,L.rock);
+          k.cyl(0,1,0,11,1.3,L.top,'paint',12);
+          if(snow){
+            k.box(0,4,0,13,5,8,0x823f34,'wood');
+            for(const d of [-1,1])k.box(0,8,d*2.42,15,.68,6.2,0xf2fbff,'snow',d*.54);
+            for(let j=-2;j<=2;j++){
+              k.box(j*2.45,4,4.1,1.8,2,.22,steel,'alloy');
+              for(const q of [-1,1]) k.box(j*2.45+q*.39,4,4.26,.68,1.65,.1,gold,'lit');
+            }
+            k.box(-4,9,1,1.4,5,1.4,steel,'stone');
+            k.halo(0,4,4.8,gold,9,.52);
+          }else{
+            k.cyl(0,7,0,3.5,11,0xf6cf8b,'paint',10,2);
+            k.cyl(0,14,0,3.3,3,0xaf473a,'paint',10,.15);
+            k.pipe([0,10,0],[0,10,3],.48,steel,'alloy');
+            for(let j=0;j<4;j++){
+              const a=.47+j*pi/2;
+              k.beam([0,10,3],[7*Math.cos(a),10+7*Math.sin(a),3],.24,steel,'wood');
+              k.box(4.8*Math.cos(a),10+4.8*Math.sin(a),3.2,4,1.1,.14,0xf0dc9d,'paint',0,0,a);
+            }
+          }
+        }
+      });
+    });
     k.sign(I.x, I.y + 2.5, I.z + 4.5, 6, 1.5, 'LOBBY ISLAND', 0x2b2430, 0xffe2a8, pi);
     k.sign(0, S.car.y1 + 2.4, S.car.z + 4.1, 12, 2.4, 'CHAOS JENGA', 0x2b2430, 0xffc534, pi);
   }

@@ -27,10 +27,21 @@ const loaded=new Set();
 for(const [,file] of html.matchAll(/<script src="(src\/[\w\/-]+\.js)/g)){
   assert(!loaded.has(file),'duplicate script '+file); loaded.add(file);
   let src=fs.readFileSync(require.resolve('../'+file),'utf8');
-  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={onState,eliminationAudio,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
+  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={firstRoundKeys,onState,eliminationAudio,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
   vm.runInContext(src,context,{filename:file});
 }
 const {test,G,H,E,IN,sfx}=win.LM;
+{
+  const card=select('#round-keys');
+  for(const mode of Object.keys(H.MODES)){
+    test.firstRoundKeys({rd:1,mode},{al:1});
+    assert(!card.hidden && card.innerHTML.includes(H.MODES[mode].name),mode);
+    test.firstRoundKeys({rd:2,mode},{al:1}); assert(card.hidden);
+  }
+  IN.touch=true; test.firstRoundKeys({rd:1,mode:'bomb'},{al:1});
+  assert(card.innerHTML.includes('Punch') && !card.innerHTML.includes('LMB'));
+  IN.touch=false; test.firstRoundKeys({rd:1,mode:'bomb'},{al:0}); assert(card.hidden);
+}
 {
   const {play,at}=sfx;
   const cues=[];
@@ -461,6 +472,23 @@ if(want('bomb')){
   for(let i=0;i<40;i++){ const s=JSON.parse(JSON.stringify(host)); s.r=g.rd; s.t=host.t+i*.05; s.f[0][4]=i*20; g.bb=s; for(let j=0;j<3;j++){ clock.at+=50/3; paint(); xs.push(M.debug().shown.men.get(id).x); } }
   const late=xs.slice(60); for(let i=1;i<late.length;i++){ const d=late[i]-late[i-1]; assert(d>0 && d<.14,'steady motion, step '+d.toFixed(3)); }
   assert(late.at(-1)<=39*.2+1e-6,'never guesses ahead'); assert(late.at(-1)>39*.2-.9,'and is only a moment behind: '+late.at(-1));
+  let previous;
+  for(let i=0;i<14;i++){
+    const s=JSON.parse(JSON.stringify(host)); s.r=g.rd; s.t=host.t+2+i*.05;
+    const x=10*i;
+    s.f[0][17]=[x-30,300,0,x,350,0,x+40,390,0]; g.bb=s;
+    for(let j=0;j<3;j++){clock.at+=50/3; paint();}
+    const limbs=M.debug().men.get(id).limbs;
+    if(i===9) previous=limbs.map(l=>l.upper.quaternion.clone());
+    if(i===13) assert(limbs.length===4 && limbs.every((l,j)=>previous[j].angleTo(l.upper.quaternion)>.001 && Number.isFinite(l.point.y)),'independent limb motion');
+  }
+  let stoodUp=false;
+  for(let i=0;i<16;i++){
+    const s=JSON.parse(JSON.stringify(host)); s.r=g.rd; s.t=host.t+2.7+i*.05;
+    s.f[0][17]=null; s.f[0][11]=0; g.bb=s;
+    for(let j=0;j<3;j++){clock.at+=50/3; paint(); stoodUp ||= !!M.debug().men.get(id).rise;}
+  }
+  assert(stoodUp && !M.debug().men.get(id).rise && !M.debug().men.get(id).limbs,'recovers to locomotion');
   win.performance=wall; t=wall.now(); test.leave(); assert.equal(M.debug().key,''); assert.equal(M.debug().men.size,0);
 }
 // Wobble Royale controls: arms follow the held buttons, the aim follows the mouse, and touch has the same three arms.

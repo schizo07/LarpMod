@@ -65,6 +65,7 @@ The project owner supplied this pack as "CTX AUDIO". It came without a license o
 | `shotgun` | `Scrapbook!/Weapons/Guns Unsorted/CTX_frm_shotgun-1.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/CTX_frm_shotgun-2.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/CTX_frm_shotgun-3.wav` |
 | `hit` | `Scrapbook!/Gore & Ouchies/PunchA_1b.wav`<br>`Scrapbook!/Gore & Ouchies/PunchA_2b.wav`<br>`Scrapbook!/Gore & Ouchies/PunchA_3b.wav` |
 | `reload` | `Scrapbook!/Weapons/Guns Unsorted/Handling/ak_mag_out.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/ak_mag_in.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/m4_boltback.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/m4_boltforward.wav` |
+| `bomb_fuse` | `LETS TAKE A BREAK/Loop - Crackle.wav` (filtered and layered in tools/fuse-audio.py) |
 | `dryfire` | `Scrapbook!/Weapons/Guns Unsorted/Handling/2/emptied.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/6/emptied.wav`<br>`Scrapbook!/Weapons/Guns Unsorted/Handling/7/emptied1.wav` |
 | `boom` | `Scrapbook!/Weapons/Explosions/expl5.wav` |
 | `blind` | `Madness-related/Old official/gun - flashbang.mp3` |
@@ -133,7 +134,7 @@ The project owner supplied these clips in `taunt_audios`. They came without lice
 | Oof | `audio/taunts/oof.ogg` | `oof-death-sound.wav` |
 | Please Speed | `audio/taunts/speed.ogg` | `pls-speed-i-need-this.wav` |
 | Personal kill confirmation | `audio/taunts/killpump.ogg` | `fortnite-shotgun-pump.wav` from 0.19 s |
-| Fall scream | `audio/taunts/fallscream.ogg` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-e-lutador.mp3` from 0.19 to 0.83 s |
+| Fall scream | `audio/taunts/fallscream.ogg` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-e-lutador.mp3` from 0.19 to 1.41 s |
 
 ## Kenney
 

@@ -14,9 +14,11 @@
     add(kind, color, c, h, ax, r) {
       const S = this.sets[kind] || (this.sets[kind] = { p: [], n: [], u: [], c: [] }), b = Math.min(.09, h[0] * .3, h[1] * .3, h[2] * .3), rgb = tone(color, 1), lit = tone(color, 1.22), ou = r() * 3, ov = r() * 3;
       const at = (x, y, z) => [c[0] + ax[0][0] * x + ax[1][0] * y + ax[2][0] * z, c[1] + ax[0][1] * x + ax[1][1] * y + ax[2][1] * z, c[2] + ax[0][2] * x + ax[1][2] * y + ax[2][2] * z], dir = (x, y, z) => { const L = Math.hypot(x, y, z); x /= L; y /= L; z /= L; return [ax[0][0] * x + ax[1][0] * y + ax[2][0] * z, ax[0][1] * x + ax[1][1] * y + ax[2][1] * z, ax[0][2] * x + ax[1][2] * y + ax[2][2] * z]; };
+      // Wind each face after transforming it, including mirrored ramp bases.
+      const [u,v,w]=ax,hand=u[0]*(v[1]*w[2]-v[2]*w[1])+u[1]*(v[2]*w[0]-v[0]*w[2])+u[2]*(v[0]*w[1]-v[1]*w[0]);
       const face = (pts, n, k, uv) => {   // a flat convex outline, wound to face n
         const [p, q, s] = pts, cx = (q[1] - p[1]) * (s[2] - p[2]) - (q[2] - p[2]) * (s[1] - p[1]), cy = (q[2] - p[2]) * (s[0] - p[0]) - (q[0] - p[0]) * (s[2] - p[2]), cz = (q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]);
-        if (cx * n[0] + cy * n[1] + cz * n[2] < 0) pts = pts.slice().reverse();
+        if ((cx * n[0] + cy * n[1] + cz * n[2]) * hand < 0) pts = pts.slice().reverse();
         const N = dir(...n);
         for (let i = 1; i < pts.length - 1; i++) for (const v of [pts[0], pts[i], pts[i + 1]]) { S.p.push(...at(...v)); S.n.push(...N); S.u.push(v[uv[0]] * .5 + ou, v[uv[1]] * .5 + ov); S.c.push(...k); }
       };
@@ -50,7 +52,7 @@
     meshes(own) {
       return Object.keys(this.sets).map(k => {
         const S = this.sets[k], g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(S.n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(S.u, 2)); g.setAttribute('color', new T.Float32BufferAttribute(S.c, 3));
-        const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, map: k === 'plain' ? null : E.surfaceTexture(k) })); own.push(m.material); m.castShadow = m.receiveShadow = true; return m;
+        const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, map: k === 'plain' ? null : E.surfaceTexture(k) })); E.ink(m.material,true); own.push(m.material); m.castShadow = m.receiveShadow = true; return m;
       });
     }
   }
@@ -136,6 +138,143 @@
     bbcross(g, a, P) { P.ring(0, .7, 0, 1.05, 1.2, 0xffe3b0, .85); },
     bbswitch(g, a, P) { const p = a.path; for (let i = 0; i < p.length - 1; i++) { const [x, z, y] = p[i], [u, w, v] = p[i + 1], L = Math.hypot(u - x, w - z); if (Math.abs(y - v) > .2) continue; for (let k = 1.6; k < L - 1; k += 2.4) P.arrow(x + (u - x) * k / L, y, z + (w - z) * k / L, .3, Math.atan2(-(w - z), u - x), 0xfff0c8, .5); } const c = new Clay(); c.box(.3, 1.9, .3, 0x4a86c5, 10.85, .95, 3.7).box(.3, 1.9, .3, 0x4a86c5, 10.85, .95, 6.1).box(.34, .36, 2.9, 0xf0c04f, 10.85, 1.95, 4.9); g.add(c.mesh()); },
   };
+  // Theatre scenery sits outside the play volume. Keep the foreground open:
+  // the high camera looks toward -Z. The rim and skyline cost two draws.
+  function dress(g,a,r,own){
+    const shell=new Clay(), lights=new Clay(), ink=0x252133, brass=0xffb84c, cream=0xffe5a8;
+    const [,right,,,back]=a.view;
+    const metal=0x465266, cold=0x79e9fa, red=0xbf4638;
+    const bulb=(x,y,z,w,h,c)=>lights.box(w,h,.07,c,x,y,z);
+    const beam=(x,y,z,X,Y,width,color)=>{
+      shell.box(Math.hypot(X-x,Y-y),width,width,color,(x+X)*.5,(y+Y)*.5,z,0,0,Math.atan2(Y-y,X-x));
+    };
+    // Mortised end plates and worn paint at the outside corners only.
+    for(const s of a.solids){
+      if(!s.straight||s.wall||s.hide||s.ramp||s.k==='net'||s.h[0]<.58||s.h[2]<.52||s.hi[1]<-.45)continue;
+      const [x,,z]=s.c,[w,,d]=s.h,y=s.hi[1];
+      const edge=a.scene==='frost'||a.scene==='rink'?cold:a.scene==='quilt'?0xffdec7:brass;
+      for(const sign of [-1,1]){
+        const face=z+d*sign;
+        if(a.solids.some(o=>o!==s&&!o.hide&&o.hi[1]>=y-.1&&x>=o.lo[0]&&x<=o.hi[0]&&face+.05*sign>=o.lo[2]&&face+.05*sign<=o.hi[2]))continue;
+        shell.box(w*2-.15,.12,.04,ink,x,y-.14,face);
+        for(const end of [-1,1]){
+          const cx=x+end*(w-.34);
+          shell.box(.56,.027,.14,ink,cx,y+.009,face-sign*.17);
+          shell.box(.48,.03,.078,edge,cx,y+.013,face-sign*.17);
+          shell.box(.36,.25,.046,metal,cx,y-.18,face);
+          for(const side of [-1,1]) shell.box(.052,.062,.065,cream,cx+.104*side,y-.14,face);
+        }
+        if(w>2.4) for(let i=-1;i<=1;i++)shell.box(.16,.018,.25,edge,x+i*.29,y+.012,face-sign*.23,0,.42,0);
+      }
+    }
+    // A ramp's width axis is reversed relative to the other solids.
+    // Match the longitudinal paint to the sloped collision plane.
+    const paint=new Blocks();
+    for(const s of a.solids) if(s.ramp && !s.hide && s.h[0]>.53){
+      const [u,n,b]=s.ax;
+      for(const edge of [-1,1]){
+        const at=(x,y,z)=>s.c.map((v,i)=>v+u[i]*x+n[i]*(s.h[1]+y)+b[i]*edge*(s.h[2]-z));
+        paint.add('plain',ink,at(0,.008,.15),[s.h[0]-.045,.012,.104],s.ax,r);
+        paint.add('plain',a.scene==='mist'?cream:brass,at(0,.025,.15),[s.h[0]-.07,.009,.052],s.ax,r);
+        for(let i=0;i<3;i++)paint.add('plain',cream,at(-s.h[0]+.14+.17*i,.014,.34),[.042,.012,.1],s.ax,r);
+      }
+    }
+    for(const mesh of paint.meshes(own)) g.add(mesh);
+    function gantry(x,y,z,w){
+      for(const s of [-1,1])shell.box(w+.25,.13,.35,metal,x,y+s*.34,z);
+      const n=Math.ceil(w/.82);
+      for(let i=0;i<n;i++)beam(x-w/2+i*w/n,y+(i%2?.32:-.32),z,x-w/2+(i+1)*w/n,y+(i%2?-.32:.32),.09,ink);
+    }
+    const Z=back-2.35;
+    for(const side of [-1,1]){
+      const x=side*(right+1.65);
+      if(a.scene==='yard'){
+        const rail=a.key==='bbswitch', mill=a.key==='bbcross', race=a.key==='bbloop';
+        const color=side<0?0xb95632:0x398790;
+        // Winding drums, sawmill frames, starting lamps and rail signals.
+        const y=mill?3.8:2.3;
+        for(const j of [-1,1])shell.box(.26,y+5,.38,metal,x+j*.67,(y-5)*.5,Z);
+        for(let i=-4;i<y-1;i+=1.35)beam(x-.67,i,Z,x+.67,i+1.35,.13,color);
+        gantry(x-side*1.6,y,Z,5.4);
+        if(rail||race){
+          for(let j=0;j<3;j++){
+            const bx=x-side*(1.2+j*.83);
+            shell.box(.8,.87,.4,ink,bx,y-.75,Z);
+            lights.tube(.24,.24,.09,[0xff5841,brass,0x59f8ac][j],bx,y-.75,Z+.24,Math.PI/2);
+          }
+          for(let j=0;j<9;j++)shell.box(.63,.33,.2,j%2?cream:ink,x-side*j*.63,y+.56,Z);
+        }else{
+          const hx=x-side*3.4;
+          shell.tube(.51,.51,.67,color,x,y+.5,Z,Math.PI/2);
+          shell.tube(.32,.32,.7,ink,x,y+.5,Z,Math.PI/2);
+          for(const j of [-1,1])shell.box(.052,2.4,.052,ink,hx+j*.19,y-1.2,Z);
+          shell.box(1.5,.76,1,color,hx,y-2.6,Z);
+          for(let j=-2;j<=2;j++)shell.box(.105,.8,1.04,ink,hx+j*.29,y-2.6,Z);
+          bulb(hx,y-2.22,Z+.55,.78,.1,cream);
+        }
+        for(let j=0;j<(rail?2:race?3:5);j++){
+          const tx=x+side*(1+r()*3),tz=Z+3*j,top=-1+r()*2;
+          if(mill||race){
+            shell.box(2.45,5,2.36,metal,tx,top-2.5,tz);
+            for(let w=0;w<3;w++)shell.box(2.49,.28,2.4,race?cream:brass,tx,top-.35-w*.67,tz);
+            continue;
+          }
+          shell.tube(1,1.14,top+5,color,tx,(top-5)/2,tz);
+          shell.tube(.17,1.08,.76,metal,tx,top+.38,tz);
+          for(let k=0;k<3;k++)shell.tube(1.1,1.1,.12,ink,tx,top-k*1.36,tz);
+        }
+      }else if(a.scene==='mist'){
+        const bx=x+side*.7;
+        shell.box(2.3,6,2,0x69392d,bx,-1,Z);
+        for(let i=0;i<3;i++){
+          const y=2.4-i*1.45;
+          shell.box(2.4,.9,2.1,red,bx,y-.62,Z);
+          shell.tube(.8,2.65,.94,0x213c41,bx,y+.2,Z,0,Math.PI/4);
+          for(let j=-2;j<=2;j++)bulb(bx+j*.43,y-.68,Z+1.06,.28,.45,cream);
+        }
+        for(let j=0;j<7;j++)shell.tube(.06,.36,3+r()*4,0x385446,x+side*r()*3,-.2,Z+j*2);
+      }else if(a.scene==='frost'){
+        shell.tube(.74,1.34,6,0xe6edee,x,-.65,Z);
+        for(let j=0;j<3;j++)shell.tube(.84+j*.16,.91+j*.16,.68,red,x,1.9-1.65*j,Z);
+        lights.tube(.59,.59,1,cream,x,2.8,Z);
+        shell.tube(.14,1.12,.72,ink,x,3.65,Z);
+        for(let j=0;j<7;j++){
+          const tx=x+side*(.4+r()*2.3),tz=Z+j*2.1;
+          for(let k=0;k<3;k++)shell.tube(.06,1.2-k*.22,2,k===2?0xe1f6ff:0x254755,tx,-1+k*.95,tz);
+        }
+      }else if(a.scene==='rink'){
+        gantry(x-side*2,2.65,Z,6);
+        for(let j=0;j<4;j++){
+          const tx=x-side*j*1.26;
+          shell.box(1.15,.88,.6,ink,tx,2.1,Z);
+          for(const k of [-1,1])bulb(tx+k*.24,2.1,Z+.32,.38,.56,0xe6fbff);
+        }
+        for(let j=0;j<4;j++)for(let k=0;k<8;k++)
+          shell.box(.86,.64,.88,j%2?(side<0?0xa94652:0x426fb0):metal,x+side*j*.92,-.9+j*.51,Z+1.6*k);
+      }else{
+        // Oversized tea china and thread spools give the little fighters scale.
+        for(let j=0;j<3;j++){
+          const tx=x+side*(j%2),tz=Z+j*5.7,c=[0xeb6672,0x33a69c,0xe8ad49][j];
+          if(a.scene==='table'){
+            shell.tube(2.5,2.2,.24,cream,tx,-1.5,tz);
+            shell.tube(1.63,.94,2,c,tx,-.4,tz);
+            shell.tube(1.65,1.65,.11,cream,tx,.63,tz);
+            shell.tube(1.49,1.49,.12,0x5f2928,tx,.64,tz);
+            shell.ring(.77,.2,cream,tx+side*1.6,-.34,tz);
+          }else{
+            for(const k of [-1,1])shell.tube(1.43,1.43,.27,cream,tx,-.5+k*1.65,tz);
+            for(let k=0;k<9;k++)shell.tube(1.13,1.17,.35,k%3?c:tone2(c,.82),tx,-1.91+.35*k,tz);
+            shell.tube(.38,.38,.4,ink,tx,1.18,tz);
+          }
+        }
+      }
+    }
+    g.add(shell.mesh());
+    if(lights.list.length){
+      const lit=new T.MeshBasicMaterial({vertexColors:true});
+      own.push(lit); g.add(lights.mesh(lit));
+    }
+  }
   V.stage = function (a) {
     const g = new T.Group(), own = g.userData.own = [], r = X.rng(a.key.length * 977 + a.key.charCodeAt(2) * 31 + a.key.charCodeAt(3)), B = new Blocks();
     for (const s of a.solids) if (!s.hide && s.k !== 'net') B.solid(s, r, s.k === 'ice' ? 99 : s.k === 'felt' ? 99 : s.ramp ? .85 : s.k === 'stone' ? 2.2 : 1.9);
@@ -143,6 +282,7 @@
     for (const b of [B, more]) if (b) for (const m of b.meshes(own)) g.add(m);
     if (a.goals) for (const [x1, x2, z1, z2, t] of a.goals) g.add(V.net(x1, x2, z1, z2, TEAM[t], own));
     g.userData.drift = around(g, a, r, own);
+    dress(g,a,r,own);
     return g;
   };
   V.net = function (x1, x2, z1, z2, color, own) {
@@ -170,6 +310,10 @@
       const [base, trim] = BOMB[type] || BOMB.normal;
       g.add(copy('bomb' + type, () => {
         const c = new Clay(); c.ball(.3, base, 0, 0, 0).tube(.1, .12, .1, trim, 0, .29, 0).tube(.022, .022, .16, 0xe9dcc0, .02, .4, 0, 0, 0, -.25).ball(.07, 0xffffff, -.13, .16, .19, 1, .7, .5);
+        c.ring(.294,.023,0x1e1c2e,0,-.018,0,Math.PI/2);
+        c.ring(.294,.012,trim,0,.028,0,Math.PI/2);
+        c.tube(.116,.151,.068,0x171923,0,.268,0);
+        for(let j=0;j<4;j++) c.box(.048,.05,.048,trim,Math.cos(j*Math.PI/2)*.302,0,Math.sin(j*Math.PI/2)*.302);
         if (type === 'sticky') for (let i = 0; i < 9; i++) { const a = i * 2.4, y = Math.cos(i * 1.3) * .2; c.ball(.09, trim, Math.cos(a) * .27, y, Math.sin(a) * .27); }
         if (type === 'ice') for (let i = 0; i < 8; i++) { const a = i * .785; c.add(new T.OctahedronGeometry(.1), trim, Math.cos(a) * .3, i % 2 ? .1 : -.1, Math.sin(a) * .3, 0, a, .4); }
         if (type === 'impact') for (let i = 0; i < 10; i++) { const a = i * 2.4, y = 1 - (i + .5) / 5, q = Math.sqrt(1 - y * y); c.add(new T.ConeGeometry(.06, .17, 6), trim, Math.cos(a) * q * .34, y * .34, Math.sin(a) * q * .34, 0, -a, -Math.acos(y) + 0); }
@@ -216,7 +360,34 @@
     const g = new T.Group(), tilt = new T.Group(), c = E.makeChar(color, opts), u = c.userData; g.add(tilt); tilt.add(c); c.traverse(o => { if (o.isMesh && o.geometry.attributes.color) o.geometry = dye(o.geometry, color); }); c.scale.setScalar(.98 * size); u.neck.scale.setScalar(1.42);
     const put = (geo, mat, x, y, z, to) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.visible = false; (to || g).add(m); return m; };
     const ring = put(shared('ring', () => new T.RingGeometry(.4, .52, 26).rotateX(-Math.PI / 2)), new T.MeshBasicMaterial({ color: team === undefined ? color : TEAM[team], transparent: true, opacity: .85, depthWrite: false }), 0, .03, 0); ring.visible = true;
-    const blob = shared('blob', () => new T.SphereGeometry(1, 14, 10)), glove = shared('gloveM', () => new T.MeshLambertMaterial({ color: 0xe2402f })), sore = shared('sore', () => new T.MeshLambertMaterial({ color: 0x9a3f74 })), gloves = ['elbL', 'elbR'].map(k => { const m = put(blob, glove, 0, -.34, 0, u[k]); m.scale.setScalar(.2); return m; });
+    const blob = shared('blob', () => new T.SphereGeometry(1, 14, 10)), sore = shared('sore', () => new T.MeshLambertMaterial({ color: 0x9a3f74 }));
+    const gloves=['elbL','elbR'].map((k,i)=>{
+      const side=i?1:-1;
+      const mitt=copy('mitt'+side,()=>{
+        const b=new Clay();
+        b.ball(.205,0x391e2e,0,-.05,0,1,1.14,1.04);
+        b.ball(.198,0xd53139,0,-.062,-.012,1,1.1,1.05);
+        b.ball(.1,0xb12535,-side*.134,-.018,-.102,.94,1.35,.92);
+        b.tube(.149,.171,.136,0x231b2c,0,.13,0);
+        b.tube(.154,.17,.071,0xffda86,0,.131,0);
+        b.box(.127,.054,.022,0xff9570,0,-.074,-.219);
+        return b.mesh();
+      });
+      mitt.position.set(0,-.327,0);mitt.visible=false;u[k].add(mitt);return mitt;
+    });
+    // Twin racing stripes and a scarf knot stay readable from the high camera.
+    if(!opts.armor)u.neck.add(copy('relayCap',()=>{
+      const cap=new Clay();
+      for(const s of [-1,1]){
+        cap.box(.052,.018,.224,0xffedc6,s*.049,.308,0);
+        cap.box(.05,.015,.116,0xffedc6,s*.049,.283,s*.15,s*.5);
+        cap.box(.036,.074,.215,0x242137,s*.21,.125,.04);
+      }
+      cap.box(.18,.085,.058,0x211d2c,0,.092,.233);
+      cap.box(.1,.035,.065,0xffc04c,0,.096,.236);
+      return cap.mesh();
+    }));
+
     const bruise = [[-.13, .2, -.17], [.12, .28, -.17], [.02, .1, -.19]].map(p => { const m = put(blob, sore, ...p, u.neck); m.scale.set(.05, .045, .025); return m; });
     const ice = put(shared('icecube', () => new T.BoxGeometry(1.05, 1.75, 1.05)), cube, 0, .9, 0), dome = put(blob, bubble, 0, .85, 0), hexed = put(blob, hex, 0, .85, 0); dome.scale.setScalar(1.05); hexed.scale.setScalar(.95);
     g.userData = { char: c, u, tilt, ring, gloves, bruise, ice, dome, hexed, size };

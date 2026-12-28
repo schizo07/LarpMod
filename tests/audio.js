@@ -108,7 +108,7 @@ async function run() {
   }
   assert.ok(!/synth/i.test(credits), 'every clip is a recording');
   assert.equal(sfx.taunts, 20);
-  assert.equal(seconds(used('fallscream').files[0]), .64);
+  assert.equal(seconds(used('fallscream').files[0]), 1.22);
   assert.equal(used('taunt15').files[0],'audio/taunts/fukumanige.ogg');
   assert(!taunts.includes(used('killpump').files[0]));
   for (let i = 0; i < sfx.taunts; i++) assert.ok(credits.includes(used('taunt' + i).files[0]), 'uncredited taunt');
@@ -150,7 +150,15 @@ async function run() {
   assert.equal(made.panners.length,before+1,'screams reach across the arena');
   const fall=made.panners.at(-1);
   assert.ok(fall.refDistance/(fall.refDistance+fall.rolloffFactor*(55-fall.refDistance))>.45);
-  assert.equal(made.sources.at(-1).started[1],.035);
+  assert.deepEqual(made.sources.at(-1).started,[clock.t+.17,0]);
+  const b={id:4,x:2,y:1,z:0,fuse:2,type:'normal'};
+  sfx.fuses([b]);
+  const wick=made.sources.at(-1);
+  assert.equal(wick.started[1],1);
+  b.x=4; sfx.fuses([b]);
+  assert.equal(wick,made.sources.at(-1));
+  assert.deepEqual(made.panners.at(-1).at,[4,1,0]);
+  sfx.fuses(null); assert.ok(wick.stopped);
   await machineLoops();
   console.log('audio ok');
 }

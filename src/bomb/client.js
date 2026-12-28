@@ -64,7 +64,7 @@
   // in front of the camera instead: left and right still come from left and right.
   function sound(name, p, v) { const c = E.camera, e = c.matrixWorld.elements, x = clamp((p[0] - (view ? view.at.x : 0)) * .28, -3, 3); SND.at(name, c.position.x + e[0] * x - e[8] * 2.4, c.position.y + e[1] * x - e[9] * 2.4, c.position.z + e[2] * x - e[10] * 2.4, v); }
   const BLAST = { normal: [0xffd45a, 0xff8a3c, 0xfff6dc], sticky: [0x9be05a, 0x54b04a, 0xf4ffd8], ice: [0xbdf1ff, 0x6fd0ee, 0xffffff], impact: [0xffd23f, 0xff5a3c, 0xffffff], mine: [0xffb03c, 0xff5a2a, 0xfff0d0], tnt: [0xffd45a, 0xff5a2a, 0xd8432f, 0xffffff], curse: [0xb06cff, 0x6a2fb0, 0xf0dcff] };
-  const HEAR = { fuse: ['match', 0], throw: ['brawl_whoosh', 0], punch: ['brawl_bop', 1], grab: ['brawl_clutch', .7], swing: ['swing', .3], jump: ['jump', .3], land: ['land', .4], thud: ['brawl_tumble', .8], stick: ['snow_splat', .5], clunk: ['impact_wood', .35], arm: ['ui_tick', .7], box: ['cork_pop', .5], freeze: ['snow_smash', .9], thaw: ['snow_smash', .4], shatter: ['snow_smash', 1], die: ['brawl_bonk', .7], shield: ['impact_metal', .6], shieldBreak: ['impact_metal', .9], spawn: ['cork_pop', .5], foe: ['cork_pop', .35], tick: ['tick', .9], curse: ['clue_done', .7], power: ['clue', .8] };
+  const HEAR = { throw: ['brawl_whoosh', 0], punch: ['brawl_bop', 1], grab: ['brawl_clutch', .7], swing: ['swing', .3], jump: ['jump', .3], land: ['land', .4], thud: ['brawl_tumble', .8], stick: ['snow_splat', .5], clunk: ['impact_wood', .35], arm: ['ui_tick', .7], box: ['cork_pop', .5], freeze: ['snow_smash', .9], thaw: ['snow_smash', .4], shatter: ['snow_smash', 1], die: ['brawl_bonk', .7], shield: ['impact_metal', .6], shieldBreak: ['impact_metal', .9], spawn: ['cork_pop', .5], foe: ['cork_pop', .35], tick: ['tick', .9], curse: ['clue_done', .7], power: ['clue', .8] };
   function play(list, c) {
     if (!Array.isArray(list)) return; const top = list.reduce((m, e) => Math.max(m, e[0] | 0), 0);
     if (heard < 0 || top < heard - 200) { heard = top; return; }
@@ -80,9 +80,9 @@
       else if (k === 'shatter') burst(p, [0xbdf1ff, 0xffffff, 0x6fd0ee], 34, 5, .2, 1); else if (k === 'freeze') burst(p, [0xbdf1ff, 0xffffff], 12, 2.4, .11, .6);
       else if (k === 'shieldBreak') burst(p, [0x7fb4ff, 0xffffff], 14, 3.5, .12, .6); else if (k === 'power') { const b = X.BOX_KEYS[v]; burst(p, [V.BOX[b][1], 0xffffff], 14, 3, .12, .7); pop([x, y + 1.2, z], V.BOX[b][0], text(V.BOX[b][1])); }
       else if (k === 'curse') pop([x, y + 1.2, z], 'Cursed!', '#c79bff', true); else if (k === 'spawn' || k === 'foe' || k === 'box') E.fx('poof', p); else if (k === 'leak') { sound('ui_error', p, 1); pop(p, 'Through!', '#ff5a4a', true); }
-      else if (k === 'punch' && v > .5) { burst(p, [0xffdf54, 0xffffff], 9, 4, .09, .3); G.shake = Math.max(G.shake || 0, .12); }
-      if (k === 'punch' && v > .5) sound('brawl_wallop', p, v); else if (k === 'empty') { if (me) SND.play('ui_error', .35); } else if (k === 'tick') { if (me) SND.play('tick', .9); else sound('tick', p, .5); }
-      else if (HEAR[k]) { const [name, vol] = HEAR[k]; if (vol) sound(name, p, vol * (k === 'clunk' || k === 'land' || k === 'thud' || k === 'punch' ? .4 + .6 * v : 1)); else sound(k === 'fuse' ? 'ui_tick' : 'shove', p, .5); }
+      else if (k === 'punch') { burst(p, [0xffdf54, 0xffffff, 0x372233], 3 + Math.round(v*8), 2+v*3, .05+.05*v, .24); G.shake = Math.max(G.shake || 0, .13*v); }
+      if (k === 'punch' && v > .42) sound('brawl_wallop', p, v); else if (k === 'empty') { if (me) SND.play('ui_error', .35); } else if (k === 'tick') { if (me) SND.play('tick', .9); else sound('tick', p, .5); }
+      else if (HEAR[k]) { const [name, vol] = HEAR[k]; if (vol) sound(name, p, vol * (k === 'clunk' || k === 'land' || k === 'thud' || k === 'punch' ? .4 + .6 * v : 1)); else sound('shove', p, .5); }
     }
     heard = Math.max(heard, top);
   }
@@ -92,7 +92,7 @@
     close(); if (!style) { style = document.createElement('style'); style.textContent = css; document.head.appendChild(style); }
     key = map; root = new T.Group(); stage = V.stage(X.ARENAS[map]); root.add(stage); E.scene.add(root); viewKey = ''; round = -1; reset();
   }
-  function reset() { snaps = []; lastBb = null; offset = null; heard = -1; shown = live = null; gap = .05; late = 0; delay = .085; foeNames.clear(); }
+  function reset() { SND.fuses?.(); snaps = []; lastBb = null; offset = null; heard = -1; shown = live = null; gap = .05; late = 0; delay = .085; foeNames.clear(); }
   const dropMan = m => { root.remove(m.g); if (m.tag) { root.remove(m.tag); E.disposeLabel(m.tag); } if (m.num) { root.remove(m.num); E.disposeLabel(m.num); } m.g.userData.ring.material.dispose(); };
   function clear() {
     for (const m of men.values()) dropMan(m); men.clear(); for (const s of [bombs, things, boxes]) { for (const o of s.values()) root.remove(o); s.clear(); } for (const p of pops) { root.remove(p.o); E.disposeLabel(p.o); } pops.length = 0;
@@ -129,10 +129,64 @@
     if (W) { shown = live = own(W); play(W.fx, c); } else if (snaps.length) shown = live = at(now + (offset || 0) - delay);
     if (!shown) { countdown(c); return; }
     if (!gameMarks) gameProps(shown.g, a);
+    SND.fuses?.(s.ph==='play' ? shown.bombs : null);
     drawMen(c, now); drawBombs(now); drawThings(now, c.dt); drawBoxes(now, c.dt); paintMarks(now); drawChips(c.dt); if (view) drawPops(c.dt); countdown(c);
     for (const m of shown.men.values()) if (m.kind) foeNames.set(m.id, X.FOES[m.kind] ? X.FOES[m.kind].name : 'Enemy');
   }
   const FOE = { brawler: 0xd98b4a, charger: 0x3a3550, bomber: 0xd8564a, sticky: 0x62ad4d, trigger: 0xe5c53d, shield: 0x5b80d8, fuse: 0x9a5ad8, brute: 0x8a4a3c };
+  // The host sends three mass centres. Each viewer simulates the four free
+  // extremities against the same solid ramps and platforms, without extra packets.
+  const DOWN=new T.Vector3(0,-1,0), XAXIS=new T.Vector3(1,0,0);
+  const pivot=new T.Vector3(), delta=new T.Vector3(), goal=new T.Vector3(), inv=new T.Quaternion();
+  function tumble(m,f,dt,dead){
+    const D=m.g.userData,u=D.u,r=f.rag,scale=.98*D.size*u.body.scale.x;
+    const axis=delta.set(r[6]-r[3],r[7]-r[4],r[8]-r[5]).normalize();
+    D.tilt.quaternion.setFromUnitVectors(UP,axis).multiply(_tq.setFromAxisAngle(UP,f.yaw));
+    m.g.rotation.y=0;
+    m.g.position.fromArray(r,3).addScaledVector(axis,-.92*scale);
+    u.waist.rotation.set(0,0,0);
+    u.body.position.set(0,0,0);
+    m.g.updateMatrixWorld(true);
+    if(!m.limbs){
+      m.limbs=[];
+      for(const side of [-1,1]) for(const arm of [true,false]){
+        const suffix=side<0?'L':'R', upper=u[(arm?'arm':'leg')+suffix], lower=u[(arm?'elb':'knee')+suffix];
+        const point=new T.Vector3(side*.12,-.32,0).applyMatrix4(lower.matrixWorld);
+        const vel=new T.Vector3(f.vx*.63+side*1.35,f.vy*.76+(arm?2:-.8),f.vz*.63+side*(arm?1:-1));
+        m.limbs.push({upper,lower,side,arm,point,vel});
+      }
+    }
+    const steps=Math.max(1,Math.ceil(Math.min(dt,.066)*90)), h=Math.min(dt,.066)/steps;
+    for(const {upper,lower,side,arm,point,vel} of m.limbs){
+      pivot.setFromMatrixPosition(upper.matrixWorld);
+      const length=(arm?.69:.88)*scale;
+      goal.set(side*(arm?.42:.15),arm?-.28:0,arm?-.14:0).multiplyScalar(scale).applyQuaternion(D.tilt.quaternion);
+      if(arm) goal.add(pivot); else goal.add(delta.fromArray(r,0));
+      for(let j=0;j<steps;j++){
+        vel.y-=15*h;
+        vel.addScaledVector(delta.subVectors(goal,point),h*(arm?(dead?3:13):42)).multiplyScalar(Math.exp(-2.4*h));
+        point.addScaledVector(vel,h);
+        delta.subVectors(point,pivot);
+        if(delta.lengthSq()>length*length){
+          delta.normalize(); point.copy(pivot).addScaledVector(delta,length);
+          vel.addScaledVector(delta,-Math.max(0,vel.dot(delta)));
+        }
+        for(const s of X.ARENAS[key].solids){
+          const n=X.touch(s,point.x,point.y,point.z,.115*D.size);
+          if(!n) continue;
+          delta.set(n.x,n.y,n.z);
+          point.addScaledVector(delta,n.d);
+          vel.addScaledVector(delta,-1.26*Math.min(0,vel.dot(delta))).multiplyScalar(.89);
+        }
+      }
+      // Two-link solve: elbows fold forward and knees fold back.
+      upper.parent.matrixWorld.decompose(_v,inv,_s); inv.invert();
+      delta.subVectors(point,pivot).applyQuaternion(inv);
+      const half=(arm?1:-1)*Math.acos(clamp(delta.length()/length,.35,.995));
+      upper.quaternion.setFromUnitVectors(DOWN,delta.normalize()).multiply(_tq.setFromAxisAngle(XAXIS,-half));
+      lower.rotation.set(half*2,0,0);
+    }
+  }
   function drawMen(c, now) {
     for (const [id, m] of men) if (!shown.men.has(id)) { dropMan(m); men.delete(id); }
     for (const [id, f] of shown.men) {
@@ -144,12 +198,35 @@
       }
       const D = m.g.userData, dead = !!(f.fl & FL.DEAD), u = D.u;
       const spd = f.fl & FL.HELD ? 0 : Math.hypot(f.vx, f.vz); m.spd += (spd - m.spd) * Math.min(1, c.dt * 12);
+      // Save the last physical pose before the locomotion rig overwrites it.
+      if(f.rag || dead || f.frozen>0 || f.fl & FL.SAFE) m.rise=null;
+      else if(m.limbs){
+        m.rise={t:0, tilt:D.tilt.quaternion.clone(), joints:m.limbs.flatMap(l=>[l.upper,l.lower]).map(j=>[j,j.quaternion.clone()])};
+      }
       E.animChar(D.char, f.frozen > 0 ? 0 : f.rag ? 5 : Math.min(9, m.spd * 1.15), f.frozen > 0 ? 0 : c.dt, clamp(f.punch / .26, 0, 1), false, { air: !!f.rag || !(f.fl & FL.OG), vy: f.vy, pitch: 0 });
-      if (f.hold && !f.rag) { u.armL.rotation.set(2.95, 0, .16); u.armR.rotation.set(2.95, 0, -.16); u.elbL.rotation.x = u.elbR.rotation.x = .1; } else if (f.punch > 0) { const k = Math.sin(clamp(f.punch / .26, 0, 1) * Math.PI); u.armR.rotation.set(1.55 * k + .2, 0, 0); u.elbR.rotation.x = 1.7 * (1 - k); u.waist.rotation.y = .5 * k; }
-      if (f.rag) {   // hang the figure on the three balls: feet, hips, head
-        const r = f.rag, ux = r[6] - r[0], uy = r[7] - r[1], uz = r[8] - r[2], L = Math.hypot(ux, uy, uz) || 1; _v.set(ux / L, uy / L, uz / L); _q.setFromUnitVectors(UP, _v); D.tilt.quaternion.copy(_q).multiply(_tq.setFromAxisAngle(UP, f.yaw)); m.g.position.set(r[3] - _v.x * .8 * D.size, r[4] - _v.y * .8 * D.size, r[5] - _v.z * .8 * D.size); m.g.rotation.y = 0;
-      } else { D.tilt.quaternion.setFromAxisAngle(UP, f.yaw); m.g.position.set(f.x, f.y, f.z); }
-      const blinkOn = !(f.fl & FL.SAFE) || Math.sin(now * 22) > -.3; D.tilt.visible = blinkOn; D.ring.visible = !dead && !f.rag; const mine = id === c.id; D.ring.scale.setScalar(mine ? 1.25 + Math.sin(now * 5) * .07 : 1);
+      if (f.hold && !f.rag) { u.armL.rotation.set(2.95, 0, .16); u.armR.rotation.set(2.95, 0, -.16); u.elbL.rotation.x = u.elbR.rotation.x = .1; } else if (f.punch > 0) {
+        const t=1-clamp(f.punch/.26,0,1), k=t<.25?Math.sin(t*2*Math.PI):1-Math.pow((t-.25)/.75,2);
+        u.armR.rotation.set(.2+1.39*k,-.16*k,-.12);
+        u.elbR.rotation.x=1.6*(1-k);
+        u.armL.rotation.set(.47,0,.18); u.elbL.rotation.x=1.46;
+        u.waist.rotation.y=.48*k;
+      }
+      if (f.rag) tumble(m,f,c.dt,dead);
+      else {
+        m.limbs=null;
+        D.tilt.quaternion.setFromAxisAngle(UP, f.yaw);
+        m.g.position.set(f.x, f.y, f.z);
+        if(m.rise){
+          const r=m.rise, t=Math.min(1,r.t+=c.dt/.22), remaining=1-t*t*(3-2*t);
+          D.tilt.quaternion.slerp(r.tilt,remaining);
+          for(const [joint,q] of r.joints) joint.quaternion.slerp(q,remaining);
+          // Pivot around the hips instead of rotating through the floor.
+          m.g.position.y+=(.92-.59*remaining)*D.size;
+          m.g.position.addScaledVector(delta.copy(UP).applyQuaternion(D.tilt.quaternion),-.92*D.size);
+          if(t>=1) m.rise=null;
+        }
+      }
+      const blinkOn = !(f.fl & FL.SAFE) || Math.sin(now * 22) > -.3; D.tilt.visible = blinkOn; D.ring.visible = !dead && !f.rag && !m.rise; const mine = id === c.id; D.ring.scale.setScalar(mine ? 1.25 + Math.sin(now * 5) * .07 : 1);
       for (const q of D.gloves) q.visible = f.gloves > 0; D.bruise.forEach((q, i) => { q.visible = f.hp < [75, 50, 25][i]; }); D.ice.visible = f.frozen > 0; D.dome.visible = f.shield > 0; if (f.shield > 0) D.dome.scale.setScalar(1.05 + Math.sin(now * 6) * .02); D.hexed.visible = f.curse > 0; if (f.curse > 0) D.hexed.scale.setScalar(.95 + .12 * Math.sin(now * (14 - f.curse * 2)));
       const h = f.rag ? Math.max(f.rag[4], f.rag[7]) + .75 : f.y + 1.95 * D.size + (f.hold ? .7 : 0), k = view ? view.scale : 1;
       if (m.tag) { m.tag.visible = !dead; m.tag.position.set(f.x, h + .22 * k, f.z); m.tag.scale.set(2.7 * k, .675 * k, 1); }
