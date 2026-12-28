@@ -1,4 +1,4 @@
-// Wobble Brawl live tuner: a collapsible panel of physics sliders and debug switches.
+// Wobble Royale live tuner: a collapsible panel of physics sliders and debug switches.
 // Values apply on the next physics step and are remembered in this browser.
 (function (root) {
   'use strict';
@@ -10,7 +10,10 @@
   B.TUNABLES = [
     ['uprightKp', 'Balance stiffness', 0, 800, 5, 'How hard pelvis, torso and head pull back to upright'],
     ['uprightKd', 'Balance damping', 0, 60, 1, 'Higher is less wobbly'],
-    ['punchImpulse', 'Punch impulse', 0, 30, .5, 'N·s on the fist'],
+    ['armSpeed', 'Arm speed', 100, 1500, 10, 'How hard a stretched-out arm chases the aim'],
+    ['swingMin', 'Slowest swing', 0, 8, .1, 'm/s a fist needs before it counts as a hit'],
+    ['swingPower', 'Swing shove', 0, 6, .1, 'N·s given per m/s of impact'],
+    ['swingDamage', 'Swing damage', 0, 10, .1, 'Balance lost per m/s of impact'],
     ['headbuttImpulse', 'Headbutt impulse', 0, 40, .5, 'N·s on the head'],
     ['dropkickImpulse', 'Dropkick impulse', 0, 40, .5, 'N·s on each foot'],
     ['grabBreakForce', 'Grab break force', 200, 5000, 50, 'N; a hand holding harder than this lets go'],

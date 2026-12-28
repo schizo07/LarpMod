@@ -1,4 +1,4 @@
-// Wobble Brawl asset contract. The art and audio pipeline drops files at these paths and the game
+// Wobble Royale asset contract. The art and audio pipeline drops files at these paths and the game
 // mounts them without any gameplay change. Until a file exists, graybox shapes and stand-in sounds
 // from the existing LarpMod library are used. Paths are relative to the LarpMod folder (index.html).
 // Types for this object are in BrawlAssetManifest.d.ts.
@@ -40,7 +40,7 @@
     hatSocket: 'socket_hat',               // empty node on the head where hats attach
     hat: id => 'assets/brawl/hats/' + id + '.glb',
     // Arenas: static visuals plus hazard nodes that follow their physics bodies by exact name.
-    arenaIds: ['arena_gondola', 'arena_grinder', 'arena_ring'],
+    arenaIds: ['arena_gondola', 'arena_grinder', 'arena_ring', 'arena_kiln', 'arena_observatory'],
     arena: id => 'assets/brawl/arenas/' + id + '.glb',
     hazards: ['hazard_gondola_l', 'hazard_gondola_r', 'hazard_grinder_l', 'hazard_grinder_r', 'hazard_conveyor', 'hazard_crate'],
     // Audio: sfx/brawl/{id}.ogg, or .wav if there's no .ogg. Each plays with ±10% pitch,

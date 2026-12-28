@@ -1,6 +1,4 @@
-// Wobble Brawl fighters: round, squashy wrestlers built in code. Every colour has its own costume, so you can
-// tell who is who in a pile-up. Each of the 11 bodies is one mesh with painted vertices, to keep drawing cheap.
-// A fighter.glb (see BrawlAssetManifest.js) replaces all of this if one is ever added.
+// Ink League. Each hinged part merges its plates, dark borders and brush marks into one draw.
 (function (root) {
   'use strict';
   const LM = root.LM = root.LM || {};
@@ -8,7 +6,7 @@
   const T = root.THREE;
   let shared = null;
   const skin = () => shared || (shared = LM.E && LM.E.mat ? LM.E.mat(0xffffff, { vertexColors: true }) : new T.MeshLambertMaterial({ vertexColors: true }));
-  const COSTUMES = ['chef', 'fins', 'cone', 'viking', 'crown', 'bunny', 'topper', 'mask', 'party', 'propeller'];
+  const COSTUMES = ['jackal','shark','racer','ram','regent','hare','rook','punk','comet','pilot'];
   B.COSTUMES = COSTUMES;
 
   // Collects shapes with a colour and a place, then joins them into one mesh.
@@ -42,66 +40,180 @@
       return m;
     }
   }
-  const lathe = pts => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), 18);
-  const shade = (c, k) => new T.Color(c).multiplyScalar(k);
-  const tint = (c, k) => new T.Color(c).lerp(new T.Color(0xffffff), k);
-
-  // Hats sit on a head of radius .2 whose centre is the origin. Facing +Z.
-  function hat(c, kind, color) {
-    const dark = shade(color, .55), pale = tint(color, .55);
-    if (kind === 'chef') { c.tube(.15, .145, .11, 0xffffff, 0, .2, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; c.ball(.085, 0xffffff, Math.cos(a) * .1, .31, Math.sin(a) * .1); } c.ball(.12, 0xffffff, 0, .35, 0); c.ring(.15, .012, color, 0, .16, 0, Math.PI / 2); }
-    else if (kind === 'fins') { c.add(lathe([[0, .24], [.07, .23], [.15, .17], [.205, .06], [.215, -.03]]), dark); c.add(new T.ConeGeometry(.1, .24, 4), dark, 0, .28, -.03, -.35, .785, 0, .35, 1, 1.15); for (const s of [-1, 1]) c.add(new T.ConeGeometry(.055, .16, 4), dark, s * .23, .03, -.02, 0, 0, -s * 1.9, 1, 1, .4); c.ring(.205, .015, pale, 0, 0, .0, Math.PI / 2 - .1); }
-    else if (kind === 'cone') { c.add(new T.CylinderGeometry(.035, .15, .34, 16), 0xff7a1f, 0, .32, 0); c.tube(.098, .122, .07, 0xffffff, 0, .31, 0); c.tube(.055, .073, .05, 0xffffff, 0, .42, 0); c.box(.36, .03, .36, 0xe8641a, 0, .16, 0, 0, .3); }
-    else if (kind === 'viking') { c.add(lathe([[0, .255], [.09, .24], [.17, .17], [.215, .06], [.218, .02]]), 0x9aa7b3); c.ring(.214, .022, 0xc98f3a, 0, .035, 0, Math.PI / 2); c.box(.04, .24, .05, 0xc98f3a, 0, .15, .165, -.55); for (const s of [-1, 1]) { c.tube(.05, .06, .08, 0xc98f3a, s * .22, .1, 0, 0, 0, s * 1.35); c.add(new T.CylinderGeometry(.034, .048, .12, 10), 0xf4ead2, s * .285, .14, 0, 0, 0, -s * .75); c.add(new T.ConeGeometry(.034, .16, 10), 0xf4ead2, s * .325, .255, 0, 0, 0, -s * .08); } }
-    else if (kind === 'crown') { c.tube(.165, .155, .09, 0xffce3a, 0, .2, 0); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; c.add(new T.ConeGeometry(.042, .12, 4), 0xffce3a, Math.sin(a) * .145, .295, Math.cos(a) * .145, 0, a); c.ball(.02, i % 2 ? 0xff4f6d : 0x5ad7ff, Math.sin(a) * .147, .362, Math.cos(a) * .147); c.ball(.022, i % 2 ? 0x5ad7ff : 0xff4f6d, Math.sin(a) * .165, .2, Math.cos(a) * .165); } c.ball(.13, dark, 0, .21, 0, 1, .7, 1); }
-    else if (kind === 'bunny') { for (const s of [-1, 1]) { c.pill(.13, .052, color, s * .085, .34, -.02); c.pill(.1, .03, 0xfff0f5, s * .085, .34, .015); } c.ball(.213, color, 0, .012, -.02, 1, 1, 1); c.ball(.05, 0xffffff, 0, .2, .08); }
-    else if (kind === 'topper') { c.tube(.14, .13, .26, 0x23232b, 0, .31, 0); c.tube(.24, .24, .025, 0x23232b, 0, .175, 0); c.tube(.136, .134, .055, 0xd8374b, 0, .222, 0); c.ring(.045, .01, 0x23232b, .075, .035, .19); }
-    else if (kind === 'mask') { c.add(lathe([[0, .232], [.08, .222], [.16, .165], [.214, .05], [.214, -.05], [.17, -.14]]), color, 0, 0, -.012); for (let i = 0; i < 5; i++) c.box(.045, .13 - Math.abs(i - 1.5) * .02, .075, 0xffd23f, 0, .235 - i * i * .014, .1 - i * .075, -.5 + i * .33); c.add(new T.TorusGeometry(.06, .017, 7, 16), 0xffffff, -.08, .035, .186, 0, -.35); c.add(new T.TorusGeometry(.06, .017, 7, 16), 0xffffff, .08, .035, .186, 0, .35); }
-    else if (kind === 'party') { c.add(new T.ConeGeometry(.12, .3, 16), 0xff5fa8, .03, .32, 0, 0, 0, -.18); for (let i = 0; i < 3; i++) c.ring(.093 - i * .032, .011, [0xffe45a, 0x5ad7ff, 0xffffff][i], .012 + i * .015, .23 + i * .085, 0, Math.PI / 2, .18); c.ball(.042, 0xffe45a, .058, .475, 0); for (const s of [-1, 1]) c.ball(.05, 0xff7aa8, s * .135, -.045, .155, 1, .7, .4); }
-    else { c.add(lathe([[0, .245], [.09, .23], [.17, .16], [.212, .05], [.212, .02]]), pale); for (let i = 0; i < 3; i++) c.add(new T.SphereGeometry(.216, 8, 9, i * 2.094, 1.047, 0, 1.42), color, 0, .012, 0, 0, 0, 0, 1, 1.08, 1); c.box(.24, .018, .14, dark, 0, .045, .235, .18); c.tube(.01, .01, .09, 0x333a44, 0, .29, 0); }
+  const ink = 0x17162a, joint = 0x303149, ivory = 0xfff3d9;
+  const light = new T.MeshBasicMaterial({ vertexColors: true });
+  // Octagonal sections with a hard chamfer. Paint the underside and bevels as distinct ink washes.
+  function plate(c, x, y, z, w, h, d, color, lean = 0) {
+    const g = new T.CylinderGeometry(.5, .5, 1, 8, 1, false, Math.PI / 8).toNonIndexed();
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const k = p.getY(i) > 0 ? 1 : .84;
+      p.setXYZ(i, p.getX(i)*w*k, p.getY(i)*h, p.getZ(i)*d*k);
+    }
+    g.computeVertexNormals();
+    c.add(g, ink, x,y,z, 0,0,lean, 1.065,1.12,1.065);
+    c.add(g, color, x,y+h*.08,z, 0,0,lean);
+    // Keep a painted face proud of the outline on all sides.
+    c.add(g, color, x,y+h*.04,z, 0,0,lean, 1.08,.83,1.08);
+    g.dispose();
   }
 
-  // f: { id, color, costume? }. Returns the 11 groups plus the open and knocked-out eyes.
+  function crest(c, kind, paint, shine) {
+    const spike = (x,y,z,h,r,tilt,sweep) => {
+      const geo = new T.ConeGeometry(r,h,5);
+      c.add(geo,ink,x,y,z,sweep,0,tilt);
+      c.add(geo,paint,x,y+.012,z,sweep,0,tilt,1.05,.76,1.05);
+    };
+    switch (kind) {
+      case 'jackal': case 'hare': case 'ram':
+        for (const s of [-1,1]) {
+          if (kind === 'ram') c.ring(.104,.039,ivory,s*.204,.09,0,0,Math.PI/2);
+          else spike(s*.126,.238,-.04,kind === 'hare' ? .34 : .19,.075,-s*.23,-.24);
+        }
+        break;
+      case 'shark':
+        spike(0,.235,-.036,.29,.086,0,-.63);
+        for(const s of [-1,1]) spike(s*.213,.064,-.066,.168,.051,-s*1.38,-.47);
+        break;
+      case 'punk':
+        for (let i=-2;i<=2;i++) spike(0,.23-i*i*.011,i*.062,.215,.051,0,-.63);
+        break;
+      case 'regent': case 'rook':
+        c.tube(.184,.17,.06,ink,0,.18,0);
+        for(let i=0;i<6;i++) {
+          const x=.145*Math.cos(i*Math.PI/3), z=.145*Math.sin(i*Math.PI/3);
+          if(kind==='rook') c.box(.075,.1,.075,ivory,x,.224,z);
+          else spike(x,.238,z,.145,.067,0,0);
+        }
+        break;
+      case 'pilot':
+        c.tube(.011,.014,.22,ink,.187,.2,0,0,0,-.22).ball(.031,shine,.21,.312,0);
+        break;
+      case 'comet':
+        for (const s of [-1,1]) spike(s*.21,.153,-.145,.38,.076,-s*.55,-1.03);
+        break;
+      case 'racer':
+        c.box(.078,.027,.285,ink,0,.194,0).box(.046,.029,.292,ivory,0,.196,0);
+        c.box(.36,.029,.14,ink,0,.118,.173,.13).box(.34,.021,.15,paint,0,.13,.171,.13);
+        break;
+    }
+  }
+
+  // Identical topology in both poses lets the GPU curl all five digits in
+  // one draw. Local -Y runs down the arm, +Z points into the palm.
+  let fingerMaterial;
+  function fingers(side, paint, shine) {
+    function pose(closed) {
+      const c = new Clay();
+      for(let i=0;i<4;i++) {
+        const x=side*(i-1.5)*.045, size=[.95,1,.94,.8][i];
+        let y=-.126, z=-.038;
+        for(let j=0;j<3;j++) {
+          const length=[.056,.043,.032][j]*size;
+          const bend=closed ? [.43,1.59,2.75][j] : [.02,.19,.42][j];
+          const dy=-length*Math.cos(bend), dz=length*Math.sin(bend);
+          c.box(.044,length+.009,.055,ink,x,y+dy/2,z+dz/2,-bend);
+          c.box(.036,length-.003,.058,j===0?paint:j===1?shine:joint,x,y+dy/2,z+dz/2,-bend);
+          y+=dy; z+=dz;
+        }
+      }
+      // An opposing thumb folds across the fingers when holding a rail.
+      const angle=closed ? 1.12 : -.45;
+      c.box(.066,.091,.064,ink,-side*.092,-.098,.041,-.67,0,-side*.3);
+      c.box(.056,.082,.068,paint,-side*.092,-.098,.041,-.67,0,-side*.3);
+      const tx=side*(-.096+.036*Math.sin(angle)), ty=-.13-.034*Math.cos(angle);
+      c.box(.061,.089,.058,ink,tx,ty,.078,-.12,0,angle*side);
+      c.box(.051,.074,.062,shine,tx,ty,.078,-.12,0,angle*side);
+      return c.mesh(fingerMaterial);
+    }
+    if(!fingerMaterial) {
+      fingerMaterial=skin().clone();
+      fingerMaterial.morphTargets=fingerMaterial.morphNormals=true;
+      fingerMaterial.onBeforeCompile=skin().onBeforeCompile;
+    }
+    const hand=pose(false), fist=pose(true);
+    for(const key of ['position','normal']) hand.geometry.morphAttributes[key]=[fist.geometry.attributes[key]];
+    hand.updateMorphTargets();
+    hand.morphTargetInfluences[0]=.5;
+    return hand;
+  }
+
   B.look = function (f) {
-    const color = new T.Color(f.color), kind = COSTUMES[((f.costume === undefined ? B.PART_NAMES.length : f.costume) | 0) % COSTUMES.length];
-    const dark = shade(color, .5), mid = shade(color, .8), pale = tint(color, .62), glove = kind === 'topper' ? 0xffffff : kind === 'chef' ? 0xfff3d6 : dark, boot = shade(color, .32);
-    const clay = Array.from({ length: 11 }, () => new Clay()), [pel, tor, head] = clay;
-    // trunks and a champion's belt
-    pel.ball(.19, dark, 0, 0, 0, 1.12, .92, 1.02).ring(.196, .026, 0x2a2430, 0, .1, 0, Math.PI / 2).ball(.06, 0xffcf4a, 0, .1, .19, 1.15, .85, .45).ball(.028, 0xfff3c0, 0, .1, .213, 1, 1, .5);
-    // a pear-shaped body with a pale tummy
-    tor.add(lathe([[0, -.31], [.11, -.3], [.2, -.23], [.24, -.12], [.232, 0], [.2, .11], [.15, .19], [.09, .25], [0, .28]]), color).ball(.17, pale, 0, -.07, .105, 1, 1.18, .82);
-    if (kind === 'topper') tor.box(.1, .05, .03, 0xd8374b, 0, .17, .165).box(.03, .05, .04, 0xa82638, 0, .17, .17);
-    if (kind === 'viking') tor.box(.07, .44, .03, 0x7a4e2a, .02, -.03, .215, -.12, 0, .55);
-    if (kind === 'crown') { tor.ring(.17, .045, 0xfff6ea, 0, .16, 0, Math.PI / 2); tor.add(new T.CylinderGeometry(.13, .29, .46, 14, 1, true, 1.9, 2.5), 0xc2304a, 0, -.09, -.05); }
-    if (kind === 'mask') tor.add(new T.CylinderGeometry(.13, .3, .44, 14, 1, true, 1.9, 2.5), 0xffd23f, 0, -.08, -.05);
-    if (kind === 'chef') for (let i = 0; i < 3; i++) for (const s of [-1, 1]) tor.ball(.018, 0xe0453a, s * .06, .05 - i * .085, .235 - Math.abs(i - 1) * .006);
-    if (kind === 'bunny') pel.ball(.075, 0xffffff, 0, .02, -.21);
-    if (kind === 'fins') tor.add(new T.ConeGeometry(.1, .2, 4), dark, 0, .02, -.24, -1.2, .785, 0, .35, 1, 1);
-    // head: big face, small mouth
-    head.ball(.205, color, 0, 0, 0, 1.02, 1.06, 1).ball(.172, pale, 0, -.025, .055, 1, .98, .96);
-    for (const s of [-1, 1]) head.ball(.036, mid, s * .2, -.01, 0, .7, 1, 1);
-    head.add(new T.TorusGeometry(.036, .009, 6, 12, Math.PI), 0x3a2028, 0, -.085, .205, -.25, 0, Math.PI);
-    hat(head, kind, color);
-    for (const [up, lo] of [[3, 4], [5, 6]]) {
-      clay[up].ball(.088, color, 0, .085, 0).pill(.07, .072, color);
-      clay[lo].ball(.07, color, 0, .09, 0).pill(.05, .066, mid).ring(.066, .02, 0xffffff, 0, -.045, 0, Math.PI / 2).ball(.096, glove, 0, -.125, 0, 1, .98, 1.12).ball(.042, glove, up === 3 ? -.055 : .055, -.1, .072);
+    const paint = new T.Color(f.color), shadow = paint.clone().multiplyScalar(.42);
+    const shine = paint.clone().lerp(new T.Color(ivory),.56);
+    const kind = COSTUMES[(f.costume | 0) % COSTUMES.length];
+    const clay = Array.from({length:11},()=>new Clay()), [hip,chest,head] = clay;
+    plate(hip,0,0,0,.41,.26,.35,joint);
+    plate(hip,0,.09,0,.44,.09,.39,ink);
+    hip.box(.116,.074,.04,ivory,0,.09,.19).box(.07,.04,.02,paint,0,.09,.215);
+    plate(chest,0,-.055,0,.425,.39,.38,joint);
+    plate(chest,0,.084,0,.512,.223,.419,paint);
+    plate(chest,0,.204,0,.36,.094,.35,shadow);
+    // Broad scarf tails, layered back chevron and clipped enamel breastplates.
+    for(const s of [-1,1]) {
+      chest.box(.21,.059,.024,ink,s*.087,.046,-.207,0,0,s*.42)
+           .box(.188,.028,.026,ivory,s*.087,.05,-.21,0,0,s*.42)
+           .box(.183,.073,.046,ivory,s*.093,.084,.187,0,s*.25,s*.35)
+           .box(.072,.075,.046,shadow,s*.146,.198,-.172);
+      for(let i=0;i<3;i++) chest.box(.048,.009,.014,ink,s*(.08+i*.024),.126+i*.01,.213,0,0,-.87*s);
+      chest.box(.077,s<0 ? .24 : .17,.034,ink,s*.08,.113,-.244,.42,0,s*.45)
+           .box(.062,s<0 ? .22 : .15,.038,paint,s*.08,.116,-.244,.42,0,s*.45);
     }
-    for (const [up, lo] of [[7, 8], [9, 10]]) {
-      clay[up].ball(.105, dark, 0, .08, 0).pill(.06, .088, dark);
-      clay[lo].ball(.082, color, 0, .09, 0).pill(.05, .074, color).tube(.083, .087, .07, boot, 0, -.06, 0).ball(.09, boot, 0, -.095, .032, .98, .62, 1.5).box(.15, .025, .25, 0xf4efe4, 0, -.138, .035);
+    plate(head,0,0,0,.43,.325,.4,paint);
+    plate(head,0,.127,0,.396,.115,.38,shine);
+    plate(head,0,-.117,.037,.34,.116,.374,ivory);
+    head.box(.327,.124,.086,ink,0,.017,.185);
+    for(const s of [-1,1]) {
+      head.tube(.089,.089,.065,ink,s*.201,0,0,0,0,Math.PI/2)
+          .tube(.066,.066,.07,ivory,s*.205,0,0,0,0,Math.PI/2)
+          .tube(.046,.046,.076,shadow,s*.207,0,0,0,0,Math.PI/2);
+      head.box(.048,.083,.069,paint,s*.153,-.085,.18,0,0,-s*.41);
+      for(let i=0;i<2;i++) head.box(.012,.049,.015,ink,s*(.019+i*.026),-.117,.219,0,0,-s*.18);
     }
-    const parts = clay.map(c => { const g = new T.Group(); g.add(c.mesh()); return g; });
-    const eyes = new T.Group(), out = new T.Group(), open = new Clay(), shut = new Clay();
-    for (const s of [-1, 1]) {
-      open.ball(.05, 0xffffff, s * .072, 0, .012, 1, 1.28, .55).ball(.025, 0x15151c, s * .064, -.005, .036, 1, 1.25, .5).ball(.009, 0xffffff, s * .064 + .008, .012, .048);
-      for (const r of [-1, 1]) shut.box(.09, .02, .02, 0x2a1a22, s * .075, .035, .19, 0, s * .3, r * .785);
+    // The chase camera sees the back most often. Give each helmet a different
+    // racing numeral with a dark enamel surround and vent strokes at the sides.
+    const digits = [63,6,91,79,102,109,125,7,127,111];
+    const mask = digits[COSTUMES.indexOf(kind)];
+    head.box(.116,.144,.031,ink,0,.004,-.19);
+    [[0,1],[-1,.5],[-1,-.5],[0,-1],[1,-.5],[1,.5],[0,0]].forEach(([x,y],i)=>{
+      if(mask & (1<<i)) head.box(x ? .014 : .062,x ? .048 : .014,.014,ivory,x*.032,y*.053,-.209);
+    });
+    for(const side of [-1,1]) for(let j=0;j<3;j++)
+      head.box(.055,.012,.024,ink,side*.108,.04-.033*j,-.164,0,side*-.78,side*.18);
+    crest(head,kind,paint,shine);
+    for(const s of [-1,1]) {
+      const arm = s<0?3:5, leg=arm+4, glove=clay[arm+1], boot=clay[leg+1];
+      clay[arm].pill(.073,.074,ink);
+      plate(clay[arm],0,.079,0,.225,.161,.22,paint,-s*.14);
+      plate(clay[arm],0,.138,0,.181,.068,.18,ivory);
+      glove.pill(.078,.071,joint);
+      plate(glove,0,.017,0,.193,.137,.19,ivory);
+      plate(glove,0,-.094,0,.207,.097,.149,paint);
+      glove.box(.117,.059,.026,ink,0,-.094,-.068).box(.084,.024,.029,shine,0,-.094,-.071);
+      for(let j=0;j<4;j++) glove.box(.031,.042,.021,ivory,(j-1.5)*.044,-.129,-.062);
+      clay[leg].pill(.061,.09,ink);
+      plate(clay[leg],0,.043,0,.196,.181,.2,shadow);
+      plate(boot,0,.027,0,.19,.215,.191,paint);
+      boot.box(.133,.033,.032,ivory,0,.016,-.085);
+      plate(boot,0,-.091,.036,.201,.104,.296,joint);
+      boot.box(.17,.034,.252,ink,0,-.139,.034).box(.143,.028,.068,ivory,0,-.099,.142)
+          .box(.113,.081,.036,ivory,0,.079,.094,.12);
     }
-    eyes.position.set(0, .035, .172);
-    const plain = new T.MeshBasicMaterial({ vertexColors: true });
-    for (const [g, c] of [[eyes, open], [out, shut]]) { const m = c.mesh(plain); m.castShadow = false; g.add(m); g.userData.graybox = true; parts[2].add(g); }
-    if (kind === 'propeller') { const s = new Clay().box(.34, .012, .045, 0xff5a4a, 0, 0, 0, .15).box(.045, .014, .34, 0x4fb4ff, 0, .004, 0, 0, 0, .15).mesh(); s.position.y = .335; s.userData.spin = 1; parts[2].add(s); eyes.userData.spin = s; }
-    out.visible = false;
-    return { parts, eyes, out };
+    const parts=clay.map(c=>{const g=new T.Group();g.add(c.mesh());return g;});
+    const eyes=new T.Group(),out=new T.Group(),open=new Clay(),shut=new Clay();
+    for(const s of [-1,1]) {
+      open.box(.109,.035,.014,shine,s*.077,0,0,0,0,s*.25)
+          .box(.061,.018,.016,0xffffff,s*.061,-.003,.002,0,0,s*.25);
+      for(const r of [-1,1]) shut.box(.082,.019,.015,0xff5952,s*.076,0,0,0,0,r*.785);
+    }
+    for(const [g,c] of [[eyes,open],[out,shut]]) {
+      g.position.set(0,.015,.234);
+      const m=c.mesh(light); m.castShadow=false; g.add(m); g.userData.graybox=true; parts[2].add(g);
+    }
+    out.visible=false;
+    const hands=[fingers(-1,paint,shine),fingers(1,paint,shine)];
+    hands.forEach((hand,i)=>parts[4+i*2].add(hand));
+    return {parts,eyes,out,hands};
   };
   B.Clay = Clay;
 })(typeof window !== 'undefined' ? window : globalThis);

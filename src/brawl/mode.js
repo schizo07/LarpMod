@@ -1,4 +1,4 @@
-// Wobble Brawl: the rules, and the physics world the host runs for everyone.
+// Wobble Royale: the rules, and the physics world the host runs for everyone.
 //
 // The host steps the world 60 times a second. Players send only what they press (`bi` in their presence);
 // the host publishes `wb`, a snapshot of every fighter and loose body, with the rest of the game state.
@@ -32,10 +32,16 @@
   // ---------- player input ----------
   // A press counter (0 to 7) per button travels along, so a quick tap between two updates still lands.
   const packInput = (i, counts) => B.packInput(i).concat(BUTTONS.reduce((n, k, b) => n | (counts[b] & 7) << b * 3, 0));
-  const blankFeed = () => ({ cur: B.blankInput(), seen: null, pend: [0, 0, 0, 0, 0], was: [0, 0, 0, 0, 0] });
+  // The aim glides to each new value over the steps since the last one (at most 4), so a swing sent 20 to 30 times
+  // a second still turns smoothly at 60.
+  const blankFeed = () => ({ cur: B.blankInput(), seen: null, pend: [0, 0, 0, 0, 0], was: [0, 0, 0, 0, 0], yaw: null, pitch: 0, age: 1, left: 0 });
+  const arc = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   function feed(q, a) {
     if (!Array.isArray(a) || a.length < 5 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
+    const yaw = q.cur.yaw, pitch = q.cur.pitch;
     q.cur = B.unpackInput(a);
+    if (q.yaw === null) { q.yaw = q.cur.yaw; q.pitch = q.cur.pitch; q.age = 0; }
+    else if (yaw !== q.cur.yaw || pitch !== q.cur.pitch) { q.left = Math.max(1, Math.min(4, q.age)); q.age = 0; }
     const L = Math.hypot(q.cur.mx, q.cur.mz); if (L > 1) { q.cur.mx /= L; q.cur.mz /= L; }
     const n = a[5] | 0;
     if (q.seen !== null) for (let b = 0; b < 5; b++) q.pend[b] = Math.min(2, q.pend[b] + (((n >> b * 3) - (q.seen >> b * 3)) & 7));
@@ -44,6 +50,11 @@
   // what the next physics step sees: a pending press is let go first if the button still looks held
   function read(q) {
     const i = Object.assign({}, q.cur);
+    q.age++;
+    if (q.yaw !== null) {
+      if (q.left > 0) { q.yaw += arc(q.yaw, i.yaw) / q.left; q.pitch += (i.pitch - q.pitch) / q.left; q.left--; }
+      i.yaw = q.yaw; i.pitch = q.pitch;
+    }
     for (let b = 0; b < 5; b++) {
       const k = BUTTONS[b];
       if (q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } }
@@ -51,6 +62,9 @@
     }
     return i;
   }
+
+  // Somebody whose page went quiet lets go of everything instead of running on with the last keys they held.
+  function rest(q) { const c = q.cur; q.cur = Object.assign(B.blankInput(), { yaw: c.yaw, pitch: c.pitch }); q.pend.fill(0); }
 
   // ---------- the host's world ----------
   function dispose(hs) { const W = hs._ && hs._.brawl; if (W) { W.sim.free(); hs._.brawl = null; } }
@@ -84,7 +98,8 @@
   }
   const world = hs => { const W = hs._ && hs._.brawl; return W && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
 
-  // Hands find the person in front of you, so a punch or a grab doesn't need pixel aim from behind your back.
+  // Resting hands lean toward the person in front of you, so a grab doesn't need pixel aim from behind your back,
+  // and a swing is lifted or lowered toward them. It moves only the arms, never the aim: a hit still needs a swing.
   function assist(W, f, i) {
     const s = f.s, a = s.arms;
     if (!(i.gl || i.gr) || s.ko > 0 || a.l.mode === 'held' || a.r.mode === 'held') return i;
@@ -101,7 +116,7 @@
     const y = best.g.s.ko > 0 ? best.g.xf[8] : best.g.xf[8] + (best.g.xf[15] - best.g.xf[8]) * .7;
     const pitch = Math.max(-1.25, Math.min(.9, Math.atan2(y - f.xf[8] - .1, Math.max(.25, best.d))));
     const turn = Math.atan2(Math.sin(best.yaw - i.yaw), Math.cos(best.yaw - i.yaw));
-    i.yaw += turn * .8; i.pitch += (pitch - i.pitch) * .8;
+    i.ay = turn * .7; i.ap = (pitch - i.pitch) * (best.g.s.ko > 0 ? .9 : .5);
     return i;
   }
 
@@ -112,6 +127,10 @@
     for (const [id, f] of W.who) {
       const p = hs.pl[id];
       if (!p || p.al !== 1) { if (f.s.alive) { f.s.lastBy = null; sim.eliminate(f, 'left'); } continue; }
+      if (live && sim.doomed(f)) {
+        f.s.screamed = true;
+        ev(hs, ['wf',id,r2(f.xf[0]),r2(f.xf[1]),r2(f.xf[2])]);
+      }
       const q = W.feeds.get(id), bot = W.bots.get(id);
       let i;
       if (bot) {
@@ -130,7 +149,10 @@
     for (const e of sim.events) {
       if (e.t === 'snd') {
         if (QUIET.has(e.id)) continue;
-        W.sounds.push([++W.sn, SOUNDS.indexOf(e.id), r2(e.x), r2(e.y), r2(e.z), r2(e.v), W.t]);
+        const cue = [++W.sn, SOUNDS.indexOf(e.id), r2(e.x), r2(e.y), r2(e.z), r2(e.v)];
+        // Only contacts carry a direction. Preserve the first six sound fields.
+        if (e.dir) cue.push(r2(e.dir.x), r2(e.dir.y), r2(e.dir.z));
+        W.sounds.push({ cue, time: W.t });
       } else if (e.t === 'ko') {
         const s = W.who.get(e.who).s, by = s.lastBy && W.sim.t - s.lastByT < 4 ? s.lastBy : '';
         if (by && by !== e.who && hs.pl[by]) hs.pl[by].kos = (hs.pl[by].kos || 0) + 1;
@@ -139,20 +161,24 @@
         const by = e.by && e.by !== e.who && hs.pl[e.by] ? e.by : '';
         hs.pl[e.who].al = 0;
         if (by) hs.pl[by].outs = (hs.pl[by].outs || 0) + 1;
+        if (e.how === 'fall' && !W.who.get(e.who).s.screamed)
+          ev(hs, ['wf',e.who,r2(e.x),-2.25,r2(e.z)]);
         ev(hs, ['k', e.who, by, r2(e.x), r2(e.y), r2(e.z), e.how, r2(W.t)]);
       }
     }
     sim.events.length = 0;
-    while (W.sounds.length && (W.t - W.sounds[0][6] > .5 || W.sounds.length > 14)) W.sounds.shift();
+    while (W.sounds.length && (W.t - W.sounds[0].time > .5 || W.sounds.length > 14)) W.sounds.shift();
     for (const id in hs.bots) {
       const f = W.who.get(id), b = hs.bots[id];
       if (f && f.s.alive) { b.x = f.xf[0]; b.y = f.xf[1] - .6; b.z = f.xf[2]; b.yaw = f.s.yaw - Math.PI; b.vy = 0; }
     }
   }
-  function advance(hs, dt) {
+  // most: seconds of physics to catch up on at once. A device that can't keep up slows the fight down a little
+  // instead of falling further behind with every frame.
+  function advance(hs, dt, most) {
     const W = world(hs);
     if (!W) return null;
-    W.acc = Math.min(.3, W.acc + dt);
+    W.acc = Math.min(most || .3, W.acc + dt);
     while (W.acc >= B.DT) { W.acc -= B.DT; step(hs, W); }
     return W;
   }
@@ -162,7 +188,7 @@
     if (!hs || hs.mode !== 'brawl' || !['pre', 'play', 'end'].includes(hs.ph)) return null;
     // real time since the world last moved: a slow screen must not slow the fight down
     const now = performance.now(), old = hs._ && hs._.brawl;
-    const W = advance(hs, old && old.at ? Math.min(.25, (now - old.at) / 1000) : dt);
+    const W = advance(hs, old && old.at ? Math.min(.25, (now - old.at) / 1000) : dt, .1);
     if (W) W.frameAt = W.at = now;
     return W;
   }
@@ -186,7 +212,11 @@
     act() { },
     tick(hs, ros) {
       const W = world(hs);
-      if (W) for (const [id, r] of ros) { const q = W.feeds.get(id); if (q && r.bi && !r.me) feed(q, r.bi); }
+      if (W) for (const [id, q] of W.feeds) {
+        const r = ros.get(id);
+        if (hs.bots[id] || (r && r.me)) continue;   // the host's own keys come in through own()
+        if (r && r.bi) feed(q, r.bi); else rest(q);
+      }
     },
     check(hs, ros, dt) {
       const W = hs._.brawl;
@@ -215,12 +245,12 @@
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
       const poses = {};
       for (const [id, f] of W.who) if (f.s.alive) poses[id] = B.packPose(f.xf, W.sim.flagsOf(f), f.s.stam);
-      out.wb = [Math.round(W.A * 1000) / 1000, Math.round(W.t * 1000) / 1000, poses, B.packBodies(W.bodies), W.sounds.map(s => s.slice(0, 6))];
+      out.wb = [Math.round(W.A * 1000) / 1000, Math.round(W.t * 1000) / 1000, poses, B.packBodies(W.bodies), W.sounds.map(s => s.cue)];
     },
   };
-  H.addMode('brawl', { name: 'Wobble Brawl', map: 'gondola', min: 2 }, { rounds: 3, time: 90 }, RULES);
+  H.addMode('brawl', { name: 'Wobble Royale', map: 'gondola', min: 2 }, { rounds: 3, time: 90 }, RULES);
 
-  LM.brawl = { prepare, pump, feed, blankFeed, packInput, champion, SOUNDS, OVERTIME, BUTTONS,
+  LM.brawl = { prepare, pump, feed, read, blankFeed, packInput, champion, SOUNDS, OVERTIME, BUTTONS,
     // the host's own keys go straight in, without waiting for a network turn
     own(hs, id, a) { const W = hs && hs._ && hs._.brawl, q = W && W.feeds.get(id); if (q) feed(q, a); },
     // and so do other players' the moment their update arrives

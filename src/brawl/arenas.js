@@ -1,4 +1,4 @@
-// Wobble Brawl arenas. Each one has two halves: a normal LarpMod map (the scenery that never moves, drawn by
+// Wobble Royale arenas. Each one has two halves: a normal LarpMod map (the scenery that never moves, drawn by
 // the shared engine) and the moving, collapsing parts, which live in the physics world on the host.
 //
 // Everything that collapses follows a plan worked out from three published numbers: seconds since Go (A), the
@@ -91,6 +91,7 @@
             sim.snd('brawl_cable_snap', p, 1); sim.emit({ t: 'snap', x: p.x, y: p.y, z: p.z });
             b.applyImpulseAtPoint({ x: 0, y: -260, z: 0 }, p, true);
           }
+          for (const g of [0,1]) pods[g].sinking = !ropes.slice(g*4,g*4+4).some(Boolean);
           for (const p of pods) if (p.body.isEnabled() && p.body.translation().y < -45) p.body.setEnabled(false);   // long gone
         },
         // two cables down, or about to be: time to be on the other one
@@ -285,6 +286,7 @@
             if (!d) return;
             if (d > 14) { sim.removeBox(b); tiles[i] = null; return; }
             const [x, z] = tileAt(i);
+            b.sinking = true;
             b.body.setNextKinematicTranslation({ x, y: -RING.th - d, z });
           });
           while (k < plan.crates.length && plan.crates[k].at <= W.A) { const c = plan.crates[k++]; crates.add(c.x, 7.2, c.z, undefined, B.math.qaxis(.6, 0, .8, .5 + c.x)); }
@@ -332,6 +334,75 @@
       };
     },
   };
+  // Two mechanical stages. Positions are evaluated from the round clock, including
+  // when a spectator joins or a new host rebuilds the world partway through a drop.
+  function machine(cold) {
+    // x, z, width, depth. Last deck is the sudden-death platform.
+    const decks = cold
+      ? [[-3.6,0,3.6,3.6],[3.6,0,3.6,3.6],[0,-3.6,3.6,3.6],[0,3.6,3.6,3.6],[0,0,3.6,3.6]]
+      : [[0,-3.2,10,1.6],[0,3.2,10,1.6],[0,-1.6,10,1.6],[0,1.6,10,1.6],[-3.3,0,3.4,1.6],[3.3,0,3.4,1.6],[0,0,3.2,1.6]];
+    const plan = memo((T,seed) => {
+      const r = mix(seed), order = cold ? shuffled([0,1,2,3],r)
+        : [0,2,4].flatMap(i => shuffled([i,i+1],r));
+      const at = [];
+      order.forEach((i,k) => { at[i] = T*(.17 + k*.71/(order.length-1) + r()*.023); });
+      at.push(T+1);
+      return at;
+    });
+    function position(i,A,at) {
+      const [x,z] = decks[i], age = A-at;
+      // Telescope arms disengage and carry their occupants out before free fall.
+      const slide = cold && i<4;
+      const k = slide ? 1 + .68*(1-Math.cos(Math.PI*clamp(age/2,0,1)))/2 : 1;
+      const t = Math.max(0,age-(slide?2:0));
+      return {x:x*k, y:-.2-(cold?5*t*t:2*t+1.5*t*t), z:z*k};
+    }
+    return {
+      title: cold ? 'Aurora Array' : 'Cinderworks', asset: cold ? 'arena_observatory' : 'arena_kiln',
+      hint: cold ? 'Jump to the hub before the red decks drift away.' : 'The casting lanes sink into slag. Fight your way to the middle.',
+      killY: cold ? -11 : -4, cold, decks, plan, position,
+      next(A,T,seed) {
+        const times=plan(T,seed), at=Math.min(...times.filter(t=>t>A));
+        return Number.isFinite(at) ? {at,i:times.indexOf(at),text:cold?'Deck':'Lane',verb:cold?'drifts off':'sinks'} : null;
+      },
+      build(sim,W) {
+        const times=plan(W.T,W.seed);
+        const bodies=decks.map(([, ,w,d],i)=>{
+          const p=position(i,W.A,times[i]);
+          return p.y < this.killY-1 ? null : sim.addBox(p.x,p.y,p.z,w/2,.2,d/2,{kinematic:true,name:'deck'+i,kind:'deck'});
+        });
+        const bottom=this.killY-1;
+        return {
+          update() {
+            bodies.forEach((b,i)=>{
+              if(!b || W.A<times[i]) return;
+              const p=position(i,W.A,times[i]);
+              b.sinking = p.y < -.2;
+              if(p.y<bottom) { sim.removeBox(b); bodies[i]=null; }
+              else b.body.setNextKinematicTranslation(p);
+            });
+          },
+          risky(x,z) {
+            return !decks.some(([cx,cz,w,d],i)=>W.A<times[i]-2 && Math.abs(x-cx)<=w/2 && Math.abs(z-cz)<=d/2);
+          },
+          pack:()=>[],
+        };
+      },
+      map() {
+        const steel=cold?0x294164:0x422e39;
+        const spawns = cold ? [0,-1,1].flatMap(j=>decks.slice(0,4).map(([x,z])=>[x+(z?j:0),z+(x?j:0)]))
+          : [-2.3,2.3,-.8,.8,-3.8,3.8].flatMap(x=>[[x,-1.6],[-x,1.6]]);
+        return {title:this.title,boxes:[],props:[],bounds:[-10,10,-10,10],spawns,
+          pit:cold?[-42,0x182945,0]:[-4,0xff681e,1],
+          theme:{phong:1,bg:steel,sky:cold?[0x071437,0x24888c,0x99dfed]:[0x261427,0xbe513f,0xffb653],
+            stars:cold?1:0,fog:cold?[0x448596,14,65]:[0x9a4538,14,54],
+            hemi:cold?[0xe0faff,0x726eac,.85]:[0xffead5,0xff8150,.84],
+            sun:cold?[0xcdf4ff,.83,[8,18,5]]:[0xffdd95,.88,[-7,14,9]],floor:'metal',trim:'metal'}};
+      },
+    };
+  }
+  B.ARENAS.kiln = machine(false);
+  B.ARENAS.observatory = machine(true);
   B.WARN = WARN;
   B.seeded = mix;
 

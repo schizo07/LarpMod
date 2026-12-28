@@ -8,21 +8,24 @@
 
   const MODES = {
     ph: { name: 'Prop Hunt', map: 'house', min: 2 },
-    bomb: { name: 'Bomb Tag', map: 'roof', min: 2 },
+    bomb: { name: 'Bomb Brawl', map: 'bbyard', min: 2 }, // src/bomb/mode.js
     slash: { name: 'Slasher', map: 'camp', min: 2 },
     mur: { name: 'Murder', map: 'manor', min: 3 },
     dr: { name: 'Deathrun', map: 'lava', min: 2 },
     dodge: { name:'Dodgeball', map:'bakery', min:2 },
-    trash: { name: 'Trash Compactor', map: 'scrapyard', min: 2 },
     gw: { name: 'Guess Who', map: 'gwbeach', min: 2 },
   };
   for (const k in MODES) if (LM.MAP_MODES && LM.MAP_MODES[k]) MODES[k].map = LM.MAP_MODES[k][0];
   const mapsFor = (mode) => (LM.MAP_MODES && LM.MAP_MODES[mode]) || [MODES[mode].map];
-  H.mapsFor = mapsFor;
+  // a mode can narrow its pool to what its settings allow
+  const poolFor = hs => { const m = M[hs.mode], list = m && m.maps && hs.cfg && hs.cfg[hs.mode] ? m.maps(hs) : null; return list && list.length ? list : mapsFor(hs.mode); };
+  H.mapsFor = (mode, hs) => hs ? poolFor(hs) : mapsFor(mode);
+  // fewest players a mode can start with, given its settings
+  H.least = hs => { const m = M[hs.mode]; return m && m.least && hs.cfg && hs.cfg[hs.mode] ? m.least(hs) : MODES[hs.mode].min; };
   H.MODES = MODES;
   H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' || mode==='brawl' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
-  const CFG = { trash: { rounds: 4, time: 60 }, dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, bomb: { rounds: 8, fuse: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
+  const CFG = { dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
   const clone = o => JSON.parse(JSON.stringify(o));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -30,15 +33,11 @@
   const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;
 
   H.newState = function (mode) {
-    return { v: 1, mode: mode || 'ph', ph: 'lobby', rd: 0, rem: 0, pl: {}, bots: {}, ev: [], evn: 0, win: '', cfg: clone(CFG), order: [], bh: '', bt: 0, fz: [], gate: 0, need: 0, map: MODES[mode || 'ph'].map, mp: '?', rotation: [], bs: 0, bp: 0, gd: [], lt: [], np: [], ta: {}, tu: [], bd: [], kf: 0, fn: 0, nf: 0, dn: 0, _: null };
+    return { v: 1, mode: mode || 'ph', ph: 'lobby', rd: 0, rem: 0, pl: {}, bots: {}, ev: [], evn: 0, win: '', cfg: clone(CFG), order: [], fz: [], gate: 0, need: 0, map: MODES[mode || 'ph'].map, mp: '?', rotation: [], gd: [], lt: [], np: [], ta: {}, tu: [], bd: [], kf: 0, fn: 0, _: null };
   };
   // the private part of the state, which is not published (rebuilt when a new host takes over)
   function fix(hs) {
     if (!hs._) hs._ = { ai: {}, seen: {}, tt: {}, gap: 1, kc: 0, bc: 0 };
-    if (hs.bs === 1 && Array.isArray(hs.bv)) {
-      hs._.bv = hs.bv.slice(0,3); hs._.roll = hs.bv[3]; hs._.bft = hs.bv[4];
-      delete hs.bv;
-    }
     if (!hs.cfg) hs.cfg = clone(CFG);
     for (const k in CFG) if (!hs.cfg[k]) hs.cfg[k] = clone(CFG[k]);
     if (!hs.pl) hs.pl = {};
@@ -71,23 +70,19 @@
     const out = {};
     for (const k in hs) if (k !== '_' && k !== 'bots') out[k] = hs[k];
     out.rem = Math.round(hs.rem * 10) / 10;
-    out.bt = Math.round(hs.bt * 10) / 10;
     const r2 = v => Math.round(v * 100) / 100;
     out.bots = {};
     for (const id in hs.bots) { const b = hs.bots[id]; out.bots[id] = [b.nm, b.cl, r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), b.m || '', r2(b.r || 0), b.po | 0, b.fb === undefined ? 100 : Math.round(b.fb)]; }
     const r1 = v => Math.round(v * 10) / 10;
     out.np = hs.mode === 'gw' && hs._ && hs._.npc ? hs._.npc.map(n => [n.i, r1(n.x), r1(n.y), r1(n.z), r1(n.yaw), n.sk, n.mv ? 1 : 0, n.po | 0]) : [];
-    out.bp = hs.bs && Array.isArray(hs.bp) ? hs.bp.map(r2) : 0;
-    if (hs.bs === 1 && hs._?.bv) out.bv = [...hs._.bv.map(r2), hs._.roll || 0, Math.round(hs._.bft * 1000) / 1000];
     if (hs.mode==='dodge' && hs.pies) out.pies=hs.pies.map(([id,...v])=>[id,...v.map(r2)]);
     if (M[hs.mode].pub) M[hs.mode].pub(hs, out);
     if (hs.mode === 'gw') out.odds = GW.odds(hs);
     else { delete out.np; delete out.gw; }
-    if (hs.mode === 'trash' && hs.ph !== 'lobby') out.junk = (hs.junk || []).map(a => a.map(r2));
-    else { delete out.junk; delete out.cool; delete out.serial; delete out.stock; }
+    if (hs.mode !== 'trash') for (const k of ['js', 'jb', 'jw', 'jt', 'jv', 'jo']) delete out[k]; // Chaos Jenga
     if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
     if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
-    if (hs.mode !== 'bomb') { delete out.bs; delete out.bp; delete out.nf; delete out.dn; }
+    if (hs.mode !== 'bomb') { delete out.bb; delete out.bk; }
     if (hs.mode !== 'ph') delete out.ps;
     if (hs.mode !== 'slash') { delete out.fz; delete out.gate; delete out.need; delete out.pal; delete out.exits; }
     else {
@@ -117,7 +112,6 @@
     hs.order = hs.order.filter(x => x !== id);
   };
 
-  const BLAST = 4.5; // bomb blast radius in metres
   function where(hs, ros, id) {
     const b = hs.bots[id];
     if (b) return [b.x, b.y, b.z, b.yaw];
@@ -139,7 +133,7 @@
   }
   H.start = function (hs, ros) {
     fix(hs);
-    const maps = mapsFor(hs.mode);
+    const maps = poolFor(hs);
     delete hs.results;
     hs.rotation = mapQueue(maps,participants(hs,ros).length);
     if (maps.includes(hs.mp)) {
@@ -147,7 +141,7 @@
       hs.rotation.unshift(hs.mp);
     }
     hs.order = shuffle(participants(hs, ros));
-    hs.rd = 0; hs.dn = 0;
+    hs.rd = 0;
     const was = hs.pl || {};
     hs.pl = {};
     for (const id of hs.order) { hs.pl[id] = { sc: 0 }; if (was[id] && was[id].cl !== undefined) hs.pl[id].cl = was[id].cl; }
@@ -155,10 +149,10 @@
   };
   H.toLobby = function (hs) {
     delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
-    delete hs.pies; delete hs.gw; delete hs.ws; delete hs.wb;
+    delete hs.pies; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk;
     hs.rotation = []; hs.rem = 0;
-    hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.bh = ''; hs.fz = []; hs.gate = 0;
-    hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0; hs.dn = 0;
+    hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.fz = []; hs.gate = 0;
+    hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;
     if (hs._) { hs._.npc = []; hs._.ta = {}; hs._.known = {}; hs._.kn = null; }
     for (const id in hs.pl) { hs.pl[id].t = ''; hs.pl[id].al = 0; }
   };
@@ -166,22 +160,22 @@
   // Hosts select an opener. Every mode rotates through its own map pool.
   H.setMap = function (hs, name) {
     if (name === '?') { hs.mp = '?'; return; }
-    if (mapsFor(hs.mode).includes(name)) hs.mp = hs.map = name;
+    if (poolFor(hs).includes(name)) hs.mp = hs.map = name;
   };
 
   function startRound(hs, ros) {
     const ids = participants(hs, ros);
     for (const id of ids) if (!hs.order.includes(id)) hs.order.push(id);
     hs.order = hs.order.filter(id => ids.includes(id));
-    hs.rd++; hs.win = ''; hs.bh = ''; hs.bt = 0; hs.fz = []; hs.gate = 0;
-    hs.bs = 0; hs.bp = 0; hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;
+    hs.rd++; hs.win = ''; hs.fz = []; hs.gate = 0;
+    hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;
     hs._.kn = null;
     for (const k of ['tc', 'sw', 'swr', 'sd', 'tl', 'ab', 'spt', 'spc', 'sy']) hs._[k] = {};
     for (const id in hs.bots) { hs.bots[id].po = 0; hs.bots[id].fb = 100; }
     hs._.known = {}; hs._.gap = 1; hs._.kc = 0; hs._.bc = 0; hs._.ai = {}; hs._.tt = {}; hs._.npc = []; hs._.ta = {}; hs._.known = {}; hs._.gcd = {}; hs._.lootT = 4;
     // Publish the remaining order with the match so a new host keeps it.
     // Refill before results, keeping the last map out of the next opening slot.
-    const list = mapsFor(hs.mode);
+    const list = poolFor(hs);
     function refill() {
       const queue = mapQueue(list,ids.length);
       if (queue.length > 1 && queue[0] === hs.map) {
@@ -404,361 +398,43 @@
     ev(hs, ['k', tgt, by, w[0], w[1], w[2]]);
   }
 
-  // ---------- Bomb Tag ----------
-  function fuseRange(hs) {
-    const seconds=[15,20,30][hs.cfg.bomb.fuse] || 20;
-    return [seconds,seconds];
-  }
-  const BOMB = {
-    pre: () => 4,
-    play: () => 0,
-    rounds: hs => hs.cfg.bomb.rounds,
-    assign(hs, ids) {
-      for (const id of ids) hs.pl[id].t = 'b';
-      spawnAll(hs, ids, E.world().spawns, false);
-      hs._.gap = .5; hs.nf = fuseRange(hs);
-    },
-    act(hs, pid, a, ros) {
-      if (hs.ph !== 'play' || pid !== hs.bh) return;
-      if (a[1] === 'th') return throwBomb(hs, ros, pid, +a[2], +a[3], a[4]);
-      if (a[1] === 'z') { if (hs.bs) { hs.bs = 0; hs.bp = 0; hs._.bc = .4; ev(hs, ['bz', pid]); } return; }
-      if (a[1] !== 't' || hs._.bc > 0 || hs.bs) return;
-      const tgt = a[2], q = hs.pl[tgt];
-      if (!q || q.al !== 1 || tgt === pid || (tgt === hs._.lf && hs._.lft > 0)) return;
-      const wa = where(hs, ros, pid), wb = where(hs, ros, tgt);
-      if (!wa || !wb || d2(wa, wb) > 3.2 * 3.2 || Math.abs(wa[1]-wb[1])>2 || !sight(wa,wb)) return;
-      pass(hs, pid, tgt, ros);
-    },
-    tick() { },
-    check(hs, ros, dt) {
-      const alive = Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
-      if (!hs.bh) {
-        if (alive.length <= 1) { if (alive[0]) hs.pl[alive[0]].sc++; end(hs, alive[0] ? 'b:' + alive[0] : 'b:'); return; }
-        hs._.gap -= dt;
-        if (hs._.gap <= 0) {
-          hs.bh = alive[Math.floor(Math.random() * alive.length)];
-          hs._.lf=''; hs._.lft=0;
-          const f = hs.nf = fuseRange(hs);
-          hs.bt = rand(f[0], f[1]); hs._.bc = 1;
-          ev(hs, ['b', hs.bh]);
-        }
-        return;
-      }
-      hs._.bc -= dt; hs._.lft = (hs._.lft || 0) - dt;
-      hs.bt -= dt;
-      const holder = hs.pl[hs.bh];
-      if (!holder || holder.al !== 1) { hs.bh = ''; hs.bs = 0; hs.bp = 0; hs._.gap = 1; return; }
-      if (hs.bs) flyBomb(hs, ros, dt);
-      if (hs.bt <= 0) {
-        hs.bs = 0; hs.bp = 0;
-        holder.al = 0;
-        const w = where(hs, ros, hs.bh) || [0, 0, 0];
-        // the blast takes out everyone close by who isn't behind a wall
-        const caught = [], positions=[];
-        for (const id in hs.pl) {
-          const q = hs.pl[id];
-          if (id === hs.bh || q.al !== 1) continue;
-          const o = where(hs, ros, id);
-          if (!o) continue;
-          const dist = Math.hypot(o[0] - w[0], o[2] - w[2]), dy = (o[1] || 0) - (w[1] || 0);
-          if (dist > BLAST || Math.abs(dy) > 2.6) continue;
-          if (!E.los([w[0], (w[1] || 0) + 1.1, w[2]], [o[0], (o[1] || 0) + 1.1, o[2]])) continue;
-          q.al = 0; caught.push(id); positions.push(o.slice(0,3).map(r2));
-        }
-        ev(hs, ['x', hs.bh, Math.round(w[0] * 100) / 100, Math.round((w[1] || 0) * 100) / 100, Math.round(w[2] * 100) / 100, caught, positions]);
-        hs.bh = ''; hs.bt = 0; hs._.gap = 2.5;
-        hs.dn = (hs.dn | 0) + 1; hs.nf = fuseRange(hs);
-        const left = Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
-        if (left.length <= 1) { if (left[0]) hs.pl[left[0]].sc++; end(hs, left[0] ? 'b:' + left[0] : 'b:'); }
-      }
-    },
-    bots(hs, ros, dt) {
-      for (const id in hs.bots) {
-        const b = hs.bots[id], p = hs.pl[id];
-        if (!p || p.al !== 1 || hs.ph === 'pre') continue;
-        const ai = hs._.ai[id] = hs._.ai[id] || {};
-        // shoved by a tag: fly off with no control for a moment
-        if (ai.kb && ai.kb[2] > 0) { ai.kb[2] -= dt; b.vy = b.vy || 0; E.move(b, ai.kb[0], ai.kb[1], dt, .35, 1.8); continue; }
-        if (hs.ph === 'play' && hs.bh === id) {
-          let best = null, bd = 1e9;
-          for (const tid in hs.pl) {
-            if (tid === id || hs.pl[tid].al !== 1 || (tid === hs._.lf && hs._.lft > 0)) continue;
-            const w = where(hs, ros, tid);
-            if (!w) continue;
-            const dd = d2(w, [b.x, 0, b.z]);
-            if (dd < bd) { bd = dd; best = [tid, w]; }
-          }
-          if (hs.bs === 2 && Array.isArray(hs.bp)) {
-            // go and get the bomb back, or call it back when it is far away
-            ai.fetch = (ai.fetch || 0) + dt;
-            if (ai.fetch > 1 && d2(hs.bp, [b.x, 0, b.z]) > 9) { hs.bs = 0; hs.bp = 0; hs._.bc = .4; ai.fetch = 0; ev(hs, ['bz', id]); }
-            else steer(b, ai, hs.bp[0], hs.bp[2], 6.7, dt, false, hs.bp[1] - .2);
-          } else if (hs.bs === 1) { ai.fetch = 0; }
-          else if (best) {
-            ai.fetch = 0;
-            steer(b, ai, best[1][0], best[1][2], 6.7, dt, false, best[1][1]);
-            ai.thr = (ai.thr === undefined ? rand(1, 3) : ai.thr) - dt;
-            if (bd < 1.5 * 1.5 && hs._.bc <= 0 && sight([b.x,b.y,b.z],best[1])) pass(hs, id, best[0], ros);
-            else if (ai.thr <= 0 && bd > 3.5 * 3.5 && bd < 11 * 11 && hs._.bc <= 0 && E.los([b.x, b.y + 1.5, b.z], [best[1][0], best[1][1] + 1.2, best[1][2]])) {
-              ai.thr = rand(2.5, 6);
-              if (Math.random() < .55) {
-                const dx = best[1][0] - b.x, dz = best[1][2] - b.z, dd = Math.hypot(dx, dz);
-                const yaw = Math.atan2(-dx, -dz) + rand(-.12, .12);
-                b.yaw = yaw;
-                throwBomb(hs, ros, id, yaw, Math.min(1, Math.max(.2, (dd - 2.5) / 10)), Math.atan2(best[1][1] - b.y, dd));
-              }
-            }
-          }
-        } else if (hs.ph === 'play' && hs.bh) {
-          const w = where(hs, ros, hs.bh);
-          if (w && d2(w, [b.x, 0, b.z]) < 81) {
-            const dx = b.x - w[0], dz = b.z - w[2], l = Math.hypot(dx, dz) || 1;
-            steer(b, ai, b.x + dx / l * 4 + rand(-1, 1), b.z + dz / l * 4 + rand(-1, 1), 5.8, dt);
-          } else wander(b, ai, dt, 4);
-        } else wander(b, ai, dt, 3.5);
-      }
-    },
-  };
-  function pass(hs, from, to, ros) {
-    hs.bh = to; hs._.bc = .8; hs._.lf = from; hs._.lft = 2.5; hs.bs = 0; hs.bp = 0;
-    ev(hs, ['p', from, to]);
-    // the tag shoves the new holder about 4 m away from the passer with a small hop
-    const wa = ros && where(hs, ros, from), wb = ros && where(hs, ros, to);
-    let dx = wa && wb ? wb[0] - wa[0] : 0, dz = wa && wb ? wb[2] - wa[2] : 0;
-    const l = Math.hypot(dx, dz);
-    if (l < .05) { const a = Math.random() * 6.283; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= l; dz /= l; }
-    const b = hs.bots[to];
-    if (b) { const ai = hs._.ai[to] = hs._.ai[to] || {}; ai.kb = [dx * KB_SPEED, dz * KB_SPEED, .36]; b.vy = KB_HOP; b.og = false; }
-    ev(hs, ['kb', to, Math.round(dx * 100) / 100, Math.round(dz * 100) / 100]);
-  }
-  const KB_SPEED = 11, KB_HOP = 4; // 11 m/s for the 0.36 s hop: about 4 m
-  // the holder aims the bomb with camera yaw and pitch; power 0..1 comes from holding to charge.
-  // it bounces off floors and walls, rolls to a stop, and passes to whoever it hits
-  H.throwVelocity = (yaw,power,pitch) => {
-    const angle=Math.max(-.9,Math.min(.95,pitch))+.12;
-    const speed=16+10*Math.max(.15,Math.min(1,power)), sp=speed*Math.cos(angle);
-    return [-Math.sin(yaw)*sp,speed*Math.sin(angle),-Math.cos(yaw)*sp];
-  };
-  H.throwOrigin = ([x,y,z], yaw) => [x - Math.sin(yaw)*.5, y + 1.2, z - Math.cos(yaw)*.5];
-  // Bend a throw toward the player nearest the crosshair and lead their run.
-  // The thrower's page does this, so the preview, the release and the host agree.
-  // targets: [{id, x, y, z, vx, vz}]. Returns {yaw, power, pitch, id}, id '' when nobody is close to the aim.
-  H.assistThrow = function (p, yaw, power, pitch, targets, wide=1) {
-    const turn = a => Math.atan2(Math.sin(a),Math.cos(a)), clamp = (v,a,b) => Math.max(a,Math.min(b,v));
-    let best = {yaw,power,pitch,id:''}, score = Infinity;
-    for (const t of targets) {
-      const dx = t.x-p[0], dz = t.z-p[2], d = Math.hypot(dx,dz);
-      if (d < .6 || d > 26) continue;
-      const cone = Math.min(.38,.1+1/d)*wide, now = turn(Math.atan2(-dx,-dz)-yaw);
-      if (Math.abs(now) > cone+.45) continue;
-      // Shorten the lead when a wall hides the predicted spot.
-      for (const share of [1,.5,0]) {
-        let T = d/20, x, z, far, dir, pw, angle;
-        for (let i=0;i<4;i++) {
-          x = t.x+(t.vx||0)*(T+.1)*share; z = t.z+(t.vz||0)*(T+.1)*share;
-          far = Math.hypot(x-p[0],z-p[2])-.5; dir = Math.atan2(p[0]-x,p[2]-z);
-          pw = clamp(Math.max(power,(far/.5-16)/10),.15,1);
-          const rise = t.y-p[1]-.15;
-          angle = null;
-          for (;;) {
-            const v2 = (16+10*pw)**2, root = v2*v2-22*(22*far*far+2*rise*v2);
-            if (root >= 0) { angle = Math.atan((v2-Math.sqrt(root))/(22*Math.max(.1,far))); break; }
-            if (pw >= 1) break;
-            pw = Math.min(1,pw+.1);
-          }
-          if (angle === null) break;
-          T = far/((16+10*pw)*Math.cos(angle));
-        }
-        if (angle === null || far < .1) continue;
-        // Aiming at the player, at the lead point or anywhere between counts as on target.
-        const lead = turn(dir-yaw), off = now*lead < 0 ? 0 : Math.min(Math.abs(now),Math.abs(lead));
-        const look = Math.atan2(t.y+1.05-p[1]-1.6,d);
-        const high = Math.max(0,pitch-Math.max(look,angle),Math.min(look,angle)-pitch);
-        if (off > cone || high > .3) continue;
-        const rank = off/cone+high+d*.01;
-        if (rank >= score) break;
-        const v = H.throwVelocity(dir,pw,angle-.12), o = H.throwOrigin(p,dir);
-        let a = o, clear = true;
-        for (let i=1;i<=4 && clear;i++) {
-          const s = T*i/4, b = [o[0]+v[0]*s,o[1]+v[1]*s-11*s*s,o[2]+v[2]*s];
-          clear = E.los(a,b); a = b;
-        }
-        if (!clear) continue;
-        score = rank; best = {yaw:dir,power:pw,pitch:angle-.12,id:t.id};
-        break;
-      }
-    }
-    return best;
-  };
-  function throwBomb(hs, ros, pid, yaw, power, pitch=0) {
-    // The handoff cooldown blocks direct passes. A new carrier can aim and
-    // throw immediately, with the previous carrier still immune to a return.
-    if (hs.bs || !Number.isFinite(yaw) || !Number.isFinite(power)) return;
-    const w = where(hs, ros, pid);
-    if (!w) return;
-    if (!Number.isFinite(pitch)) return;
-    hs._.roll=0; hs._.bw={};
-    hs.bs = 1;
-    hs.bp = H.throwOrigin(w,yaw);
-    hs._.bv = H.throwVelocity(yaw,power,pitch);
-    hs._.bft = 0; hs._.bc = .5;
-    ev(hs, ['th', pid]);
-  }
-  function bump(hs) { const t = Date.now(); if (t - (hs._.bbT || 0) > 300) { hs._.bbT = t; ev(hs, ['bb']); } }
-  const TAG = 1.05; // how close the bomb must pass to a player's middle; bodies are .35 wide
-  // Closest approach of the bomb's step a-b to a player moving from u to w in the same time.
-  function sweep(a, b, u, w) {
-    const rx = a[0]-u[0], rz = a[2]-u[2], dx = b[0]-a[0]-w[0]+u[0], dz = b[2]-a[2]-w[2]+u[2];
-    const l = dx*dx+dz*dz, t = l > 1e-9 ? Math.max(0,Math.min(1,-(rx*dx+rz*dz)/l)) : 0;
-    if ((rx+dx*t)**2+(rz+dz*t)**2 >= TAG*TAG) return false;
-    const at = a.map((v,i) => v+(b[i]-v)*t), body = u.map((v,i) => v+(w[i]-v)*t), h = at[1]-body[1];
-    return h > -.3 && h < 2.15 && E.los(at,[body[0],body[1]+Math.max(.3,Math.min(1.7,h)),body[2]]);
-  }
-  function flyBomb(hs, ros, dt) {
-    const p = hs.bp;
-    if (!Array.isArray(p)) { hs.bs = 0; return; }
-    if (hs.bs === 2) {
-      const w = where(hs, ros, hs.bh);
-      if (w && d2(w, p) < 1.4 * 1.4 && Math.abs(w[1] - p[1]) < 2) { hs.bs = 0; hs.bp = 0; hs._.bc = .3; ev(hs, ['bk', hs.bh]); }
-      return;
-    }
-    const v = hs._.bv || [0, 0, 0], T3 = window.THREE;
-    hs._.bft = (hs._.bft || 0) + dt;
-    const steps = Math.max(ros ? 4 : 1,Math.ceil(dt*100)), R = .18;
-    // Players move between host steps too, so sweep them from their last position.
-    const before = hs._.bw || {}, now = hs._.bw = {};
-    if (ros) for (const id in hs.pl) { const w = where(hs,ros,id); if (w) now[id] = w.slice(0,3); }
-    for (let k = 0; k < steps; k++) {
-      const h = dt / steps;
-      if (!hs._.roll) v[1] -= 22 * h;
-      const nx = p[0] + v[0] * h, nz = p[2] + v[2] * h;
-      let ny = p[1] + v[1] * h;
-      // roofs and bridges stop a bomb from below
-      if (v[1] > 0 && E.ray(new T3.Vector3(p[0],p[1],p[2]), new T3.Vector3(0,1,0), ny-p[1]+R, E.world().solid)) { v[1] *= -.35; ny = p[1]; bump(hs); }
-      const len = Math.hypot(nx - p[0], nz - p[2]);
-      const hit = len > 1e-4 ? E.ray(new T3.Vector3(p[0], p[1], p[2]), new T3.Vector3((nx - p[0]) / len, 0, (nz - p[2]) / len), len + R, E.world().solid) : null;
-      // did it hit someone before any wall? fast bombs tag, slow rolling ones only bump into feet
-      const reach = hit ? Math.max(0,Math.min(1,(hit.distance-R)/len)) : 1;
-      const end = [p[0]+(nx-p[0])*reach, p[1]+(ny-p[1])*reach, p[2]+(nz-p[2])*reach];
-      const fast = Math.hypot(v[0], v[2]) > 2 || Math.abs(v[1]) > 2.5;
-      for (const id in hs.pl) {
-        const q = hs.pl[id];
-        if (q.al !== 1 || (id === hs._.lf && hs._.lft > 0) || (id === hs.bh && hs._.bft < .6)) continue;
-        const w = now[id];
-        if (!w) continue;
-        // Allow a delayed sprint update to cross the full tag diameter.
-        // Never sweep a teleport across the arena.
-        const from = before[id] && d2(before[id],w) < 3.2**2 ? before[id] : w, at = f => from.map((c,i) => c+(w[i]-c)*f);
-        if (sweep(p,end,at(k/steps),at((k+reach)/steps))) {
-          if (id === hs.bh) { hs.bs = 0; hs.bp = 0; hs._.roll = 0; ev(hs, ['bk', id]); return; }
-          if (fast) { hs._.roll = 0; pass(hs, hs.bh, id, ros); return; }
-        }
-      }
-      // walls: bounce back along the wall's face
-      if (len > 1e-4) {
-        if (hit && hit.face) {
-          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-          let nxn = n.x, nzn = n.z; const nl = Math.hypot(nxn, nzn);
-          if (nl > .3) {
-            nxn /= nl; nzn /= nl;
-            const dot = v[0] * nxn + v[2] * nzn;
-            if (dot < 0) { v[0] = (v[0] - 2 * dot * nxn) * .6; v[2] = (v[2] - 2 * dot * nzn) * .6; }
-            if (Math.abs(dot) > 3) bump(hs);
-            continue;
-          }
-        }
-        if (hit) { v[0] *= -.5; v[2] *= -.5; continue; }
-        // a lob over the boundary wall comes back into the arena
-        const b = E.world().bounds;
-        if (b && ((nx < b[0] && v[0] < 0) || (nx > b[1] && v[0] > 0))) { v[0] *= -.6; bump(hs); continue; }
-        if (b && ((nz < b[2] && v[2] < 0) || (nz > b[3] && v[2] > 0))) { v[2] *= -.6; bump(hs); continue; }
-      }
-      p[0] = nx; p[2] = nz;
-      // less step-up than a body has, or a bomb under a low roof would snap on top of it
-      const g = E.groundAt(nx, nz, .15, Math.max(p[1], ny) - .25);
-      if (ny <= g + R && v[1] <= 0) {
-        p[1] = g + R;
-        if (v[1] < -2) {
-          // bounce
-          if (v[1] < -4) bump(hs);
-          v[1] = -v[1] * .55; v[0] *= .82; v[2] *= .82; hs._.roll = 0;
-        } else {
-          // roll along the ground and slow down
-          v[1] = 0; hs._.roll = 1;
-          const sp = Math.hypot(v[0], v[2]), ns = Math.max(0, sp - 7 * h);
-          if (ns < .35) { hs.bs = 2; hs._.roll = 0; v[0] = v[1] = v[2] = 0; ev(hs, ['bl', hs.bh]); return; }
-          v[0] *= ns / sp; v[2] *= ns / sp;
-        }
-      } else {
-        // rolled off an edge
-        if (hs._.roll && ny > g + R + .05) hs._.roll = 0;
-        p[1] = hs._.roll ? g + R : ny;
-      }
-      if (p[1] < -30) { hs.bs = 2; hs._.roll = 0; p[1] = Math.max(g, -30); return; }
-    }
-  }
-
-  // Render flight between snapshots. An empty player list keeps tags and
-  // pickups host-only, while walls, gravity and bounces use the same physics.
-  H.bombView = function () {
-    let sim, owner, round, released, last, until, sample, pending, hidden = 0, hid;
-    const offset = [0,0,0];
-    function seed(p,v) {
-      sim = {bs:1, bp:p.slice(), pl:{}, ev:[], _:{bv:v.slice(0,3), roll:v[3] || 0, bft:0}};
-    }
-    function reset() {
-      sim = sample = released = null; pending = false; offset.fill(0);
-      return null;
-    }
-    function launch(s,p,yaw,power,pitch,now) {
-      reset(); hidden = 0;
-      owner = s.bh; round = s.rd; pending = true;
-      released = last = now; until = now + .6;
-      seed(H.throwOrigin(p,yaw), H.throwVelocity(yaw,power,pitch));
-    }
-    // Show the bomb back in hand at once; the host's answer follows.
-    function recall(s,now) { reset(); hidden = now + .5; hid = s.bh; }
-    function frame(s,now) {
-      if (!s || s.ph !== 'play' || s.mode !== 'bomb' || !s.bh) { hidden = 0; return reset(); }
-      if (hidden && (now >= hidden || hid !== s.bh)) hidden = 0;
-      if (hidden) return reset();
-      if (owner !== s.bh || round !== s.rd) reset();
-      if (!s.bs && (!pending || now >= until)) return reset();
-      if (s.bs && (!Array.isArray(s.bp) || s.bp.length !== 3 || !s.bp.every(Number.isFinite))) return reset();
-      if (s.bs && (s.bs === 2 || !Array.isArray(s.bv) || s.bv.length !== 5 || !s.bv.every(Number.isFinite))) {
-        reset(); return s.bp;
-      }
-      const dt = sim ? Math.max(0, now - last) : 0;
-      if (sim?.bs === 1 && last < until && dt) flyBomb(sim,null,Math.min(dt,until-last));
-      last = now;
-      if (s.bs && sample !== s.bv[4]) {
-        const previous = sim?.bp;
-        owner = s.bh; round = s.rd; pending = false; sample = s.bv[4];
-        seed(s.bp,s.bv);
-        // Match the thrower's release clock without running indefinitely ahead.
-        const lead = released == null ? 0 : Math.min(.2, now - released - sample);
-        if (lead > 0) flyBomb(sim,null,lead);
-        until = now + .15;
-        if (previous) {
-          for (let i=0;i<3;i++) offset[i] += previous[i] - sim.bp[i];
-          if (Math.hypot(...offset) > 3) offset.fill(0);
-        }
-      }
-      const decay = Math.exp(-dt * 28);
-      return sim.bp.map((v,i) => v + (offset[i] *= decay));
-    }
-    return {launch, frame, reset, recall, get pending() { return pending; }, get recalled() { return hidden > 0; }};
-  };
-
   // ---------- Slasher ----------
   const powers = H.slashPowers = {
     Burst: {duration:3, cd:32, info:'Run at full speed for 3s'},
     Focus: {duration:8, cd:35, info:'Double repair and rescue speed for 8s'},
     Mend: {duration:0, cd:65, info:'Heal one injury after the escape burst'},
     Surge: {duration:5, cd:40, info:'Short out active repairs, drain 20% and expose the culprits'},
+    Flare: {duration:0, cd:45, info:'Mark the Slasher through walls for your whole team for 6s'},
+    Brace: {duration:5, cd:60, info:'Shrug off the next hit within 5s'},
+    Vanish: {duration:4, cd:45, info:'The Slasher cannot see you for 4s. Any work ends it'},
     Rush: {duration:3, cd:24, info:'Surge forward at high speed for 3s'},
-    Shroud: {duration:12, cd:36, info:'Suppress heartbeat and sight warnings for 12s'}
+    Shroud: {duration:12, cd:36, info:'Hide your heartbeat, red light and sight warnings for 12s'},
+    Scent: {duration:0, cd:32, info:'See every injured survivor through walls for 5s'}
   };
+  // The cast. Each character has one power (above) and one passive, given as the numbers the rules read.
+  // Players choose a survivor and a slasher in the lobby; several survivors may choose the same one.
+  const cast = H.slashCast = {
+    s: {
+      runner: {name:'Remy Vale', power:'Burst', trait:'Second wind', info:'Stamina lasts 40% longer', stamina:1.4},
+      tech: {name:'Mira Volt', power:'Focus', trait:'Calibrated', info:'Skill checks have a 35% wider target', dial:1.35},
+      medic: {name:'Doc Okafor', power:'Mend', trait:'First responder', info:'Rescues teammates 50% faster', rescue:1.5},
+      scout: {name:'Juno Park', power:'Flare', trait:'Keen ears', info:'Hears the heartbeat from 50% farther away', hears:1.5},
+      bruiser: {name:'Gus Harlan', power:'Brace', trait:'Heavy hands', info:'Dropped pallets stun for 1s longer', slam:1},
+      acrobat: {name:'Wren Sable', power:'Vanish', trait:'Nimble', info:'Vaults 30% faster', vault:.7}
+    },
+    k: {
+      warden: {name:'The Warden', power:'Surge', trait:'Demolisher', info:'Breaks pallets 35% faster', smash:.65},
+      butcher: {name:'The Butcher', power:'Rush', trait:'Thick skull', info:'Pallet stuns are 40% shorter', stun:.6},
+      hollow: {name:'The Hollow', power:'Shroud', trait:'Hushed', info:'Heartbeat carries only 11m instead of 16m', terror:11},
+      stag: {name:'The Stag', power:'Scent', trait:'Long stride', info:'Climbs windows 35% faster', vault:.65}
+    }
+  };
+  // Published picks arrive as [survivor, slasher]. Anything unknown means "surprise me".
+  H.castPick = a => ['s','k'].map((t,i)=>Array.isArray(a) && typeof a[i]==='string' && Object.hasOwn(cast[t],a[i]) ? a[i] : '');
+  // a passive's number for this player, or the ordinary value
+  const trait = H.trait = (p,key,plain=1) => (p && cast[p.t] && Object.hasOwn(cast[p.t],p.who || '') && cast[p.t][p.who][key]) || plain;
+  H.heartRange = (killer,me) => trait(killer,'terror',16)*trait(me,'hears');
+  const vanished = H.vanished = p => p?.power==='Vanish' && p.active>0;
   function usePower(hs,id,ros) {
     const p=hs.pl[id], power=powers[p.power];
     if (!power || p.down || p.stun || p.cooldown>0) return;
@@ -766,9 +442,14 @@
       if (p.hp!==50 || p.guard>0) return;
       p.hp=100;
     }
+    const hurt=p.power==='Scent' && Object.keys(hs.pl).filter(k=>{ const q=hs.pl[k]; return q.t==='s' && q.al===1 && !q.down && q.hp<100; });
+    if (hurt && !hurt.length) return;
     p.active=power.duration; p.cooldown=power.cd;
     ev(hs,['power',id,p.power]);
     if (p.power==='Surge') surge(hs,ros,id);
+    for (const k of hurt || []) { hs.pl[k].shown=5; ev(hs,['shown',k,'Scent']); }
+    if (p.power==='Flare') for (const q of Object.values(hs.pl)) if (q.t==='k' && q.al===1) q.shown=6;
+    if (p.power==='Vanish') { delete p.task; delete p.shown; }
   }
   // Surge punishes objectives in progress: every machine being worked on loses charge,
   // its crew has to restart, and they (with anyone close by) are outlined to the Slasher.
@@ -793,6 +474,7 @@
   // Restored generators only power the exits. A survivor then has to hold a gate open by hand.
   const GATE_TIME=H.gateTime=12, GATE_REACH=3;
   const dial=H.repairDial={seconds:1.35, width:.062, perfect:.02};
+  H.dialWidth=p=>dial.width*trait(p,'dial');
   function nextSweep(hs,p,key) {
     // [kind, generator, time the needle starts, target, delay before it starts]
     const gap=r2(rand(1.4,3.4));
@@ -807,7 +489,7 @@
     const age=stamp-hs.rem;
     if (age<-.1 || phase<0 || phase>1 || Math.abs(phase*dial.seconds-age)>.45) return;
     const error=Math.abs(phase-task[3]);
-    if (error>dial.width) return shortCircuit(hs,id,key);
+    if (error>H.dialWidth(p)) return shortCircuit(hs,id,key);
     const great=error<=dial.perfect;
     ev(hs,['tune',id,key,great?2:1]);
     if (!charge(hs,id,key,(great?GREAT:GOOD)*(p.active && p.power==='Focus'?2:1))) nextSweep(hs,p,key);
@@ -834,6 +516,15 @@
   // hs.pal holds one state per pallet: 0 standing, 1 dropped, 2 broken.
   const REACH=1.75, BREAK_TIME=2.4, PALLET_STUN=2.6;
   const VAULT=H.vaultTime={s:.5,k:1.65};
+  const vaultFor=H.vaultFor=p=>VAULT[p.t]*trait(p,'vault');
+  // Where a crossing from [x, y, z] to [x, z] has got to, k from 0 to 1. A survivor springs over in one arc.
+  // The Slasher climbs onto the sill, pauses on it, then drops down the other side.
+  const smooth=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
+  H.vaultAt=(from,to,k,slow)=>{
+    const f=slow?.45*smooth(k/.45)+.55*smooth((k-.5)/.5):k;
+    const up=slow?.8*(smooth(k/.4)-smooth((k-.62)/.38)):.56*Math.sin(k*Math.PI);
+    return [from[0]+(to[0]-from[0])*f, from[1]+up, from[2]+(to[1]-from[2])*f];
+  };
   // position in the obstacle's own frame: along the crossing, then sideways
   const local=(o,x,z)=>o[2]?[x-o[0],z-o[1]]:[z-o[1],x-o[0]];
   // what someone at x, y, z can do here: ['vault', 0 window | 1 pallet, i], ['drop', i] or ['break', i]
@@ -875,11 +566,11 @@
     if (!same(H.obstacle(def,hs.pal,killer,w[0],w[1],w[2]),want)) return;
     const i=want[want.length-1];
     if (want[0]==='vault') {
-      const time=VAULT[p.t]; busy[id]=time; delete p.task;
+      const time=vaultFor(p); busy[id]=time; delete p.task;
       ev(hs,['vault',id,want[1],i]);
       const b=hs.bots[id];
       if (b) { const e=H.vaultEnd(def,want[1],i,b.x,b.z); hs._.ai[id].vault={from:[b.x,b.y,b.z],to:e,t:0,time}; }
-    } else if (want[0]==='break') p.task=['break',i,BREAK_TIME];
+    } else if (want[0]==='break') p.task=['break',i,r2(BREAK_TIME*trait(p,'smash'))];
     else {
       hs.pal[i]=1; delete p.task;
       let caught='';
@@ -887,7 +578,7 @@
         const q=hs.pl[k], v=q.t==='k' && where(hs,ros,k);
         if (!v) continue;
         const [n,s]=local(def.pallets[i],v[0],v[2]);
-        if (Math.abs(n)<1.6 && Math.abs(s)<1.5 && Math.abs(v[1]-w[1])<1.5) { q.stun=PALLET_STUN; q.active=0; delete q.task; caught=k; }
+        if (Math.abs(n)<1.6 && Math.abs(s)<1.5 && Math.abs(v[1]-w[1])<1.5) { q.stun=r2((PALLET_STUN+trait(p,'slam',0))*trait(q,'stun')); q.active=0; delete q.task; caught=k; }
       }
       if (caught) p.sc++;
       ev(hs,['drop',id,i,caught]);
@@ -935,7 +626,7 @@
     pre: () => 10,
     play: hs => hs.cfg.slash.time,
     rounds: hs => hs.cfg.slash.rounds,
-    assign(hs, ids) {
+    assign(hs, ids, ros) {
       const n = ids.length;
       const killer = hs.order[(hs.rd - 1) % n];
       const W = E.world();
@@ -944,8 +635,11 @@
       for (const id of ids) {
         const p=hs.pl[id];
         p.t=id===killer?'k':'s';
-        if (!deck.length) deck=shuffle(['Burst','Focus','Mend']);
-        p.power=id===killer?shuffle(['Surge','Rush','Shroud'])[0]:deck.pop();
+        // Players get the character they chose. Bots and anyone without a choice draw one, different while they last.
+        p.who=H.castPick(ros?.get(id)?.cast)[id===killer?1:0];
+        if (!p.who && id===killer) p.who=shuffle(Object.keys(cast.k))[0];
+        if (!p.who) { if (!deck.length) deck=shuffle(Object.keys(cast.s)); p.who=deck.pop(); }
+        p.power=cast[p.t][p.who].power;
         p.cooldown=p.active=0;
       }
       spawnAll(hs, surv, W.spawns, true);
@@ -1004,6 +698,7 @@
         if (p.active>0) p.active=Math.max(0,r2(p.active-dt));
         for (const k of ['stun','blind','immune','shown']) if (p[k]!==undefined) { p[k]=r2(p[k]-dt); if (p[k]<=0) delete p[k]; }
         const work=p.active && p.power==='Focus'?dt*2:dt;
+        if (p.task && vanished(p)) p.active=0;
         if (w && p.t==='k' && p.task?.[0]==='break') {
           const i=p.task[1], o=E.world().def.pallets[i];
           if (hs.pal[i]!==1 || Math.hypot(w[0]-o[0],w[2]-o[1])>2.6) delete p.task;
@@ -1022,7 +717,7 @@
           const q=hs.pl[key], v=where(hs,ros,key);
           if (!q?.down || q.al!==1 || !v || d2(w,v)>2.5**2 || !sight(w,v) || Math.abs(w[1]-v[1])>1.8) { delete p.task; continue; }
           if (helped.has(key)) continue;
-          helped.add(key); q.help=r2((q.help||0)+work);
+          helped.add(key); q.help=r2((q.help||0)+work*trait(p,'rescue'));
           if (q.help>=4) {
             q.down=q.help=0; q.hp=50; q.guard=4; q.revives=1;
             p.sc++; delete p.task; ev(hs,['saved',key,id]);
@@ -1077,8 +772,7 @@
         if (hs.ph !== 'play') { wander(b, ai, dt, 2.5); continue; }
         if (ai.vault) {
           const v=ai.vault, k=Math.min(1,(v.t+=dt)/v.time);
-          b.x=v.from[0]+(v.to[0]-v.from[0])*k; b.z=v.from[2]+(v.to[1]-v.from[2])*k; b.vy=0;
-          b.y=v.from[1]+Math.sin(k*Math.PI)*.75;
+          [b.x,b.y,b.z]=H.vaultAt(v.from,v.to,k,p.t==='k'); b.vy=0;
           if (k===1) { b.y=v.from[1]; ai.vault=null; ai.pr=0; }
           continue;
         }
@@ -1088,20 +782,23 @@
           // Walking routes ignore dropped pallets, so break the ones in the way.
           if (near?.[0]==='break') { obstacleAct(hs,id,[0,...near],ros); continue; }
           if (p.blind) { wander(b,ai,dt,2); continue; }
-          let best = null, bd = 18 * 18;
+          let best = null, bd = 18 * 18, gap = 1e9;
           for (const tid in hs.pl) {
             const q = hs.pl[tid];
             if (q.t !== 's' || q.al !== 1 || q.down || q.guard>0) continue;
             const w = where(hs, ros, tid);
             if (!w) continue;
             const dd = d2(w, [b.x, 0, b.z]);
-            if (dd < bd) { bd = dd; best = [tid, w]; }
+            if (vanished(q) && dd > 2.5 ** 2) continue;
+            const pull = q.shown > 0 ? dd * .09 : dd; // someone marked draws them from much farther
+            if (pull < bd) { bd = pull; gap = dd; best = [tid, w]; }
           }
+          if (!p.cooldown && p.power==='Scent') usePower(hs,id,ros);
           const busy=p.power==='Surge' && Object.values(hs.pl).some(q=>['repair','gate'].includes(q.task?.[0]));
           if (!p.cooldown && (busy || (best && p.power!=='Surge'))) usePower(hs,id,ros);
           if (best) {
             steer(b, ai, best[1][0], best[1][2], p.active && p.power==='Rush'?8.6:5.3, dt, false, best[1][1]);
-            if (bd < 1.7 * 1.7 && hs._.kc <= 0) SL.act(hs,id,[0,'k',best[0]],ros);
+            if (gap < 1.7 * 1.7 && hs._.kc <= 0) SL.act(hs,id,[0,'k',best[0]],ros);
           } else wander(b, ai, dt, 4.4);
           continue;
         }
@@ -1114,7 +811,7 @@
         botLight(b, ai, dt, !(kw && d2(kw, [b.x, 0, b.z]) < 10 * 10) || ai.shine>0);
         if (kw && d2(kw, [b.x, 0, b.z]) < 8 * 8) {
           const dx = b.x - kw[0], dz = b.z - kw[2], l = Math.hypot(dx, dz) || 1;
-          if (p.power==='Burst') usePower(hs,id,ros);
+          if (['Burst','Flare','Vanish'].includes(p.power) || (p.power==='Brace' && l<4)) usePower(hs,id,ros);
           // break the chase: put a pallet or a window between you and the Slasher
           if (near) {
             const o=near[0]==='vault'?(near[1]?W.def.pallets:W.def.vaults)[near[2]]:W.def.pallets[near[1]];
@@ -1174,7 +871,7 @@
       const q = hs.pl[id];
       if (q.t !== 's') continue;
       let see = false;
-      const w = q.al === 1 && kw && where(hs, ros, id);
+      const w = q.al === 1 && kw && !vanished(q) && where(hs, ros, id);
       if (w) {
         const dx = w[0] - kw[0], dz = w[2] - kw[2], d = Math.hypot(dx, dz);
         if (d < SPOT_R && Math.abs((w[1] || 0) - (kw[1] || 0)) < 6) {
@@ -1200,7 +897,9 @@
   }
   function killSurvivor(hs, ros, tgt, by) {
     const q = hs.pl[tgt];
-    hs._.kc=1.8; q.active=0; delete q.task; delete q.beam;
+    hs._.kc=1.8;
+    if (q.power==='Brace' && q.active>0) { q.active=0; q.guard=2; ev(hs,['brace',tgt,by]); return; }
+    q.active=0; delete q.task; delete q.beam;
     if (q.hp>50) {
       q.hp=50; q.guard=2; ev(hs,['wound',tgt,by]); return;
     }
@@ -1617,6 +1316,11 @@
         if (q.t !== 'r' || q.al !== 1) continue;
         const w = where(hs, ros, id);
         if (!w) continue;
+        // Below the course lip there is no jump left. Keep the existing death timer.
+        if (!q.fell && w[1]<-.55 && (w[1]<-2.5 || E.groundBelow(w[0],w[2],w[1])<-2.5)) {
+          q.fell=1;
+          ev(hs,['wf',id,w[0],w[1],w[2]]);
+        }
         if (w[1] < -2.5) { drKill(hs, ros, id, '', w, 'fall'); continue; }
         let hit = false;
         for (const k in hs._.ta) {
@@ -1849,136 +1553,6 @@
 
   const aliveIds = hs => Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
   const sight = (a,b) => E.los([a[0],a[1]+1.35,a[2]], [b[0],b[1]+1,b[2]]);
-  // Type, half width, half height, half depth, starting supply, recovery time.
-  H.junk = [['barrel',.34,.45,.34,38,.9],['washer',.36,.43,.35,24,1.1],
-    ['sofa',.9,.45,.46,15,1.5],['dumpster',.9,.65,.55,12,1.8],['car',1, .85,2,6,2.6]];
-  // Solve launch velocity for a floor target. Pitch determines range.
-  H.landing = (x,z,yaw,pitch,bin,i,eye=7.6) => {
-    const [,rx,,rz]=H.junk[i];
-    const range=eye/Math.tan(Math.max(.12,Math.min(1.5,-pitch)));
-    return [Math.max(rx-bin[0],Math.min(bin[0]-rx,x-Math.sin(yaw)*range)),
-      Math.max(rz,Math.min(bin[1]-rz,z-Math.cos(yaw)*range))];
-  };
-  function toss(hs,id,x,tx,tz,i) {
-    const j=H.junk[i];
-    if (!j || hs.stock[i]<=0 || hs.cool>0) return;
-    const time=.39+tz*.016, y=7.6;
-    hs.stock[i]--; hs.cool=r2(j[5]*.72);
-    // serial, model, centre xyz, velocity xyz, age
-    hs.junk.push([++hs.serial,i,r2(x),y,j[3],r2((tx-x)/time),r2((j[2]-y)/time+11*time),r2((tz-j[3])/time),0]);
-    ev(hs,['toss',id,i]);
-  }
-  // Resolve the shallowest axis first. Use approximate volume as mass so
-  // a car can send a resting barrel across the bin on a second impact.
-  function collideJunk(a,b) {
-    const A=H.junk[a[1]], B=H.junk[b[1]];
-    let axis=0, overlap=Infinity;
-    for (let k=2;k<=4;k++) {
-      const depth=A[k-1]+B[k-1]-Math.abs(a[k]-b[k]);
-      if (depth<=0) return;
-      if (depth<overlap) { overlap=depth; axis=k; }
-    }
-    const massA=A[1]*A[2]*A[3], massB=B[1]*B[2]*B[3], share=massB/(massA+massB);
-    const normal=a[axis]<b[axis] ? -1 : 1, v=axis+3;
-    a[axis]+=normal*overlap*share;
-    b[axis]-=normal*overlap*(1-share);
-    const relative=a[v]-b[v];
-    if (relative*normal>=0) return;
-    a[v]-=1.5*relative*share;
-    b[v]+=1.5*relative*(1-share);
-  }
-  const TRASH = {
-    rounds: hs=>hs.cfg.trash.rounds, pre:()=>6, play:hs=>hs.cfg.trash.time,
-    assign(hs,ids) {
-      const owner=hs.order[(hs.rd-1)%ids.length];
-      hs.stock=H.junk.map(j=>j[4]); hs.serial=0; hs.junk=[]; hs.cool=0;
-      spawnAll(hs,ids.filter(id=>id!==owner),E.world().spawns,false);
-      for (const id of ids) {
-        const p=hs.pl[id], boss=id===owner;
-        p.t=boss?'boss':'v';
-        if (boss) p.sp=[0,-.12,Math.PI,6]; else p.sp[2]=0;
-        if (hs.bots[id]) Object.assign(hs.bots[id],{x:p.sp[0],z:p.sp[1],y:p.sp[3]||0,yaw:p.sp[2],vy:0});
-      }
-    },
-    act(hs,id,a,ros) {
-      if (a[1]!=='throw' || hs.ph!=='play' || hs.pl[id].t!=='boss' || hs.pl[id].al!==1) return;
-      const w=where(hs,ros,id), bin=E.world().def.bin;
-      if (!w || !Number.isFinite(a[3]) || !Number.isFinite(a[4]) || Math.cos(a[3])>=0) return;
-      const x=Math.max(2-bin[0],Math.min(bin[0]-2,w[0]));
-      const i=a[2]|0;
-      const eye=w[1]+(ros.get(id)?.cr ? 1 : 1.6);
-      if (H.junk[i]) toss(hs,id,x,...H.landing(w[0],w[2],a[3],a[4],bin,i,eye),i);
-    },
-    tick(hs,ros,dt) {
-      if (hs.ph!=='play') return;
-      const [width,depth]=E.world().def.bin, ids=aliveIds(hs), boss=ids.find(id=>hs.pl[id].t==='boss');
-      hs.cool=Math.max(0,r2(hs.cool-dt));
-      const steps=Math.max(1,Math.ceil(dt/.016)), h=dt/steps;
-      for (let n=0;n<steps;n++) {
-        for (let i=0;i<hs.junk.length;i++) {
-          const a=hs.junk[i];
-          a[2]+=a[5]*h; a[3]+=a[6]*h-11*h*h; a[4]+=a[7]*h; a[6]-=22*h;
-          for (let j=0;j<i;j++) collideJunk(a,hs.junk[j]);
-        }
-        for (const a of hs.junk) {
-          const [,rx,ry,rz]=H.junk[a[1]];
-          if (Math.abs(a[2])>width-rx) {
-            a[2]=Math.sign(a[2])*(width-rx);
-            if (a[2]*a[5]>0) a[5]*=-.76;
-          }
-          if (a[4]<rz || a[4]>depth-rz) {
-            if ((a[4]-depth/2)*a[7]>0) a[7]*=-.76;
-            a[4]=Math.max(rz,Math.min(depth-rz,a[4]));
-          }
-          if (a[3]<ry) {
-            a[3]=ry; a[6]=a[6]<-1 ? -a[6]*.44 : Math.max(0,a[6]);
-            a[5]*=Math.exp(-2*h); a[7]*=Math.exp(-2*h);
-          }
-          if (Math.hypot(a[5],a[6],a[7])<2) continue;
-          for (const id of ids) {
-            const p=hs.pl[id], w=where(hs,ros,id);
-            if (!w || id===boss || !p.al || Math.abs(w[0]-a[2])>rx+.32 || Math.abs(w[2]-a[4])>rz+.32 ||
-                w[1]>a[3]+ry || w[1]+(ros.get(id)?.cr?1.2:1.8)<a[3]-ry) continue;
-            p.hp=0; p.al=0;
-            if (boss) hs.pl[boss].sc++;
-            ev(hs,['k',id,boss||'',r1(w[0]),r1(w[1]),r1(w[2]),'junk']);
-          }
-        }
-      }
-      for (const a of hs.junk) a[8]=r2(a[8]+dt);
-      hs.junk=hs.junk.filter(a=>a[8]<6);
-    },
-    check(hs) {
-      const ids=aliveIds(hs), left=ids.filter(id=>hs.pl[id].t==='v');
-      if (left.length && left.length<ids.length && hs.rem>0 && (hs.junk.length || hs.stock.some(n=>n))) return;
-      for (const id of left) hs.pl[id].sc+=3;
-      end(hs,left.length?'v':'boss');
-    },
-    bots(hs,ros,dt) {
-      const [width,depth]=E.world().def.bin;
-      for (const id in hs.bots) {
-        const b=hs.bots[id], p=hs.pl[id], ai=hs._.ai[id]||(hs._.ai[id]={});
-        if (!p.al || hs.ph!=='play') continue;
-        if (p.t==='boss') {
-          if (hs.cool>0) continue;
-          const victim=shuffle(aliveIds(hs).filter(k=>k!==id))[0];
-          const w=where(hs,ros,victim);
-          if (!w) continue;
-          b.yaw=Math.atan2(b.x-w[0],b.z-w[2]);
-          const i=shuffle(H.junk.map((_,i)=>i).filter(i=>hs.stock[i]))[0];
-          if (i===undefined) continue;
-          const [,rx,,rz]=H.junk[i];
-          toss(hs,id,b.x,Math.max(rx-width,Math.min(width-rx,w[0]+rand(-1,1))),Math.max(rz,Math.min(depth-rz,w[2]+rand(-1,1))),i);
-          hs.cool+=.25;
-        } else {
-          ai.timer=(ai.timer||0)-dt;
-          if (ai.timer<=0) { ai.x=rand(1-width,width-1); ai.z=rand(1,depth-1); ai.timer=rand(.7,2); }
-          steer(b,ai,ai.x,ai.z,4.3,dt,true);
-        }
-      }
-    },
-  };
-
   // Dodgeball. Red plays at positive Z. The centre stripe blocks feet only.
   const side = p => p.t==='red'?1:-1;
   // Index of the team's own pie table within arm's reach of a body on the floor, or -1. Pages use it for the prompt.
@@ -2087,7 +1661,7 @@
     }
   };
 
-  const M = { dodge:DODGE, trash: TRASH, ph: PH, bomb: BOMB, slash: SL, mur: MUR, dr: DR, gw: GW };
+  const M = { dodge:DODGE, ph: PH, slash: SL, mur: MUR, dr: DR, gw: GW };
 
   // ---------- bot movement ----------
   // walk toward a point, following a path around walls when there is one
@@ -2160,6 +1734,7 @@
         p.cl = c; used.add(c);
         if (hs.bots[id]) hs.bots[id].cl = c;
       }
+      if (mode.lobby) mode.lobby(hs, ros);
       return;
     }
     // who is here

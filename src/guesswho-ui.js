@@ -356,6 +356,7 @@
     function fire() {
       const cam = E.camera, m = G.me, dir = cam.getWorldDirection(new T.Vector3()), W = E.world(), h = E.ray(cam.position, dir, GW.RANGE, hits.concat(kit.hitMeshes(), W.solid));
       const end = h ? h.point : cam.position.clone().addScaledVector(dir, GW.RANGE), u = h ? h.object.userData : {}, r = v => Math.round(v * 1000) / 1000;
+      E.fireWeapon(gun);
       const from = gun.localToWorld(gun.userData.muzzle.clone());
       E.fx('tracer', from.toArray(), end.toArray()); SND.play('revolver', .75);
       if (h) E.effects.impact(h, u.pp || u.np !== undefined ? 'flesh' : u.mk);
@@ -370,7 +371,7 @@
       if (k === 'go' && s.mode === 'gw') {
         SND.play('go', .66);
         if (hunter()) say('Find the Hiders', (IN.touch ? 'Aim, then Shoot. ' : 'Hold Shift to aim, click to shoot. ') + 'Three wrong shots and you are fired.');
-        else if (hider()) say(s.gw.v === 'deposit' ? 'Deposit' : 'Refreshed', s.gw.v === 'deposit' ? 'Collect everything on your list and carry each to a purple drop' : 'Everyone shares one goal. White jobs score 1, red jobs 4 or 5.');
+        else if (hider()) say(s.gw.v === 'deposit' ? 'Deposit' : 'Refreshed', s.gw.v === 'deposit' ? 'Collect everything on your list and take each to either purple drop' : 'Everyone shares one goal. White jobs score 1, red jobs 4 or 5.');
         return true;
       }
       if (k === 'gn') { if (hunter() && L) { const q = L.tasks[e[2]]; SND.play('sense', .7); feed('Activity a moment ago · ' + q.name + ' · ' + q.zone); pin(q, '#ffd23f'); } }
@@ -383,7 +384,7 @@
         if (hunter()) { say(e[5] === pid ? 'You are locked up' : text, 'The Hider is revealed for ' + GW.REVEAL + ' seconds.', 3000); }
         else feed(text + (e[2] === pid ? ' Revealed and locked out of hideouts for ' + GW.REVEAL + ' s.' : ''));
       }
-      else if (k === 'gd') { if (e[2] === pid && t) { SND.play(t.kind === 'color' ? 'disguise' : t.kind === 'green' ? 'dash' : 'clue_done', .75); if (t.kind === 'white' && s.gw.v === 'deposit') toast(t.name + ' collected. Take it to a purple drop.'); else if (t.kind === 'purple') toast('Delivered'); else if (t.kind === 'color') toast('New shirt'); } }
+      else if (k === 'gd') { if (e[2] === pid && t) { SND.play(t.kind === 'color' ? 'disguise' : t.kind === 'green' ? 'dash' : 'clue_done', .75); if (t.kind === 'white' && s.gw.v === 'deposit') toast(t.name + ' collected. Take it to either purple drop.'); else if (t.kind === 'purple') toast('Delivered'); else if (t.kind === 'color') toast('New shirt'); } }
       else if (k === 'gwMiss') { if (e[2]===pid) SND.play('ui_error',.55); }
       else if (k === 'gno') { if (e[2] === pid) toastNo(e[3]); }
       else if (k === 'ga') { const v = views.get(e[2]); if (e[2] !== pid && v) snd3(e[3] ? 'revolver_reload' : 'swap', [v.cur.x, v.cur.y + 1.2, v.cur.z], 1, 'ga' + e[2]); }

@@ -1,4 +1,4 @@
-// Wobble Brawl 3D view (three.js r128). Draws graybox fighters and arena pieces from the physics state,
+// Wobble Royale 3D view (three.js r128). Draws articulated fighters and arena pieces from the physics state,
 // smoothing between physics steps, and swaps in external .glb models the moment they appear.
 (function (root) {
   'use strict';
@@ -72,6 +72,54 @@
 
   const mat4 = (p, q) => new T.Matrix4().compose(new T.Vector3(p[0], p[1], p[2]), q || new T.Quaternion(), new T.Vector3(1, 1, 1));
 
+  // Two tapered brush strokes following the glove in 3D. Measure speed relative
+  // to the torso so running across the screen cannot leave a pair of streaks.
+  const streakMaterial = new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+    opacity:.74,side:T.DoubleSide,depthWrite:false});
+  function brush(color) {
+    const n=8, geo=new T.BufferGeometry(), vertices=new T.BufferAttribute(new Float32Array(n*6),3);
+    const colors=[], indices=[], tint=new T.Color(color);
+    for(let j=0;j<n;j++) {
+      const c=tint.clone().lerp(new T.Color(0xfff8dc),1-j/n);
+      colors.push(c.r,c.g,c.b,c.r,c.g,c.b);
+      const i=j*2;
+      if(j) indices.push(i-2,i-1,i,i,i-1,i+1);
+    }
+    geo.setIndex(indices); geo.setAttribute('position',vertices);
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    const mesh=new T.Mesh(geo,streakMaterial);
+    mesh.visible=false; mesh.frustumCulled=false;
+    const path=Array.from({length:n},()=>new T.Vector3()), rel=new T.Vector3(), tip=new T.Vector3();
+    let last=-1, until=-1;
+    function update(arm,torso,t,enabled) {
+      tip.set(0,-.126,0).applyMatrix4(arm.matrix);
+      const dt=t-last, speed=dt>0 ? rel.add(torso.position).distanceTo(tip)/dt : 0;
+      rel.copy(tip).sub(torso.position); last=t;
+      if(!enabled || dt<=0 || dt>.09 || speed>22) {
+        until=-1; mesh.visible=false;
+        path.forEach(p=>p.copy(tip));
+        return;
+      }
+      if(speed>4.7 && rel.length()>.47) {
+        if(t>=until) for(let i=1;i<n;i++) path[i].copy(path[0]);
+        until=t+.075;
+      }
+      mesh.visible=t<until;
+      if(!mesh.visible) { path[0].copy(tip); return; }
+      const tail=path.pop();
+      if(path[0].distanceTo(tip)>.62) { until=-1; mesh.visible=false; path[0].copy(tip); return; }
+      path.unshift(tail.copy(tip));
+      const span=Math.min(n-1,Math.ceil(.08/dt));
+      for(let j=0;j<n;j++) {
+        const p=path[j], width=.048*Math.max(0,1-j/span)*Math.min(1,(until-t)/.045);
+        vertices.setXYZ(2*j,p.x,p.y-width,p.z-width*.35);
+        vertices.setXYZ(2*j+1,p.x,p.y+width,p.z+width*.35);
+      }
+      vertices.needsUpdate=true;
+    }
+    return {mesh,update};
+  }
+
   class View {
     constructor(scene, sim, opt) {
       opt = opt || {};
@@ -108,6 +156,9 @@
       stars.visible = false; g.add(stars);
       this.scene.add(g);
       const fv = { f, g, parts, eyes: look.eyes, out: look.out, stars, model: null, hat: f.hat || '' };
+      fv.hands = look.hands;
+      fv.brushes = [brush(f.color), brush(f.color)];
+      fv.brushes.forEach(b => g.add(b.mesh));
       this.fv.set(f, fv);
       if (this.model) this.mountModel(fv);
       return fv;
@@ -135,10 +186,20 @@
         fv.eyes.visible = !ko && face; fv.eyes.scale.y = wink ? .12 : 1;
         fv.out.visible = ko && face;
         fv.stars.visible = ko;
+        fv.brushes.forEach((b,i) => b.update(fv.parts[4+i*2],fv.parts[1],t,!ko && f.s.alive));
         if (ko) {
           const h = fv.parts[2].position;
           fv.stars.children.forEach(s => { const an = s.userData.a + t * 4; s.position.set(h.x + Math.cos(an) * .26, h.y + .3 + Math.sin(an * 2) * .03, h.z + Math.sin(an) * .26); s.rotation.y = an * 2; });
         }
+        const blend=1-Math.exp(-22*Math.abs(t-(fv.lastPoseTime ?? t-.016)));
+        fv.lastPoseTime=t;
+        fv.hands.forEach((hand,i)=>{
+          const holding=f.s.arms ? f.s.arms[i?'r':'l'].mode==='held' :
+            f.s.flags & (i?B.FLAGS.HOLD_R:B.FLAGS.HOLD_L);
+          const reaching=fv.parts[4+i*2].position.y > fv.parts[1].position.y-.16;
+          const curl=ko ? .32 : holding || fv.brushes[i].mesh.visible ? 1 : reaching ? 0 : .52;
+          hand.morphTargetInfluences[0]+=(curl-hand.morphTargetInfluences[0])*blend;
+        });
         if (fv.model) this.poseModel(fv);
       }
       for (const m of this.bv) if (m.userData.box.dynamic || m.userData.box.kinematic) this.placeBox(m);
@@ -281,6 +342,82 @@
       }
     }
   }
+  // The decks follow the host clock. Static scenery lives in backdrops.js.
+  const beacon = new T.MeshBasicMaterial({color:0xff3825});
+  // A translucent curtain above the peaks. Keep the bottom edge clear of the playing field.
+  const veil = new T.MeshBasicMaterial({vertexColors:true, blending:T.AdditiveBlending,
+    transparent:true, opacity:.53, depthWrite:false, side:T.DoubleSide, fog:false});
+  function aurora() {
+    const vertices=[], colors=[], indices=[];
+    for(let i=0;i<=180;i++) {
+      const a=i*Math.PI/90, r=29+3*Math.sin(6*a), low=7+3*Math.sin(4*a)+Math.sin(11*a);
+      const light=.6+.25*Math.sin(13*a)+.14*Math.sin(74*a);
+      for(const [height,red,green,blue] of [[-1,0,0,0],[0,.15,1,.67],[3,.06,.63,.85],[12,.27,.08,.6],[16,0,0,0]]) {
+        vertices.push(r*Math.cos(a),low+height,r*Math.sin(a));
+        colors.push(red*light,green*light,blue*light);
+      }
+      if(i>0) for(let j=i*5;j<i*5+4;j++) indices.push(j-5,j,j+1,j-5,j+1,j-4);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    geo.setIndex(indices);
+    return new T.Mesh(geo,veil);
+  }
+  function mechanicalStage(group,arena,{box}) {
+    const curtain=arena.cold && aurora();
+    if(curtain) group.add(curtain);
+    const {cold,decks} = arena;
+    const ink=0x191929, trim=cold?0x5afae5:0xffbc29;
+    const platforms=decks.map(([, ,w,d],i)=>{
+      const g=new T.Group(), detail=new B.Clay();
+      group.add(g);
+      box(g,w-.018,.398,d-.018,cold?(i===4?0x526e9e:0x8199bb):i%2?0x865447:0x995e48,0,0,0,cold?'alloy':'deck');
+      const lights=new B.Clay();
+      for(const s of [-1,1]) {
+        detail.box(w,.12,.048,ink,0,-.112,s*(d/2-.018));
+        lights.box(w-.12,.047,.02,trim,0,-.1,s*d/2);
+        for(const x of [-w/2+.12,w/2-.12]) {
+          detail.box(.194,.019,.194,ink,x,.202,s*(d/2-.12));
+          lights.box(.116,.024,.116,trim,x,.204,s*(d/2-.12));
+        }
+        if(cold) {
+          detail.box(.058,.014,d-.4,ink,s*(w/2-.12),.2,0);
+          lights.box(w-.52,.014,.055,trim,0,.2,s*(d/2-.12));
+          // Broad docking arrows point to the last safe platform.
+          if(i<4) detail.box(.69,.016,.137,0xe9faff,s*.23,.201,0,0,s*.67);
+        } else {
+          detail.box(w-.46,.01,.17,ink,0,.2,s*(d/2-.12));
+          for(let x=-w/2+.4;x<w/2-.29;x+=.36)
+            lights.box(.145,.013,.183,trim,x,.205,s*(d/2-.12),0,.53);
+        }
+      }
+      if(cold) {
+        detail.ring(1.17,.037,0xd6faff,0,.18,0,Math.PI/2);
+        if(i<4) {
+          // Rotate only the arrow artwork. All four outer decks are square.
+          g.rotation.y=Math.atan2(-decks[i][0],-decks[i][1]);
+        } else for(const r of [.56,.78]) detail.ring(r,.04,trim,0,.18,0,Math.PI/2);
+      } else {
+        for(let x=-w/2+.58;x<w/2-.1;x+=.64) detail.box(.026,.009,d-.45,ink,x,.201,0);
+        for(const s of [-1,1]) detail.tube(.19,.19,2.6,ink,s*w*.34,-1.5,0).tube(.21,.21,.24,trim,s*w*.34,-.59,0);
+      }
+      const stripes=lights.mesh();
+      g.add(detail.mesh(),stripes);
+      return {g,stripes,normal:stripes.material};
+    });
+    return {update(frame,time,seed,t) {
+      if(curtain) curtain.rotation.y=t*.019;
+      const at=arena.plan(time,seed);
+      platforms.forEach(({g,stripes,normal},i)=>{
+        const p=arena.position(i,frame.A,at[i]), left=at[i]-frame.A;
+        g.position.copy(p); g.visible=p.y>=arena.killY-1;
+        stripes.material=left<B.WARN && (left<=0 || Math.sin(t*15)>0) ? beacon : normal;
+      });
+
+    }};
+  }
+  B.SCENES = {kiln:mechanicalStage, observatory:mechanicalStage};
   B.View = View;
   B.capsuleGeometry = capsule;
 })(window);

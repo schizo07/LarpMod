@@ -1,5 +1,6 @@
 'use strict';
 // Run with node tests/client.js path/to/three.js, using the r128 build. Add a mode key to check only that mode.
+// Chaos Jenga has its own suite, tests/jenga-view.js.
 // Exercise the real script order, lobby, player views, controls and HUD without a browser.
 const fs=require('fs'), vm=require('vm'), assert=require('assert').strict;
 const THREE=require(process.argv[2]||'three'), noop=()=>{};
@@ -12,12 +13,12 @@ function element() {return {style:{setProperty:noop},classList:{add:noop,remove:
   children:[],textContent:'',on:{},getContext:()=>ctx,
   addEventListener(k,f){(this.on[k] ||= []).push(f);},contains:()=>false,closest:()=>null,getBoundingClientRect:()=>({left:440,top:160,width:400,height:400}),remove:noop,setAttribute:noop,appendChild:noop,append:noop,insertBefore:noop,querySelector:select,querySelectorAll:()=>[]};}
 function select(k){if(!dom.has(k)) dom.set(k,element());return dom.get(k);}
-const document={...element(),head:element(),querySelectorAll:k=>k==='.tb'?['a','b','c'].map(t=>Object.assign(select('#tb-'+t),{dataset:{t}})):[],exitPointerLock(){this.pointerLockElement=null;},createElement:element,body:element(),documentElement:element(),getElementById:select};
+const document={...element(),head:element(),querySelectorAll:k=>k==='.tb'?['a','b','c','s','duck'].map(t=>Object.assign(select('#tb-'+t),{dataset:{t}})):[],exitPointerLock(){this.pointerLockElement=null;},createElement:element,body:element(),documentElement:element(),getElementById:select};
 const win={THREE:{...THREE,WebGLRenderer:class {
   constructor(){this.shadowMap={};}
   setPixelRatio(){} setSize(){} render(){}
 }},document,console:{...console,error(e){throw e;}},performance,on:{},addEventListener(k,f){(win.on[k] ||= []).push(f);},
-  navigator:{userAgent:'test'},requestAnimationFrame:noop,setTimeout:noop,setInterval:noop,clearInterval:noop,clearTimeout:noop,
+  navigator:{userAgent:'test'},btoa,atob,requestAnimationFrame:noop,setTimeout:noop,setInterval:noop,clearInterval:noop,clearTimeout:noop,
   matchMedia:()=>({matches:false}),innerWidth:1280,innerHeight:720,location:{protocol:'file:'}};
 win.window=win;
 const context=vm.createContext(win);
@@ -26,10 +27,34 @@ const loaded=new Set();
 for(const [,file] of html.matchAll(/<script src="(src\/[\w\/-]+\.js)/g)){
   assert(!loaded.has(file),'duplicate script '+file); loaded.add(file);
   let src=fs.readFileSync(require.resolve('../'+file),'utf8');
-  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
+  if(file==='src/ui.js') src=src.replace('LM.G = G;', 'LM.test={onState,eliminationAudio,charLook,gwc,enterRoom,netStep,frame,leave,pid,renderMenu,renderLobby,renderHud}; LM.G = G;');
   vm.runInContext(src,context,{filename:file});
 }
 const {test,G,H,E,IN,sfx}=win.LM;
+{
+  const {play,at}=sfx;
+  const cues=[];
+  sfx.play=name=>cues.push(name);
+  sfx.at=(name,x,y,z)=>cues.push([name,x,y,z]);
+  const me=test.pid;
+  for(const mode of ['gw','brawl','bomb','ph','slash','mur','snow','dr','trash','dodge']){
+    for(const [vic,by,expected] of [['v',me,'killpump'],['v','other',null],[me,me,null],[me,'',null]]){
+      test.eliminationAudio([1,'k',vic,by,1,2,3,'g'],mode);
+      assert.deepEqual(cues.splice(0),expected ? [expected] : []);
+    }
+  }
+  test.eliminationAudio([2,'wf','other',4,-3,6],'brawl');
+  test.eliminationAudio([3,'k','other',me,4,-12,6,'fall'],'brawl');
+  test.eliminationAudio([4,'k','gone','',0,0,0,'left'],'brawl');
+  assert.deepEqual(cues.splice(0),[['fallscream',4,-3,6],'killpump']);
+  test.eliminationAudio([5,'wf',me,1,-.6,3],'dr');
+  test.eliminationAudio([5,'k',me,'',1,-3,3,'fall'],'dr');
+  assert.deepEqual(cues.splice(0),['fallscream']);
+  test.eliminationAudio([6,'k',me,'',1,-3,3,'fall'],'bomb');
+  test.eliminationAudio([7,'k','v',me,1,-3,3,'blast'],'bomb');
+  assert.deepEqual(cues,['killpump']);
+  Object.assign(sfx,{play,at});
+}
 // Neither secret roles nor player identity can leak into the wardrobe.
 for(let sk=0;sk<win.LM.GW.SHIRTS;sk++){
   const npc=test.gwc.look(sk);
@@ -44,11 +69,13 @@ for(let cn=0;cn<12;cn++){
   assert.deepEqual(hidden,look('bb',7,{t:'i',gn:1}));
 }
 assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
+const pinned=[]; select('#hud').appendChild=el=>pinned.push(el); // markers are made once and reused
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','trash','snow','brawl'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep();
+  if(mode==='brawl' && process.argv[4]) H.setMap(G.hs,process.argv[4]);
   if(mode==='snow') H.setMap(G.hs,'station');
   H.start(G.hs,G.ros); test.netStep();
   test.frame(t+=50);
@@ -137,13 +164,104 @@ if(want('slash')) {
   stand(1); cues=[]; task(1); step(3); assert.deepEqual([...loops].sort(),['gen_run','gen_whir']); assert.equal(count('gen_start'),1);
   // a page that joins now hears what is running, without cues for things that already happened
   const keep=JSON.parse(JSON.stringify(G.hs)); test.leave(); step(); assert.deepEqual([...loops],[],'leaving is silent');
-  test.enterRoom('SOLO',true,'slash',true); cues=[]; G.hs=H.fix(keep); G.evSeen=-1; G.myRd=keep.rd; stand(1); step(2);
+  test.enterRoom('SOLO',true,'slash',true); cues=[]; G.hs=H.fix(keep); G.evSeen=-1; G.myRd=keep.rd;
+  // Receive the saved map before the host checks repair sightlines. The
+  // newly created lobby may be showing a different map from this round.
+  G.st=H.pub(G.hs); test.onState(); stand(1); step(2);
   assert.deepEqual([...loops].sort(),['gen_run','gen_whir']); assert.equal(cues.filter(c=>c.startsWith('gen_')).length,0,'late join '+cues);
   // a new round starts quiet
   H.start(G.hs,G.ros); step(2); assert.deepEqual([...loops],[]);
   H.toLobby(G.hs); step(2); assert.deepEqual([...loops],[]);
   test.leave(); Object.assign(sfx,{play,at,machines}); E.fx=fx;
   console.log('Slasher spotting and generator feedback OK');
+}
+
+// ---------- Slasher: the cast, picks, third person, vaults, the red light and what the killer may know ----------
+if(want('slash')) {
+  const cast=H.slashCast, looks=new Set(), kept=G.cast;
+  const parts=g=>{const l=[]; g.traverse(o=>{if(o.isMesh)l.push(o.geometry);}); return l;};
+  for(const t of ['s','k']) for(const who of Object.keys(cast[t])){
+    const look=test.charLook({id:'zz',cl:4},{t,who},{mode:'slash'}), a=E.makeChar(look.color,look.opts);
+    assert.equal(look.key[0],t==='k'?'k':'c'); looks.add(parts(a).map(g=>g.uuid).join());
+    const other=test.charLook({id:'zz',cl:5},{t,who},{mode:'slash'});
+    assert.notEqual(look.key,other.key,'twins wear their own colours');
+    for(const g of parts(a)) assert(g.attributes.position.array.every(Number.isFinite),who);
+    // a crossing always lets go of the body again
+    for(const climb of [false,true]) for(const k of [0,.2,.5,.8,1,0]) E.animChar(a,5,.05,0,false,{vault:k,climb});
+    assert.deepEqual([a.userData.body.rotation.z,a.userData.body.position.x],[0,0]);
+  }
+  assert.equal(looks.size,Object.keys(cast.s).length+Object.keys(cast.k).length,'no two look the same');
+
+  test.enterRoom('SOLO',true,'slash',true); test.netStep();
+  test.renderLobby(true); const lobby=select('#lobbyin').innerHTML;
+  for(const c of [...Object.values(cast.s),...Object.values(cast.k)]) assert(lobby.includes(c.name)&&lobby.includes(c.power)&&lobby.includes(c.trait),c.name);
+  const choose=(r,w)=>{const b={dataset:{a:'cast',r:String(r),w},closest:()=>b}; for(const f of document.on.click) f({target:b});};
+  choose(0,'acrobat'); choose(1,'stag'); assert.deepEqual([...G.cast],['acrobat','stag']);
+  assert.deepEqual([...G.ros.get(test.pid).cast],['acrobat','stag'],'the host reads the same pick');
+  assert(select('#lobbyin').innerHTML.includes('Wren Sable · The Stag'));
+  choose(0,'stag'); assert.deepEqual([...G.cast],['','stag'],'a slasher is no survivor'); choose(0,'acrobat');
+  const step=(n=1)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
+  const start=role=>{ // everyone else stands still, far off
+    for(let i=0;i<99;i++){H.start(G.hs,G.ros); if(G.hs.pl[test.pid].t===role)break;}
+    assert.equal(G.hs.pl[test.pid].t,role); assert.equal(G.hs.pl[test.pid].who,role==='k'?'stag':'acrobat');
+    G.hs.rem=0; step(2);
+    for(const id of Object.keys(G.hs.bots)) if(G.hs.pl[id].t==='s') G.hs.pl[id].al=0;
+    const id=Object.keys(G.hs.bots).find(k=>role==='k'||G.hs.pl[k].t==='k'); G.hs.pl[id].al=1; G.hs.pl[id].stun=1e6; G.hs.bots[id].still=1;
+    return id;
+  };
+  const away=()=>Math.hypot(E.camera.position.x-G.me.x,E.camera.position.z-G.me.z);
+  const killer=start('s');
+  const W=E.world(), open=W.def.killerSpawn[0], foe=G.hs.bots[killer];
+  Object.assign(G.me,{x:open[0],z:open[1],y:0,vy:0,yaw:0,pitch:0}); step(12);
+  assert(away()>.9,'survivors play in third person: '+away());
+  // a crossing turns the body to face the sill and moves it along the shared path
+  const [vx,vz,turned]=W.def.vaults[0];
+  Object.assign(G.me,{x:turned?vx-1:vx,z:turned?vz:vz-1,yaw:1,vy:0}); step(2); G.me.useCd=0; IN.edge.j=true; test.frame(t+=50);
+  assert(G.me.vault); assert.equal(G.me.vault.time,H.vaultTime.s*cast.s.acrobat.vault);
+  const face=G.me.vault.yaw; assert(Math.abs((turned?-Math.sin(face):-Math.cos(face))-1)<1e-9,'square to the sill');
+  let top=0; for(let i=0;i<12&&G.me.vault;i++){test.frame(t+=50); top=Math.max(top,G.me.y);}
+  assert(!G.me.vault&&top>.4&&G.me.y===0); assert(turned?G.me.x>vx:G.me.z>vz,'landed on the far side');
+  // the light points where the killer looks, stops at walls and goes out under Shroud
+  const {fan,light}=G.stain.userData;
+  // The randomly assigned bot may already have used Shroud before the freeze.
+  Object.assign(G.hs.pl[killer],{active:0,cooldown:60});
+  Object.assign(foe,{x:open[0],z:open[1],y:0,yaw:.7}); Object.assign(G.me,{x:open[0]+3,z:open[1]}); step(30);
+  assert(fan.visible&&light.intensity>1); assert(Math.hypot(G.stain.position.x-foe.x,G.stain.position.z-foe.z)<.2);
+  assert(Math.cos(G.stain.rotation.y-foe.yaw)>.998); const far=G.stain.userData.len; assert(far>.3&&far<=5.5);
+  const ray=E.ray; E.ray=()=>({distance:1.2,point:new THREE.Vector3()}); step(1); assert(G.stain.userData.len<=1.2,'a wall cuts it short'); E.ray=ray;
+  Object.assign(G.hs.pl[killer],{power:'Shroud',active:5}); step(1); assert(!fan.visible&&light.intensity===0);
+  G.hs.pl[killer].active=0; step(1); assert(fan.visible);
+  test.leave(); assert(G.screen==='home');
+
+  // the killer reads on or off, whatever the charge; survivors still see their own progress
+  test.enterRoom('SOLO',true,'slash',true); test.netStep(); start('k');
+  Object.assign(G.me,{x:open[0],z:open[1],y:0}); step(2); assert(away()<.2,'the Slasher keeps first person');
+  const machine=()=>{let bar; E.scene.traverse(o=>{if(o.userData?.bar&&o.userData.light&&o.visible&&Math.abs(o.position.x-G.hs.fz[0].x)<.1&&Math.abs(o.position.z-G.hs.fz[0].z)<.1)bar=o.userData.bar;}); return bar.scale.x;};
+  const words=()=>pinned.filter(p=>p.className?.startsWith('pin ')).map(p=>p.lastChild.textContent.split(' · ')[0]);
+  G.hs.fz[0].progress=37; step(2);
+  assert.equal(words().length,G.hs.fz.length); assert(words().every(w=>w==='Off')); assert.equal(machine(),.01);
+  G.hs.fz[1].in=1; step(2); assert.equal(words().filter(w=>w==='On').length,1);
+  G.hs.gate=1; G.hs.exits[0].p=6; step(2); assert.deepEqual(words(),['Closed','Closed']);
+  G.hs.exits[1].open=1; step(2); assert.deepEqual(words(),['Closed','Open']);
+  test.renderHud(true); assert(!select('#top').innerHTML.includes('%'));
+  test.leave();
+
+  // over the network: this page hosts, a friend's page only publishes what it picked
+  const net=G.net, sent=[], friend={lm:1,pid:'friend1',nm:'Pal',cl:2,gc:'ABCD',j:1,p:[0,0,0,0,0],fl:1,a:null,cast:['acrobat','butcher']};
+  G.net={peers:()=>[{peer:'x',presence:friend,updatedAt:Date.now()}],presence:p=>{sent.push(p);}};
+  test.enterRoom('ABCD',true,'slash'); test.netStep();
+  test.renderLobby(true); assert(select('#lobbyin').innerHTML.includes('Wren Sable · The Butcher'),'the room sees the friend\'s picks');
+  assert.deepEqual([...sent.at(-1).cast],['acrobat','stag'],'and this page publishes its own');
+  const roles=new Set();
+  for(let i=0;i<40&&roles.size<2;i++){
+    H.start(G.hs,G.ros); const f=G.hs.pl.friend1, me=G.hs.pl[test.pid]; roles.add(f.t);
+    assert.equal(f.who,f.t==='k'?'butcher':'acrobat'); assert.equal(me.who,me.t==='k'?'stag':'acrobat');
+  }
+  assert.equal(roles.size,2); friend.cast=['<b>','nobody']; H.toLobby(G.hs); test.netStep(); test.renderLobby(true);
+  assert(select('#lobbyin').innerHTML.includes('Random · Random')); H.start(G.hs,G.ros); assert(cast[G.hs.pl.friend1.t][G.hs.pl.friend1.who]);
+  test.leave(); G.net=net; G.cast=kept;
+  assert.deepEqual([...H.castPick(['runner','hollow'])],['runner','hollow']);
+  console.log('Slasher cast, third person, vault, red light and killer markers OK');
 }
 
 // ---------- Dodgeball: E or Take pie picks up, click or Throw throws ----------
@@ -251,7 +369,7 @@ if(want('ph')) {
 
   // taunt wheel
   const n=sfx.TAUNT_NAMES.length;
-  assert.equal(n,15); assert.equal(G.wheelAt(10,10,n),-1);
+  assert.equal(n,20); assert.equal(G.wheelAt(10,10,n),-1);
   const spot=i=>[Math.sin(i*2*Math.PI/n)*140,-Math.cos(i*2*Math.PI/n)*140];
   for(let i=0;i<n;i++) assert.equal(G.wheelAt(...spot(i),n),i);
   document.body.classList.contains=()=>false; IN.touch=false;
@@ -282,4 +400,119 @@ if(want('ph')) {
   assert(!/sampleChoice|audition/.test(select('#lobbyin').innerHTML)); key('keydown','KeyG'); assert(!G.tauntMenu);
   test.leave();
   console.log('Prop Hunt triggers, reloads and taunt wheel OK');
+}
+// Bomb Brawl: every arena framed whole on any screen, screen-direction controls, touch buttons and a guest's playback.
+if(want('bomb')){
+  const M=win.LM.bomb, X=win.LM.Bomb, canvas=select('#c'), T=THREE;
+  const send=(el,k,e={})=>{for(const f of el.on[k]||[]) f({preventDefault:noop,stopPropagation:noop,target:el,button:0,...e});};
+  const run=(n,step=16)=>{for(let i=0;i<n;i++) test.frame(t+=step);};
+  const begin=(map,list,game)=>{
+    test.enterRoom('SOLO',true,'bomb',true); test.netStep();
+    Object.assign(G.hs.cfg.bomb,{list,game:X.GAME_KEYS.indexOf(game)+1}); H.setMap(G.hs,map); test.netStep(); H.start(G.hs,G.ros); test.netStep(); run(2); test.netStep();
+  };
+  for(const [i,map] of win.LM.MAP_MODES.bomb.entries()){
+    const a=X.ARENAS[map], list=a.games.includes('dm')?2:0, game=X.gamesFor(X.LISTS[list][0],map)[0];
+    begin(map,list,game); assert.equal(G.st.map,map); assert.equal(M.debug().key,map);
+    const cam=E.camera, was=cam.aspect;
+    for(const aspect of [16/9,2.17,1,390/760]){
+      cam.aspect=aspect; cam.updateProjectionMatrix(); run(1); cam.updateMatrixWorld(true); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      assert.equal(cam.rotation.y,0,'no yaw'); assert(cam.rotation.x<-.7,'looks down');
+      const [x0,x1,y0,y1,z0,z1]=a.view; let far=0;
+      for(const x of [x0,x1]) for(const y of [y0,y1+1.6]) for(const z of [z0,z1]){
+        const p=new T.Vector3(x,y,z).project(cam); assert(Math.abs(p.x)<=1 && Math.abs(p.y)<=1,map+' corner '+[x,y,z]+' off a '+aspect.toFixed(2)+' screen'); far=Math.max(far,Math.abs(p.x),Math.abs(p.y));
+      }
+      assert(far>.85,map+' fills a '+aspect.toFixed(2)+' screen, reaches '+far.toFixed(2));
+    }
+    cam.aspect=was; cam.updateProjectionMatrix(); run(1);
+    const men=M.debug().men; assert(men.size>=1); for(const id in G.st.pl) if(men.has(id)) assert(men.get(id).tag,'a name over '+id);
+  }
+  // Controls. Up the screen is always -Z.
+  const think=X.Brain.prototype.think; X.Brain.prototype.think=()=>X.blank(); // nobody interrupts
+  const wall=win.performance; win.performance={now:()=>t}; // the match runs on these frames, however slow this computer is
+  begin('bbyard',2,'dm'); G.hs.rem=0; test.netStep(); run(1); assert.equal(G.st.ph,'play');
+  document.pointerLockElement=canvas; IN.touch=false; Object.assign(IN,{keys:{},edge:{},tap:0,fire:false,alt:false}); run(12);
+  const bi=()=>{const q=G.bi, o={mx:q[1]/100,mz:q[2]/100}; M.BUTTONS.forEach((b,i)=>o[b]=q[0]>>i&1); return o;};
+  const only=k=>{const q=bi(); return M.BUTTONS.filter(b=>q[b]).join()===k;};
+  assert(only(''));
+  for(const [key,x,z] of [['KeyW',0,-1],['KeyS',0,1],['KeyA',-1,0],['KeyD',1,0]]){ send(win,'keydown',{code:key}); run(1); assert.deepEqual([bi().mx,bi().mz],[x,z],key); send(win,'keyup',{code:key}); run(1); }
+  send(canvas,'mousedown',{button:0}); run(1); assert(only('punch'),'left click punches'); send(win,'mouseup',{button:0}); run(12); assert(only(''));
+  send(canvas,'mousedown',{button:2}); run(1); assert(only('grab'),'right click grabs'); send(win,'mouseup',{button:2}); run(12);
+  send(win,'keydown',{code:'KeyE'}); run(1); assert(only('bomb'),'E is the bomb, not a punch'); send(win,'keyup',{code:'KeyE'}); run(12);
+  // and it reaches the physics: you are holding a lit bomb a moment later
+  assert(M.debug().bombs.size>0,'a bomb came out'); assert(/[1-3]\.\d/.test(M.hint(G.st,test.pid,false)),'the hint counts the fuse');
+  send(win,'keydown',{code:'Space'}); run(1); assert(only('jump')); send(win,'keyup',{code:'Space'}); run(12);
+  send(win,'keydown',{code:'KeyW'}); run(1); send(win,'blur'); assert.equal(bi().mz,0,'losing the window lets go'); run(1);
+  // touch
+  const real=el=>{const c=new Set(); el.classList={add:k=>c.add(k),remove:k=>c.delete(k),contains:k=>c.has(k),toggle:(k,on)=>{(on===undefined?!c.has(k):on)?c.add(k):c.delete(k);}};};
+  const [A,B2,C,D]=['a','b','c','duck'].map(k=>select('#tb-'+k)); [A,B2,C,D].forEach(real);
+  IN.touch=true; test.renderHud(true); assert.deepEqual([A,B2,C].map(b=>b.textContent),['Punch','Bomb','Grab']);
+  for(const b of [A,B2,C]) assert(!b.classList.contains('hide')); assert(D.classList.contains('hide'),'nothing to crouch for');
+  const finger=(id,b)=>({target:{closest:()=>b},changedTouches:[{identifier:id,clientX:900,clientY:300,target:{closest:k=>/^\.tb$/.test(k)?b:null}}]});
+  for(const [b,k] of [[A,'punch'],[B2,'bomb'],[C,'grab']]){ send(b,'touchstart',finger(5,b)); run(1); assert(bi()[k],k+' button'); send(b,'touchend',finger(5,b)); run(14); assert(!bi()[k],k+' let go'); }
+  IN.touch=false; document.pointerLockElement=null; X.Brain.prototype.think=think;
+  // events and results have words
+  const c={G,s:G.st,id:test.pid,name:id=>id,feed:noop,say:noop,toast:noop,mark:noop};
+  for(const e of [[1,'k',test.pid,'',0,-9,0,'fall'],[1,'k',test.pid,'zz',0,0,0,'blast'],...['capture','touch','goal','touchdown','fieldgoal','point','flagHome','lap','cut','wave','clear','leak'].map(k=>[1,'bn',k,'red',test.pid])]) assert.equal(M.event(e,c),true,e.join());
+  for(const w of ['b:','b:red','b:us','b:lost','b:'+test.pid]){ const r=M.result(w,G.st,test.pid); assert(r[0]&&r[1]&&typeof r[2]!=='object',w); }
+  // A guest sees motion between snapshots, never past the newest, and nothing left over after leaving.
+  const host=JSON.parse(JSON.stringify(H.pub(G.hs).bb)), clock={at:t}; win.performance={now:()=>clock.at};
+  const g={...G.st,rd:G.st.rd+50,bb:null}, id=host.f[0][0], xs=[];
+  const paint=()=>{ M.frame({G,s:g,id:test.pid,dt:.016,host:false,hs:null,rem:30,inPlay:true,touch:false,color:()=>0xffffff,name:q=>q,say:noop,toast:noop,feed:noop,mark:noop}); };
+  for(let i=0;i<40;i++){ const s=JSON.parse(JSON.stringify(host)); s.r=g.rd; s.t=host.t+i*.05; s.f[0][4]=i*20; g.bb=s; for(let j=0;j<3;j++){ clock.at+=50/3; paint(); xs.push(M.debug().shown.men.get(id).x); } }
+  const late=xs.slice(60); for(let i=1;i<late.length;i++){ const d=late[i]-late[i-1]; assert(d>0 && d<.14,'steady motion, step '+d.toFixed(3)); }
+  assert(late.at(-1)<=39*.2+1e-6,'never guesses ahead'); assert(late.at(-1)>39*.2-.9,'and is only a moment behind: '+late.at(-1));
+  win.performance=wall; t=wall.now(); test.leave(); assert.equal(M.debug().key,''); assert.equal(M.debug().men.size,0);
+}
+// Wobble Royale controls: arms follow the held buttons, the aim follows the mouse, and touch has the same three arms.
+if(want('brawl')){
+  const X=win.LM.brawl, B=win.LM.Brawl, canvas=select('#c');
+  const send=(el,k,e={})=>{for(const f of el.on[k]||[]) f({preventDefault:noop,stopPropagation:noop,target:el,button:0,...e});};
+  const run=(n,step=16)=>{for(let i=0;i<n;i++) test.frame(t+=step);};
+  const bi=()=>B.unpackInput(G.bi), hands=()=>{const i=bi(); return [i.gl,i.gr].join('');};
+  test.enterRoom('SOLO',true,'brawl',true); test.netStep(); H.start(G.hs,G.ros); test.netStep(); G.hs.ph='play'; G.hs.rem=60; test.netStep();
+  assert.equal(G.st.ph,'play'); document.pointerLockElement=canvas; IN.touch=false; IN.tap=0; run(2);
+  send(canvas,'mousedown',{button:0}); run(1); assert.equal(hands(),'10','left button, left arm');
+  send(canvas,'mousedown',{button:2}); run(1); assert.equal(hands(),'11','both at once');
+  send(win,'mouseup',{button:0}); run(1); assert.equal(hands(),'01','each lets go on its own');
+  // the aim answers on the next frame, and a violent flick is limited instead of ignored
+  for(let i=0;i<4;i++) send(win,'mousemove',{movementX:1,movementY:0});
+  const yaw=()=>bi().yaw, turn=(x)=>{const a=yaw(); send(win,'mousemove',{movementX:x,movementY:0}); run(1); return Math.abs(Math.atan2(Math.sin(yaw()-a),Math.cos(yaw()-a)));};
+  assert(Math.abs(turn(100)-.24)<.02); assert(Math.abs(turn(900)-.528)<.02,'a huge flick still turns');
+  assert(X.debug().arms.sw.speed>B.SWING.rate,'the page knows it is swinging'); assert(X.debug().arms.r>.3);
+  // losing the window lets go of everything, without waiting for a frame that may never come
+  IN.keys.KeyW=true; run(1); assert(Math.hypot(bi().mx,bi().mz)>.9);
+  send(win,'blur'); assert.equal(hands(),'00'); assert.equal(Math.hypot(bi().mx,bi().mz),0);
+  // touch: both arms, or one each, and dragging the same thumb aims
+  const real=el=>{const c=new Set(); el.classList={add:k=>c.add(k),remove:k=>c.delete(k),contains:k=>c.has(k),toggle:(k,on)=>{(on===undefined?!c.has(k):on)?c.add(k):c.delete(k);}};};
+  const A=select('#tb-a'), L=select('#tb-duck'), R=select('#tb-s'), pad=select('#touch'); [A,L,R].forEach(real);
+  IN.touch=true; test.renderHud(true);
+  assert.equal(A.textContent,'Both arms'); assert.equal(L.textContent,'Left arm'); assert.equal(R.textContent,'Right arm');
+  for(const b of [A,L,R]) assert(!b.classList.contains('hide'));
+  const finger=(id,x,b)=>({target:{closest:k=>b&&/arm/.test(k)&&b.classList.contains('arm')?b:null},changedTouches:[{identifier:id,clientX:x,clientY:300,target:{closest:k=>b&&/arm|^\.tb$/.test(k)?b:null}}]});
+  for(const [b,want] of [[A,'11'],[L,'10'],[R,'01']]){
+    send(b,'touchstart',finger(5,900,b)); run(1); assert.equal(hands(),want,b.textContent);
+    send(pad,'touchmove',finger(5,900,b)); const a=yaw(); send(pad,'touchmove',finger(5,860,b)); run(1); assert(Math.abs(yaw()-a)>.3,b.textContent+' drag swings');
+    send(b,'touchend',finger(5,860,b)); run(1); assert.equal(hands(),'00'); assert.equal(IN.look,null,'the thumb is free again');
+  }
+  // a second thumb takes over the aim when the first one lifts
+  send(L,'touchstart',finger(5,800,L)); send(pad,'touchmove',finger(5,800,L)); send(R,'touchstart',finger(6,900,R)); run(1); assert.equal(hands(),'11');
+  send(L,'touchend',finger(5,800,L)); send(pad,'touchmove',finger(6,900,R)); const a=yaw(); send(pad,'touchmove',finger(6,940,R)); run(1);
+  assert(Math.abs(yaw()-a)>.3); assert.equal(hands(),'01'); send(R,'touchend',finger(6,940,R)); run(1); assert.equal(hands(),'00');
+  IN.touch=false;
+  // a guest sees their own arm follow the mouse before the host has answered, and nothing else moves
+  const N=B.PARTS.length, rest=new Float32Array(N*7);
+  B.PARTS.forEach((p,i)=>{rest.set(p.center,i*7); rest[i*7+6]=1;});
+  const s=JSON.parse(JSON.stringify(G.st)), id=test.pid, snap=(time,flags=0)=>{s.wb=[time,time,{[id]:B.packPose(rest,flags,100)},'',[]];};
+  const guest=()=>X.frame({G,s,id,dt:.016,host:false,hs:null,rem:30,inPlay:true,touch:false,color:()=>0xffffff,name:()=>'me',say:noop,toast:noop,feed:noop,mark:noop,sound:noop});
+  X.close(); snap(1); guest(); snap(1.05);
+  s.wb[4]=[[1,X.SOUNDS.indexOf('brawl_hit_heavy'),0,1,0,.9,.8,.1,.3]];
+  guest();
+  const aim=(gr,yaw)=>{for(let i=0;i<30;i++) X.control({IN:{keys:{},edge:{},jx:0,jy:0,fire:false,alt:!!gr,touch:false},m:{yaw,pitch:-.24},dt:.016});};
+  const fist=()=>{const x=X.debug().shown.men.get(id).xf; return [x[6*7],x[6*7+2]];}, chest=()=>[...X.debug().shown.men.get(id).xf.slice(7,14)].map(v=>v.toFixed(2)).join();
+  aim(0,Math.PI); guest(); const idle=fist(), body=chest();
+  aim(1,Math.PI); guest(); const ahead=fist(); assert(ahead[1]>idle[1]+.25,'reaches forward at once');
+  aim(1,Math.PI/2); guest(); assert(fist()[0]<ahead[0]-.2 || fist()[0]>ahead[0]+.2,'and follows a turn'); assert.equal(chest(),body);
+  X.close(); snap(1,B.FLAGS.KO); aim(1,Math.PI); guest(); assert(Math.abs(fist()[1]-idle[1])<.05,'a knocked-out body stays limp');
+  test.leave();
+  console.log('Brawl arm controls OK');
 }

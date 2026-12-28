@@ -1,5 +1,5 @@
 'use strict';
-// Wobble Brawl as a game mode: arena plans, snapshots, button presses, rounds, scoring and a change of host.
+// Wobble Royale as a game mode: arena plans, snapshots, button presses, rounds, scoring and a change of host.
 // Needs the Rapier package, like tests/brawl.js. Add an arena key to check only the bot matches on that one.
 const assert = require('assert').strict;
 let R;
@@ -56,6 +56,24 @@ const only = process.argv[2];
       assert.equal(JSON.stringify(q), before, 'nonsense from the network is ignored');
       X.feed(q, [0, 9999, 9999, 0, 0, 0]); assert.ok(Math.hypot(q.cur.mx, q.cur.mz) <= 1.0001, 'nobody outruns the speed limit');
     }
+    { // aim sent at network speed turns smoothly, arrives exactly, and takes the short way round
+      const q = X.blankFeed(), seen = []; X.feed(q, packed({ yaw: 6.2 })); X.read(q); X.read(q); X.read(q);
+      X.feed(q, packed({ yaw: .3 })); for (let i = 0; i < 4; i++) seen.push(X.read(q).yaw);
+      const step = seen.map((y, i) => y - (i ? seen[i - 1] : 6.2)); assert.ok(step.slice(0, 3).every(d => d > .1 && d < .15), 'even steps ' + step); assert.ok(Math.abs(Math.cos(seen[3]) - Math.cos(.3)) < 1e-3);
+      const own = X.blankFeed(); X.feed(own, packed({ yaw: 1 })); X.read(own); X.feed(own, packed({ yaw: 1.4 })); assert.ok(Math.abs(X.read(own).yaw - 1.4) < .01, 'no delay when every step has news');
+    }
+    { // a guest holds a hand out and swings through the network feed: it hits. Aim help alone never does.
+      const g = game(2, 0, 'ring', { time: 60 }), { hs, ros } = g; g.until(() => hs.ph === 'play', 8);
+      const W = hs._.brawl, a = W.who.get('p0'), b = W.who.get('p1');
+      const place = () => { W.sim.respawn(a, 0, 0, 0); W.sim.respawn(b, .1, .65, Math.PI); b.s.lastBy = null; };
+      place(); let yaw = .7;
+      for (let i = 0; i < 30; i++) { ros.get('p0').bi = packed({ yaw, gr: 1 }, [0, 1, 0, 0, 0]); g.step(); }
+      assert.equal(b.s.stam, 100, 'aim help is not a swing');
+      place(); for (let i = 0; i < 40; i++) { yaw = Math.sin(i * .05 * Math.PI * 2 * 1.3) * 1.2; ros.get('p0').bi = packed({ yaw, gr: 1 }, [0, 1, 0, 0, 0]); g.step(); }
+      assert.equal(b.s.lastBy, 'p0', 'the guest’s swing landed');
+      // a page that goes quiet lets go and stops
+      ros.get('p0').bi = packed({ mz: 1, gl: 1 }); g.step(); assert.ok(a.input.mz > .9); ros.get('p0').bi = null; g.step(); assert.equal(a.input.mz, 0); assert.equal(a.input.gl, 0);
+    }
     { // held at the start, then a push out ends the round and pays the winner
       const g = game(2, 0, 'ring', { rounds: 2, time: 60 }), { hs, ros } = g;
       g.step(); const W = hs._.brawl, f = W.who.get('p0'), x0 = f.xf[0], z0 = f.xf[2];
@@ -72,6 +90,33 @@ const only = process.argv[2];
       hs._.brawl.sim.eliminate(hs._.brawl.who.get('p0'), 'fall'); g.until(() => hs.ph === 'end', 2); assert.equal(hs.pl.p1.sc, 2); assert.equal(X.champion(hs), 'p1');
       const t = g.until(() => hs.ph === 'over' || hs.ph === 'lobby', 20); assert.ok(t > 5 && t < 12, 'the match ends after the replay'); assert.equal(hs.results.mode, 'brawl');
       g.until(() => hs.ph === 'lobby', 30); assert.equal(H.pub(hs).wb, undefined, 'the lobby carries no snapshot');
+    }
+    { // A drop triggers one scream while the fighter is still falling.
+      const g = game(2, 0, 'ring', {}), { hs } = g;
+      g.until(() => hs.ph === 'play', 8);
+      const f = hs._.brawl.who.get('p0');
+      const sim=hs._.brawl.sim;
+      const airborne={...f,s:{...f.s,grounded:false,coyote:0},bodies:[{
+        translation:()=>({x:0,y:1,z:0}),linvel:()=>({x:0,y:-2,z:0})
+      }]};
+      assert.equal(sim.doomed(airborne),false,'ordinary descent above the ring');
+      airborne.bodies[0].translation=()=>({x:12,y:1,z:0});
+      airborne.s.climbing=true;
+      assert.equal(sim.doomed(airborne),false,'climbing is recoverable');
+      airborne.s.climbing=false;
+      assert.equal(sim.doomed(airborne),true,'clear fall outside the ring');
+      for (const body of f.bodies) {
+        const p = body.translation();
+        body.setTranslation({x:p.x+12,y:p.y,z:p.z},true);
+      }
+      assert.equal(said(hs,'wf').length,0);
+      const onset=g.until(()=>said(hs,'wf').length,2);
+      assert.ok(onset>=0 && onset<=.25,'fall cue at the edge, got '+onset);
+      assert.equal(hs.pl.p0.al,1);
+      assert.equal(said(hs,'wf')[0][2],'p0');
+      g.until(()=>hs.ph==='end',3);
+      assert.equal(hs.pl.p0.al,0);
+      assert.equal(said(hs,'wf').length,1);
     }
     { // both go over together: nobody wins, and the score stays put
       const g = game(2, 0, 'gondola', { rounds: 2 }), { hs } = g; g.until(() => hs.ph === 'play', 8);

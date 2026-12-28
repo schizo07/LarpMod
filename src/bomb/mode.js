@@ -1,0 +1,153 @@
+// Bomb Brawl: rounds, and the match the host runs for everyone.
+//
+// The host steps the match 60 times a second. Players send only what they press (`bi` in their presence).
+//   hs.bk   [game, playlist, length] of this round
+//   hs.bb   snapshot: Sim.pack() plus g (the game's public state), r (round) and e (recent sounds and effects).
+//           A new host rebuilds the match from it.
+//   bi      [buttons, move x, move z, press counters]
+// Points: teams and co-op give 3 for a win, free-for-all gives 5, 3, 2 and 1 to the first four.
+(function () {
+  'use strict';
+  const LM = window.LM, H = LM.H, X = LM.Bomb;
+  const { ev, end, shuffle } = H.kit;
+  const BUTTONS = X.BUTTONS, MAX = X.MAX = 8, PRE = 4, SHOW = 7;
+  const KINDS = X.KINDS = ['hurt', 'blast', 'fuse', 'throw', 'grab', 'miss', 'empty', 'swing', 'punch', 'jump', 'land', 'thud', 'stick', 'clunk', 'arm', 'box', 'power', 'curse', 'tick', 'shield', 'shieldBreak', 'freeze', 'thaw', 'shatter', 'die', 'spawn', 'foe', 'leak'];
+  const GAME_KEYS = X.GAME_KEYS = Object.keys(X.GAMES);
+  const r2 = v => Math.round(v * 100) / 100;
+
+  // ---------- settings ----------
+  const listOf = c => (X.LISTS[c.list] || X.LISTS[1])[0];
+  // 0 means a different game every round
+  const gameOf = c => { const k = GAME_KEYS[(c.game | 0) - 1]; return k && X.GAMES[k].lists.includes(listOf(c)) ? k : ''; };
+  const least = c => listOf(c) === 'coop' ? 1 : 2;
+
+  // ---------- player input ----------
+  // A press counter (0 to 7) per button travels along, so a quick tap between two updates still lands.
+  const blankFeed = () => ({ cur: X.blank(), seen: null, pend: [0, 0, 0, 0, 0], was: [0, 0, 0, 0, 0] });
+  const pack = (i, counts) => [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(i.mx * 100), Math.round(i.mz * 100), counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0)];
+  function feed(q, a) {
+    if (!Array.isArray(a) || a.length < 4 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
+    let mx = a[1] / 100, mz = a[2] / 100; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
+    q.cur = { mx, mz }; BUTTONS.forEach((k, b) => { q.cur[k] = a[0] >> b & 1; });
+    const n = a[3] | 0;
+    if (q.seen !== null) for (let b = 0; b < 5; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
+    q.seen = n;
+  }
+  function read(q) {   // a pending press is let go first if the button still looks held
+    const i = Object.assign({}, q.cur);
+    BUTTONS.forEach((k, b) => { if (k !== 'run' && q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } q.was[b] = i[k] ? 1 : 0; });
+    return i;
+  }
+  const rest = q => { q.cur = X.blank(); q.pend.fill(0); };
+
+  // ---------- the host's match ----------
+  function build(hs) {
+    if (!Array.isArray(hs.bk) || !X.ARENAS[hs.map] || !X.GAMES[hs.bk[0]]) return null;
+    const old = hs.bb && hs.bb.r === hs.rd && hs.bb.g && hs.bb.g.k === hs.bk[0] ? hs.bb : null;
+    const men = Object.keys(hs.pl).filter(id => ['red', 'blue', 'us', 'f'].includes(hs.pl[id].t)).map(id => ({ id, cl: hs.pl[id].cl | 0, bot: !!hs.bots[id], team: hs.pl[id].t === 'f' ? '' : hs.pl[id].t, i: hs.pl[id].i | 0 })).sort((a, b) => a.i - b.i);
+    if (!men.length) return null;
+    const m = new X.Match(hs.map, hs.bk[0], men, { list: hs.bk[1], len: hs.bk[2], seed: Math.floor(Math.random() * 1e9), from: old });
+    const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [] };
+    if (old) m.sim.n = (old.e || []).reduce((n, e) => Math.max(n, e[0] | 0), 0) + 50;
+    for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
+    for (const id in hs.pl) if (hs.pl[id].al !== 1 && m.players.some(p => p.id === id) && !m.g.o.includes(id)) m.leave(id);
+    return (hs._.bomb = W);
+  }
+  const world = hs => { const W = hs._ && hs._.bomb; return W && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
+
+  function step(hs, W) {
+    const m = W.m;
+    if (hs.ph !== 'pre') m.step(id => { const q = W.feeds.get(id); return q ? read(q) : null; });
+    if (hs.ph==='play') for (const f of m.sim.men) {
+      if (!hs.pl[f.id] || !m.sim.doomed(f)) continue;
+      f.screamed=true;
+      ev(hs,['wf',f.id,r2(f.x),r2(f.y),r2(f.z)]);
+    }
+    for (const e of m.news.splice(0)) {
+      if (e[0] !== 'k') { ev(hs, ['bn', ...e]); continue; }
+      const [, vic, by, how, x, y, z] = e, k = by && hs.pl[by];
+      if (k) k.kos = (k.kos || 0) + 1;
+      if (!hs.pl[vic]) continue;   // an enemy: the page sees that in the snapshot
+      if (how==='fall' && y<m.sim.killY && !m.sim.man(vic)?.screamed) ev(hs,['wf',vic,x,y,z]);
+      const f = by && !k ? m.sim.man(by) : null;
+      ev(hs, ['k', vic, by, x, y, z, how, f ? f.kind : '']);
+    }
+    for (const id of m.g.o) if (hs.pl[id]) hs.pl[id].al = 0;
+    for (const e of m.sim.events) W.fx.push([e[0], KINDS.indexOf(e[1]), r2(e[2]), r2(e[3]), r2(e[4]), r2(e[5]), e[6], m.age]);
+    m.sim.events.length = 0;
+    while (W.fx.length && (m.age - W.fx[0][7] > .45 || W.fx.length > 22)) W.fx.shift();
+  }
+  function advance(hs, dt, most) {
+    const W = world(hs); if (!W) return null;
+    W.acc = Math.min(most || .3, W.acc + dt);
+    while (W.acc >= X.DT) { W.acc -= X.DT; step(hs, W); }
+    return W;
+  }
+  // The host's screen drives the match at the display's pace. When that page is hidden, the game loop takes over (see bots).
+  function pump(hs, dt) {
+    if (!hs || hs.mode !== 'bomb' || !['pre', 'play', 'end'].includes(hs.ph)) return null;
+    const now = performance.now(), old = hs._ && hs._.bomb, W = advance(hs, old && old.at ? Math.min(.25, (now - old.at) / 1000) : dt, .12);
+    if (W) W.frameAt = W.at = now;
+    return W;
+  }
+
+  // Splits people into two even sides, humans first so they are spread out, with a new split every round.
+  function sides(hs, ids) { const h = shuffle(ids.filter(id => !hs.bots[id])), b = shuffle(ids.filter(id => hs.bots[id])), flip = Math.random() < .5; return h.concat(b).map((id, i) => [id, (i % 2 === 1) !== flip ? 'blue' : 'red']); }
+  function finish(hs, m) {
+    const key = m.result.key, list = hs.bk[1];
+    if (list === 'ffa') { if (key) m.standing().slice(0, 4).forEach((id, i) => { if (hs.pl[id]) hs.pl[id].sc = (hs.pl[id].sc || 0) + [5, 3, 2, 1][i]; }); }
+    else for (const p of m.players) if (hs.pl[p.id] && p.team === key) hs.pl[p.id].sc = (hs.pl[p.id].sc || 0) + 3;
+    end(hs, 'b:' + (key || (list === 'coop' ? 'lost' : ''))); hs.rem = SHOW;
+  }
+
+  const RULES = {
+    rounds: hs => hs.cfg.bomb.rounds,
+    maps(hs) { const c = hs.cfg.bomb, L = X.arenasFor(listOf(c), gameOf(c)); return L.length ? L : Object.keys(X.ARENAS); },
+    least: hs => least(hs.cfg.bomb),
+    pre: () => PRE, play: () => 999,
+    assign(hs, ids) {
+      const c = hs.cfg.bomb, list = listOf(c), last = Array.isArray(hs.bk) ? hs.bk[0] : '';
+      let pool = X.gamesFor(list, hs.map); const want = gameOf(c);
+      if (want && pool.includes(want)) pool = [want]; else if (pool.length > 1) pool = pool.filter(k => k !== last);
+      hs.bk = [pool[Math.floor(Math.random() * pool.length)], list, Math.max(0, Math.min(2, c.len | 0))];
+      delete hs.bb; hs._.bomb = null;
+      // eight fight; with more, the ones who sat out longest go first
+      const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = line.slice(0, MAX), pairs = list === 'teams' ? sides(hs, men) : shuffle(men).map(id => [id, list === 'coop' ? 'us' : 'f']);
+      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      pairs.forEach(([id, t], i) => { const p = hs.pl[id]; p.t = t; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
+      build(hs);
+    },
+    act() { },
+    tick(hs, ros) {
+      const W = world(hs); if (!W) return;
+      for (const [id, q] of W.feeds) { const r = ros.get(id); if (r && r.me) continue; if (r && r.bi) feed(q, r.bi); else rest(q); }
+      for (const p of W.m.players.slice()) if (!hs.pl[p.id] || (hs.pl[p.id].al !== 1 && !W.m.g.o.includes(p.id))) { W.m.leave(p.id); W.feeds.delete(p.id); }
+    },
+    check(hs) {
+      const W = world(hs); if (!W) return;
+      const m = W.m, left = m.players, teams = new Set(left.map(p => p.team || p.id));
+      hs.rem = Math.max(0, m.g.t);
+      if (!m.result && !left.length) m.end('');
+      if (!m.result && m.list !== 'coop' && teams.size < 2) m.end([...teams][0] || '');   // everyone else went home
+      if (m.result) finish(hs, m);
+    },
+    bots(hs, ros, dt) {
+      const W = world(hs);
+      if (W && performance.now() - W.frameAt > 150) { advance(hs, dt); W.at = performance.now(); }
+    },
+    pub(hs, out) {
+      delete out.bb;
+      const W = hs._ && hs._.bomb;
+      if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
+      const s = W.m.pack(); s.r = hs.rd; s.e = W.fx.map(e => e.slice(0, 7));
+      if (s.g.q.length > 40) s.g.q.length = 40;
+      out.bb = s;
+    },
+  };
+  H.addMode('bomb', { name: 'Bomb Brawl', map: 'bbyard', min: 1 }, { list: 1, game: 0, len: 1, rounds: 5 }, RULES);
+
+  LM.bomb = { pump, feed, read, blankFeed, pack, listOf, gameOf, least, BUTTONS,
+    // the host's own keys go straight in, and so do other players' the moment their update arrives
+    own(hs, id, a) { const W = hs && hs._ && hs._.bomb, q = W && W.feeds.get(id); if (q) feed(q, a); },
+    heard(hs, id, a) { this.own(hs, id, a); } };
+})();

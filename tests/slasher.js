@@ -57,9 +57,12 @@ E.los = (a, b) => {
   });
 };
 
-function round(n, map, bots = 0) {
+// Everyone plays the same plain pair unless a test hands out other characters: neither has a passive that
+// changes repairs, vaults, stuns or rescues.
+const PLAIN = ['scout', 'hollow'];
+function round(n, map, bots = 0, casts = []) {
   const hs = H.newState('slash'), ros = new Map();
-  for (let i = 0; i < n; i++) ros.set('p' + i, { name: 'P' + i, cl: i, p: [0, 0, 0, 0, 0], a: { s: 1, n: 0, l: [] } });
+  for (let i = 0; i < n; i++) ros.set('p' + i, { name: 'P' + i, cl: i, cast: casts[i] === undefined ? PLAIN : casts[i], p: [0, 0, 0, 0, 0], a: { s: 1, n: 0, l: [] } });
   for (let i = 0; i < bots; i++) H.addBot(hs);
   H.setMap(hs, map); H.start(hs, ros);
   const step = (dt = .05) => { H.tick(hs, ros, dt); E.setGate(hs.exits.map(g => g.open)); E.setPallets(hs.pal); };
@@ -76,6 +79,90 @@ function check(g, id, off = 0) {
   const [, , stamp, target] = g.hs.pl[id].task;
   while (stamp - g.hs.rem < (target + off) * H.repairDial.seconds) g.step();
   g.act(id, 'tune', stamp, target + off);
+}
+
+// The cast: picks, one power and one passive each, and what every one of them does.
+function castRules() {
+  const C = H.slashCast, all = [...Object.values(C.s), ...Object.values(C.k)];
+  assert.equal(new Set(all.map(c => c.power)).size, all.length, 'every character has a power of their own');
+  assert.equal(new Set(all.map(c => c.trait)).size, all.length, 'and a passive of their own');
+  assert.ok(Object.keys(C.s).length >= 4 && Object.keys(C.k).length >= 3);
+  for (const c of all) assert.ok(H.slashPowers[c.power] && c.info && c.name);
+  assert.deepEqual(plain(H.castPick(['runner', 'stag'])), ['runner', 'stag']);
+  for (const bad of [null, 'runner', ['stag', 'runner'], ['constructor', 7], [{}, []]]) assert.deepEqual(plain(H.castPick(bad)), ['', '']);
+
+  { // both picks count, survivors may match, and the slasher pick is used only by the slasher
+    const g = round(4, 'camp', 2, Array(4).fill(['bruiser', 'butcher'])), seen = new Set();
+    for (let n = 0; n < 12; n++) {
+      for (const id of ['p0', 'p1', 'p2', 'p3']) { const p = g.hs.pl[id]; seen.add(p.t); assert.equal(p.who, p.t === 'k' ? 'butcher' : 'bruiser'); assert.equal(p.power, C[p.t][p.who].power); }
+      for (const id of Object.keys(g.hs.bots)) { const p = g.hs.pl[id]; assert.ok(C[p.t][p.who], 'bots get someone'); assert.equal(p.power, C[p.t][p.who].power); }
+      H.start(g.hs, g.ros);
+    }
+    assert.equal(seen.size, 2);
+    g.ros.get('p0').cast = ['acrobat', 'stag']; H.start(g.hs, g.ros); // a changed pick applies to the next round
+    assert.equal(g.hs.pl.p0.who, g.hs.pl.p0.t === 'k' ? 'stag' : 'acrobat');
+    const moved = H.fix(JSON.parse(JSON.stringify(H.pub(g.hs)))); // and survives a host change
+    assert.equal(moved.pl.p1.who, g.hs.pl.p1.who);
+  }
+  { // no pick: a draw without repeats while the six last
+    const g = round(7, 'camp', 0, Array(7).fill(null)), who = g.role('s').map(id => g.hs.pl[id].who);
+    assert.equal(new Set(who).size, 6);
+  }
+  const set = (g, id, who) => { const p = g.hs.pl[id]; p.who = who; p.power = C[p.t][who].power; p.cooldown = p.active = 0; return p; };
+  const fresh = (n = 4) => { const g = round(n, 'farm'); g.hs.rem = 0; g.step(); return { ...g, k: g.role('k')[0], s: g.role('s') }; };
+  const { def } = E.world(), beside = ([x, z, turned], d) => turned ? [x + d, z] : [x, z + d];
+
+  { // Calibrated: the same near miss passes for one and fails for the other
+    const g = fresh(), f = g.hs.fz[0], off = H.repairDial.width * 1.2; g.at(g.k, 50, 0);
+    for (const [who, ok] of [['tech', true], ['scout', false]]) {
+      const id = g.s[0]; delete g.hs.pl[id].task; set(g, id, who); g.at(id, f.x, f.z, f.y); g.act(id, 'repair', 0);
+      g.hs.pl[id].task[3] = .5; check(g, id, off); assert.equal(!!g.hs.pl[id].task, ok, who);
+    }
+  }
+  { // First responder
+    const g = fresh(), [a, b] = g.s; g.at(g.k, 50, 0); g.at(a, 0, 0); g.at(b, 1, 0); set(g, a, 'medic');
+    Object.assign(g.hs.pl[b], { down: 30, hp: 0, by: g.k }); g.act(a, 'rescue', b); g.wait(2.75); assert.ok(!g.hs.pl[b].down, 'faster than four seconds');
+  }
+  { // Heavy hands, Thick skull and Demolisher
+    const stun = (who, killer) => { const g = fresh(2), o = E.world().def.pallets[0]; set(g, g.s[0], who); set(g, g.k, killer);
+      g.at(g.s[0], ...beside(o, 1)); g.at(g.k, ...beside(o, -1)); g.act(g.s[0], 'drop', 0); return [g, g.hs.pl[g.k].stun]; };
+    const plainStun = stun('scout', 'hollow')[1], [g, long] = stun('bruiser', 'warden');
+    assert.ok(long > plainStun + .9); assert.ok(stun('scout', 'butcher')[1] < plainStun * .7);
+    g.wait(3.7); g.act(g.k, 'break', 0); g.wait(1.7); assert.equal(g.hs.pal[0], 2, 'the Warden breaks it early');
+  }
+  { // Nimble and Long stride; both kinds of crossing start and land where they should
+    assert.ok(H.vaultFor({ t: 's', who: 'acrobat' }) < H.vaultTime.s && H.vaultFor({ t: 'k', who: 'stag' }) < H.vaultTime.k);
+    assert.equal(H.vaultFor({ t: 's', who: 'scout' }), H.vaultTime.s);
+    for (const slow of [false, true]) {
+      const path = Array.from({ length: 41 }, (_, i) => plain(H.vaultAt([1, 2, 3], [1, 5], i / 40, slow)));
+      assert.deepEqual(path[0], [1, 2, 3]); path[40].forEach((v, i) => assert.ok(Math.abs(v - [1, 2, 5][i]) < 1e-9));
+      assert.ok(path.every((p, i) => !i || p[2] >= path[i - 1][2]), 'never backwards'); assert.ok(Math.max(...path.map(p => p[1])) > 2.5);
+    }
+  }
+  assert.equal(H.heartRange({ t: 'k', who: 'warden' }, { t: 's', who: 'runner' }), 16);
+  assert.equal(H.heartRange({ t: 'k', who: 'hollow' }, { t: 's', who: 'runner' }), 11);
+  assert.equal(H.heartRange({ t: 'k', who: 'warden' }, { t: 's', who: 'scout' }), 24);
+
+  { // Brace eats one hit, then it is spent
+    const g = fresh(), id = g.s[0], p = set(g, id, 'bruiser'); g.at(id, 0, 0); g.at(g.k, 0, 1.5);
+    g.act(id, 'power'); g.act(g.k, 'k', id); assert.equal(p.hp, 100); assert.ok(!p.active && g.saw('brace', id, g.k));
+    g.wait(2.2); g.act(g.k, 'k', id); assert.equal(p.hp, 50);
+  }
+  { // Flare marks the Slasher for a while
+    const g = fresh(); set(g, g.s[0], 'scout'); g.act(g.s[0], 'power'); assert.ok(g.hs.pl[g.k].shown > 5); g.wait(6.2); assert.ok(!g.hs.pl[g.k].shown);
+  }
+  { // Vanish: not spotted, and over as soon as they work
+    const g = fresh(), id = g.s[0], p = set(g, id, 'acrobat'), f = g.hs.fz[0]; for (const o of g.s.slice(1)) g.at(o, 50, 0);
+    g.at(id, f.x, f.z, f.y); g.at(g.k, f.x, f.z + 5, f.y, 0); g.hs._.spc = {}; g.hs._.spt = {}; g.hs.ev.length = 0;
+    g.act(id, 'power'); g.wait(1); assert.ok(H.vanished(p)); assert.ok(!g.saw('sp', id));
+    g.act(id, 'repair', 0); g.step(); assert.ok(!H.vanished(p)); g.wait(1); assert.ok(g.saw('sp', id), 'visible again');
+  }
+  { // Scent needs blood, and shows only the injured
+    const g = fresh(), p = set(g, g.k, 'stag'), [a, b] = g.s;
+    g.act(g.k, 'power'); assert.equal(p.cooldown, 0, 'not wasted'); g.hs.pl[a].hp = 50;
+    g.act(g.k, 'power'); assert.ok(p.cooldown > 30 && g.hs.pl[a].shown && !g.hs.pl[b].shown);
+  }
+  console.log('Passed Slasher cast.');
 }
 
 function rules() {
@@ -176,6 +263,7 @@ function rules() {
   }
   { // survivor powers, injuries and rescue
     const g = round(4, 'shift'), { hs, act, at, role, step, wait } = g; hs.rem = 0; step();
+    role('s').forEach((id, i) => { hs.pl[id].who = ['medic', 'runner', 'tech'][i]; hs.pl[id].power = ['Mend', 'Burst', 'Focus'][i]; });
     const owner = n => Object.keys(hs.pl).find(id => hs.pl[id].power === n), k = role('k')[0], medic = owner('Mend'), run = owner('Burst');
     act(medic, 'power'); assert.equal(hs.pl[medic].cooldown, 0);
     hs.pl[medic].hp = 50; act(medic, 'power'); assert.equal(hs.pl[medic].hp, 100);
@@ -183,6 +271,7 @@ function rules() {
     act(k, 'k', run); assert.equal(hs.pl[run].hp, 50); wait(2.1); act(k, 'k', run); assert.ok(hs.pl[run].down);
     act(medic, 'rescue', run); wait(4.1); assert.equal(hs.pl[run].down, 0); assert.equal(hs.pl[run].revives, 1);
   }
+  castRules();
   const pub = H.pub(round(4, 'camp').hs);
   assert.ok(pub.pal && pub.exits.length === 2 && !H.pub(H.newState('ph')).pal);
   sightline = null;
@@ -229,8 +318,38 @@ function exits(name, [x, z, y = 0]) {
 
 const SITES = { camp: 25, farm: 24, shift: 22, abbey: 20, timber: 20 };
 const SIZE = { camp: 120, farm: 125, shift: 84, abbey: 90, timber: 96 };
+// Measure the chase when the killer commits to going around. The normal
+// bot grid ignores movable barriers, so bake downed pallets into a test grid.
+function chaseRoutes(name) {
+  const world=E.world(), {def}=world;
+  const col=world.col.map(c=>world.pallets.some(p=>p.col===c)?{...c,gate:0,off:false}:c);
+  LM.setWorld({...world,col,nav:null});
+  try {
+    for(const [x,z,turned] of [...def.vaults,...def.pallets]){
+      const side=d=>turned?[x+d,z]:[x,z+d];
+      const start=side(-1), end=side(1);
+      const path=E.path(...start,...end,0,0);
+      const label=name+' chase at '+[x,z];
+      assert.ok(path && Math.hypot(path.at(-1)[0]-end[0],path.at(-1)[1]-end[1])<.6,label+' cuts off a landing');
+      let previous=start, distance=0;
+      for(const p of path){
+        distance+=Math.hypot(p[0]-previous[0],p[1]-previous[1]);
+        previous=p;
+      }
+      assert.ok(distance>=10,label+' has a short bypass '+distance);
+      // Require solid cover across a sightline away from the opening's wall.
+      const covered=[-1,1].some(s=>{
+        const [a,b]=side(s*1.1), [c,d]=side(s*4.7);
+        return !E.los([a,1.6,b],[c,1.6,d]);
+      });
+      assert.ok(covered,label+' has no screen to hide the turn');
+    }
+  } finally { LM.setWorld(world); }
+}
+
 function mapCheck(name) {
   const { def } = E.loadMap(name);
+  chaseRoutes(name);
   assert.equal(def.gates.length, 2);
   assert.ok(def.bounds[1] - def.bounds[0] > SIZE[name], name + ' size');
   assert.ok(def.vaults.length >= 9 && def.pallets.length >= 9, name + ' chase cover');

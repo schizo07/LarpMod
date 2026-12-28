@@ -1,5 +1,5 @@
-// Wobble Brawl bots. A bot only produces the same inputs a player would, so it never touches physics
-// directly. Bots punch, grab, headbutt, dropkick, and try to carry a knocked-out fighter to an edge.
+// Wobble Royale bots. A bot only produces the same inputs a player would, so it never touches physics
+// directly. Bots stretch out an arm and swing it by turning their aim, grab, headbutt, dropkick, and try to carry a knocked-out fighter to an edge.
 // In the arenas they feel for the floor with rays, so they cope with ground that moves, tips or falls away.
 (function (root) {
   'use strict';
@@ -14,7 +14,7 @@
       this.sim = sim; this.f = f; this.bounds = opt.bounds || null; this.skill = opt.skill === undefined ? .6 : opt.skill;
       this.target = null; this.retarget = 0; this.next = rnd(.2, .6); this.hold = 0; this.holdSide = 'l';
       this.jumpAt = -1; this.kickAt = -1; this.mash = 0; this.wander = rnd(0, 6.28); this.carry = false;
-      this.probe = 0; this.bad = []; this.leap = 0; this.flee = null; this.edge = null; this.mind = rnd(.5, 1.1);
+      this.swing = null; this.probe = 0; this.bad = []; this.leap = 0; this.flee = null; this.edge = null; this.mind = rnd(.5, 1.1);
     }
 
     // Is there safe ground under this spot, near height y? sim.risky knows what is about to give way.
@@ -92,6 +92,8 @@
       i.yaw = Math.atan2(dx, dz);
       i.pitch = Math.max(-1, Math.min(1, Math.atan2(th.y - f.bodies[1].translation().y - .1, Math.max(.3, dist))));
       const L = s.arms.l, R = s.arms.r;
+      // swings go for the upper chest
+      const chest = t.bodies[1].translation(), mine = f.bodies[1].translation();
       const holding = (L.mode === 'held' && L.otherF === t) || (R.mode === 'held' && R.otherF === t);
 
       // carrying a knocked-out fighter: lift and walk to the nearest edge, then let go
@@ -113,8 +115,8 @@
         return this.avoid(i, p);
       }
 
-      if (dist > .75) { i.mx = dx / dist; i.mz = dz / dist; }
-      else if (dist < .45) { i.mx = -dx / dist * .5; i.mz = -dz / dist * .5; }
+      if (dist > .62) { i.mx = dx / dist; i.mz = dz / dist; }
+      else if (dist < .42) { i.mx = -dx / dist * .5; i.mz = -dz / dist * .5; }
 
       // dropkick from a few metres away
       if (this.jumpAt < 0 && dist > 1.6 && dist < 2.6 && Math.random() < .25 * this.skill * dt) { this.jumpAt = 0; this.kickAt = rnd(.12, .22); }
@@ -125,22 +127,38 @@
         if (this.jumpAt > .8) this.jumpAt = -1;
       }
 
-      // close range: punches, grabs and headbutts
-      if (this.hold > 0) {
+      // close range: swings, grabs and headbutts
+      if (this.swing) this.swingArm(i, dt, Math.atan2(chest.x - p.x, chest.z - p.z), Math.max(-.7, Math.min(.6, Math.atan2(chest.y - mine.y + .06, Math.max(.4, dist)))));
+      else if (this.hold > 0) {
         this.hold -= dt;
         i[this.holdSide === 'l' ? 'gl' : 'gr'] = 1;
         if (t.s.ko > 0) { i.gl = 1; i.gr = 1; this.hold = Math.max(this.hold, .5); }
-      } else if (dist < 1.2) {
+      } else if (dist < .95) {
         this.next -= dt;
         if (this.next <= 0) {
           const r = Math.random();
           if (r < .18) { this.hold = rnd(.7, 1.6); this.holdSide = Math.random() < .5 ? 'l' : 'r'; }
           else if (r < .28 && dist < .85) i.head = 1;
-          else i[Math.random() < .5 ? 'gl' : 'gr'] = 1;
+          else {   // wind up on one side, then sweep through the target and often straight back again
+            const side = Math.random() < .5 ? 'gl' : 'gr', both = Math.random() < .15, from = (side === 'gl' ? 1 : -1) * (Math.random() < .7 ? 1 : -1);
+            this.swing = { side, both, from, t: 0, wind: rnd(.26, .36), speed: rnd(6, 8) + 5 * this.skill, off: rnd(.8, 1.15), again: Math.random() < this.skill * .6 ? 1 : 0, slop: rnd(-1, 1) * (1 - this.skill) * .2 };
+          }
           this.next = rnd(.25, .6) / (.5 + this.skill);
         }
       }
       return this.edges(i, p);
+    }
+
+    // One swing: the same thing a player does with a held button and the mouse.
+    swingArm(i, dt, yaw, pitch) {
+      const w = this.swing;
+      w.t += dt;
+      if (this.f.s.ko > 0 || this.f.s.arms.l.mode === 'held' || this.f.s.arms.r.mode === 'held') { this.swing = null; return; }
+      const arc = w.off * 2, turned = Math.max(0, w.t - w.wind) * w.speed;
+      i[w.side] = 1; if (w.both) i.gl = i.gr = 1;
+      i.yaw = yaw + w.from * (w.off - Math.min(arc, turned)); i.pitch = pitch + w.slop;
+      if (turned < arc + .8) return;
+      if (w.again-- > 0) { w.from = -w.from; w.t = w.wind; } else this.swing = null;
     }
 
     // keep away from edges unless carrying someone

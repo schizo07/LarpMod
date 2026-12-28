@@ -67,7 +67,7 @@
     for (const group of [u.waist,u.neck,...bones.map(b=>b.group)]) {
       model.add(group); group.scale.setScalar(scale);
     }
-    const force=keep ? .85 : kind==='junk'?6:kind==='fall'?0:2.6;
+    const force=keep ? .85 : kind==='fall'?0:2.6;
     for (const n of nodes) {
       const kick=force*(n.p.y-origin[1]-.35);
       n.prev.x-=step*kick*Math.sin(angle);

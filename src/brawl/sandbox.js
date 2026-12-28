@@ -1,4 +1,4 @@
-// Wobble Brawl solo sandbox: you and three bots on a test platform, with the live tuner.
+// Wobble Royale solo sandbox: you and three bots on a test platform, with the live tuner.
 // Opened from dev/brawl-tuner/. Physics runs at a fixed 60 Hz; drawing smooths between steps.
 (function (root) {
   'use strict';

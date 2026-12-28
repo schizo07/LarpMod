@@ -45,13 +45,14 @@ function setup(local=false, src='') {
 async function run() {
   const { sfx, made, clock, flush, see } = setup();
   // every file exists, is Ogg Vorbis and is not empty
-  const files = sfx.manifest.flatMap(e => e.files);
+  const files = [...new Set(sfx.manifest.flatMap(e => e.files))];
   const local=setup(true);
   local.sfx.init();
   await local.flush();
   for(const f of [...files,...sfx.bedFiles]) {
     assert.deepEqual(Buffer.from(local.window.LM.localAudio[f],'base64'),fs.readFileSync(path.join(root,f)),f+' needs node tools/local-audio.js');
   }
+  assert.equal(local.sfx.status().total,files.length);
   assert.equal(local.sfx.status().loaded,files.length);
   // hosted pages ask for clips by content, so a changed clip is never served from an old cache
   const bank=Object.fromEntries([...new Set([...files,...sfx.bedFiles])].sort().map(f=>[f,fs.readFileSync(path.join(root,f)).toString('base64')]));
@@ -62,6 +63,16 @@ async function run() {
   assert.ok(hosted.waiting.length && hosted.waiting.every(([url])=>url.endsWith('.ogg'+query)));
   await hosted.flush();
   assert.equal(hosted.sfx.status().loaded,files.length);
+  // Fukumanige remains selectable on the wheel only.
+  for (const page of [local, hosted]) {
+    const {sfx, made} = page;
+    made.sources.length = 0;
+    sfx.taunt(15, 'me', null);
+    assert(!sfx.has('deathfeed'));
+    await page.flush();
+    assert.equal(made.sources.length, 1, 'Fukumanige starts from the wheel');
+    assert(made.sources.every(source => source.started && source.buffer));
+  }
   local.sfx.setMuted(true); local.sfx.setVol('master',0);
   local.sfx.resetSound();
   assert.equal(local.sfx.status().plays.go,1);
@@ -87,7 +98,8 @@ async function run() {
   const credits = read('SOUND_CREDITS.md');
   // taunts stop at 5.5 seconds; shorter recordings keep their full length
   const lengths = { bird: 5.5, lutador: 5.5, ayyy: 5.5, bark: 1.22, rizz: 1.933, explosion: 3.203, cat: 3.631, chicken: 3.547,
-    pollo1: 5.5, pollo2: 5.5, pipe: 3.173, kaiden: 2.194, omg: 1.637, snore: 5.5, vine: 1.255 };
+    pollo1: 5.5, pollo2: 5.5, pipe: 3.173, kaiden: 2.194, omg: 1.637, snore: 5.5, vine: 1.255,
+    fukumanige: 1.522, neck: .817, stfu: 1.176, oof: .634, speed: 3.241 };
   const taunts = sfx.manifest.filter(e => e.bus === 'taunts').map(e => e.files[0]);
   assert.deepEqual([...taunts].map(f => path.basename(f, '.ogg')), Object.keys(lengths), 'taunt order is what players send each other');
   for (const f of taunts) {
@@ -95,7 +107,10 @@ async function run() {
     assert.ok(s <= 5.5 && Math.abs(s - want) < .002, f + ' lasts ' + s);
   }
   assert.ok(!/synth/i.test(credits), 'every clip is a recording');
-  assert.equal(sfx.taunts, 15);
+  assert.equal(sfx.taunts, 20);
+  assert.equal(seconds(used('fallscream').files[0]), .64);
+  assert.equal(used('taunt15').files[0],'audio/taunts/fukumanige.ogg');
+  assert(!taunts.includes(used('killpump').files[0]));
   for (let i = 0; i < sfx.taunts; i++) assert.ok(credits.includes(used('taunt' + i).files[0]), 'uncredited taunt');
   for (const e of sfx.manifest) if (e.files[0].startsWith('audio/ctx/')) assert.ok(credits.includes('| `' + e.id + '` |'), 'uncredited ' + e.id);
 
@@ -130,6 +145,12 @@ async function run() {
   sfx.followTaunts(id => id === 'b' ? null : at);
   assert.ok(made.sources[1].stopped);
   assert.ok(!made.sources[2].stopped);
+  const before=made.panners.length;
+  sfx.at('fallscream',55,0,0,1,'distant');
+  assert.equal(made.panners.length,before+1,'screams reach across the arena');
+  const fall=made.panners.at(-1);
+  assert.ok(fall.refDistance/(fall.refDistance+fall.rolloffFactor*(55-fall.refDistance))>.45);
+  assert.equal(made.sources.at(-1).started[1],.035);
   await machineLoops();
   console.log('audio ok');
 }

@@ -67,3 +67,51 @@ for(const mobile of [false,true]) {
 }
 console.log('Passed generator smoke and sparks.');
 console.log('Passed torch direction, blood placement, expiry and effect pool checks.');
+
+// Each moving part returns to rest even if a reload is interrupted.
+E.mobile=false;
+for(const kind of [0,1]){
+  const gun=E.makeWeapon(kind,1), u=gun.userData;
+  E.fireWeapon(gun);
+  E.poseWeapon(gun,.026);
+  assert.ok(u.action.position.z>.05);
+  assert.equal(E.scene.children.length,1,'single brass casing');
+  E.poseWeapon(gun,.22,.96,{rl:1.6});
+  assert.ok(u.magazine.position.y<-.24);
+  E.poseWeapon(gun,0);
+  assert.equal(u.magazine.position.length(),0);
+  assert.ok(u.support.equals(u.rest));
+  advance(90);
+  assert.equal(E.scene.children.length,0);
+}
+const pump=E.makeWeapon(2,1), pu=pump.userData;
+pu.palm=E.makeGlove(true);
+pu.round=E.cartridge(true);
+E.fireWeapon(pump);
+E.poseWeapon(pump,.32);
+assert.ok(pu.palm.position.z-pu.rest.z>.1);
+assert.equal(E.scene.children.length,1);
+E.effects.clear();
+E.fireWeapon(pump);
+E.poseWeapon(pump,.48,.64);
+assert.ok(pu.round.visible);
+assert.equal(E.scene.children.length,0,'no hull until racking');
+E.poseWeapon(pump,.36,.28);
+E.poseWeapon(pump,.02,.26);
+assert.equal(E.scene.children.length,1,'one spent hull at the pump stroke');
+assert.ok(!pu.round.visible);
+E.effects.clear();
+const wheel=E.makeGun(1);
+E.fireWeapon(wheel);
+E.poseWeapon(wheel,.5,2);
+assert.ok(wheel.userData.action.position.x<-.12);
+assert.equal(E.scene.children.length,0,'revolver retains brass');
+E.poseWeapon(wheel,0);
+assert.equal(Math.abs(wheel.userData.action.position.x),0);
+E.effects.shot([0,1,0],[0,1,-20],true);
+E.effects.trail([0,1,0],[1,1,-19],true);
+assert.ok(looks().length>=12);
+advance(120);
+assert.equal(looks().length,0);
+E.effects.clear();
+console.log('Passed bolt, magazine, pump, cylinder, casing and tracer checks.');

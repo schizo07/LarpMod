@@ -8,7 +8,7 @@ const T = (x, z, kind, more) => Object.assign({ x, z, kind, name: kind + x + z, 
 const data = () => ({
   tasks: [T(5, 0, 'white'), T(10, 0, 'white'), T(15, 0, 'white'), T(20, 0, 'white'), T(25, 0, 'white'), T(30, 0, 'white'),
     T(0, 10, 'red', { effect: 'crowd' }), T(0, 15, 'red', { effect: 'jail' }), T(0, 20, 'red', { effect: 'deposit' }), T(0, 25, 'red', { effect: 'blackout' }),
-    T(-10, 0, 'purple'), T(-20, 0, 'green', { to: { x: 60, z: 60 } }), T(62, 60, 'color'), T(58, 60, 'green', { to: { x: -20, z: 0 } })],
+    T(-10, 0, 'purple'), T(-20, 0, 'green', { to: { x: 60, z: 60 } }), T(62, 60, 'color'), T(58, 60, 'green', { to: { x: -20, z: 0 } }), T(40, 0, 'purple')],
   paths: [[0, 0], [30, 0], [30, 30], [0, 30]].map(([x, z]) => ({ x, z })), hideout: { x: 60, z: 60, w: 10, d: 10 },
 });
 let world, visible = true;
@@ -112,6 +112,12 @@ function round(n, variant, bots) {
   put(a, 5 + i * 5, 0); act(a, 'use', i); run(4.7); assert.equal(g.carry, i); assert.equal(hs.gw.n, 0);
   act(a, 'use', g.list[1]); assert.equal(g.job, -1);
   put(a, -10, 0); act(a, 'use', 10); run(2.2); assert.equal(hs.gw.n, 1); assert.deepEqual(g.done, [i]);
+  const second = GW.layout().purple[1], j = g.list[1];
+  put(a, 5 + j * 5, 0); act(a, 'use', j); run(4.7);
+  put(a, 40, 0); act(a, 'use', second); run(2.2);
+  assert.equal(hs.gw.n, 2); assert.deepEqual(g.done, [i,j]);
+  put(a, -10, 0); act(a, 'use', 10); run(2.2);
+  assert.equal(hs.gw.n, 2, 'a delivery cannot score at both drops');
   hs.pl[b].al = 0; run(.1); assert.equal(hs.gw.goal, 4);
 }
 { // the revolver

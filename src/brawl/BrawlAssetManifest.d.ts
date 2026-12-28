@@ -7,7 +7,7 @@ export type BrawlPartName =
   | 'arm_l_upper' | 'arm_l_lower' | 'arm_r_upper' | 'arm_r_lower'
   | 'leg_l_upper' | 'leg_l_lower' | 'leg_r_upper' | 'leg_r_lower';
 
-export type BrawlArenaId = 'arena_gondola' | 'arena_grinder' | 'arena_ring';
+export type BrawlArenaId = 'arena_gondola' | 'arena_grinder' | 'arena_ring' | 'arena_kiln' | 'arena_observatory';
 
 /** Hazard node names in an arena .glb. Each follows the physics body of the same name. */
 export type BrawlHazardNode =

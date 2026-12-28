@@ -41,8 +41,8 @@ function check(mesh) {
 }
 const {Art,MAP_MODES}=window.LM;
 const rotation=new Set(Object.values(MAP_MODES).flat());
-// This suite loads the base maps. The three Brawl arenas have their own suite.
-assert.equal(rotation.size,38);
+// This suite loads the base maps. The Wobble Royale, Bomb Brawl and Chaos Jenga arenas have their own suites.
+assert.equal(rotation.size,33);
 for (const key of ['depot','castle']) assert(MAP_MODES.mur.includes(key),key+' in Murder rotation');
 // Repeated furnishings use one packed transform list per model. A wall
 // can hide the whole box, but cannot drop a partly visible chair at an edge.

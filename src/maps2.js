@@ -503,7 +503,7 @@
     }
   }
 
-  // ---------- Bomb Tag / Guess Who: Lantern Cross Station (platforms, a footbridge, parked carriages, a freight yard) ----------
+  // ---------- Guess Who: Lantern Cross Station (platforms, a footbridge, parked carriages, a freight yard) ----------
   function carriage(K, x1, x2, zc, col, seatCol) {
     const { box } = K, z1 = zc - 1.5, z2 = zc + 1.5, F = 1.2, R = 3.5;
     box(x1 + .4, x2 - .4, 0, .75, z1 + .25, z2 - .25, 0x2b2b2b, 0, 'metal');
@@ -660,7 +660,7 @@
     };
   }
 
-  // ---------- Bomb Tag / Murder / Guess Who: The Marigold (a cargo ship at the quay: holds, deck, three-level bridge tower) ----------
+  // ---------- Murder / Guess Who: The Marigold (a cargo ship at the quay: holds, deck, three-level bridge tower) ----------
   function ship() {
     const K = kit(1201), { box, P } = K;
     const DK = 3.0, D2 = 6.0, D3 = 9.0, RF = 12.0, ST = .3;
@@ -791,7 +791,7 @@
     };
   }
 
-  // ---------- Prop Hunt / Bomb Tag / Guess Who: Duskmere Castle (a walled keep on a hill at dusk) ----------
+  // ---------- Prop Hunt / Guess Who: Duskmere Castle (a walled keep on a hill at dusk) ----------
   function castle() {
     const K = kit(1777), { box, P } = K;
     const CY = 2.4, WW = 7.2, TOP = 12.0, ST = .3;
@@ -956,145 +956,6 @@
   }
 
   // ---------- registration ----------
-  // The loading deck overlooks the entire bin. The lip is invisible to projectiles.
-  function bin(title, night, width, depth) {
-    const B = [], P = [], steel = night ? 0x343b57 : 0x35414a, trim = night ? 0x39d2cc : 0xffaa24;
-    const box = (x,y,z,w,h,d,c,flag=1,k='metal') => B.push([x,y,z,w,h,d,c,flag,k]);
-    box(0,-1,depth/2,2*width,1,depth,0x73767a,0,'concrete');
-    box(0,0,-2.5,2*width,6,5,steel,0);
-    // Allow the operator's eye to reach the lip while their feet stay on deck.
-    box(0,6,.38,2*width,5,.1,0,2);
-    box(0,0,depth+.3,2*width,9,.6,steel,0);
-    for (const side of [-1,1]) {
-      box(side*(width+.3),0,(depth-5)/2,.6,9,depth+5,steel,0);
-      for (let z=1; z<depth; z+=4) {
-        box(side*(width-.08),0,z,.16,9,.32,0x232a35);
-        box(side*(width-.18),6,z,.07,1.7,.35,trim);
-      }
-      box(side*(width-.5),.01,depth/2,.15,.02,depth,trim,1,'none');
-      box(side*(width-.5),9,depth/2,.25,3,.25,steel);
-      box(side*(width-.5),12,depth/2,1,.3,3,0xffefc3);
-      P.push(['dumpster',side*(width-1.4),-4,0,6]);
-    }
-    for (let x=-width+.5; x<width; x++) {
-      box(x,5.5,.03,.98,.48,.06,Math.floor(x)%2 ? trim : 0x191f25);
-      box(x,0,depth-.04,.98,.48,.08,Math.floor(x)%2 ? trim : 0x191f25);
-    }
-    for (let z=3; z<depth; z+=3) box(0,.005,z,2*width-2,.02,.08,0xbcc1bb,1,'none');
-    for (let i=-2; i<=2; i++) {
-      box(i*3,2,depth-.1,2.6,5,.2,0x202535);
-      for (let j=0; j<6; j++) box(i*3,2.3+j*.8,depth-.23,2.4,.24,.08,night ? 0x54808c : 0x56606a);
-    }
-    const spawns = Array.from({length:16}, (_,i)=>[(i%4-1.5)*width*.46,4+Math.floor(i/4)*(depth-7)/3]);
-    return { title, boxes:B, props:P, bounds:[-width,width,-5,depth], spawns, bin:[width,depth],
-      theme:{bg:night?0x343253:0xffbc80, sky:night?[0x111532,0x715086,0x302e46]:[0x478dcc,0xffcf94,0x8d7467],
-        stars:night, fog:[night?0x594b74:0xf2c493,32,110], hemi:[0xfff9ee,0x747584,1],
-        sun:[night?0x99bbff:0xffdfad,.76,[-10,24,-6]],floor:'concrete'} };
-  }
-  // Bomb Tag arenas. Each has three layers that keep reconnecting: a wide ground lane around the edge, an
-  // open middle for throws, and a ring of roofs one hop apart. Stairs reach the big roofs, so bots can follow.
-  // Every layout repeats under a half turn. `hops` lists the roof jumps ([x,z,y,x,z,y]) for the tests.
-  function arena(style) {
-    const boxes=[],spawns=[],hops=[],size=18;
-    const title=['Switchyard','Sunken Court','Skyline Gym'][style];
-    const trim=[0xffaa27,0x4edbc6,0xff5779][style], wall=[0x304157,0x985040,0x42406b][style];
-    const box=(x,y,z,w,h,d,c,flag=0,k='metal')=>boxes.push([x,y,z,w,h,d,c,flag,k]);
-    // A roof you can stand on, with a bright edge so the raised route reads at a glance.
-    function roof(x,z,w,d,top,thick=top,c=wall,k='metal') {
-      box(x,top-thick,z,w,thick,d,c,0,k);
-      box(x,top-.075,z,w+.03,.06,d+.03,trim,1);
-    }
-    // Steps climbing along x (or z when turned) from `from` toward dir, then a landing. Rises stay under .32 m.
-    function steps(from,dir,side,d,top,landing,c,turned) {
-      const n=Math.ceil(top/.32);
-      for (let i=0;i<n;i++) {
-        const last=i===n-1, w=last?landing:.4;
-        const at=from+dir*(i*.4+w/2), h=top*(i+1)/n;
-        if (turned) roof(side,at,d,w,h,h,c); else roof(at,side,w,d,h,h,c);
-      }
-    }
-    // Hops are mirrored with the half turn.
-    const hop=(...h)=>hops.push(h,[-h[0],-h[1],h[2],-h[3],-h[4],h[5]]);
-    box(0,-.35,0,38,.35,38,style===1?0x9a8568:0x717b81,0,'concrete');
-    for (const s of [-1,1]) {
-      box(0,0,18.25*s,37,3,.5,wall); box(18.25*s,0,0,.5,3,36,wall);
-      for (let i=-16;i<=16;i+=4) {
-        box(i,0,17.98*s,.25,3.2,.09,trim,1); box(17.98*s,0,i,.09,3.2,.25,trim,1);
-        box(i,-1,22*s,3.9,6+((i+16)*3+style)%9,5,wall,1);
-      }
-    }
-    if (style===0) {
-      // Two freight cars with a crossing between their halves, flatcars on the short sides, tank cars at the corners.
-      for (const s of [-1,1]) {
-        for (const t of [-1,1]) {
-          roof(4.1*t,10.5*s,6,2.6,2.4,2.4,s*t>0?0x8b3f2f:0x2f5f73);
-          for (const e of [2.2,4.1,6]) box(e*t,.3,9.17*s,.12,1.9,.06,0x1f2933,1);
-          roof(11.2*t,9*s,2.8,3.2,1.9,1.9,0x5b6470);
-          hop(7*t,10.2*s,2.4,9.9*t,9.8*s,1.9);
-          hop(11.7*t,7.5*s,1.9,11.7*t,4*s,1.1);
-        }
-        roof(0,10.5*s,2.2,1.5,2.4,.2,0x6d7680);
-        steps(1.9*s,s,12.45*s,1.3,2.12,2.8,0x59636d);
-        roof(12.3*s,0,2.6,8.4,1.1,1.1,0x7a5a34,'wood');
-        for (let i=0;i<2;i++) box((10.8-i*.4)*s,0,0,.4,.74-i*.37,3,0x59636d);
-        for (const z of [-1.6,1.6]) box(0,.004,(14.8*s)+z*.45,34,.012,.12,0x2c3238,1);
-      }
-      // rails and a turntable, painted flat so the middle stays open
-      for (const z of [-.7,.7]) box(0,.004,z,20,.012,.12,0x2c3238,1);
-      box(0,.002,0,5.4,.008,5.4,0x5f686e,1,'none');
-      for (const s of [-1,1]) for (const v of [-10,-3.3,3.3,10]) spawns.push([v,16*s],[16*s,v]);
-    } else if (style===1) {
-      // A raised promenade around a sunken market. Eight awnings make the roof ring, with shade to run through.
-      const H=.9, stone=0xb59a78;
-      for (const s of [-1,1]) {
-        box(0,0,15*s,36,H,6,stone,0,'stone'); box(15*s,0,0,6,H,24,stone,0,'stone');
-        box(0,H-.06,11.99*s,24,.06,.06,trim,1); box(11.99*s,H-.06,0,.06,.06,24,trim,1);
-        for (let i=0;i<2;i++) {
-          box(0,0,(11.8-i*.4)*s,5,.6-i*.3,.4,stone,0,'stone');
-          box((11.8-i*.4)*s,0,0,.4,.6-i*.3,5,stone,0,'stone');
-        }
-      }
-      function awning(x,z,w,d,top,c) {
-        roof(x,z,w,d,top,.15,c,'wood');
-        const n=Math.round(w/.8);
-        for (let i=0;i<n;i+=2) box(x-w/2+(i+.5)*w/n,top-.02,z,w/n,.032,d,0xf4ead2,1,'none');
-        for (const a of [-1,1]) for (const b of [-1,1]) box(x+a*(w/2-.14),0,z+b*(d/2-.14),.16,top-.15,.16,0x6b4a2c,0,'wood');
-      }
-      for (const s of [-1,1]) {
-        for (const t of [-1,1]) {
-          awning(8*t,8*s,4.6,4.6,2.45,s*t>0?0xc8452f:0x2b7f86);
-          roof(8*t,8*s,2.2,2.2,2.75,.3,0xf4ead2,'wood');
-          hop(6.1*t,8*s,2.45,2*t,8*s,2.15); hop(8*t,6.1*s,2.45,8*t,2*s,2.15);
-        }
-        awning(0,8*s,5,3.2,2.15,0xd9a13a); awning(8*s,0,3.2,5,2.15,0xd9a13a);
-        // stairs from the court floor onto each corner tent
-        steps(3.6*s,s,11*s,1.4,2.15,3.5,stone); steps(-3.6*s,-s,11*s,1.4,2.15,3.5,stone,true);
-      }
-      box(0,.002,0,7,.01,7,0xc7ac84,1,'none'); box(0,.004,0,4.6,.014,4.6,0x7f6a4d,1,'none');
-      for (const s of [-1,1]) for (const v of [-9,-3.6,3.6,9]) spawns.push([v,15*s,H],[15*s,v,H]);
-    } else {
-      // Four pavilions with a tunnel through each, vault blocks on the diagonals and low mats toward the middle.
-      for (const s of [-1,1]) {
-        for (const t of [-1,1]) {
-          const c=s*t>0?0x7a4fa0:0x3f6fb0;
-          roof(2.6*t,10*s,1.8,3.2,2.1,2.1,wall); roof(10*s,2.6*t,3.2,1.8,2.1,2.1,wall);
-          roof(8.2*t,8.2*s,2.6,2.6,1.7,1.7,c);
-          roof(4.9*t,4.9*s,1.8,1.8,.8,.8,0xe2b23c);
-          hop(3*t,9.2*s,2.3,7.4*t,8.8*s,1.7); hop(9.2*s,3*t,2.3,8.8*s,7.4*t,1.7);
-          hop(5.4*t,5.4*s,.8,7.4*t,7.4*s,1.7);
-        }
-        roof(0,10*s,7,3.2,2.3,.2,0x59538c); roof(10*s,0,3.2,7,2.3,.2,0x59538c);
-        steps(6.1*s,-s,12.3*s,1.4,2,2,0x59538c); steps(-6.1*s,s,12.3*s,1.4,2,2,0x59538c,true);
-      }
-      // court markings
-      for (const s of [-1,1]) { box(0,.004,3.2*s,6.4,.012,.12,0xf5e6c8,1,'none'); box(3.2*s,.004,0,.12,.012,6.52,0xf5e6c8,1,'none'); box(0,.004,15.6*s,32,.012,.12,trim,1,'none'); box(15.6*s,.004,0,.12,.012,32,trim,1,'none'); }
-      for (const s of [-1,1]) for (const v of [-11,-4,4,11]) spawns.push([v,16*s],[16*s,v]);
-    }
-    return {title,boxes,props:[],spawns,hops,bounds:[-size,size,-size,size],
-      theme:{bg:0xb3d7ef,sky:style===2?[0x41397b,0xff907a,0x563974]:[0x286cb0,0xd3ecff,0x7ea6ad],
-        fog:[0xc6dcf1,40,110],hemi:[0xffffff,0x919fb1,1],sun:[0xffe5be,.85,[12,18,7]],floor:'concrete'}};
-  }
-  // Pastry Park. The stripe is a movement barrier only, so pies cross freely.
   function bakery() {
     const boxes=[], spawns=[], pieTables=[], cream=0xffefd2, dark=0x33293c;
     const box=(x,y,z,w,h,d,c,flag=1)=>boxes.push([x,y,z,w,h,d,c,flag,'wood']);
@@ -1394,6 +1255,7 @@
     T('white', 'Bait a hook', 'Pier', 31, 32.6); T('white', 'Practise a serve', 'Volleyball court', 16, 17); T('white', 'Build a sandcastle', 'Beach', -1.1, 17.6); T('white', 'Rinse off the sand', 'Showers', -15, 10.4); T('white', 'Buy a newspaper', 'Boardwalk', -21.4, 4.4);
     T('red', 'Sound the shark siren', 'Lifeguard tower', 6.5, 10.4, 's', 'crowd'); T('red', 'Pull the shop breakers', 'Service lane', -17, -25.5, 'n', 'blackout'); T('red', 'Jam the patrol lock', 'Beach patrol', 33.5, 12.9, 'n', 'jail');
     T('purple', 'Drop off the takings', 'Service lane', 6, -25.2, 'n');
+    T('purple', 'Stash the tickets', 'West beach', -21, 20, 'w');
     const hideout = K.hideout({ x: 29.5, z: -14, w: 13, d: 12 }, [['Storm drain', 'West beach', -33.6, 12, 'w', [-31, 12]], ['Boiler door', 'Service lane', 21.5, -25.5, 'n', [21.5, -22.6]], ['Beach hatch', 'East beach', 25.5, 8.6, 's', [22.7, 8.4]]], 'Change your outfit');
     return K.finish({
       title: 'Classic Beach', bounds: [-36, 36, -26.9, 35.2],
@@ -1477,6 +1339,7 @@
     T('white', 'Untangle a rope', 'Yacht dock', -1, 30.8); T('white', 'Request a song', 'Beach stage', -27.4, 10); T('white', 'Rent a board', 'Board hire', -29.2, -8); T('white', 'Feed the fish', 'Aquarium', -4.8, -2.4);
     T('red', 'Overdrive the ferris wheel', 'Funfair', -9.8, -24.4, 's', 'crowd'); T('red', 'Trip the neon grid', 'Whale garden', 13.6, 10, 'e', 'blackout'); T('red', 'Block the harbour cell', 'Marina', 8, 20.6, 's', 'jail'); T('red', 'Rig the deposit chute', 'Record alley', 35, -4.6, 's', 'deposit');
     T('purple', 'Bank the resort cash', 'Scooter alley', 32, 7.5, 'e');
+    T('purple', 'Deliver the receipts', 'Board hire', -27, -16, 'w');
     const hideout = K.hideout({ x: 2, z: -26, w: 16, d: 10 }, [['Beach burrow', 'South beach', -31, 27, 'w', [-27.5, 27]], ['Lighthouse door', 'Lighthouse quay', 27.5, 30, 's', [28.2, 27.4]], ['Laundry chute', 'Fairground yard', 35.8, -24, 'e', [32.6, -24]]], 'Swap your disguise');
     return K.finish({
       title: 'Beach Redux', bounds: [-33.8, 38, -32, 32],
@@ -1556,6 +1419,7 @@
     T('white', 'Pull the bell rope', 'Church', 29, 17); T('white', 'Draw some water', 'Town well', 10, 1.9); T('white', 'Hammer a horseshoe', 'Smithy', -3, 14.6); T('white', 'Sign the guest book', 'Hotel', -18, 14.5);
     T('red', 'Spook the horses', 'Corral', -15, 22.4, 's', 'crowd'); T('red', 'Break the jail lock', 'Sheriff cells', 11.4, -14.6, 'n', 'jail'); T('red', 'Loosen the vault dial', 'Bank vault', -1.6, -18.2, 'n', 'deposit'); T('red', 'Cut the telegraph line', 'Water tower', -23.5, -25.8, 'w', 'blackout');
     T('purple', 'Hide the payroll', 'Graveyard', 33.5, -25, 'e');
+    T('purple', 'Drop the lockbox', 'Station yard', -30, 9, 'w');
     const hideout = K.hideout({ x: 12.5, z: 16, w: 13, d: 12 }, [['Freight door', 'Rail yard', -29, 20, 's', [-26.6, 20]], ['Old mine shaft', 'North mine', 15, -28.4, 'n', [15, -25.4]], ['Dry wash door', 'South wash', 22, 27.8, 's', [22, 24.6]]], 'Change your duds');
     return K.finish({
       title: 'Classic Wild West', bounds: [-38, 38, -30, 30],
@@ -1641,6 +1505,7 @@
     T('white', 'Track a comet', 'Observatory', 31.5, 12.6); T('white', 'Use the binoculars', 'East lookout', 20.7, 25.2); T('white', 'Paint the horizon', 'West lookout', -16, 23.8); T('white', 'Sample the olives', 'Taverna', -31, 13.3);
     T('red', 'Ring the storm bells', 'Chapel court', -24, -16, 'w', 'crowd'); T('red', 'Cut the cable power', 'Funicular yard', 30, -23.6, 'n', 'blackout'); T('red', 'Forge a release', 'Guard booth', 7.5, 15.8, 'n', 'jail');
     T('purple', 'Stow the contraband', 'Lighthouse', 30, 21.6, 'e');
+    T('purple', 'File the manifest', 'Chapel lane', -30, -21, 'n');
     const hideout = K.hideout({ x: 16.5, z: 12.5, w: 13, d: 11 }, [['Smuggler tunnel', 'Taverna terrace', -36, 23.6, 'w', [-33.4, 23.6]], ['Cistern door', 'Fountain square', -8.5, -18.5, 'n', [-9.6, -16]], ['Clay chute', 'Pottery yard', 14, -26, 'n', [14, -23]]], 'Mix up your look');
     return K.finish({
       title: 'Cliffside', bounds: [-37.5, 37.5, -30, 27.4],
@@ -1649,13 +1514,11 @@
       theme: { bg: 0x9fd6f2, sky: [0x2674c4, 0xdff3ff, 0x7fc0dc], clouds: 1, fog: [0xcfeaf6, 90, 290], hemi: [0xffffff, 0xb7a68e, .82], sun: [0xfff1d2, .78, [16, 22, 18]], floor: 'stone', leaf: 0x6f9150 },
     });
   }
-  const NEW = { gwbeach, gwredux, gwwest, gwcliff, bakery, switchyard:()=>arena(0),court:()=>arena(1),gym:()=>arena(2), mall, school, depot, ship, castle,
-    scrapyard: () => bin('Scrapworks', false, 8, 18), crusher: () => bin('Midnight Transfer', true, 10, 14) };
+  const NEW = { gwbeach, gwredux, gwwest, gwcliff, bakery, mall, school, depot, ship, castle };
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
   const add = (mode, keys) => { LM.MAP_MODES[mode] = LM.MAP_MODES[mode] || []; for (const k of keys) if (!LM.MAP_MODES[mode].includes(k)) LM.MAP_MODES[mode].push(k); };
   add('dodge',['bakery']);
-  add('trash', ['scrapyard','crusher']);
-  add('ph', ['school']); add('mur', ['mall', 'school']); add('bomb', ['switchyard','court','gym']); add('mur', ['ship', 'depot', 'castle']);
-  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { gwbeach:'Classic Beach', gwredux:'Beach Redux', gwwest:'Classic Wild West', gwcliff:'Cliffside', bakery:'Pastry Park', switchyard:'Switchyard',court:'Sunken Court',gym:'Skyline Gym', scrapyard: 'Scrapworks', crusher: 'Midnight Transfer', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
+  add('ph', ['school']); add('mur', ['mall', 'school']); add('mur', ['ship', 'depot', 'castle']);
+  LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { gwbeach:'Classic Beach', gwredux:'Beach Redux', gwwest:'Classic Wild West', gwcliff:'Cliffside', bakery:'Pastry Park', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

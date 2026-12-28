@@ -176,15 +176,69 @@
     fragments(pos,n,metal?7:3,metal?7:3,metal?0xffb344:wood?0x855027:0x625d55,metal);
     if(!dirt && hit.object.userData.solid) mark(pos,n,rand(.096,.16),8);
   }
-  function shot(a,b,heavy=false) {
+  // Spent brass tumbles independently of the camera. Reuse a bounded pool
+  // so sustained automatic fire doesn't allocate new meshes every frame.
+  const cases=[];
+  function eject(gun){
+    if(!E.scene || gun.userData.kind===3)return;
+    let item=cases.find(c=>c.life<=0);
+    if(!item && cases.length<(E.mobile?6:15)){
+      item={v:new V(), life:0}; cases.push(item);
+    }
+    if(!item) return;
+    const shell=gun.userData.kind===2;
+    if(!item.mesh || shell!==item.shell){
+      item.mesh=E.cartridge(shell);
+      item.shell=shell;
+    }
+    const o=item.mesh;
+    o.position.set(.076,.044,-.046);
+    gun.localToWorld(o.position);
+    gun.getWorldQuaternion(o.quaternion);
+    item.v.set(rand(1.15,1.94),rand(1.17,2.31),rand(.06,.51)).applyQuaternion(o.quaternion);
+    item.spin=rand(14,31);
+    item.life=.84; item.bounced=false;
+    item.floor=E.world()?.def ? E.groundBelow(o.position.x,o.position.z,o.position.y) : o.position.y-1.4;
+    E.scene.add(o);
+  }
+  function moveCases(dt){
+    for(const c of cases){
+      if(c.life<=0) continue;
+      const o=c.mesh;
+      if((c.life-=dt)<=0){ E.scene.remove(o); continue; }
+      c.v.y-=10.7*dt;
+      o.position.addScaledVector(c.v,dt);
+      o.rotateX(c.spin*dt);o.rotateZ(-c.spin*.47*dt);
+      if(o.position.y<c.floor+.017 && c.v.y<0){
+        if(c.bounced){E.scene.remove(o);c.life=0;continue;}
+        o.position.y=c.floor+.017;c.v.y*=-.32;c.spin*=.38;c.bounced=true;
+      }
+    }
+  }
+  function trail(a,b,pellet=false){
     const from=new V(...a), delta=new V(...b).sub(from), d=delta.length();
-    flash(from,heavy ? .68:.42,heavy?1.85:1.2);
+    if(d<1.2)return;
+    const duration=Math.min(.104,.052+d*.0009);
+    const velocity=delta.multiplyScalar(1/duration);
+    const core=spawn('streak',from,velocity,pellet ? .018 : .037,duration,0xffefb0,pellet ? .52 : 1,true);
+    core.drag=0; core.length=Math.min(d*.24,pellet?1.27:3.1);
+    if(!pellet && !E.mobile){
+      const wake=spawn('streak',from,velocity,.094,duration,0xff7527,.54,true);
+      wake.drag=0;wake.length=core.length*1.28;
+    }
+  }
+  function shot(a,b,heavy=false){
+    const from=new V(...a), dir=new V(...b).sub(from).normalize();
+    flash(from,heavy ? .72:.46,heavy?1.85:1.2);
     const gas=spawn('vapor',from,new V(0,.45,0),.29,.38,0xbcb4a8,.21);
-    gas.v.addScaledVector(delta.normalize(),.72);
-    if(d<1.2) return;
-    const v=delta.multiplyScalar(d/.075);
-    const p=spawn('streak',from,v,.018,.075,0xffca7b,.68,true);
-    p.drag=0; p.length=Math.min(d*.31,3.1);
+    gas.v.addScaledVector(dir,.72);
+    const count=E.mobile?2:heavy?9:5;
+    for(let i=0;i<count;i++){
+      const v=new V(rand(-1,1),rand(-1,1),rand(-1,1)).addScaledVector(dir,2.6).multiplyScalar(rand(.8,2.1));
+      const p=spawn('streak',from,v,rand(.012,.028),rand(.063,.157),i%2?0xffbc41:0xfff3bb,1,true);
+      p.gravity=4.4;p.drag=4;
+    }
+    trail(a,b);
   }
   function blast(a) {
     const pos=new V(...a), ground=pos.clone().addScaledVector(up,-.982);
@@ -234,6 +288,7 @@
   }
   const inverse=new T.Quaternion();
   function update(dt) {
+    moveCases(dt);
     inverse.copy(E.camera.quaternion).invert();
     if(light) { energy*=Math.exp(-dt*15); light.intensity=energy; }
     for(let i=active.length-1;i>=0;i--) {
@@ -264,15 +319,16 @@
         direction.copy(v).applyQuaternion(inverse);
         o.rotateZ(Math.atan2(direction.y,direction.x));
         const projected=Math.hypot(direction.x,direction.y);
-        o.scale.set(p.length ? p.length*projected/v.length() : Math.max(.05,projected*.053),p.size,1);
+        o.scale.set(p.length ? Math.max(p.size,p.length*projected/Math.max(.001,v.length())) : Math.max(.05,projected*.053),p.size,1);
       }
     }
   }
   function clear() {
+    for(const c of cases){E.scene.remove(c.mesh);c.life=0;}
     while(active.length) release(active.length-1);
     if(light) light.intensity=energy=0;
   }
-  E.effects={update,clear,shot,impact,blast,jet,trap,blood,fault,exhaust,snow:(a,n)=>{ const p=new V(a[0],a[1],a[2]); cloud(p,up,3+n,.45+n*.17,0xf4faff); fragments(p,up,5+n*3,3.5+n*.6,0xffffff,false); },
+  E.effects={update,clear,shot,trail,eject,impact,blast,jet,trap,blood,fault,exhaust,snow:(a,n)=>{ const p=new V(a[0],a[1],a[2]); cloud(p,up,3+n,.45+n*.17,0xf4faff); fragments(p,up,5+n*3,3.5+n*.6,0xffffff,false); },
     crumbs:(a,n)=>{ const p=new V(a[0],a[1],a[2]); fragments(p,up,n,1.5,0xffffff,false); if(n>5) cloud(p,up,2,.35,0xf4faff); },
     poof:a=>cloud(new V(...a),up,8,1.19,0xe0dcd1)};
 })();

@@ -40,7 +40,9 @@ for (const name in TITLES) {
   // the mix of tasks
   const kinds = k => tasks.filter(t => t.kind === k);
   assert.ok(tasks.every(t => ['white', 'red', 'purple', 'green', 'color'].includes(t.kind) && t.name && t.zone));
-  assert.ok(kinds('white').length >= 7 && kinds('red').length >= 2 && kinds('red').length <= 4 && kinds('purple').length >= 1 && kinds('green').length >= 6 && kinds('color').length >= 1, name + ' mix');
+  assert.ok(kinds('white').length >= 7 && kinds('red').length >= 2 && kinds('red').length <= 4 && kinds('purple').length === 2 && kinds('green').length >= 6 && kinds('color').length >= 1, name + ' mix');
+  const [first,second]=kinds('purple');
+  assert.ok(Math.hypot(first.x-second.x,first.z-second.z)>45,name+' deposits should be in separate districts');
   assert.ok(kinds('red').every(t => ['crowd', 'jail', 'deposit', 'blackout'].includes(t.effect)));
   assert.equal(new Set(kinds('red').map(t => t.effect)).size, kinds('red').length, name + ' repeats a sabotage');
   assert.equal(new Set(tasks.filter(t => t.kind !== 'green').map(t => t.name)).size, tasks.length - kinds('green').length);

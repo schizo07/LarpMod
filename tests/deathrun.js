@@ -52,47 +52,6 @@ for (const name of ['shift','abbey','timber']) {
   for (const [x,z,y=0] of def.spawns) assert.ok(LM.E.navOk(x,z,y),name+' spawn '+[x,z,y]);
   for (const [x,z,tx,tz,y] of def.climbs) assert.ok(LM.E.path(x,z,tx,tz,0,y),name+' stairs '+[x,z]);
 }
-for (const name of LM.MAP_MODES.bomb) {
-  const def=testWorld(name);
-  assert.equal(def.bounds[1]-def.bounds[0],36);
-  assert.equal(def.spawns.length,16);
-  const solid=def.boxes.filter(b=>b[7]!==1);
-  // the middle stays open: nothing solid above knee-to-waist cover
-  for (const [x,y,z,w,h,d] of solid) if (y+h>1) {
-    assert.ok(Math.abs(x)-w/2>=5.5 || Math.abs(z)-d/2>=5.5,name+' middle blocked by '+[x,y,z]);
-  }
-  const reaches=(x,z,y,X,Z,Y)=>{
-    const p=LM.E.path(x,z,X,Z,y,Y), end=p && p.at(-1);
-    return !!end && Math.hypot(end[0]-X,end[1]-Z)<.6 && Math.abs(end[2]-Y)<.3;
-  };
-  const [sx,sz,sy=0]=def.spawns[0];
-  for (const [x,z,y=0] of def.spawns) {
-    assert.ok(Math.abs(LM.E.groundAt(x,z,.35,y)-y)<.01,name+' spawn height '+[x,z]);
-    assert.ok(LM.E.navOk(x,z,y),name+' spawn '+[x,z]);
-    assert.ok(reaches(sx,sz,sy,x,z,y),name+' ground lane to '+[x,z]);
-    assert.ok(reaches(x,z,y,0,0,0),name+' lane to middle '+[x,z]);
-  }
-  // every roof hop works both ways for a sprinting runner without the bomb
-  const top=(x,z)=>LM.E.groundAt(x,z,.1,2.6);
-  let stairs=0;
-  for (const [x,z,y,X,Z,Y] of def.hops) {
-    assert.ok(Math.abs(top(x,z)-y)<.35 && Math.abs(top(X,Z)-Y)<.35,name+' hop ends '+[x,z,X,Z]+' '+[top(x,z),top(X,Z)]);
-    for (const [ax,az,bx,bz] of [[x,z,X,Z],[X,Z,x,z]]) {
-      const l=Math.hypot(bx-ax,bz-az), dx=(bx-ax)/l, dz=(bz-az)/l, goal=top(bx,bz);
-      const landed=[1,3,5,7,9,11,13,15].some(wait=>{
-        const e={x:ax,z:az,y:top(ax,az),vy:0,og:true,hvx:dx*8,hvz:dz*8};
-        for (let i=0;i<90;i++) {
-          LM.E.pmove(e,dx,dz,8.28,1/60,.35,1.8,{jump:i===wait?7.1:0,cap:8.28});
-          if ((e.x-ax)*dx+(e.z-az)*dz>=l-.35) return i>wait && e.y>=goal-.35;
-        }
-      });
-      assert.ok(landed,name+' hop '+[ax,az,bx,bz]);
-    }
-    if (reaches(sx,sz,sy,x,z,y)) stairs++;
-  }
-  assert.ok(stairs>=4,name+' roofs need stairs, found '+stairs);
-  console.log(def.title+': '+def.hops.length+' roof hops both ways, '+stairs+' starts reachable by stairs.');
-}
 for (const name of ['house','office','manor','yard','ship']) {
   const def=testWorld(name);
   const rng=LM.rng(88);

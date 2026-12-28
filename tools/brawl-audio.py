@@ -1,4 +1,4 @@
-"""Rebuild the Wobble Brawl clips in audio/ctx: fists, falls, the knockout bell, cables and the grinder.
+"""Rebuild the Wobble Royale clips in audio/ctx: fists, falls, the knockout bell, cables and the grinder.
 
     python tools/brawl-audio.py "path/to/CTX AUDIO (1)"
     node tools/local-audio.js

@@ -1,4 +1,4 @@
-// Wobble Brawl sound hook-up. Adds the brawl cues from BrawlAssetManifest.js to the shared LarpMod
+// Wobble Royale sound hook-up. Adds the brawl cues from BrawlAssetManifest.js to the shared LarpMod
 // sound engine (src/audio.js) and plays the physics sound events with impact-scaled volume, ±10%
 // pitch and a 3D position. A cue uses its stand-in sound until sfx/brawl/{id}.ogg or .wav exists.
 (function (root) {

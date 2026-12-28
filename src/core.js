@@ -1578,31 +1578,6 @@
   const GEO = {};
   function cg(key, make) { return GEO[key] || (GEO[key] = make()); }
   // opts: killer, skin, hat (colour, or -1 for hair), pants, outfit ('cop'|'npc'), hair
-  // Elliptical cross sections from heel to crown. Offset the rings along
-  // Z for toes, chins and folded fabric, retaining the original animation pivots.
-  function profile(key, rings, sides=10) {
-    return cg(key, () => {
-      const positions=[], indices=[];
-      rings.forEach(([y,w,d,z=0],j) => {
-        for(let i=0;i<sides;i++) {
-          const a=(i+.5)*2*Math.PI/sides;
-          positions.push(Math.sin(a)*w,y,z-Math.cos(a)*d);
-          if(j) {
-            const p=j*sides+i, q=j*sides+(i+1)%sides;
-            indices.push(p-sides,p,q,q,q-sides,p-sides);
-          }
-        }
-      });
-      const top=(rings.length-1)*sides;
-      for(let i=1;i<sides-1;i++) indices.push(0,i,i+1,top,top+i+1,top+i);
-      const g=new T.BufferGeometry();
-      g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-      g.setIndex(indices);
-      const flat=g.toNonIndexed(); flat.computeVertexNormals();
-      return flat;
-    });
-  }
-
   // Bake rigid details into one shared mesh per design, including their colours.
   const enamel = ink(new T.MeshLambertMaterial({vertexColors:true}));
   const lampFace = new T.MeshBasicMaterial({color:0xfff3cf});
@@ -1692,24 +1667,6 @@
     pie(0,2.99,.4,1.5,0xde1d36);
   });
 
-  // Collapse opaque rigid pieces at the bone, never across a joint. Cache
-  // shared assemblies without a copy per town shirt or animation frame.
-  function batchJoints(u,shirt){
-    for(const bone of [u.waist,u.neck,u.armL,u.armR,u.elbL,u.elbR,u.legL,u.legR,u.kneeL,u.kneeR]){
-      const meshes=bone.children.filter(m=>m.isMesh && m!==u.torso && !m.userData.blade &&
-        !m.material.emissive.getHex() && m.material.color.getHex()!==shirt);
-      if(meshes.length<2)continue;
-      const key=meshes.map(m=>{
-        m.updateMatrix();
-        return [m.geometry.id,m.material.color.getHex(),...m.matrix.elements].join(',');
-      }).join('/');
-      bone.add(assembly('bone/'+key,(_,__,add)=>{
-        for(const m of meshes)add(m.geometry.clone().applyMatrix4(m.matrix),m.material.color,0,0,0);
-      }));
-      bone.remove(...meshes);
-    }
-  }
-
   // Work in waist space so crouches, breathing, running and high pitches
   // cannot detach either hand. Both arm segments are .31 m long.
   let poseGun;
@@ -1758,165 +1715,34 @@
     return shoulderWeapon;
   }
 
-  E.makeChar = function (color, opts) {
-    opts = opts || {};
-    const g = new T.Group();
-    const killer = opts.killer, armor = !!opts.armor && !killer;
-    const civilian = opts.hat === -1 || opts.outfit === 'npc';
-    const shirt = killer ? 0x1c1c1e : armor ? 0x293041 : color, pants = killer ? 0x141414 : (opts.pants || 0x2d3142), skin = killer ? 0xe8e4da : opts.skinColor || SKIN[(opts.skin || 0) % SKIN.length];
-    const body = new T.Group(); g.add(body);
-    body.scale.setScalar(killer ? .97 : .88);
-    const part = (geo, c, x, y, z, parent) => { const m = new T.Mesh(geo, mat(c)); m.position.set(x, y, z); m.castShadow = true; (parent || body).add(m); return m; };
-    const joint = (x, y, parent) => { const p = new T.Group(); p.position.set(x, y, 0); (parent || body).add(p); return p; };
-    const thighGeo = profile('thigh',[[-.24,.083,.09],[-.18,.099,.102],[-.15,.092,.094],[.12,.114,.123],[.22,.106,.106]]);
-    const shinGeo = profile('shin',[[-.18,.086,.086],[-.14,.095,.098],[-.1,.078,.086],[.085,.092,.104,.012],[.2,.08,.086]]);
-    const kneeGeo = cg('knee', () => new T.SphereGeometry(.085,8,5));
-    const shoeGeo = profile('shoe',[[-.04,.096,.159,-.017],[.002,.098,.159,-.017],[.039,.093,.142,-.009],[.077,.086,.09,.036],[.14,.083,.08,.04]]);
-    const torsoGeo = profile('jacket',[[-.32,.217,.22],[-.28,.248,.25],[-.23,.232,.224],[-.11,.229,.23],[.146,.279,.269],[.239,.273,.23],[.304,.148,.173],[.336,.135,.153]]);
-    const hipGeo = profile('hips',[[-.088,.19,.124],[0,.218,.15],[.1,.211,.154]]);
-    const uarmGeo = profile('sleeve',[[-.19,.083,.09],[-.15,.096,.103],[-.07,.084,.09],[.11,.106,.114],[.167,.088,.092]]);
-    const farmGeo = profile('cuff',[[-.143,.063,.065],[-.09,.066,.068],[-.078,.079,.081],[.06,.092,.095],[.145,.078,.08]]);
-    const elbowGeo = cg('elbow', () => new T.SphereGeometry(.078,8,5));
-    const handGeo = profile('hand',[[-.085,.046,.057],[-.044,.066,.079],[.039,.059,.072],[.077,.048,.05]]);
-    const headGeo = profile('head',[[-.177,.083,.096,-.047],[-.126,.127,.135,-.024],[-.04,.152,.166],[.073,.156,.171,.01],[.149,.142,.147,.016],[.198,.082,.09,.016]],12);
-    const neckGeo = cg('neck', () => new T.CylinderGeometry(.088,.093,.174,8));
-    const shoulderGeo = cg('shoulder', () => new T.SphereGeometry(.101,8,5));
-    // legs: hip joint, thigh, knee joint, shin, shoe
-    const legL = joint(-.1, .86), legR = joint(.1, .86);
-    const kneeL = joint(0, -.44, legL), kneeR = joint(0, -.44, legR);
-    for (const [hip, knee] of [[legL, kneeL], [legR, kneeR]]) {
-      part(thighGeo, pants, 0, -.22, 0, hip); part(kneeGeo, pants, 0, 0, 0, knee);
-      part(shinGeo, pants, 0, -.2, 0, knee); part(shoeGeo, 0x232323, 0, -.38, -.04, knee);
-      if (!armor) knee.add(assembly('boot-guards',(box,tube,add)=>{
-        // Scuffed toe cap, heel, double sole and strapped knee pad.
-        add(new T.CylinderGeometry(.098,.094,.029,10).scale(1,1,1.63),0x161920,0,-.403,-.056);
-        box(.128,.04,.053,0x464950,0,-.369,-.182,.18);
-        for(let j=0;j<3;j++) box(.114,.011,.021,0x857869,0,-.335+j*.02,-.139+j*.018,-.57);
-        add(new T.CylinderGeometry(.095,.094,.049,10),0x222633,0,-.095,0);
-        box(.136,.123,.049,0x20212a,0,-.041,-.083,-.08);
-        box(.107,.084,.018,0x494f58,0,-.036,-.111,-.08);
-        box(.082,.01,.01,0x858489,0,-.011,-.12);
-      }));
+  E.makeChar = function(color,opts={}) {
+    const g=new T.Group(), body=new T.Group();
+    g.add(body);
+    body.scale.setScalar(LM.castLooks?.[opts.cast]?.size || (opts.killer ? .97 : .88));
+    const u=g.userData={body,ph:Math.random()*6,mv:0,air:0,run:0};
+    function joint(name,parent,x,y) {
+      const node=u[name]=new T.Group();
+      node.name=name; node.position.set(x,y,0); parent.add(node);
+      return node;
     }
-    // the upper body bends at the waist, so it can lean into a run
-    const waist = joint(0, .92);
-    part(hipGeo, pants, 0, 0, 0, waist);
-    const torso = part(torsoGeo, shirt, 0, .38, 0, waist); torso.scale.z = .68;
-    part(neckGeo, armor ? 0x232437 : skin, 0, .74, 0, waist);
-    if (!armor && !civilian) waist.add(assembly('workwear', (box,tube,add) => {
-      add(new T.CylinderGeometry(.221,.226,.067,12).scale(1,1,.74),0x302c28,0,.043,0);
-      box(.084,.05,.016,0x908578,0,.043,-.167);
-      box(.014,.527,.022,0x38393b,0,.373,-.167);
-      box(.11,.093,.028,0x34383b,-.126,.466,-.154);
-      box(.115,.024,.033,0x484e50,-.126,.507,-.157);
-      box(.077,.018,.009,0xc1b295,-.126,.505,-.178);
-      // Offset radio, lapel mike and webbing continuing across the back.
-      box(.085,.128,.047,0x1d242b,.131,.453,-.16);
-      box(.009,.095,.009,0x343841,.153,.55,-.165,-.19);
-      box(.044,.019,.008,0x4ccaba,.128,.482,-.185);
-      for(let j=0;j<3;j++) box(.058,.006,.01,0x636665,.13,.412+j*.014,-.183);
-      box(.233,.163,.046,0x292f36,0,.46,.17);
-      box(.19,.049,.012,0x4a5156,0,.495,.2);
-      for(let i=0;i<3;i++) box(.022,.044,.009,0xffb445,(i-1)*.04,.494,.21,0,0,-.38);
-      for(const sign of [-1,1]) {
-        box(.044,.399,.044,0x313235,sign*.106,.419,.146,0,0,sign*.23);
-        box(.089,.055,.024,0x282e32,sign*.149,.155,-.119,0,-sign*.46);
-        box(.075,.013,.018,0xa98e66,sign*.152,.156,-.131,0,-sign*.46);
-        box(.078,.142,.047,0x373b3b,sign*.08,.61,-.145,.22,0,sign*.49);
-        box(.104,.114,.067,0x353331,sign*.167,.046,.113);
-      }
-    }));
-    // arms: shoulder joint, upper arm, elbow joint, forearm, hand
-    const armL = joint(-.29, .63, waist), armR = joint(.29, .63, waist);
-    const elbL = joint(0, -.31, armL), elbR = joint(0, -.31, armR);
-    for (const [sh, el] of [[armL, elbL], [armR, elbR]]) {
-      part(shoulderGeo, shirt, 0, 0, 0, sh); part(uarmGeo, shirt, 0, -.155, 0, sh);
-      part(elbowGeo, shirt, 0, 0, 0, el); part(farmGeo, shirt, 0, -.145, 0, el); part(handGeo, 0x302d2b, 0, -.31, 0, el);
-      el.add(assembly('wrist-wraps',(box,tube,add)=>{
-        add(new T.CylinderGeometry(.084,.08,.07,10),0x212933,0,-.219,0);
-        add(new T.CylinderGeometry(.083,.082,.011,10),0xa07546,0,-.239,0);
-        for(let j=0;j<3;j++) box(.097,.012,.029,0x463a33,0,-.3-j*.022,-.059);
-      }));
+    joint('waist',body,0,.92);
+    joint('neck',u.waist,0,.94);
+    for(const s of [-1,1]){
+      const side=s<0?'L':'R';
+      joint('knee'+side,joint('leg'+side,body,s*.1,.86),0,-.44);
+      joint('elb'+side,joint('arm'+side,u.waist,s*.29,.63),0,-.31);
     }
-    // the head turns and nods on its own joint
-    const neck = joint(0, .94, waist), H = (y) => y - 1.86;
-    const head = part(headGeo, killer || armor ? 0x211f20 : skin, 0, 0, 0, neck); head.scale.set(1, 1.08, 1);
-    if (killer) {
-      // Worn leather hood and a riveted, vented faceplate.
-      part(profile('hood',[[-.196,.165,.17,.025],[-.1,.187,.182,.024],[.069,.193,.185,.013],[.174,.165,.163,.017],[.228,.096,.115,.019]]),0x252124,0,0,0,neck);
-      neck.add(assembly('visor',(box,tube,add)=>{
-        const plate = new T.DodecahedronGeometry(.17,0);
-        plate.scale(.93,1.14,.49);
-        add(plate,0xbeb7a4,0,-.015,-.148);
-        for (const sign of [-1,1]) {
-          box(.027,.14,.047,0x4a3933,sign*.133,-.017,-.155,0,-sign*.55,sign*-.18);
-          box(.106,.014,.019,0x574335,sign*.059,.089,-.206,0,-sign*.26,sign*.37);
-          for(const y of [-.051,.054]) tube(.012,.03,0xcc9045,sign*.124,y,-.177);
-          box(.104,.047,.043,0x17191a,.061*sign,.007,-.215,0,-sign*.23,sign*.21);
-          tube(.011,.034,0x686057,.103*sign,.083,-.185);
-          for(let j=0;j<3;j++) box(.012,.04,.022,0x302e2b,sign*(.013+j*.022),-.094,-.211+.005*j);
-        }
-      }));
-      for(const sign of [-1,1]) {
-        const eye = new T.Mesh(cg('slit',()=>new T.BoxGeometry(.047,.011,.01)),mat(0x9c3015,{emissive:0xeb2c0c}));
-        eye.position.set(.057*sign,.005,-.241); eye.rotation.z=sign*.21; neck.add(eye);
-      }
-      part(profile('coat',[[-.38,.306,.211],[-.19,.265,.197],[-.04,.252,.172],[.084,.217,.164]]),0x292829,0,0,0,waist);
-      const blade=E.makeKnife(1.31);
-      blade.position.set(0,-.33,-.099); blade.userData.blade=1; elbR.add(blade);
-    } else if (!armor) {
-      // Brows, narrow sockets, ears and a wedge-shaped nose.
-      neck.add(assembly('features'+skin, (box,tube,add) => {
-        const shade = new T.Color(skin).multiplyScalar(.68).getHex();
-        for(const side of [-1,1]) {
-          box(.034,.064,.046,skin,side*.15,-.026,.006);
-          box(.064,.034,.014,shade,side*.061,-.014,-.154,0,-side*.36);
-          box(.052,.024,.015,0xffefda,side*.06,-.013,-.16,0,-side*.36);
-          box(.022,.025,.012,0x21212a,side*.055,-.013,-.171);
-          box(.007,.008,.005,0xfff9e9,side*.055-.004,-.007,-.179);
-          box(.065,.016,.022,0x392e27,side*.062,.013,-.158,0,-side*.35,side*.11);
-        }
-        add(new T.CylinderGeometry(.013,.033,.074,5),skin,0,-.038,-.175,.25);
-        box(.069,.009,.012,0x663e34,0,-.106,-.156);
-        box(.079,.013,.013,shade,0,-.119,-.151);
-      }));
-      if (opts.outfit === 'cop') {
-        part(cg('copcap', () => new T.CylinderGeometry(.188, .174, .152, 12)), 0x16213e, 0, H(2.03), 0, neck);
-        part(cg('copbrim', () => new T.BoxGeometry(.3, .03, .16)), 0x16213e, 0, H(1.99), -.16, neck);
-        part(cg('badge', () => new T.BoxGeometry(.06, .06, .02)), 0xffd23f, -.11, .5, -.16, waist);
-      } else if (opts.santa) {
-        // red felt that flops to one side, a fluffy white band and a bobble
-        const red=0xd0202c, fluff=0xf8fbff;
-        part(cg('santa1', () => new T.CylinderGeometry(.128,.186,.15,12)), red, 0, H(2.03), .01, neck);
-        const mid=part(cg('santa2', () => new T.CylinderGeometry(.075,.13,.15,12)), red, .035, H(2.15), .035, neck); mid.rotation.set(.3,0,-.42);
-        const tip=part(cg('santa3', () => new T.ConeGeometry(.078,.22,12)), red, .135, H(2.17), .09, neck); tip.rotation.set(.45,0,-1.85);
-        const band=part(cg('santaBand', () => new T.TorusGeometry(.172,.042,8,18)), fluff, 0, H(1.965), .005, neck); band.rotation.x=Math.PI/2;
-        part(cg('santaBob', () => new T.IcosahedronGeometry(.058,1)), fluff, .25, H(2.12), .135, neck);
-      } else if (opts.hat === -1 || opts.outfit === 'npc') {
-        const hairColor=HAIR[(opts.hair||0)%HAIR.length];
-        part(profile('hair',[[.038,.166,.18,.01],[.096,.179,.187,.008],[.17,.163,.173,.014],[.206,.118,.119,.014],[.22,.067,.086,.012]],12),hairColor,0,0,0,neck);
-        part(cg('nape',()=>new T.BoxGeometry(.21,.157,.066)),hairColor,0,-.016,.13,neck);
-      } else {
-        part(cg('cap', () => new T.CylinderGeometry(.153,.183,.146,10)), opts.hat || 0x333333, 0, H(2.0), 0, neck);
-        part(cg('brim', () => new T.BoxGeometry(.259,.018,.144)), opts.hat || 0x333333, 0, H(1.95), -.17, neck);
-        neck.add(assembly('field-cap',(box,tube,add)=>{
-          add(new T.CylinderGeometry(.184,.185,.024,10),0x262929,0,.077,0);
-          box(.105,.065,.021,0x282c35,0,.14,-.158);
-          for (const s of [-1,1]) box(.019,.047,.008,0xffbf53,s*.018,.14,-.173,0,0,-.43);
-          for (const s of [-1,1]) {
-            box(.054,.112,.1,0x202631,s*.167,-.016,.008);
-            box(.021,.071,.074,0x575963,s*.192,-.016,.008);
-          }
-        }));
-      }
+    u.handR=u.elbR;
+    LM.wardrobe(u,color,opts,opts.skinColor || SKIN[(opts.skin||0)%SKIN.length],HAIR[(opts.hair||0)%HAIR.length],assembly);
+    if(opts.killer){
+      const blade=E.makeKnife(opts.cast==='butcher' ? 1.75 : 1.31);
+      blade.position.set(0,-.33,-.099); blade.userData.blade=1; u.elbR.add(blade);
     }
-    g.userData = { legL, legR, kneeL, kneeR, armL, armR, elbL, elbR, handR: elbR, waist, neck, torso, body, ph: Math.random() * 6, mv: 0, air: 0, run: 0 };
-    if (LM.wardrobe) LM.wardrobe(g.userData, color, {armor, killer, civilian, santa:opts.santa}, assembly, profile);
-    batchJoints(g.userData, civilian ? shirt : -1);
     return g;
   };
   // walk, run, jump and fall, idle breathing, looking up and down, stabbing, throwing and aiming.
-  // st: {air: in the air, vy: up speed, pitch: where they look, crouch: crouching, sit: 1 on a seat, 2 on the floor}
+  // st: {air: in the air, vy: up speed, pitch: where they look, crouch: crouching, sit: 1 on a seat, 2 on the floor,
+  //      vault: 0 to 1 over a window or pallet, climb: the Slasher's slow way over}
   E.animChar = function (g, speed, dt, swing, aim, st) {
     const u = g.userData;
     if (!u.waist) return;
@@ -1959,7 +1785,7 @@
     u.waist.rotation.y = sw * .12 * k * (1 - run * .3);
     u.waist.rotation.z = 0;
     const breathe = Math.sin(u.t * 2.1) * .012 * (1 - k);
-    u.torso.scale.set(1 + breathe, 1 + breathe, .68 + breathe);
+    u.torso.scale.setScalar(1 + breathe);
     // arms swing against the legs, and pump with bent elbows when running
     const armSw = sw * stride * (1.05 + run * .3);
     let aL = -armSw, aR = armSw, eL = .2 + run * 1.15 + Math.max(0, -sw) * .25 * k, eR = .2 + run * 1.15 + Math.max(0, sw) * .25 * k;
@@ -1990,7 +1816,39 @@
     // the head looks where they aim, and steadies against the waist turn
     u.neck.rotation.x = (st.pitch || 0) * .6 - u.waist.rotation.x * .5;
     u.neck.rotation.y = -u.waist.rotation.y * .8;
+    if (st.vault > 0 && st.vault < 1) vaultPose(u, st.vault, st.climb);
+    else if (u.vaulting) { u.vaulting = false; u.body.rotation.set(0, 0, 0); u.body.position.x = u.body.position.z = 0; }
   };
+  // Drawn over the walk, so it blends in and out by itself. Survivors plant the left hand on the sill, swing both
+  // legs past it on the right and absorb the landing. The Slasher puts a knee up, crouches in the frame and steps down.
+  function vaultPose(u, k, climb) {
+    const ramp = (a, b) => { const t = Math.max(0, Math.min(1, (k - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const w = ramp(0, .14) * (1 - ramp(.86, 1)), to = (o, x, z = 0) => { o.rotation.x += (x - o.rotation.x) * w; o.rotation.z += (z - o.rotation.z) * w; };
+    const body = u.body, mid = ramp(0, .4) * (1 - ramp(.6, 1));
+    u.vaulting = true;
+    body.position.x = 0;
+    if (climb) {
+      const up = ramp(0, .4), down = ramp(.6, .95), squat = mid;
+      body.rotation.set(0, 0, .06 * Math.sin(k * Math.PI * 4) * w);
+      body.position.y = body.position.y * (1 - w) - .34 * squat;
+      to(u.waist, -.3 - .55 * squat);
+      to(u.legR, 1.5 * up + .25 * squat - 1.6 * down); to(u.kneeR, -1.7 * up - .4 * squat + 1.7 * down);
+      to(u.legL, -.35 * up * (1 - squat) + 1.6 * squat + .5 * down); to(u.kneeL, -.35 - 1.6 * squat - .3 * down);
+      // both hands on the frame, then pushing off behind
+      to(u.armL, 1.9 * (1 - down) - .5 * down, -.3); to(u.armR, 1.6 * (1 - down) - .3 * down, .35);
+      to(u.elbL, .5); to(u.elbR, .7);
+    } else {
+      const roll = .62 * mid, land = ramp(.68, .84) * (1 - ramp(.9, 1));
+      body.rotation.set(0, 0, roll);
+      body.position.x = .86 * body.scale.x * Math.sin(roll); // turn about the hips, not the feet
+      body.position.y = body.position.y * (1 - w) - .16 * land;
+      to(u.waist, -.5 * mid - .3 * land, -.25 * mid);
+      to(u.legL, 1.85 * mid + .75 * land, .3 * mid); to(u.legR, 1.7 * mid + .15 * land, .5 * mid);
+      to(u.kneeL, -1.45 * mid - 1.1 * land); to(u.kneeR, -1 * mid - .8 * land);
+      to(u.armL, 1.4 - 1.7 * ramp(.2, .8), -.34); to(u.elbL, .06);
+      to(u.armR, -.45 * mid + .5 * land, 1.15 * mid + .3 * land); to(u.elbR, .5);
+    }
+  }
 
   // a text label that faces the camera
   E.label = function (text, color, big) {
@@ -2043,49 +1901,64 @@
     g.userData = { gem: m, halo: h };
     return g;
   };
-  // the murderer's knife on its own (thrown or lying somewhere); it points along -z
-  // One rigid view-model assembly per glove. The support palm is authored
-  // around the same grip point as the left hand on the world model.
+  // Octagonal cuffs and articulated finger segments baked into a single mesh per hand.
   E.makeGlove = function(left=false,closed=false){
     return assembly('glove/'+left+'/'+closed,(box,tube,add)=>{
-      const ink=0x121523,cloth=0x394051,leather=0x59463f,metal=0x96979c;
-      const s=left?-1:1;
-      add(new T.DodecahedronGeometry(.098,0).scale(.86,.99,1.17),ink,0,0,0);
+      const ink=0x141626,hide=0x493643,pad=0x966047,cloth=0x38455b,
+        seam=0xe39749, ivory=0xffe1a3, s=left?-1:1;
+      const up=new T.Vector3(0,1,0);
+      function section(a,b,r,R,c){
+        const v=new T.Vector3(...a),d=new T.Vector3(...b).sub(v);
+        const geom=new T.CylinderGeometry(R,r,d.length(),8,1,false,Math.PI/8);
+        v.addScaledVector(d,.5);
+        geom.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(up,d.normalize())));
+        add(geom,c,v.x,v.y,v.z);
+      }
+      function finger(a,b,c,r){
+        section(a,b,r,r*.92,hide);
+        section(b,c,r*.97,r*.77,pad);
+        add(new T.IcosahedronGeometry(r,0),ink,...b);
+        add(new T.IcosahedronGeometry(r*.8,0),hide,...c);
+      }
+      add(new T.DodecahedronGeometry(.09,0).scale(.83,1,1.13),ink,0,0,.005);
       for(let i=0;i<4;i++){
-        const z=(i-1.5)*.044;
+        const k=(i-1.5)*.04,r=i===3?.019:.022;
         if(closed){
-          box(.042,.073,.071,cloth,z,-.029,-.086,.14);
-          box(.035,.037,.052,leather,z,.006,-.109,.23);
+          finger([k,.031,-.04],[k,.026,-.105],[k,-.038,-.091],r);
+          box(.032,.028,.052,pad,k,.049,-.075,.17);
         }else if(left){
-          box(.049,.091,.041,cloth,-.043,.046,z,-.05,0,-.23);
-          box(.044,.052,.038,leather,-.047,.093,z,-.16,0,.35);
-          box(.009,.026,.024,metal,-.07,.079,z);
+          finger([.021,-.022,k],[.088,.014,k],[.085,.081-i*.006,k],r);
+          box(.035,.009,.024,seam,.059,-.016,k,0,0,.44);
         }else{
-          box(.081,.034,.051,leather,-.041,.052-z,-.047,0,.28);
-          box(.036,.032,.053,cloth,-.067,.049-z,-.024,0,.31);
+          const y=.06-k-.044;
+          finger([.047,y,-.02],[.012,y,-.077],[-.049,y,i===0?-.099:-.052],r);
+          box(.015,.025,.036,pad,.041,y,-.05,0,.55);
         }
       }
-      box(.043,.099,.061,leather,-s*.049,.025,.035,.59,0,s*.35);
-      // Sleeve axis leads back past the camera, away from the crosshair.
-      const a=new T.Vector3(0,-.023,.032);
-      const b=new T.Vector3(s*(left?.42:.089),left?-.34:-.204,left?.804:.69);
-      const axis=b.clone().sub(a),len=axis.length();axis.normalize();
-      const rot=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis);
-      function ring(t,r,end,h,color){
-        const p=a.clone().addScaledVector(axis,t);
-        add(new T.CylinderGeometry(end,r,h,10).applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(rot)),color,p.x,p.y,p.z);
-      }
-      ring(len/2,.069,.119,len,cloth);
-      ring(.113,.091,.097,.102,ink);
-      ring(.087,.093,.094,.017,metal);
-      ring(.147,.098,.098,.014,0xe5a43d);
-      ring(.276,.097,.109,.201,ink);
-      ring(.271,.099,.111,.159,0xbfc3bd);
-      ring(.239,.105,.106,.015,0x676e7e);
-      ring(.341,.112,.112,.021,0x5f6674);
+      if(left) finger([-.043,.005,.05],[-.044,.081,.036],[-.012,.112,-.018],.028);
+      else if(closed) finger([-.058,-.01,0],[-.082,-.039,-.069],[-.019,-.06,-.089],.028);
+      else finger([-.026,.006,.048],[-.056,.072,.022],[-.048,.086,-.046],.026);
+      // Raised leather shield with a double chevron stitched into the back.
+      for(const [x,w,h,d,c] of [[.055,.035,.105,.125,hide],[.072,.017,.084,.096,ink]])
+        box(w,h,d,c,s*x,0,.005);
+      for(const z of [-.022,.009]) for(const a of [-1,1])
+        box(.009,.037,.011,seam,s*.081,a*.015,z,0.56*a);
+      const point=t=>[s*(left?.42:.1)*t,-.026-(left?.33:.22)*t,.036+.72*t];
+      const band=(a,b,r,R,c)=>section(point(a),point(b),r,R,c);
+      band(0,.21,.069,.087,hide);
+      band(.10,.22,.092,.103,ink);
+      band(.122,.18,.098,.104,pad);
+      band(.131,.14,.101,.102,ivory);
+      band(.213,1,.095,.145,cloth);
+      band(.21,.34,.111,.12,ink);
+      band(.232,.289,.117,.121,seam);
+      band(.293,.317,.122,.123,ivory);
+      band(.34,.49,.114,.13,cloth);
+      band(.49,.518,.13,.123,0x202a3d);
     });
   };
 
+  // Thrown or held, the blade points along -Z.
   E.makeKnife = function (scale) {
     const g = assembly('knife',(box,tube,add)=>{
       const outline=new T.Shape();
@@ -2115,150 +1988,251 @@
     return g;
   };
   // Common grip origin for world and view models. Forward is -Z.
+  const phase = x => Math.max(0,Math.min(1,x));
+  function ease(x) { x=phase(x); return x*x*(3-2*x); }
+  function stroke(t,start,peak,finish) {
+    return ease((t-start)/(peak-start))*(1-ease((t-peak)/(finish-peak)));
+  }
+  E.cartridge = shell => assembly(shell?'hull':'casing',(box,tube)=>{
+    const r=shell ? .016 : .009, h=shell ? .068 : .038;
+    tube(r,h,shell?0xa92f25:0xd29a49,0,0,0);
+    tube(r*1.07,h*.21,0xffcd68,0,0,h*.41);
+    tube(r*.64,.002,0x694232,0,0,h*.53);
+    tube(r*.84,.002,0x241824,0,0,-h*.51);
+  });
+  E.fireWeapon = g => {
+    const u=g.userData;
+    u.cycle=0;
+    u.spent=u.kind===2;
+    if(u.kind<2) E.effects?.eject(g);
+  };
+  E.poseWeapon = (g,dt,remaining=0,spec=null) => {
+    const u=g.userData, kind=u.kind, prev=u.cycle;
+    const t=u.cycle=Math.min(10,prev+dt);
+    const reload=remaining>0;
+    const progress=reload ? phase(1-remaining/(spec?.rl || 3)) : 0;
+    u.support.copy(u.rest);
+    if(kind===3){
+      // The cylinder swings out on the crane, turns one chamber, then seats.
+      const swing=stroke(progress,.08,.34,.9);
+      u.action.position.set(-.131*swing,.002-.029*swing,-.043+.041*swing);
+      u.action.rotation.z=Math.PI/3*(ease(t/.119)+3*ease((progress-.31)/.32));
+      u.action.rotation.y=-.18*swing;
+    }else if(kind===2){
+      const rack=spec?.rack || .48;
+      const slide=reload ? stroke(rack-remaining,0,.2,rack) : stroke(t,.14,.32,.55);
+      u.action.position.z=.107*slide;
+      u.support.z+=u.action.position.z;
+      if(u.spent && (reload ? remaining<=rack-.2 : t>=.32)){
+        u.spent=false;
+        E.effects?.eject(g);
+      }
+      if(reload && remaining>rack){
+        const cycle=1-((remaining-rack)/(spec?.shell || .32))%1;
+        const reach=stroke(cycle,0,.7,1);
+        u.support.x-=.046*reach;
+        u.support.y-=.105*stroke(cycle,0,.38,1);
+        u.support.z+=.238*reach;
+        if(u.round){
+          u.round.visible=cycle>.18 && cycle<.93;
+          u.round.position.set(u.support.x+.042,u.support.y+.051,u.support.z-.04);
+        }
+      }else if(u.round) u.round.visible=false;
+    }else{
+      const pull=stroke(progress,.09,.38,.76);
+      const bolt=Math.max(stroke(t,0,.026,kind===1 ? .068 : .102),stroke(progress,.76,.87,.97));
+      u.action.position.z=bolt*.052;
+      u.magazine.position.set(-.058*pull,-.253*pull,.05*pull);
+      u.magazine.rotation.z=-.24*pull;
+      const reach=stroke(progress,0,.32,.84);
+      u.support.z+=(-.126-u.rest.z)*reach;
+      u.support.y-=.124*reach+.22*pull;
+      u.support.x-=.086*pull;
+    }
+    if(u.palm) u.palm.position.copy(u.support);
+  };
   E.makeWeapon = function(kind,scale) {
     const g = new T.Group();
     g.userData.kind=kind;
     g.userData.support=new T.Vector3(...[[-.038,-.048,-.267],[-.039,-.047,-.214],
       [-.038,-.081,-.298],[-.068,-.118,.041]][kind]);
     g.userData.muzzle = new T.Vector3(0,.028,[-.63,-.37,-.73,-.32][kind]-.025);
-    g.add(assembly('arm'+kind,(box,tube,add)=>{
-      const blue=0x38434b, black=0x181f24, steel=0x788187, rubber=0x24282a;
-      const wood=0x915536, walnut=0x593325, brass=0xc08e4a;
-      const smg=kind===1, pump=kind===2, wheel=kind===3;
-      const muzzle=g.userData.muzzle.z+.025;
-      const grip=wheel || pump ? walnut : rubber;
-      box(.058,.167,.077,grip,0,-.103,.069,-.23);
-      box(.061,.021,.08,black,0,-.181,.087,-.23);
-      box(.022,.014,.091,black,0,-.089,-.016);
-      box(.019,.058,.013,black,0,-.064,-.057);
-      box(.012,.043,.014,steel,0,-.053,-.009,-.31);
-      box(.074,.098,wheel ? .15 : .293,blue,0,0,wheel ? .024 : -.032);
-      tube(pump ? .028 : .021,-muzzle,blue,0,.028,muzzle/2);
-      box(.014,.032,.027,black,0,.069,muzzle+.057);
-      box(.009,.012,.012,0xff7e39,0,.082,muzzle+.072);
-      for(const sign of [-1,1]) {
-        box(.012,.036,.035,black,sign*.025,.069,.071);
-        box(.008,.008,.005,0xe3d8ac,sign*.024,.078,.091);
-        for(const z of [.076,.017]) add(new T.CylinderGeometry(.007,.007,.08,8),steel,0,-.018,z,0,0,Math.PI/2);
+    // A slab is an illustrator's side profile extruded across the bore.
+    // Layering progressively smaller plates leaves a crisp dark keyline.
+    g.add(assembly('frame/'+kind,(box,tube,add)=>{
+      const ink=0x10111e, blue=0x30374d, metal=0x67758b, bright=0xc6d4db;
+      const paint=[0xf0ddba,0x16b8ad,0xb83b2e,0xe2b670][kind];
+      const trim=[0xff991b,0xb9fc4e,0xffbc3c,0xfff1c7][kind];
+      const tip=g.userData.muzzle.z+.025;
+      const short=kind===1, pump=kind===2, wheel=kind===3;
+      function slab(w,c,points,x=0){
+        const path=new T.Shape();
+        points.forEach(([z,y],i)=>i ? path.lineTo(-z,y) : path.moveTo(-z,y));
+        path.closePath();
+        const plate=new T.ExtrudeGeometry(path,{depth:w,bevelEnabled:false,steps:1});
+        add(plate.translate(0,0,-w*.5),c,x,0,0,0,Math.PI/2);
       }
-      // Pins, cutouts, worn edges and enamel follow the same receiver in
-      // first person, on a moving actor and when the revolver is dropped.
-      const enamel=wheel?0xb49367:pump?0xc5683c:smg?0x63bdbe:0xe9dfbc;
-      const accent=wheel?0x704338:pump?0xffa048:smg?0x9bebe7:0xffb032;
-      const ink=0x101322,lip=0xe5e7df;
-      const tip=wheel?.041:pump?.042:.038;
-      tube(tip,.059,ink,0,.028,muzzle+.014);
-      tube(tip+.002,.014,enamel,0,.028,muzzle+.032);
-      tube(tip-.006,.012,steel,0,.028,muzzle-.014);
-      tube(.022,.008,0x080711,0,.028,muzzle-.021);
-      for(const s of [-1,1]){
-        const screw=(x,y,z,r)=>add(new T.CylinderGeometry(r,r,.008,6),steel,x*s,y,z,0,0,Math.PI/2);
-        box(.016,.119,.056,ink,.028*s,-.105,.071,-.23);
-        box(.017,.104,.041,grip,.031*s,-.104,.071,-.23);
-        for(let j=0;j<4;j++)box(.014,.008,.044,steel,.034*s,-.149+j*.021,.079-j*.005,-.23);
-        if(wheel){
-          box(.013,.052,.122,enamel,.035*s,-.001,.05);
-          screw(.043,.003,.072,.012);
-          box(.011,.066,.159,enamel,.027*s,.014,-.201);
-          box(.011,.018,.136,ink,.03*s,.017,-.203);
-          for(let j=0;j<3;j++)box(.012,.017,.019,steel,.033*s,.019,-.157-j*.038,.21);
-        }else{
-          box(.015,.073,.224,ink,.039*s,-.003,-.024);
-          box(.014,.058,.213,enamel,.045*s,-.002,-.022);
-          box(.012,.026,.117,ink,.052*s,.004,-.052);
-          box(.013,.013,.065,steel,.055*s,.006,-.042);
-          box(.015,.006,.062,lip,.052*s,.024,.038);
-          screw(.054,-.013,.053,.009);
-          box(.012,.044,.033,ink,.047*s,-.022,-.142);
-          box(.015,.02,.024,accent,.051*s,-.024,-.141);
-          box(.015,.06,.101,enamel,.039*s,-.029,.291,.16);
-          box(.018,.029,.07,ink,.044*s,-.032,.291,.16);
-        }
+      const pin=(x,y,z,r,c)=>add(new T.CylinderGeometry(r,r,.007,8),c,x,y,z,0,0,Math.PI/2);
+      const front=wheel?-.119:-.174;
+      // Splayed grip, inset scales, trigger and hooked guard.
+      slab(.068,ink,[[.014,-.014],[.105,-.025],[.141,-.179],[.119,-.201],[.033,-.184],[.038,-.118]]);
+      slab(.073,wheel?0x883e30:blue,[[.036,-.056],[.091,-.054],[.123,-.173],[.056,-.169]]);
+      for(let i=0;i<5;i++)box(.076,.009,.058,ink,0,-.078-i*.019,.07+i*.004,-.18);
+      slab(.024,ink,[[.05,-.103],[-.048,-.103],[-.08,-.047],[-.066,-.036],[-.037,-.087],[.05,-.087]]);
+      slab(.018,bright,[[-.006,-.026],[-.033,-.074],[-.023,-.077],[.016,-.03]]);
+      // Recessed breech and raised spine. Leave the cylinder bay open.
+      slab(.087,ink,[[.119,.022],[.087,.066],[front,.066],[front,-.053],[.102,-.053],[.119,-.023]]);
+      tube(pump ? .031 : .025,-tip-.086,blue,0,.028,(tip-.086)/2);
+      tube(.043,.072,ink,0,.028,tip+.011);
+      tube(.044,.038,metal,0,.028,tip+.018);
+      tube(.037,.012,trim,0,.028,tip+.048);
+      tube(.022,.009,0x050510,0,.028,tip-.022);
+      for(const s of [-1,1]) {
+        box(.018,.038,.049,ink,s*.027,.076,.067);
+        box(.011,.01,.01,trim,s*.026,.085,.094);
       }
+      box(.016,.037,.025,ink,0,.084,tip+.059);
+      box(.009,.017,.012,trim,0,.094,tip+.071);
       if(wheel){
-        box(.048,.023,.225,steel,0,.061,-.163);
-        box(.026,.013,.195,ink,0,.075,-.159);
-        tube(.066,.014,brass,0,.002,-.089);
-      }else if(pump){
-        box(.067,.039,.281,walnut,0,.068,.228,.159);
-        box(.061,.018,.203,wood,0,.089,.205,.159);
-        for(const z of [-.493,-.261])tube(.056,.019,steel,0,-.035,z);
-        for(const z of [-.569,-.637])box(.061,.083,.02,steel,0,.001,z);
-      }else{
-        const size=smg?.124:.236,mid=-.174-size*.5;
-        box(.086,.044,size,ink,0,.049,mid);
-        box(.073,.029,size-.008,enamel,0,.063,mid);
+        // Heavy hexagonal vent rib, contrasting underlug and exposed hammer.
+        slab(.074,ink,[[-.092,.085],[-.274,.085],[-.309,.052],[-.294,-.028],[-.143,-.055],[-.092,-.024]]);
+        slab(.079,paint,[[-.115,.07],[-.269,.07],[-.294,.046],[-.281,-.013],[-.128,-.022]]);
+        slab(.025,metal,[[.073,.039],[.117,.086],[.15,.086],[.109,.027]]);
+        box(.028,.009,.046,bright,0,.087,.13);
+        for(let j=0;j<4;j++)box(.084,.033,.018,ink,0,.034,-.142-j*.036,.48);
         for(const s of [-1,1]){
-          box(.022,.081,size,ink,s*.053,.01,mid);
-          box(.023,.058,size-.009,enamel,s*.057,.017,mid);
-          for(let j=0;j<(smg?3:6);j++)
-            box(.009,.042,.017,ink,s*.069,.016,-.2-j*.037,.39);
-          box(.012,.126,.044,steel,s*.028,-.149,-.128,smg?0:.19);
-          box(.013,.099,.022,ink,s*.033,-.149,-.128,smg?0:.19);
+          box(.014,.073,.063,paint,.045*s,-.001,.061,.03);
+          pin(.054*s,.002,.063,.017,ink);
+          pin(.058*s,.002,.063,.01,trim);
         }
-        tube(.063,.023,accent,0,.006,mid-size*.5);
-        box(.071,.038,.097,accent,0,smg?-.231:-.252,smg?-.119:-.162,smg?0:.31);
-        box(.091,.051,.176,steel,0,.021,.277,.139);
-        box(.078,.036,.162,enamel,0,.042,.274,.139);
-        box(.057,.013,.114,ink,0,.061,.261,.139);
-        for(let i=0;i<4;i++)box(.038,.009,.011,steel,0,.072-i*.004,.217+i*.028,.139);
-        if(!smg){
-          for(const z of [-.128,-.007]){
-            tube(.056,.031,steel,0,.125,z);
-            tube(.057,.013,enamel,0,.125,z+.004);
-          }
-          tube(.051,.015,ink,0,.125,.021);
-          tube(.044,.009,accent,0,.125,.029);
-          tube(.039,.006,0x224263,0,.125,.036);
-          tube(.032,.004,0x358599,0,.125,.041);
-          tube(.027,.004,0x16304a,0,.123,.044);
-          box(.029,.005,.004,0x99f9f7,-.008,.14,.048,0,0,-.433);
-          box(.007,.007,.004,0xfcfaba,.014,.136,.048);
-        }
-      }
-      if(wheel) {
-        tube(.064,.115,0x515c63,0,.002,-.043);
-        for(let j=0;j<6;j++){
-          const x=Math.sin(j*Math.PI/3)*.043, y=Math.cos(j*Math.PI/3)*.043;
-          tube(.013,.119,black,x,y,-.043);
-          tube(.01,.009,brass,x,y,.015);
-        }
-        box(.042,.034,.157,blue,0,-.008,-.189);
-        box(.017,.057,.026,steel,0,.048,.109,.49);
+        box(.036,.016,.188,bright,0,.071,-.029);
         return;
       }
-      box(.08,.019,.24,black,0,.046,-.018);
-      box(.01,.029,.09,steel,-.058,.018,-.069);
-      box(.021,.024,.041,black,-.065,.017,-.034);
-      if(pump) {
-        tube(.023,.55,black,0,-.034,-.326);
-        tube(.052,.223,wood,0,-.035,-.368);
-        for(let j=0;j<10;j++) tube(.054,.008,walnut,0,-.035,-.452+.019*j);
-        box(.081,.116,.301,wood,0,-.046,.246,.19);
-        box(.084,.135,.027,rubber,0,-.073,.399,.12);
-        for(let j=0;j<3;j++){
-          add(new T.CylinderGeometry(.017,.017,.1,8),0x913326,-.053,0,.054-j*.04);
-          add(new T.CylinderGeometry(.018,.018,.023,8),brass,-.053,.042,.054-j*.04);
+      for(const s of [-1,1]){
+        slab(.016,paint,[[.096,.017],[.066,.053],[-.164,.053],[-.164,-.038],[.074,-.038]],.045*s);
+        box(.015,.039,.139,ink,.053*s,.006,-.06);
+        pin(.056*s,-.004,.065,.016,ink);
+        pin(.061*s,-.004,.065,.008,bright);
+        for(let j=0;j<3;j++)box(.01,.026,.008,blue,.053*s,.022,.02+j*.012,.45);
+      }
+      box(.087,.023,.241,blue,0,.063,-.04);
+      for(let j=0;j<9;j++)box(.094,.009,.013,metal,0,.078,.061-j*.026);
+      slab(.084,ink,[[.096,.044],[.247,.031],[.351,.011],[.383,-.019],[.383,-.131],[.333,-.131],[.274,-.057],[.105,-.018]]);
+      slab(.091,blue,[[.13,.03],[.25,.018],[.354,-.011],[.35,-.088],[.292,-.042],[.128,-.008]]);
+      slab(.095,paint,[[.119,.039],[.236,.052],[.31,.026],[.241,.013],[.12,.019]]);
+      // Ribbed cheek pads follow the two slopes of the stock.
+      if(!pump){
+        box(.065,.008,.111,ink,0,.047,.178,-.11);
+        for(let j=0;j<5;j++) box(.052,.006,.012,blue,0,.05+j*.002,.139+.02*j,-.11);
+      }
+      box(.082,.009,.072,ink,0,.041,.272,.338);
+      for(let j=0;j<3;j++) box(.071,.006,.009,j===0?trim:metal,0,.052-.006*j,.254+.017*j,.338);
+      box(.092,.116,.022,ink,0,-.066,.386);
+      for(let j=0;j<4;j++)box(.093,.009,.023,metal,0,-.105+j*.028,.388);
+      if(pump){
+        tube(.024,.527,metal,0,-.034,-.35);
+        tube(.027,.042,trim,0,-.034,-.61);
+        for(const z of [-.553,-.643])box(.077,.129,.023,ink,0,-.003,z);
+        // Shell saddle seen from the left. Each rim has its own brass highlight.
+        for(let j=0;j<4;j++){
+          const z=.057-j*.05;
+          add(new T.CylinderGeometry(.02,.02,.083,9),0x962426,-.076,-.003,z);
+          add(new T.CylinderGeometry(.021,.021,.02,9),trim,-.076,.037,z);
+          add(new T.CylinderGeometry(.013,.013,.022,9),ink,-.076,.038,z);
         }
-      } else {
-        box(.057,smg ? .231:.163,smg ? .069:.096,black,0,-.131,-.119,smg?0:.18);
-        if(!smg) box(.06,.095,.095,rubber,0,-.226,-.15,.34);
-        const length=smg ? .126:.25;
-        tube(.057,length,smg?rubber:0x565c48,0,.006,-.17-length/2);
-        for(let j=0;j<(smg?5:10);j++) tube(.059,.009,black,0,.006,-.188-j*.023);
-        for(let j=0;j<11;j++) box(.069,.013,.011,blue,0,.061,.046-j*.018);
-        tube(.024,.115,steel,0,-.006,.161);
-        box(.077,.091,.157,black,0,-.024,.287,.14);
-        box(.078,.137,.029,rubber,0,-.047,.363);
-        if(!smg) {
-          box(.06,.034,.115,black,0,.074,-.065);
-          tube(.049,.158,black,0,.125,-.065);
-          tube(.042,.008,0x356269,0,.125,.016);
-          tube(.035,.009,0x182e35,0,.125,.017);
-          add(new T.CylinderGeometry(.022,.022,.026,10),blue,0,.175,-.062);
+        box(.028,.019,.211,ink,-.091,.002,-.018);
+        box(.104,.02,.118,paint,0,.062,.168,.21);
+        box(.078,.006,.097,ink,0,.073,.168,.21);
+        for(let j=0;j<4;j++) box(.069,.005,.011,j===3?trim:blue,0,.083-.004*j,.138+.02*j,.21);
+        return;
+      }
+      const end=short?-.294:-.456;
+      slab(.111,ink,[[-.157,.063],[end+.023,.063],[end,.032],[end,-.042],[end+.028,-.066],[-.157,-.066]]);
+      slab(.12,paint,[[-.177,.048],[end+.026,.048],[end+.014,.024],[end+.025,-.047],[-.177,-.047]]);
+      for(let j=0;j<(short?3:7);j++){
+        const z=-.192-j*.034;
+        box(.125,.053,.016,ink,0,.005,z,-.35);
+        box(.079,.016,.016,metal,0,.066,z);
+      }
+      box(.129,.014,.064,trim,0,-.033,end+.066);
+      tube(.041,.033,metal,0,.028,end);
+      if(!short){
+        tube(.035,.101,ink,0,.028,-.53);
+        for(let j=0;j<4;j++)tube(.038,.008,metal,0,.028,-.489-j*.022);
+        box(.071,.041,.128,ink,0,.093,-.029);
+        // Flared low-power optic with a layered, off-axis glass reflection.
+        tube(.056,.189,ink,0,.149,-.051);
+        for(const z of [-.141,.03]){
+          tube(.063,.039,blue,0,.149,z);
+          tube(.064,.011,trim,0,.149,z-.009);
         }
+        tube(.052,.015,metal,0,.149,.049);
+        tube(.047,.013,ink,0,.149,.055);
+        tube(.039,.008,0x18657a,0,.149,.059);
+        tube(.034,.008,0x142844,0,.146,.06);
+        box(.038,.005,.004,0x74ebed,-.012,.169,.066,0,0,-.42);
+        box(.008,.008,.005,0xf7fff2,.017,.164,.066);
+        pin(-.063,.148,-.06,.027,trim);
+      }else{
+        // Compact open reflex sight, clear down the centre.
+        for(const s of [-1,1])box(.012,.069,.033,blue,s*.043,.106,-.029,0,0,s*.13);
+        box(.084,.013,.034,ink,0,.142,-.029);
+        box(.019,.006,.008,trim,0,.099,-.025);
       }
     }));
+    // Separate the action from the furniture so the same mechanism can run in
+    // the camera, on a remote character, or on a dropped gun at rest.
+    const u=g.userData;
+    u.rest=u.support.clone();
+    u.cycle=10;
+    u.action=assembly('action/'+kind,(box,tube,add)=>{
+      const ink=0x11131e, gunmetal=0x475166, lip=0xb7c6ca, gold=0xf0b554;
+      if(kind===3){
+        tube(.068,.112,ink,0,0,0);
+        tube(.069,.099,gunmetal,0,0,0);
+        for(let i=0;i<6;i++){
+          const a=i*Math.PI/3,x=Math.sin(a),y=Math.cos(a);
+          tube(.017,.117,ink,x*.043,y*.043,0);
+          tube(.013,.012,gold,x*.043,y*.043,.056);
+          tube(.006,.014,0x784434,x*.043,y*.043,.057);
+          box(.021,.008,.072,ink,x*.067,y*.067,-.006,0,0,-a);
+          box(.017,.009,.052,lip,x*.067,y*.067,.001,0,0,-a);
+        }
+      }else if(kind===2){
+        tube(.059,.203,ink,0,-.035,-.366);
+        for(let j=0;j<9;j++)tube(.061,.017,j%3?0x9c4f30:0xb56434,0,-.035,-.455+j*.022);
+        for(const sign of [-1,1]){
+          box(.015,.031,.159,ink,.056*sign,-.04,-.368);
+          box(.016,.012,.13,gold,.059*sign,-.04,-.368);
+        }
+      }else{
+        for(const sign of [-1,1]){
+          box(.018,.028,.072,gunmetal,.056*sign,.004,-.064);
+          box(.018,.008,.064,lip,.059*sign,.012,-.064);
+        }
+        box(.059,.016,.017,ink,-.071,.014,-.047);
+        box(.022,.025,.035,lip,-.096,.014,-.047);
+        for(let j=0;j<3;j++)box(.024,.027,.004,ink,-.097,.014,-.057+j*.01);
+      }
+    });
+    g.add(u.action);
+    if(kind<2) {
+      const smg=kind===1;
+      u.magazine=assembly('magazine/'+kind,(box,tube)=>{
+        const angle=smg?0:.22, z=smg?-.119:-.143;
+        box(.064,.234,.087,0x131722,0,-.142,z,angle);
+        box(.068,.188,.078,0x455161,0,-.151,z,angle);
+        for(const s of [-1,1]){
+          for(let j=-1;j<=1;j++)box(.009,.136,.011,0x171c27,s*.034,-.158,z+j*.022,angle);
+          box(.01,.021,.062,0xa0acb6,s*.034,-.084,z+.011,angle);
+        }
+        box(.079,.032,.105,smg?0x73eddb:0xffac31,0,-.249,z-.106*Math.sin(angle),angle);
+        for(let j=0;j<2;j++) tube(.011,.068,0xeaae54,(j-.5)*.022,-.02,z+.02);
+      });
+      g.add(u.magazine);
+    }
+    u.action.name=['Rifle bolt','SMG bolt','Fore-end','Cylinder'][kind];
+    E.poseWeapon(g,0);
     g.scale.setScalar(scale||1);
     return g;
   };
@@ -2287,6 +2261,25 @@
     }
     if (u.glow) for (const s of u.glow) s.visible = k > 0;
     if (k > 0) glowMat.opacity = .5 * k;
+  };
+  // The red light a Slasher throws on the ground ahead of them: a fan along -Z, one unit long, that fades at its
+  // edges. Set its length with scale.z. The spot light tints whatever stands in it.
+  E.makeStain = function () {
+    const g = new T.Group(), R = 10, C = 14, pos = [], col = [], idx = [];
+    for (let i = 0; i <= R; i++) for (let j = 0; j <= C; j++) {
+      const r = .08 + .92 * i / R, a = (j / C - .5) * 1.15, side = 1 - Math.abs(j / C - .5) * 2;
+      const k = Math.min(1, i / 2) * Math.pow(1 - i / R, .8) * Math.sin(side * Math.PI / 2);
+      pos.push(Math.sin(a) * r, 0, -Math.cos(a) * r); col.push(k, k * .07, k * .04);
+      if (i && j) { const p = i * (C + 1) + j, q = p - C - 1; idx.push(q - 1, q, p - 1, q, p, p - 1); }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+    const fan = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    fan.renderOrder = 2; g.add(fan);
+    const light = new T.SpotLight(0xff1c0c, 0, 8, .62, .7, 1), aim = new T.Object3D();
+    light.position.set(0, 1.5, 0); light.target = aim; g.add(light, aim);
+    g.userData = { fan, light, aim };
+    return g;
   };
   // a smoke cloud about 4 m wide: soft grey puffs that billow out, drift and thin away at the end
   let smokeTex = null;

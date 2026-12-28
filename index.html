@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>LarpMod</title>
 <link rel="icon" href="data:,">
-<meta name="claude:search" content="LarpMod is a 3D multiplayer party game site with ten game modes including Wobble Brawl, Snowball Fight, Dodgeball, Prop Hunt, Murder, Trash Compactor, Slasher, Guess Who, Bomb Tag and Deathrun. Friends join a room with a four-letter code and play on phones or computers, with bots for practice.">
+<meta name="claude:search" content="LarpMod is a 3D multiplayer party game site with ten game modes including Wobble Royale, Snowball Fight, Dodgeball, Prop Hunt, Murder, Chaos Jenga, Slasher, Guess Who, Bomb Brawl and Deathrun. Friends join a room with a four-letter code and play on phones or computers, with bots for practice.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -68,6 +68,13 @@ input[type=text]:focus{border-color:var(--acc);outline:none}
 select{border:1px solid #3b444d;border-radius:3px;padding:8px 10px;background:#0d1013;color:#fff;min-height:44px;font:500 16px var(--f-body)}
 select:focus{border-color:var(--acc);outline:none}
 .sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.whos{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:8px}
+.who{display:grid;grid-template-columns:26px 1fr;gap:4px 9px;align-items:center;align-content:start;text-align:left;border:1px solid #3b444d;border-radius:3px;background:#1f252b;color:#d5dbe0;padding:9px;font:400 13px/1.3 var(--f-body);cursor:pointer}
+.who i{width:26px;height:26px;border-radius:50%;border:2px solid #0d1013;display:grid;place-items:center;font:700 15px/1 var(--f-cond);background:#39424b}
+.who b{font:700 16px/1.1 var(--f-cond);letter-spacing:.04em;color:#fff}
+.who span{grid-column:1/-1}
+.who em{font-style:normal;font-weight:700;color:var(--acc)}
+.who[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:#2a2f26}
 .how{font-size:15px;color:#d5dbe0}
 .how>b{font:700 17px var(--f-cond);letter-spacing:.08em;text-transform:uppercase;color:#fff}
 .how ul{margin:6px 0 0;padding-left:20px}
@@ -264,8 +271,6 @@ body.touch #hint{max-width:min(68vw,370px);white-space:normal;text-align:center;
 #msg .big{width:fit-content;padding:5px 16px;color:#171916;background:#ffca39;box-shadow:5px 5px #ae381e;letter-spacing:.015em;font-weight:800;font-style:italic;text-shadow:none}
 #msg .sub{width:fit-content;background:#171916;color:#fff1cf;padding:4px 12px}
 #tb-duck{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + 181px);bottom:max(14px,env(safe-area-inset-bottom));width:57px;height:57px;font-size:12px}
-#tb-v{position:absolute;right:calc(max(14px,env(safe-area-inset-right)) + 181px);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 69px);width:57px;height:57px;font-size:12px}
-@media(max-width:520px){#tb-v{right:calc(max(14px,env(safe-area-inset-right)) + 69px);bottom:calc(max(14px,env(safe-area-inset-bottom)) + 225px)}}
 @media(max-width:520px){#tb-duck{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 225px)}}
 #taunts{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;width:min(520px,96vw,94vh);height:min(520px,96vw,94vh);touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:none;filter:drop-shadow(0 4px 10px #0009)}
 #taunts svg{display:block;width:100%;height:100%;overflow:visible}
@@ -353,7 +358,6 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 
 <div id="touch" class="hide"><div id="joy" class="hide"><div id="knob"></div></div>
   <button class="tb hide" id="tb-duck" data-t="duck">Crouch</button>
-  <button class="tb hide" id="tb-v" data-t="v" aria-label="Switch between first and third person">3rd</button>
   <div id="tbtns">
     <button class="tb" id="tb-b" data-t="b">Taunt</button>
     <button class="tb main" id="tb-a" data-t="a">Shoot</button>
@@ -402,7 +406,7 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="src/maps.js"></script>
 <script src="src/maps2.js"></script>
 <script src="src/maps3.js"></script>
-<script src="src/audio.js?bank=18c35da8f0"></script>
+<script src="src/audio.js?bank=8e9f534259"></script>
 <script src="src/net.js"></script>
 <script src="src/core.js"></script>
 <script src="src/wardrobe.js"></script>
@@ -452,10 +456,23 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="src/brawl/arenas.js"></script>
 <script src="src/brawl/bots.js"></script>
 <script src="src/brawl/look.js"></script>
+<script src="src/brawl/backdrops.js"></script>
 <script src="src/brawl/view.js"></script>
 <script src="src/brawl/audio.js"></script>
 <script src="src/brawl/mode.js"></script>
 <script src="src/brawl/client.js"></script>
+<script src="src/bomb/sim.js"></script>
+<script src="src/bomb/arenas.js"></script>
+<script src="src/bomb/games.js"></script>
+<script src="src/bomb/bots.js"></script>
+<script src="src/bomb/mode.js"></script>
+<script src="src/bomb/view.js"></script>
+<script src="src/bomb/client.js"></script>
+<script src="src/jenga/sim.js"></script>
+<script src="src/jenga/maps.js"></script>
+<script src="src/jenga/props.js"></script>
+<script src="src/jenga/mode.js"></script>
+<script src="src/jenga/client.js"></script>
 <script src="src/ui.js"></script>
 </body>
 </html>

@@ -12,6 +12,8 @@
     ['rizz', 'Blush rizz'], ['explosion', 'Explosion'], ['cat', 'Cat laugh'], ['chicken', 'Chicken scream'],
     ['pollo1', 'Don Pollo 1'], ['pollo2', 'Don Pollo 2'], ['pipe', 'Metal pipe'], ['kaiden', 'Kaiden scream'],
     ['omg', 'Oh my god'], ['snore', 'Snore mimimi'], ['vine', 'Vine boom'],
+    ['fukumanige', 'Fukumanige'], ['neck', 'Neck hurt'], ['stfu', 'Speed STFU'],
+    ['oof', 'Oof'], ['speed', 'Please Speed'],
   ];
   const TAUNT_NAMES = TAUNTS.map(t => t[1]);
 
@@ -22,6 +24,8 @@
     return BANK + pack + (pack === 'voiceover-pack' ? '/' : '/Audio/') + file + '.ogg';
   }
   const ROWS = [
+    ['killpump', 'taunts', 'killpump', .56, 0, 0, 0, 0, 'sfx'],
+    ['fallscream', 'taunts', 'fallscream', .73, 0, 1, 110, 0, 'sfx'],
     ['shot', 'ctx', 'shot1 shot2 shot3', 0.46, 0.025, 1, 90, 25, 'sfx'],
     ['smg', 'ctx', 'smg1 smg2 smg3', 0.28, 0.027, 1, 80, 25, 'sfx'],
     ['shotgun', 'ctx', 'shotgun1 shotgun2 shotgun3', 0.26, 0.018, 1, 90, 40, 'sfx'],
@@ -277,15 +281,19 @@
     const file = e.files[i];
     if (!samples.has(file)) {
       samples.set(file, fetchAB(file).then(ab => decode(ab,decoder)).then(buffer => {
-        e.bufs[i] = buffer;
         stats.loaded++;
+        return buffer;
       }, error => {
         if (!stats.failed.length) console.warn('Could not load game audio:',file,error);
         stats.failed.push(file);
         samples.delete(file);
       }));
     }
-    return samples.get(file);
+    // Cache the decode once, then attach it to every cue using this file.
+    // A hot-reloaded cue may have switched files while decoding.
+    return samples.get(file).then(buffer => {
+      if (buffer && e.files[i] === file) e.bufs[i] = buffer;
+    });
   }
   // Decode the first click before the live context is unlocked by a gesture.
   // If offline decoding is unavailable, the normal load queue still handles it.
@@ -309,9 +317,9 @@
     const q = [];
     MANIFEST.forEach(e => e.files.forEach((_, i) => q.push([e,i])));
     // Get one usable variant of each cue before downloading alternates.
-    const priority = ([e,i]) => i ? 3 : e.id.startsWith('ui_') ? 0 : e.bus === 'taunts' ? 1 : 2;
+    const priority = ([e,i]) => i ? 3 : e.id === 'fallscream' ? 0 : e.id.startsWith('ui_') ? 0 : e.bus === 'taunts' ? 1 : 2;
     q.sort((a,b) => priority(a) - priority(b));
-    stats.total = q.length;
+    stats.total = new Set(q.map(([e,i]) => e.files[i])).size;
     let k = 0;
     const next = () => {
       if (k < q.length) fetchSample(...q[k++]).then(next);
@@ -339,7 +347,9 @@
   // Taunts give a hiding place away, so they carry further and walls muffle them less than other sounds.
   const FIELD = { ref: 2, rolloff: 1.2, wall: .54, wallHz: 1450, minHz: 0, losRange: 55 };
   const TAUNT_FIELD = { ref: 8, rolloff: .7, wall: .8, wallHz: 4500, minHz: 6000, losRange: 160 };
-  const fieldOf = e => e.bus === 'taunts' ? TAUNT_FIELD : FIELD;
+  // Keep a short scream directional even from the overview camera and below a deck.
+  const FALL_FIELD = { ref: 14, rolloff: .38, wall: .86, wallHz: 6200, minHz: 6500, losRange: 65 };
+  const fieldOf = e => e.id === 'fallscream' ? FALL_FIELD : e.bus === 'taunts' ? TAUNT_FIELD : FIELD;
   function occluded(e, pos, d) { return d > 3 && d < fieldOf(e).losRange && !!LM.E?.world() && !LM.E.los([L.x,L.y,L.z],pos); }
   function toneHz(e, d, blocked) { const f = fieldOf(e); return blocked ? f.wallHz : Math.max(f.minHz, cutoff(d, e.maxDistance)); }
   function cutoff(d, maxD) { return 18000 * Math.pow(1500 / 18000, clamp(d / maxD, 0, 1)); }
@@ -382,7 +392,7 @@
     const src = ctx.createBufferSource(); src.buffer = buf;
     const rate = rnd(e.pitch[0], e.pitch[1]);
     src.playbackRate.value = rate;
-    const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || 0;
+    const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || (e.id === 'fallscream' ? .035 : 0);
     const open = vol * rnd(e.volume[0], e.volume[1]), v = open * (blocked ? field.wall : 1), g = gainNode(v, null);
     src.connect(g);
     const out = bus[e.bus] || bus.sfx, rec = { src, g, v, open, t0: t, end: t + (buf.duration - offset) / rate + .05, e };
@@ -559,8 +569,8 @@
   // Environmental sounds use natural pauses between individual clips.
   const places = {
     house:'garden', school:'garden', manor:'pines', camp:'pines', farm:'pines',
-    shift:'boiler', abbey:'draft', timber:'pines', scrapyard:'wharf', crusher:'boiler', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
-    depot:'boiler', lava:'boiler', gondola:'draft', grinder:'boiler', ring:'draft', mall:'boiler', office:'street', plaza:'street'
+    shift:'boiler', abbey:'draft', timber:'pines', jclassic:'draft', jmoon:'draft', jvolcano:'boiler', jwinter:'draft', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
+    depot:'boiler', lava:'boiler', gondola:'draft', grinder:'boiler', ring:'draft', kiln:'boiler', observatory:'draft', mall:'boiler', office:'street', plaza:'street'
   };
   // Pack, filename, gain, minimum and maximum silence in seconds.
   const environments = {

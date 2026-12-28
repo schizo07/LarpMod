@@ -620,7 +620,7 @@
     };
   }
 
-  // ---------- Bomb Tag / Guess Who: Sunset Rooftop ----------
+  // ---------- Guess Who: Sunset Rooftop ----------
   // the main roof (0) with a sunken terrace (-3), a raised deck (1.5), an upper roof (3) and a tall block (6)
   // joined by stairs, a landing and a railed catwalk from the upper roof over to the tall block.
   function roof() {
@@ -698,7 +698,7 @@
     };
   }
 
-  // ---------- Bomb Tag / Guess Who: Dockside Yard ----------
+  // ---------- Guess Who: Dockside Yard ----------
   // container stacks you climb by stairs (tops at 2.7 and 5.4), a railed bridge between the east and west stacks,
   // and a two-storey yard office (upper floor 3.3) with an outside stair, a balcony and a catwalk to the north stack.
   function yard() {
@@ -767,7 +767,7 @@
     };
   }
 
-  // ---------- Bomb Tag / Guess Who: Market Square ----------
+  // ---------- Guess Who: Market Square ----------
   // a market around a fountain; walk-in shops with flats above on both sides, joined by long balconies (3.3)
   // with stairs at each end; broad steps up to the town hall terrace (1.5) and stairs to its roof (4.8); a stage.
   function plaza() {
@@ -910,16 +910,16 @@
 
 
   // ---------- Slasher: chase cover ----------
-  // Free-standing pieces that give a survivor something to run round. Each entry is [kind, x, z, quarterTurns]:
+  // Linked corners and crossing routes for survivor chases. Each entry is [kind, x, z, quarterTurns]:
   //   window  a wall with a sill to vault          pallet  two walls with a pallet between them
   //   pen     a window wall and a pallet wall, facing each other across a yard
   //   hut     a roofed room: open doorway, window, and a pallet in the third wall
   // Openings are recorded in D.vaults and D.pallets as [x, z, turned]. Returns the rects covered, for forest().
-  const LOOP_SIZE = { window: [8.2, 1], pallet: [8.2, 1.2], pen: [9, 7], hut: [8.4, 6.6] };
+  const LOOP_SIZE = { window: [8.2, 7.6], pallet: [8.2, 7.2], pen: [9, 7], hut: [8.4, 6.6] };
   function chaseCover(B, D, list, color, kind) {
     const SILL = 0xd6a93b, rects = [];
     D.vaults = D.vaults || []; D.pallets = D.pallets || [];
-    for (const [type, cx, cz, turns = 0] of list) {
+    for (const [type, cx, cz, turns = 0, existingCover = false] of list) {
       const flat = turns % 2, at = (x, z) => [[cx + x, cz + z], [cx - z, cz + x], [cx - x, cz - z], [cx + z, cz - x]][turns];
       const put = (x, y, z, w, h, d, c, f) => { const [a, b] = at(x, z); B.push([rd(a), y, rd(b), flat ? d : w, h, flat ? w : d, c, f || 0, f === 1 ? 'none' : kind]); };
       const mark = (list, x, z) => { const [a, b] = at(x, z); list.push([rd(a), rd(b), flat]); };
@@ -935,14 +935,50 @@
         for (const s of [-1, 1]) { put(s * (1.1 + w / 2), 0, z, w, 2.6, .6, color); put(s * 1.2, 2.6, z, .3, .12, .7, SILL, 1); }
         mark(D.pallets, 0, z);
       };
-      if (type === 'window') windowWall(0, 4.1);
-      else if (type === 'pallet') palletWall(0, 4.1);
-      else if (type === 'pen') { windowWall(-3, 4.1); palletWall(3, 3.4); put(4.2, 0, -2.1, .5, 2.6, 2.3, color); }
-      else {
-        windowWall(-3, 4); palletWall(3, 4);
-        put(4, 0, 0, .4, 2.6, 5.4, color);
-        for (const s of [-1, 1]) put(-4, 0, s * 1.95, .4, 2.6, 1.6, color);
-        put(0, 2.72, 0, 8.9, .22, 7.1, color, 0);
+      // Returns hide the runner's next turn. A staggered screen lets them
+      // double back or peel off before the killer reaches the same corner.
+      const wing = (x, z, length) => {
+        put(x, 0, z, .5, 2.62, length, color);
+        put(x, 2.62, z, .58, .1, length + .04, 0x29262b, 1);
+      };
+      const screen = (x,z,w) => {
+        put(x,0,z,w,2.36,.48,color);
+        // Distinguish the cross walls from vault lips without a HUD marker.
+        if(kind==='stone'){
+          put(x,2.36,z,w+.12,.16,.64,0x928899,1);
+          for(const s of [-1,1]) put(x+s*(w/2-.21),0,z,.42,2.62,.68,0x514956,1);
+        }else if(kind==='metal'){
+          put(x,2.18,z,w,.13,.51,0xb95230,1);
+          for(const s of [-1,1]) put(x+s*(w/2-.09),0,z,.18,2.49,.57,0x293139,1);
+        }else{
+          for(const s of [-1,1]) put(x+s*(w/2-.13),0,z,.26,2.48,.56,0x322e30,1);
+          for(const y of [.36,1.95]) put(x,y,z,w-.28,.14,.54,0x49332a,1);
+        }
+      };
+      if (type === 'window') {
+        windowWall(0,4.1);
+        wing(3.85,1.96,3.44);
+        wing(-3.85,-1.58,2.68);
+        screen(-1.85,3.48,4.3);
+      } else if (type === 'pallet') {
+        palletWall(0,4.1);
+        wing(-3.85,1.88,3.16);
+        wing(3.85,-1.88,3.16);
+        // At Last Cut Mill the existing log stack already conceals this turn.
+        if (!existingCover) screen(turns%2 ? .7 : 1.15,3.26,3.65);
+      } else if (type === 'pen') {
+        windowWall(-3,4.1); palletWall(3,4.1);
+        wing(3.85,-1.1,3.3);
+        wing(-3.85,1.1,3.2);
+        // A blind centre lane, with room for a running approach on either side.
+        screen(turns%2 ? -.68 : .68,0,3.55);
+      } else {
+        windowWall(-3,4); palletWall(3,4);
+        wing(3.8,0,5.4);
+        wing(-3.8,1.46,2.48);
+        wing(-3.8,-2.38,.64);
+        screen(1.05,0,2.9);
+        put(0,2.72,0,8.9,.22,7.1,color,0);
       }
       const [w, d] = LOOP_SIZE[type], a = (flat ? d : w) / 2, b = (flat ? w : d) / 2;
       rects.push([cx - a, cx + a, cz - b, cz + b]);
@@ -995,8 +1031,8 @@
       ['crate', 15, 8, 0], ['haybale', 31.4, 14, 1], ['bin', 31, 20, 0], ['wheelbarrow', 12, 20, 1]);
     const lodge = [13, 31, 7.6, 23];
     const cover = chaseCover(B, D, [['hut',11,-3,2], ['hut',-18,-3,0], ['hut',-9,-17,3], ['pen',12,-19,2], ['pen',27,-8,1], ['hut',-11,29,0], ['pen',-28,-16,1], ['hut',23,28,0], ['pen',-33,5,3],
-      ['pen',12,-36,0], ['pen',40,17,2], ['window',-14,-33,0], ['window',-32,21,3], ['window',41,-17,2], ['window',28,-36,1], ['window',-44,-10,1], ['window',43,1,0],
-      ['pallet',-14,46,3], ['pallet',16,46,1], ['pallet',-28,-41,3], ['pallet',-29,38,2], ['pallet',-47,13,3]], 0x5f4a36, 'wood');
+      ['pen',12,-36,0], ['pen',40,17,2], ['window',-14,-33,0], ['window',-32,21,3], ['window',41,-17,2], ['window',28,-36,1], ['window',-44,-10,3], ['window',43,2,0],
+      ['pallet',-14,46,3], ['pallet',18,46,1], ['pallet',-28,-41,3], ['pallet',-27,41,2], ['pallet',-47,13,3]], 0x5f4a36, 'wood');
     forest(trees, 250, 1337, [2 - S, S - 2, 2 - S, S - 2], [...cover, ...[[57, 20], [-57, -20], [22, -57], [-24, 57], [56, 56], [-56, -56], [56, -56], [-56, 20], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4]].map(([x, z]) => [x, x, z, z]), ...cabs.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), lodge, tw, ...hills, [9, 27, -48, -36], [-3, 3, -S - 1, S + 1], [-12, 12, -10, 16], [-25, 25, -1.5, 1.5], [-12, -6, -8, -2]]);
     return {
       title: 'Hollow Pines Camp', vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
@@ -1061,8 +1097,8 @@
       ['haybale', -38.4, -36.4, 0, 3.3], ['haybale', -38.4, -35.2, 0, 3.3], ['haybale', -38.4, -36.4, 0, 3.9], ['haybale', -36.4, -30, 1, 3.3], ['haybale', -34, -36.8, 0, 3.3], ['crate', -38.6, -26, 0, 3.3], ['pumpkin', -32, -28, 0, 3.3], ['bucket', -31, -34, 0, 3.3], ['lamp', -39.2, -25, 0, 3.3],
       ['rock', -46, -6, 0, 1.2], ['stump', 44, 8, 0, .9], ['rock', 0, 40, 0, 1.2], ['log', 26, 46, 0, .9], ['crate', 39, 35, 0, 6], ['radio', 41, 37, 0, 6], ['barrel', 46, 44, 0], ['bench', 14.8, 27, 1]);
     const cover = chaseCover(B, D, [['pen',17,-3,2], ['pen',-16,11,0], ['hut',14,13,1], ['hut',-9,-25,3], ['hut',-30,-17,0], ['pen',13,39,3], ['pen',-11,-41,3], ['pen',39,25,1], ['hut',-48,-20,2],
-      ['pen',14,-54,0], ['hut',-14,53,2], ['window',-13,-6,3], ['window',7,-17,3], ['window',33,4,1], ['window',-33,7,0], ['window',-29,23,0], ['window',-46,18,1],
-      ['pallet',30,39,0], ['pallet',-29,-41,0], ['pallet',51,-13,3], ['pallet',53,13,3], ['pallet',-59,-5,2]], 0x7a4a34, 'wood');
+      ['pen',14,-54,0], ['hut',-14,53,2], ['window',-12,-6,3], ['window',5,-17,3], ['window',33,4,1], ['window',-33,7,2], ['window',-29,22,2], ['window',-46,18,1],
+      ['pallet',30,38,0], ['pallet',-29,-43,0], ['pallet',51,-13,3], ['pallet',53,13,3], ['pallet',-59,-5,2]], 0x7a4a34, 'wood');
     forest(trees, 110, 4242, [2 - S, S - 2, 2 - S, S - 2], [...cover, ...sheds.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), ...[[50, 50], [-50, -50], [50, -50], [-50, 4], [60, 60], [-60, -60], [60, -60], [-60, 60], [-50, 20], [50, -4], [-6, 30], [46, 24], [-20, -14], [-50, -30], [30, -50], [0, 50], [6, -40], [-30, -46]].map(([x, z]) => [x, x, z, z]), [-41, -17, -39, -23], [15, 33, 19, 33], [-42, -34, 10, 18], [9, 49, -49, -7], [-49, -11, 25, 49], [13, 47, 54, 62], [-47, -13, -62, -54], [-3, 3, -S - 1, S + 1], [-14, 14, -8, 20], [30, 36, 9, 15], [-31, -9, -11, 1], tw, ...hills]);
     return {
       title: 'Blackwood Farm', vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
@@ -1434,8 +1470,8 @@
         cabin(B,37*d,14*d,7,6,'ew',paint);
         P.push(['barrel',36*d,-30*d,0],['crate',28*d,-36*d,0],['tire',30*d,-22*d,0],['pallet',35*d,5*d,0]);
       }
-      chaseCover(B,D,[['hut',1,31,0], ['pen',0,-28,1], ['pen',-17,-32,2], ['pen',21,29,0], ['hut',-33,-29,1], ['hut',37,25,0], ['window',0,15,2], ['window',0,-12,1], ['window',27,6,2],
-      ['pallet',-17,10,3], ['pallet',-27,-6,0], ['pallet',-16,29,2], ['pallet',24,-25,3]],0x4d5a63,'metal');
+      chaseCover(B,D,[['hut',1,31,0], ['pen',0,-28,1], ['pen',-17,-32,2], ['pen',21,29,0], ['hut',-33,-29,1], ['hut',37,25,0], ['window',-1,17,2], ['window',2,-14,1], ['window',27,6,2],
+      ['pallet',-18,10,3], ['pallet',-27,-6,2], ['pallet',-16,29,2], ['pallet',24,-25,1]],0x4d5a63,'metal');
     }
     else for (const d of [-1,1]) B.push([0,0,d*S,36,7,.3,iron,0,'metal'],[d*S,0,0,.3,7,36,iron,0,'metal']);
     for (const d of [-1,1]) {
@@ -1505,7 +1541,7 @@
         spots.push([42*d,-12*d],[43*d,24*d],[14*d,43*d],[34*d,-32*d]);
       }
       const cover=chaseCover(B,D,[['hut',-2,10,0], ['hut',1,-10,0], ['hut',-26,-1,2], ['pen',-7,28,2], ['pen',27,-2,0], ['pen',-13,-27,1], ['pen',9,-30,2], ['window',-19,14,1], ['window',12,3,2],
-      ['window',14,25,1], ['window',26,-18,2], ['pallet',26,14,0], ['pallet',-35,13,3], ['pallet',-26,31,0], ['pallet',-30,-18,3]],0x6b4a34,'wood');
+      ['window',13,25,3], ['window',26,-18,2], ['pallet',26,13,0], ['pallet',-34,13,3], ['pallet',-26,31,0], ['pallet',-30,-20,1,true]],0x6b4a34,'wood');
       forest(trees,105,719,[2-S,S-2,2-S,S-2],[...cover,...sheds,...spots.map(([x,z])=>[x,x,z,z]),[-28,28,-28,28],[-5,5,-S,S],[2-S,8-S,2-S,8-S],[S-8,S-2,S-8,S-2]]);
     } else {
       // A ruined nave. Stairs at both ends lead to the choir galleries.
@@ -1544,8 +1580,8 @@
         for (let i=0;i<4;i++) box((14+i*5)*d,0,40*d,2.2,1.1,1.1,0x817e78);
         spots.push([39*d,9.8*d],[40*d,-32*d],[22*d,-40*d],[42*d,36*d]);
       }
-      chaseCover(B,D,[['pen',5,-22,1], ['hut',-2,22,2], ['hut',-29,19,3], ['pen',31,-2,3], ['pen',-17,-30,0], ['pen',-16,30,0], ['hut',-34,3,1], ['window',19,15,2], ['window',-29,-15,2],
-      ['window',26,-21,3], ['window',14,31,2], ['pallet',35,14,2], ['pallet',30,32,0], ['pallet',6,-38,3]],0x716b76,'stone');
+      chaseCover(B,D,[['pen',5,-22,1], ['hut',-2,22,2], ['hut',-29,19,3], ['pen',31,-2,3], ['pen',-17,-30,0], ['pen',-16,30,0], ['hut',-34,3,1], ['window',18,14,2], ['window',-29,-15,2],
+      ['window',26,-21,3], ['window',14,31,2], ['pallet',34,16,2], ['pallet',30,33,0], ['pallet',6,-38,3]],0x716b76,'stone');
     }
     const bg=timber?0x151413:0x100e20;
     return {title:timber?'Last Cut Mill':'Ashfall Abbey',vaults:D.vaults,pallets:D.pallets,boxes:B,props:P,trees,lamps,climbs:B.climbs,levels:[0,3.3],
@@ -1557,7 +1593,7 @@
   }
 
   LM.MAPS = { abbey:()=>huntingGround(false), timber:()=>huntingGround(true), shift:()=>foundry(true), house, office, manor, roof, yard, plaza, camp, farm, lava, sky, relay, harbor };
-  LM.MAP_MODES = { ph: ['manor'], bomb: [], slash: ['camp', 'farm','shift','abbey','timber'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['gwbeach', 'gwredux', 'gwwest', 'gwcliff'] };
+  LM.MAP_MODES = { ph: ['manor'], bomb: [], trash: [], slash: ['camp', 'farm','shift','abbey','timber'], mur: ['manor', 'house', 'office'], dr: ['lava', 'sky', 'relay', 'harbor'], gw: ['gwbeach', 'gwredux', 'gwwest', 'gwcliff'] };
   LM.MAP_TITLES = { abbey:'Ashfall Abbey', timber:'Last Cut Mill', shift:'Night Shift', house: 'Maple Street House', office: 'Brightside Offices', manor: 'Ravenhill Manor', roof: 'Sunset Rooftop', yard: 'Dockside Yard', plaza: 'Market Square', camp: 'Hollow Pines Camp', farm: 'Blackwood Farm', lava: 'Molten Run', sky: 'Sky Run', relay: 'Neon Relay', harbor: 'Breakwater' };
   Object.assign(LM.MAPS, { glacier, temple, canyon, clockwork, orbit });
   LM.MAP_MODES.dr.push('glacier', 'temple', 'canyon', 'clockwork', 'orbit');

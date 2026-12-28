@@ -1,0 +1,579 @@
+// Bomb Brawl physics: runners, limp bodies, bombs, carried things and powerup boxes on boxy arenas.
+// No three.js and no page APIs, so the same file runs on the host's page and in Node tests.
+// Everything moves in fixed 1/60 s steps. Units are metres and seconds; health is a percentage.
+// A runner at yaw 0 faces -Z, like everywhere else in LarpMod.
+(function (root) {
+  'use strict';
+  const LM = root.LM = root.LM || {};
+  const X = LM.Bomb = LM.Bomb || {};
+  const DT = X.DT = 1 / 60;
+
+  // ---------- numbers to tune ----------
+  const P = X.P = {
+    gravity: 18, walk: 2.6, run: 5.4, runAfter: .65, jump: 6.7,
+    accel: 34, iceAccel: 7, airAccel: 9, turn: 15,
+    radius: .36, height: 1.5,
+    punchCd: .42, punchBase: 4, punchSpeed: 3.1, punchMax: 46, glove: 2.6,
+    downAt: 18, downTime: 1.15, freeze: 5, shield: 65, shieldDecay: 2,
+    timed: 20, curse: 5, mines: 3, hold: 3, credit: 5,
+    boxEvery: 9, boxLife: 8, tntBack: 25, bodyMass: 10,
+  };
+  // radius, most damage (a blast right at the head), push, seconds until it goes off
+  const BOMBS = X.BOMBS = {
+    normal: { r: 2.9, dmg: 100, push: 11, fuse: 3 },
+    sticky: { r: 2.9, dmg: 100, push: 11, fuse: 3 },
+    ice: { r: 3.4, dmg: 53, push: 6, fuse: 3, freeze: 1 },
+    impact: { r: 2.1, dmg: 85, push: 10, fuse: 20 },
+    mine: { r: 2.1, dmg: 263, push: 14, fuse: Infinity },
+    tnt: { r: 4.4, dmg: 220, push: 17, fuse: Infinity },
+    curse: { r: 3.2, dmg: 160, push: 14, fuse: 0 },
+  };
+  X.BOMB_KEYS = Object.keys(BOMBS);
+  // Weights out of 21, so a cursed box is 1 in 21 (4.76%).
+  const BOXES = X.BOXES = { triple: 3, ice: 3, gloves: 3, impact: 3, sticky: 3, mine: 2, shield: 2, med: 1, curse: 1 };
+  X.BOX_KEYS = Object.keys(BOXES);
+  X.BUTTONS = ['punch', 'grab', 'bomb', 'jump', 'run'];
+
+  // ---------- helpers ----------
+  const clamp = X.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const angle = X.angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  X.rng = seed => { let s = (seed >>> 0) || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  X.blank = () => ({ mx: 0, mz: 0, punch: 0, grab: 0, bomb: 0, jump: 0, run: 0 });
+
+  // ---------- arena blocks ----------
+  // Every solid is a box: centre c, half sizes h and three axes. Most are straight; ramps and rink corners are turned.
+  const STRAIGHT = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  X.solid = function (c, h, axes, o) {
+    const ax = axes || STRAIGHT, e = [0, 1, 2].map(i => Math.abs(ax[0][i]) * h[0] + Math.abs(ax[1][i]) * h[1] + Math.abs(ax[2][i]) * h[2]);
+    return Object.assign({ tint: 0xffffff }, o, { c, h, ax, straight: !axes, lo: c.map((v, i) => v - e[i]), hi: c.map((v, i) => v + e[i]) });
+  };
+  // Pushes a ball out of a box. Returns { d, x, y, z } (depth and direction) or null.
+  const out = { d: 0, x: 0, y: 0, z: 0 };
+  function touch(s, x, y, z, r) {
+    if (x < s.lo[0] - r || x > s.hi[0] + r || y < s.lo[1] - r || y > s.hi[1] + r || z < s.lo[2] - r || z > s.hi[2] + r) return null;
+    const dx = x - s.c[0], dy = y - s.c[1], dz = z - s.c[2], A = s.ax;
+    const l0 = dx * A[0][0] + dy * A[0][1] + dz * A[0][2], l1 = dx * A[1][0] + dy * A[1][1] + dz * A[1][2], l2 = dx * A[2][0] + dy * A[2][1] + dz * A[2][2];
+    const q0 = clamp(l0, -s.h[0], s.h[0]), q1 = clamp(l1, -s.h[1], s.h[1]), q2 = clamp(l2, -s.h[2], s.h[2]);
+    let n0 = l0 - q0, n1 = l1 - q1, n2 = l2 - q2, d = Math.hypot(n0, n1, n2);
+    if (d > r) return null;
+    if (d < 1e-6) {   // the centre is inside: leave through the nearest face
+      const g0 = s.h[0] - Math.abs(l0), g1 = s.h[1] - Math.abs(l1), g2 = s.h[2] - Math.abs(l2);
+      n0 = n1 = n2 = 0;
+      if (g1 <= g0 && g1 <= g2) { n1 = l1 < 0 ? -1 : 1; out.d = g1 + r; } else if (g0 <= g2) { n0 = l0 < 0 ? -1 : 1; out.d = g0 + r; } else { n2 = l2 < 0 ? -1 : 1; out.d = g2 + r; }
+    } else { n0 /= d; n1 /= d; n2 /= d; out.d = r - d; }
+    out.x = n0 * A[0][0] + n1 * A[1][0] + n2 * A[2][0]; out.y = n0 * A[0][1] + n1 * A[1][1] + n2 * A[2][1]; out.z = n0 * A[0][2] + n1 * A[1][2] + n2 * A[2][2];
+    return out;
+  }
+  // Where a line enters a box, as a share of its length, or null.
+  function cut(s, a, b) {
+    let t0 = 0, t1 = 1;
+    for (let i = 0; i < 3; i++) {
+      const A = s.ax[i], p = (a[0] - s.c[0]) * A[0] + (a[1] - s.c[1]) * A[1] + (a[2] - s.c[2]) * A[2], v = (b[0] - a[0]) * A[0] + (b[1] - a[1]) * A[1] + (b[2] - a[2]) * A[2];
+      if (Math.abs(v) < 1e-9) { if (Math.abs(p) > s.h[i]) return null; continue; }
+      let u = (-s.h[i] - p) / v, w = (s.h[i] - p) / v; if (u > w) [u, w] = [w, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, w);
+      if (t0 > t1) return null;
+    }
+    return t0;
+  }
+
+  class Sim {
+    constructor(arena, o) {
+      o = o || {};
+      this.arena = arena; this.solids = arena.solids; this.killY = arena.killY === undefined ? -6 : arena.killY;
+      this.rand = o.rand || X.rng(o.seed || 1); this.t = 0; this.n = 0;
+      this.men = []; this.bombs = []; this.boxes = []; this.things = [];
+      this.events = []; this.boxT = 4; this.friendly = .35; this.boxesOn = true; this.tnt = [];
+      this.id = 1;
+    }
+    emit(k, x, y, z, v, who) { this.events.push([++this.n, k, x, y, z, v === undefined ? 1 : v, who || '']); }
+    man(id) { return this.men.find(f => f.id === id) || null; }
+
+    // ---------- looking around ----------
+    // The highest floor under a point, or null. slack: how far above y a floor may still count.
+    ground(x, z, y, slack) {
+      const a = [x, y + (slack === undefined ? .4 : slack), z], b = [x, this.killY - 2, z]; let best = null, on = null;
+      for (const s of this.solids) {
+        if (s.wall || x < s.lo[0] || x > s.hi[0] || z < s.lo[2] || z > s.hi[2] || s.lo[1] > a[1]) continue;
+        const t = cut(s, a, b);
+        if (t === null || t <= 0) continue;
+        const h = a[1] + (b[1] - a[1]) * t;
+        if (best === null || h > best) { best = h; on = s; }
+      }
+      this.on = on;
+      return best;
+    }
+    clear(a, b) { for (const s of this.solids) { const t = cut(s, a, b); if (t !== null && t < .97) return false; } return true; }
+    // Moves a ball out of everything it overlaps. hit(n, solid) sees each contact.
+    push(b, r, hit) {
+      for (const s of this.solids) {
+        const n = touch(s, b.x, b.y, b.z, r);
+        if (!n) continue;
+        b.x += n.x * n.d; b.y += n.y * n.d; b.z += n.z * n.d;
+        if (hit) hit(n, s);
+      }
+    }
+
+    // ---------- people ----------
+    add(id, o) {
+      const f = Object.assign({
+        id, team: '', kind: '', ai: false, cl: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, spin: 0, alive: true, hp: 100, speed: 1, power: 1, size: 1,
+        in: X.blank(), was: X.blank(), og: false, ice: false, mv: 0, running: false, air: 0,
+        punchT: 0, punchCd: 0, hits: null, grabCd: 0, hold: null, held: null, holdT: 0, rag: null, down: 0, frozen: 0, safe: 0,
+        type: 'normal', typeT: 0, gloves: 0, triple: 0, shield: 0, curse: 0, mines: 0, by: '', byT: -99, how: '', throwT: 0, jumpT: 0, landV: 0,
+      }, o);
+      this.men.push(f); return f;
+    }
+    remove(id) { const f = this.man(id); if (!f) return; this.letGo(f); this.freeFrom(f); this.men.splice(this.men.indexOf(f), 1); }
+    spawn(f, at, safe) {
+      this.letGo(f); this.freeFrom(f);
+      Object.assign(f, { screamed: false, x: at[0], y: at[2] || 0, z: at[1], yaw: at[3] === undefined ? Math.atan2(at[0], at[1]) : at[3], vx: 0, vy: 0, vz: 0, spin: 0, alive: true, hp: 100, rag: null, down: 0, frozen: 0, safe: safe || 0,
+        type: f.base || 'normal', typeT: 0, gloves: 0, triple: 0, shield: 0, curse: 0, mines: 0, by: '', byT: -99, punchT: 0, punchCd: 0, grabCd: 0, mv: 0, was: Object.assign({}, f.in) });
+    }
+    // Don't announce a ring-out while air steering can reach a lower tier.
+    doomed(f) {
+      if (!f.alive || f.held || f.screamed || f.vy>-.9 || (!f.rag && f.og)) return false;
+      const margin=f.rag ? 1.15 : .42*f.size;
+      return !this.solids.some(s=>{
+        const drop=f.y+margin-(s.straight ? s.hi[1] : s.lo[1]);
+        if (drop<0) return false;
+        const t=(f.vy+Math.sqrt(f.vy*f.vy+2*P.gravity*drop))/P.gravity;
+        const x=f.x+f.vx*t, z=f.z+f.vz*t;
+        const gap=Math.hypot(Math.max(0,s.lo[0]-x,x-s.hi[0]),Math.max(0,s.lo[2]-z,z-s.hi[2]));
+        return gap<=margin+P.airAccel*t*t*.5;
+      });
+    }
+    height(f) { return f.rag ? f.rag[1].y : f.y + .85; }
+    foe(a, b) { return a !== b && (!a.team || a.team !== b.team); }
+    blame(f, by) { if (by && by !== f.id) { f.by = by; f.byT = this.t; } }
+
+    // Who is dropped, and by whom
+    letGo(f, kick) {
+      const h = f.hold; if (!h) return null;
+      f.hold = null;
+      h.held = null;
+      if (h.type === 'mine') h.armed = 1.1;
+      if (h.rag) { h.down = Math.max(h.down, .5); }
+      if (kick) { h.vx = kick[0]; h.vy = kick[1]; h.vz = kick[2]; if (h.rag) for (const p of h.rag) { p.vx = kick[0]; p.vy = kick[1]; p.vz = kick[2]; } }
+      return h;
+    }
+    freeFrom(f) { if (f.held) this.letGo(f.held); }
+
+    limp(f, time) {
+      this.letGo(f);
+      if (!f.rag) {
+        const v = { vx: f.vx, vy: f.vy, vz: f.vz };
+        f.rag = [[.24, .22], [.8, .27], [1.28, .27]].map(([y, r]) => Object.assign({ x: f.x, y: f.y + y * f.size, z: f.z, r: r * f.size }, v));
+      }
+      f.down = Math.max(f.down, time);
+    }
+    // One hit. o: { by, vx, vy, vz push in m/s, how, freeze, limp }
+    hurt(f, dmg, o) {
+      if (!f.alive || f.safe > 0) return 0;
+      const by = o.by && this.man(o.by), mate = by && by !== f && f.team && by.team === f.team;
+      if (mate) dmg *= this.friendly; else if (by && by !== f && by.team === 'foe') dmg *= .65;
+      let k = f.shield > 0 ? .35 : 1;
+      if (f.frozen > 0 && dmg >= 9) { this.blame(f, o.by); this.emit('shatter', f.x, f.y + .8, f.z, 1, f.id); this.kill(f, 'shatter', o.by); return dmg; }
+      this.blame(f, o.by);
+      if (f.shield > 0) {
+        f.shield -= dmg; this.emit(f.shield > 0 ? 'shield' : 'shieldBreak', f.x, f.y + .9, f.z, 1, f.id);
+        if (f.shield < 0) f.shield = 0;
+        dmg = 0;
+      } else if (dmg > 0) { f.hp -= dmg; if (dmg >= 10) this.emit('hurt', f.x, this.height(f) + .9, f.z, Math.round(dmg), f.id); }
+      const m = k / Math.sqrt(f.size);
+      const v = [(o.vx || 0) * m, (o.vy || 0) * m, (o.vz || 0) * m];
+      if (f.held && Math.hypot(...v) > 3) this.freeFrom(f);
+      f.vx += v[0]; f.vy += v[1]; f.vz += v[2]; if (v[1] > 1) f.og = false;
+      if (o.freeze && !f.shield && f.hp > 0) this.freeze(f);
+      else if ((dmg >= P.downAt || o.limp) && !f.shield && !f.frozen) this.limp(f, P.downTime + Math.min(1, dmg / 100));
+      if (f.rag) f.rag.forEach((p, i) => { const h = .75 + i * .3; p.vx += v[0] * h; p.vy += v[1] * h; p.vz += v[2] * h; });
+      if (f.hp <= 0) this.kill(f, o.how || 'hit', o.by);
+      return dmg;
+    }
+    freeze(f) {
+      this.letGo(f); this.freeFrom(f);
+      if (f.rag) { f.x = f.rag[1].x; f.y = f.rag[1].y - .3; f.z = f.rag[1].z; f.rag = null; f.down = 0; }
+      f.frozen = P.freeze; this.emit('freeze', f.x, f.y + .8, f.z, 1, f.id);
+    }
+    kill(f, how, by) {
+      if (!f.alive) return;
+      if (!by || by === f.id) by = this.t - f.byT < P.credit ? f.by : '';
+      this.letGo(f); this.freeFrom(f);
+      f.alive = false; f.how = how; f.hp = 0; f.frozen = 0;
+      for (const b of this.bombs) if (b.on === f) b.on = null;
+      // the body stays a moment, limp, unless it fell off or broke into pieces
+      if (how === 'fall' || how === 'shatter' || how === 'left') f.rag = null; else this.limp(f, 9);
+      f.deadT = this.t;
+      this.emit('die', f.x, this.height(f), f.z, 1, f.id);
+      if (this.onKill) this.onKill(f, by || '', how);
+    }
+
+    // ---------- bombs ----------
+    addBomb(type, x, y, z, o) {
+      const s = BOMBS[type];
+      const b = Object.assign({ id: this.id++, bomb: true, type, x, y, z, vx: 0, vy: 0, vz: 0, r: type === 'tnt' ? .38 : type === 'mine' ? .16 : .24, fuse: s.fuse, by: '', held: null, free: 0, on: null, stuck: false, armed: 0, still: false, slot: '' }, o);
+      this.bombs.push(b); return b;
+    }
+    active(f) { return this.bombs.filter(b => b.slot === f.id && b.type !== 'mine').length; }
+    limit(f) { return f.triple > 0 ? 3 : 1; }
+    pull(f) {
+      const mine = f.mines > 0;
+      if (!mine && this.active(f) >= this.limit(f)) { this.emit('empty', f.x, f.y, f.z, 1, f.id); return null; }
+      if (mine) f.mines--;
+      const b = this.addBomb(mine ? 'mine' : f.type, f.x, f.y + 1.7, f.z, { by: f.id, slot: f.id });
+      this.take(f, b); this.emit('fuse', f.x, f.y + 1.5, f.z, 1, f.id);
+      return b;
+    }
+    take(f, o) {
+      if (o.held) this.letGo(o.held);
+      f.hold = o; o.held = f; f.holdT = 0;
+      if (o.bomb) { o.on = null; o.stuck = false; o.still = false; o.by = f.id; }
+    }
+    release(f) {
+      const h = f.hold; if (!h) return;
+      const s = Math.sin(f.yaw), c = Math.cos(f.yaw), run = Math.max(0, -f.vx * s - f.vz * c), person = !h.bomb && !!h.in, heavy = person || h.type === 'tnt';
+      const v = (heavy ? 5 : h.type === 'mine' ? 4.2 : 6.2) + run * .95, up = (heavy ? 3.7 : h.type === 'mine' ? 1.6 : 4) + (f.og ? 0 : 2.8);
+      this.letGo(f, [-s * v + f.vx * .1, up, -c * v + f.vz * .1]);
+      h.x = f.x - s * .5; h.z = f.z - c * .5;
+      if (h.bomb) { h.free = 0; } else if (person) { this.blame(h, f.id); h.down = Math.max(h.down, .9); } else { h.thrown = f.id; h.thrownT = this.t; h.vx *= 1.1; h.vz *= 1.1; }
+      f.throwT = .3; this.emit('throw', f.x, f.y + 1.2, f.z, 1, f.id);
+    }
+    // The nearest thing in reach: lit bombs first, then flags and boxes, then people.
+    reach(f) {
+      const x = f.x - Math.sin(f.yaw) * .55, z = f.z - Math.cos(f.yaw) * .55, y = f.y + .7; let best = null, score = 9;
+      const look = (o, r, bias) => { if (o.held || o === f) return; const oy = o.in ? this.height(o) : o.y, d = Math.hypot(o.x - x, (oy - y) * .8, o.z - z); if (d < r && d + bias < score) { score = d + bias; best = o; } };
+      for (const b of this.bombs) if (b.type !== 'mine' && !(b.on === f)) look(b, 1.15, 0);
+      for (const o of this.things) if (!(o.lock && o.lock(f))) look(o, 1.25, .15);
+      for (const g of this.men) if (g.alive && !(g.safe > 0)) look(g, 1.05, .5);
+      return best;
+    }
+    grab(f) {
+      const o = this.reach(f);
+      f.grabCd = .35; f.throwT = .2;
+      if (!o) { this.emit('miss', f.x, f.y + 1, f.z, 1, f.id); return; }
+      if (o.in) { this.letGo(o); if (!o.frozen) this.limp(o, .4); this.blame(o, f.id); }
+      this.take(f, o); this.emit('grab', f.x, f.y + 1, f.z, 1, f.id);
+      if (this.onGrab) this.onGrab(f, o);
+    }
+    blast(x, y, z, type, by) {
+      const s = BOMBS[type];
+      this.emit('blast', x, y, z, X.BOMB_KEYS.indexOf(type), by);
+      const reach = (px, py, pz) => {
+        const d = Math.hypot(px - x, py - y, pz - z); if (d > s.r) return 0;
+        const k = d < .6 ? 1 : 1 - (d - .6) / (s.r - .6);
+        return this.clear([x, y + .25, z], [px, py, pz]) ? k : k * .3;
+      };
+      for (const f of this.men) {
+        if (!f.alive) continue;
+        const head = f.rag ? f.rag[2] : { x: f.x, y: f.y + 1.2, z: f.z }, feet = f.rag ? f.rag[0] : { x: f.x, y: f.y + .3, z: f.z };
+        const k = Math.max(reach(head.x, head.y, head.z), reach(feet.x, feet.y, feet.z));
+        if (k <= 0) continue;
+        let dx = f.x - x, dz = f.z - z; const L = Math.hypot(dx, dz);
+        if (L < .05) { const a = this.rand() * 6.283; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= L; dz /= L; }
+        const v = s.push * (.25 + .75 * k);
+        this.hurt(f, s.dmg * Math.pow(k, 1.3), { by, vx: dx * v, vz: dz * v, vy: 3 + v * .45, how: type === 'curse' ? 'curse' : 'blast', freeze: s.freeze, limp: k > .3 });
+      }
+      for (const b of this.bombs) {
+        if (b.gone) continue;
+        const k = reach(b.x, b.y + .1, b.z); if (k <= 0) continue;
+        b.fuse = 0; if (!b.slot) b.by = by;   // one blast sets off the next
+      }
+      for (const o of this.things) {
+        const k = reach(o.x, o.y, o.z); if (k <= 0 || o.fixed) continue;
+        if (o.held) this.letGo(o.held);
+        const L = Math.hypot(o.x - x, o.z - z) || 1, v = s.push * k * (o.kind === 'flag' ? .5 : 1.1);
+        o.vx += (o.x - x) / L * v; o.vz += (o.z - z) / L * v; o.vy += v * (o.kind === 'puck' ? .1 : .4); o.last = by || o.last;
+      }
+      for (const b of this.boxes) if (reach(b.x, b.y, b.z) > .35) b.age = 99;
+    }
+    stepBombs() {
+      for (const b of this.bombs.slice()) {
+        if (b.gone) continue;
+        if (b.fuse > 0) b.fuse -= DT;
+        if (b.fuse <= 0) { this.explode(b); continue; }
+        if (b.held) continue;
+        b.free += DT;
+        if (b.armed > 0) { b.armed -= DT; if (b.armed <= 0) { b.armed = -1; this.emit('arm', b.x, b.y, b.z); } }
+        if (b.on) {   // stuck to somebody
+          const f = b.on, s = Math.sin(f.yaw), c = Math.cos(f.yaw), h = f.rag ? f.rag[1] : { x: f.x, y: f.y + .85, z: f.z };
+          b.x = h.x + b.ox * c + b.oz * s; b.y = h.y + b.oy; b.z = h.z - b.ox * s + b.oz * c; continue;
+        }
+        if (b.stuck) { this.trip(b); continue; }
+        b.vy -= P.gravity * DT; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT;
+        let boom = false, hard = 0;
+        this.push(b, b.r, (n, s) => {
+          const v = b.vx * n.x + b.vy * n.y + b.vz * n.z;
+          if (v < 0) {
+            hard = Math.max(hard, -v);
+            const e = b.type === 'mine' || b.type === 'tnt' ? 0 : .32, j = -(1 + (v < -1.5 ? e : 0)) * v; b.vx += n.x * j; b.vy += n.y * j; b.vz += n.z * j;
+            const drag = b.type === 'mine' ? 14 : b.type === 'tnt' ? 9 : s.ice ? .5 : 1.7, L = Math.hypot(b.vx, b.vz), k = L > 0 ? Math.max(0, 1 - drag * DT / L) : 0;
+            if (n.y > .5) { b.vx *= k; b.vz *= k; }
+          }
+          if (b.type === 'sticky') { b.stuck = true; b.vx = b.vy = b.vz = 0; }
+          if (b.type === 'impact') boom = true;
+        });
+        if (hard > 1.5) this.emit(b.stuck ? 'stick' : 'clunk', b.x, b.y, b.z, clamp(hard / 8, .2, 1));
+        if (b.type === 'tnt' && hard > 8.5) boom = true;
+        if (b.y < this.killY) { b.gone = true; continue; }
+        for (const f of this.men) {
+          if (!f.alive || boom) continue;
+          const own = f.id === b.by && b.free < .35, d = this.gap(f, b); if (d > .34 + b.r) continue;
+          if (b.type === 'impact' && f.id !== b.by) boom = true;
+          else if (b.type === 'sticky' && !own && !(f.shield > 0)) {
+            const h = f.rag ? f.rag[1] : { x: f.x, y: f.y + .85, z: f.z }, dx = b.x - h.x, dz = b.z - h.z, s = Math.sin(f.yaw), c = Math.cos(f.yaw);
+            Object.assign(b, { on: f, ox: dx * c - dz * s, oz: dx * s + dz * c, oy: clamp(b.y - h.y, -.6, .6), vx: 0, vy: 0, vz: 0 }); this.emit('stick', b.x, b.y, b.z);
+          } else if (b.type !== 'mine' && !own && b.free > .12) {   // bumps off
+            const L = Math.hypot(b.x - f.x, b.z - f.z) || 1, nx = (b.x - f.x) / L, nz = (b.z - f.z) / L, v = (b.vx - f.vx) * nx + (b.vz - f.vz) * nz;
+            if (v < 0) {
+              b.vx -= nx * v * 1.35; b.vz -= nz * v * 1.35;
+              if (v < -9) { this.hurt(f, b.type === 'tnt' ? 24 : 7, { by: b.by, vx: -nx * 2, vz: -nz * 2, limp: b.type === 'tnt' }); if (b.type === 'tnt') boom = true; }
+            }
+          }
+        }
+        if (boom) { b.fuse = 0; this.explode(b); continue; }
+        this.trip(b);
+        for (const q of this.bombs) {
+          if (q === b || q.gone || q.held || q.on || q.type === 'mine') continue;
+          const d = Math.hypot(q.x - b.x, q.y - b.y, q.z - b.z), r = q.r + b.r; if (d > r || d < 1e-4) continue;
+          if (b.type === 'impact' && !(q.type === 'impact' && q.by === b.by)) { b.fuse = 0; break; }
+          const nx = (b.x - q.x) / d, ny = (b.y - q.y) / d, nz = (b.z - q.z) / d, m = q.type === 'tnt' && b.type !== 'tnt' ? 1 : .5;
+          b.x += nx * (r - d) * m; b.y += ny * (r - d) * m; b.z += nz * (r - d) * m;
+          const v = (b.vx - q.vx) * nx + (b.vy - q.vy) * ny + (b.vz - q.vz) * nz; if (v < 0) { b.vx -= nx * v * m; b.vy -= ny * v * m; b.vz -= nz * v * m; if (!q.stuck) { q.vx += nx * v * (1 - m); q.vz += nz * v * (1 - m); } }
+        }
+      }
+      this.bombs = this.bombs.filter(b => !b.gone);
+    }
+    // an armed mine waits for anything that isn't another mine
+    trip(b) {
+      if (b.type !== 'mine' || b.armed >= 0) return;
+      const near = o => Math.hypot(o.x - b.x, o.z - b.z) < .55 && Math.abs((o.in ? (o.rag ? o.rag[0].y - .2 : o.y) : o.y - (o.r || .3)) - b.y) < .5;
+      if (this.men.some(f => f.alive && near(f)) || this.bombs.some(q => q.type !== 'mine' && !q.held && !q.gone && near(q)) || this.things.some(o => !o.fixed && !o.held && near(o))) b.fuse = 0;
+    }
+    explode(b) { if (b.gone) return; b.gone = true; if (b.held) this.letGo(b.held); this.blast(b.x, b.y, b.z, b.type, b.by); if (b.home !== undefined) this.tnt[b.home].t = P.tntBack; }
+    gap(f, b) {   // from a point to the nearest part of somebody
+      if (f.rag) return Math.min(...f.rag.map(p => Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z)));
+      const y = clamp(b.y, f.y + .35, f.y + 1.15 * f.size); return Math.hypot(f.x - b.x, y - b.y, f.z - b.z) - (f.size - 1) * .3;
+    }
+
+    // ---------- powerup boxes ----------
+    boxType() { let n = this.rand() * 21; for (const k in BOXES) { n -= BOXES[k]; if (n < 0) return k; } return 'triple'; }
+    dropBoxes() {
+      const at = this.arena.boxes || []; if (!at.length) return;
+      const n = Math.min(at.length, 2 + Math.floor(this.rand() * 5)), order = at.map((p, i) => [this.rand(), i]).sort((a, b) => a[0] - b[0]);
+      for (const [, i] of order.slice(0, n)) { const p = at[i], y = p[2] || 0; this.boxes.push({ id: this.id++, type: this.boxType(), x: p[0], y: y + .75, z: p[1], vy: 0, age: 0 }); this.emit('box', p[0], y + .4, p[1]); }
+    }
+    stepBoxes() {
+      if (this.boxesOn) { this.boxT -= DT; if (this.boxT <= 0) { this.boxT = P.boxEvery; this.dropBoxes(); } }
+      for (const b of this.boxes) {
+        b.age += DT; const g = this.ground(b.x, b.z, b.y); b.vy -= P.gravity * DT; b.y += b.vy * DT; if (g !== null && b.y < g + .36) { b.y = g + .36; b.vy = 0; }
+        for (const f of this.men) if (b.age < 90 && f.alive && !f.ai && Math.hypot(f.x - b.x, f.z - b.z) < .8 && Math.abs(this.height(f) - b.y - .4) < 1) { this.apply(f, b.type); b.age = 99; }
+      }
+      this.boxes = this.boxes.filter(b => b.age < P.boxLife && b.y > this.killY);
+      this.tnt.forEach((s, i) => { if (s.t > 0 && (s.t -= DT) <= 0) this.placeTnt(i); });
+    }
+    setTnt(list) { this.tnt = (list || []).map(p => ({ p, t: 0 })); this.tnt.forEach((s, i) => this.placeTnt(i)); }
+    placeTnt(i) { const p = this.tnt[i].p; this.tnt[i].t = 0; this.addBomb('tnt', p[0], (p[2] || 0) + .4 + (p[3] || 0), p[1], { home: i }); }
+    apply(f, type) {
+      this.emit(type === 'curse' ? 'curse' : 'power', f.x, f.y + 1, f.z, X.BOX_KEYS.indexOf(type), f.id);
+      if (type === 'triple') f.triple = P.timed; else if (type === 'gloves') f.gloves = P.timed; else if (type === 'shield') f.shield = P.shield;
+      else if (type === 'med') { f.hp = 100; f.curse = 0; } else if (type === 'curse') f.curse = f.curse || P.curse; else if (type === 'mine') f.mines = P.mines;
+      else { f.type = type; f.typeT = P.timed; }
+    }
+
+    // ---------- flags, pucks and balls ----------
+    addThing(kind, x, z, y, o) {
+      const t = Object.assign({ id: this.id++, kind, team: '', x, y: (y || 0) + .4, z, vx: 0, vy: 0, vz: 0, r: kind === 'puck' ? .4 : kind === 'ball' ? .36 : .3, held: null, home: [x, z, y || 0], last: '', idle: 0 }, o);
+      this.things.push(t); return t;
+    }
+    sendHome(o) { if (o.held) this.letGo(o.held); Object.assign(o, { x: o.home[0], y: o.home[2] + .4, z: o.home[1], vx: 0, vy: 0, vz: 0, idle: 0, last: '', thrown: '' }); }
+    stepThings() {
+      for (const o of this.things) {
+        if (o.fixed) continue;
+        if (o.held) { o.last = o.held.id; o.idle = 0; continue; }
+        o.idle += DT; o.vy -= P.gravity * DT; o.x += o.vx * DT; o.y += o.vy * DT; o.z += o.vz * DT;
+        const r = o.kind === 'puck' ? .22 : o.r;
+        const bounce = (n, s) => {
+          const v = o.vx * n.x + o.vy * n.y + o.vz * n.z; if (v >= 0) return;
+          const e = o.kind === 'flag' ? .1 : n.y > .6 && o.kind === 'puck' ? 0 : .55, j = -(1 + (v < -1 ? e : 0)) * v; o.vx += n.x * j; o.vy += n.y * j; o.vz += n.z * j;
+          if (v < -2) this.emit('clunk', o.x, o.y, o.z, clamp(-v / 8, .2, 1));
+          if (n.y > .5) { const L = Math.hypot(o.vx, o.vz), d = o.kind === 'puck' ? (s.ice ? .45 : 2.5) : o.kind === 'ball' ? 1.6 : 8, k = L > 0 ? Math.max(0, 1 - d * DT / L) : 0; o.vx *= k; o.vz *= k; }
+        };
+        this.push(o, r, bounce);
+        if (o.kind === 'puck') for (const s of this.solids) {   // a puck is wide and flat: its rim meets walls, not floors
+          if (s.hi[1] < o.y + .15) continue; const n = touch(s, o.x, o.y + .1, o.z, .42); if (!n || Math.abs(n.y) > .3) continue;
+          o.x += n.x * n.d; o.z += n.z * n.d; bounce(n, s);
+        }
+        const sp = Math.hypot(o.vx, o.vz); if (sp > 17) { o.vx *= 17 / sp; o.vz *= 17 / sp; }
+        if (o.kind !== 'flag') for (const f of this.men) {
+          if (!f.alive || (o.thrown === f.id && this.t - o.thrownT < .3)) continue;
+          const L = Math.hypot(o.x - f.x, o.z - f.z), R = .34 + o.r; if (L > R || L < 1e-4 || Math.abs(o.y - f.y - .4) > 1) continue;
+          const nx = (o.x - f.x) / L, nz = (o.z - f.z) / L, v = (o.vx - f.vx) * nx + (o.vz - f.vz) * nz; o.x += nx * (R - L); o.z += nz * (R - L);
+          if (v < 0) { o.vx -= nx * v * 1.35; o.vz -= nz * v * 1.35; o.last = f.id; if (v < -9 && Math.hypot(f.vx, f.vz) < 4) this.hurt(f, 12, { by: o.last === f.id ? '' : o.last, vx: -nx * 3, vz: -nz * 3, limp: 1 }); }
+        }
+        if (o.y < this.killY && this.onLost) this.onLost(o); else if (o.y < this.killY) this.sendHome(o);
+      }
+    }
+
+    // ---------- one step for one runner ----------
+    stepMan(f) {
+      if (!f.alive) { if (f.rag && this.t - f.deadT < 3) this.stepRag(f); return; }
+      const i = f.in, w = f.was, hit = k => i[k] && !w[k], s0 = Math.sin(f.yaw), c0 = Math.cos(f.yaw);
+      for (const k of ['punchCd', 'grabCd', 'punchT', 'throwT', 'safe', 'gloves', 'triple', 'jumpT']) if (f[k] > 0) f[k] -= DT;
+      if (f.typeT > 0 && (f.typeT -= DT) <= 0) f.type = f.base || 'normal';
+      if (f.shield > 0) { f.shield -= P.shieldDecay * DT; if (f.shield <= 0) { f.shield = 0; this.emit('shieldBreak', f.x, f.y + .9, f.z, .5, f.id); } }
+      if (f.curse > 0) { const was = Math.ceil(f.curse); f.curse -= DT; if (f.curse <= 0) { f.shield = 0; f.safe = 0; const y = this.height(f); this.kill(f, 'curse', ''); this.blast(f.x, y, f.z, 'curse', f.id); return; } if (Math.ceil(f.curse) !== was) this.emit('tick', f.x, f.y + 1, f.z, 1, f.id); }
+      if (f.frozen > 0) { f.frozen -= DT; if (f.frozen <= 0) { f.frozen = 0; this.emit('thaw', f.x, f.y + .8, f.z, 1, f.id); } }
+
+      if (f.held) {   // carried overhead: mash to slip free sooner
+        if (hit('punch') || hit('jump') || hit('grab') || hit('bomb')) f.held.holdT += .28;
+        if (!f.frozen && f.held.holdT > P.hold) { this.freeFrom(f); f.vy = 3; }
+        if (f.rag) this.stepRag(f); return;
+      }
+      if (f.rag) {
+        this.stepRag(f); if (!f.alive || !f.rag) return; f.down -= DT;
+        const h = f.rag[1], slow = Math.hypot(h.vx, h.vy, h.vz) < 2.2;
+        if (f.down <= 0 && (slow || f.down < -2)) { const g = this.ground(h.x, h.z, h.y, .2); if (g !== null && h.y - g < 1.1) { Object.assign(f, { x: h.x, z: h.z, y: g + .02, vx: h.vx * .5, vy: 0, vz: h.vz * .5, rag: null, down: 0, og: true }); } }
+        return;
+      }
+      const can = !f.frozen;
+      let mx = can ? i.mx : 0, mz = can ? i.mz : 0; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
+      const busy = f.punchT > 0 || f.throwT > 0;
+      f.mv = L > .3 ? f.mv + DT : 0;
+      f.running = L > .3 && (f.mv > P.runAfter || ((i.run || i.jump || i.bomb || i.grab || i.punch) && !busy));
+      const heavy = f.hold && (f.hold.in || f.hold.type === 'tnt') ? .72 : f.hold && f.hold.kind === 'puck' ? .6 : f.hold && f.hold.kind ? .86 : 1;
+      const top = (f.running ? P.run : P.walk) * f.speed * heavy, a = (f.frozen ? 5 : !f.og ? P.airAccel : f.ice ? P.iceAccel : P.accel) * DT;
+      const dx = mx * top - f.vx, dz = mz * top - f.vz, dl = Math.hypot(dx, dz), k = dl > a ? a / dl : 1;
+      if (f.og || L > .1) { f.vx += dx * k; f.vz += dz * k; }
+      const yaw = f.yaw; if (L > .2) f.yaw += clamp(angle(f.yaw, Math.atan2(-mx, -mz)), -P.turn * DT, P.turn * DT);
+      f.spin += (angle(yaw, f.yaw) / DT - f.spin) * .3;
+
+      if (can) {
+        if (hit('jump')) f.jumpT = .12;
+        if (f.jumpT > 0 && f.og) { f.vy = P.jump * (heavy < .8 ? .85 : 1); f.og = false; f.jumpT = 0; this.emit('jump', f.x, f.y, f.z, 1, f.id); }
+        if (hit('punch')) { if (f.hold) this.letGo(f); else if (f.punchCd <= 0) { f.punchT = .26; f.punchCd = f.gloves > 0 ? P.punchCd * .85 : P.punchCd; f.hits = new Set(); this.emit('swing', f.x, f.y + 1, f.z, 1, f.id); } }
+        if (hit('bomb')) { if (f.hold) this.release(f); else this.pull(f); }
+        else if (hit('grab')) { if (f.hold) this.release(f); else if (f.grabCd <= 0) this.grab(f); }
+        if (f.punchT > .06 && f.punchT < .22) this.strike(f);
+      }
+
+      f.vy -= P.gravity * DT; const stick = f.og && f.vy <= 0; if (stick) f.vy = Math.min(f.vy, -4);
+      f.x += f.vx * DT; f.y += f.vy * DT; f.z += f.vz * DT;
+      const wasAir = !f.og, fall = f.vy; f.og = false; let slam = 0;
+      const r = P.radius;
+      for (let part = 0; part < 2; part++) {
+        for (const s of this.solids) {
+          const oy = part ? 1.08 * f.size : r, n = touch(s, f.x, f.y + oy, f.z, r - part * .03); if (!n) continue;
+          if (n.y > (stick && !part ? .25 : .55)) {   // floor, or a lip low enough to walk over
+            f.y += Math.min(n.d / n.y, .12); f.og = true; f.ice = !!s.ice; f.floor = s; if (f.vy < 0) f.vy = 0; continue; }
+          f.x += n.x * n.d; f.y += n.y * n.d; f.z += n.z * n.d;
+          const v = f.vx * n.x + f.vy * n.y + f.vz * n.z; if (v < 0) { slam = Math.max(slam, -v); f.vx -= n.x * v; f.vy -= n.y * v; f.vz -= n.z * v; }
+        }
+      }
+      if (!f.og && stick) f.vy = Math.max(f.vy, -.5);
+      f.air = f.og ? 0 : f.air + DT;
+      if (f.og && wasAir) { slam = Math.max(slam, -fall * .8); if (fall < -4.5) this.emit('land', f.x, f.y, f.z, clamp(-fall / 12, .3, 1), f.id); }
+      if (f.frozen > 0 && slam > 6.5) { this.emit('shatter', f.x, f.y + .8, f.z, 1, f.id); this.kill(f, 'shatter', ''); return; }
+      if (slam > 13) this.hurt(f, (slam - 11) * 6, { how: 'fall', limp: 1 });
+      if (f.y < this.killY) { this.kill(f, 'fall', ''); return; }
+    }
+    strike(f) {
+      const s = Math.sin(f.yaw), c = Math.cos(f.yaw), x = f.x - s * .72, y = f.y + .85, z = f.z - c * .72, reach = .62 * f.size;
+      for (const g of this.men) {
+        if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(g, { x, y, z }) > reach) continue;
+        f.hits.add(g.id);
+        // Momentum does the work: closing speed, plus a share of how fast the puncher is spinning.
+        const v = Math.max(0, (g.vx - f.vx) * s + (g.vz - f.vz) * c) + Math.min(3, Math.abs(f.spin) * .22) + Math.max(0, -f.vy) * .25;
+        const glove = f.gloves > 0 ? P.glove : 1, dmg = Math.min(P.punchMax, P.punchBase + P.punchSpeed * Math.pow(v, 1.12)) * glove * f.power, kick = (2 + v * 1.05) * (glove > 1 ? 1.7 : 1);
+        this.hurt(g, dmg, { by: f.id, vx: -s * kick, vz: -c * kick, vy: 1 + kick * .33, how: 'punch' });
+        this.emit('punch', x, y, z, clamp(dmg / 60, .15, 1), f.id);
+        f.vx *= .55; f.vz *= .55;
+      }
+      const shove = (o, m) => { if (o.held || f.hits.has(o)) return; if (Math.hypot(o.x - x, (o.y - y) * .6, o.z - z) > reach + (o.r || .3)) return; f.hits.add(o); const v = (4 + Math.max(0, -f.vx * s - f.vz * c) * 1.4) * (f.gloves > 0 ? 1.5 : 1) * m; o.vx -= s * v; o.vz -= c * v; o.vy += o.kind === 'puck' ? .2 : 1.5 * m; o.last = f.id; if (o.bomb) { o.stuck = false; o.free = 0; if (o.type !== 'tnt') o.by = f.id; } this.emit('punch', o.x, o.y, o.z, .4, f.id); };
+      for (const b of this.bombs) if (b.type !== 'mine' && !b.on) shove(b, b.type === 'tnt' ? .6 : 1);
+      for (const o of this.things) if (!o.fixed) shove(o, o.kind === 'flag' ? .7 : 1.4);
+    }
+    // Three linked balls (feet, hips, head) that fall, fold and roll.
+    stepRag(f) {
+      const R = f.rag, old = R.map(p => [p.x, p.y, p.z]);
+      for (const p of R) { p.vy -= P.gravity * DT; p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.hit = null; }
+      if (f.held) { const h = f.held, k = Math.sin(h.yaw), c = Math.cos(h.yaw); Object.assign(R[1], { x: h.x - k * .28, y: h.y + 1.62, z: h.z - c * .28 }); }
+      const link = (a, b, len, min) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-4; if (min && d >= len) return; const e = (d - len) / d * .5, hold = f.held ? (a === R[1] ? [0, 2] : b === R[1] ? [2, 0] : [1, 1]) : [1, 1]; a.x += dx * e * hold[0]; a.y += dy * e * hold[0]; a.z += dz * e * hold[0]; b.x -= dx * e * hold[1]; b.y -= dy * e * hold[1]; b.z -= dz * e * hold[1]; };
+      for (let n = 0; n < 5; n++) {
+        link(R[0], R[1], .56 * f.size); link(R[1], R[2], .5 * f.size); link(R[0], R[2], .72 * f.size, true);
+        if (!f.held) for (const p of R) this.push(p, p.r, (c, s) => { p.hit = { x: c.x, y: c.y, z: c.z, ice: s.ice }; });
+      }
+      let slam = 0;
+      R.forEach((p, i) => {
+        const vx = (p.x - old[i][0]) / DT, vy = (p.y - old[i][1]) / DT, vz = (p.z - old[i][2]) / DT;
+        if (p.hit) { const into = -(p.vx * p.hit.x + p.vy * p.hit.y + p.vz * p.hit.z); slam = Math.max(slam, into); }
+        const k = p.hit ? (p.hit.ice ? .995 : .93) : .999, L = Math.hypot(vx, vy, vz), m = L > 15 ? 15 / L : 1;
+        p.vx = vx * k * m; p.vy = vy * m; p.vz = vz * k * m;
+      });
+      const h = R[1]; f.x = h.x; f.z = h.z; f.y = h.y - .55; f.vx = h.vx; f.vy = h.vy; f.vz = h.vz;
+      if (slam > 3.5 && this.t - (f.thudT || -9) > .3) { f.thudT = this.t; this.emit('thud', h.x, h.y, h.z, clamp(slam / 12, .2, 1), f.id); }
+      if (f.alive && slam > 10) this.hurt(f, Math.min(35, (slam - 9) * 4), { how: 'fall' });
+      if (f.alive && f.y < this.killY) this.kill(f, 'fall', '');
+    }
+    carry() {
+      for (const f of this.men) {
+        const h = f.hold; if (!h) continue;
+        f.holdT += DT;
+        const s = Math.sin(f.yaw), c = Math.cos(f.yaw), y = f.y + (h.in ? .9 : 1.72);
+        if (h.in) { if (!h.rag) { h.x = f.x - s * .3; h.z = f.z - c * .3; h.y = f.y + 1.3; h.vx = f.vx; h.vy = 0; h.vz = f.vz; h.yaw = f.yaw; } }
+        else { h.x = f.x - s * .12; h.y = y; h.z = f.z - c * .12; h.vx = f.vx; h.vy = f.vy; h.vz = f.vz; }
+      }
+    }
+    apart() {
+      const M = this.men;
+      for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
+        const a = M[i], b = M[j]; if (!a.alive || !b.alive || a.held || b.held || a.rag || b.rag || Math.abs(a.y - b.y) > 1.3) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), r = .31 * (a.size + b.size); if (d >= r || d < 1e-4) continue;
+        const nx = dx / d, nz = dz / d, e = (r - d) * .5; a.x -= nx * e; a.z -= nz * e; b.x += nx * e; b.z += nz * e;
+        const v = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (v < 0) { a.vx += nx * v * .5; a.vz += nz * v * .5; b.vx -= nx * v * .5; b.vz -= nz * v * .5; }
+      }
+    }
+    step() {
+      this.t += DT;
+      for (const f of this.men.slice()) { this.stepMan(f); Object.assign(f.was, f.in); }
+      this.apart(); this.carry(); this.stepBombs(); this.stepThings(); this.stepBoxes();
+    }
+
+    // ---------- on the wire ----------
+    // Whole centimetres and tenths, as plain arrays. A new host can carry on from one of these.
+    pack() {
+      const c = v => Math.round(v * 100), d = v => Math.round(v * 10), M = this.men.filter(f => f.alive || (f.rag && this.t - (f.deadT || 0) < 3));
+      const who = h => h ? h.id : 0;
+      return {
+        t: Math.round(this.t * 1000) / 1000, q: [d(this.boxT), this.tnt.map(s => d(s.t)), this.id],
+        f: M.map(f => {
+          const flags = (f.og ? 1 : 0) | (f.running ? 2 : 0) | (f.gloves > 0 ? 4 : 0) | (f.triple > 0 ? 8 : 0) | (f.safe > 0 ? 16 : 0) | (f.held ? 32 : 0) | (f.alive ? 0 : 64) | (f.ai ? 128 : 0);
+          const a = [f.id, f.team, f.kind, f.cl, c(f.x), c(f.y), c(f.z), c(angle(0, f.yaw)), d(f.vx), d(f.vy), d(f.vz), flags, Math.ceil(f.hp), c(Math.max(0, f.punchT)), c(Math.max(0, f.throwT)), who(f.hold),
+            [d(f.gloves), d(f.triple), X.BOMB_KEYS.indexOf(f.type), d(f.typeT), d(f.shield), d(f.curse), f.mines, d(f.frozen), d(f.down), d(f.safe)].map(v => v > 0 ? v : 0)];
+          if (f.rag) a.push(f.rag.flatMap(p => [c(p.x), c(p.y), c(p.z)]));
+          return a;
+        }),
+        b: this.bombs.map(b => [b.id, X.BOMB_KEYS.indexOf(b.type), c(b.x), c(b.y), c(b.z), d(b.vx), d(b.vy), d(b.vz), isFinite(b.fuse) ? c(b.fuse) : -1, b.by, b.slot, b.stuck ? 1 : b.on ? b.on.id : 0, c(b.armed), b.home === undefined ? -1 : b.home]),
+        o: this.things.map(o => [o.id, o.kind, o.team, c(o.x), c(o.y), c(o.z), d(o.vx), d(o.vy), d(o.vz), o.home, o.fixed ? 1 : 0, o.last]),
+        p: this.boxes.map(b => [b.id, X.BOX_KEYS.indexOf(b.type), c(b.x), c(b.y), c(b.z), d(b.age)]),
+      };
+    }
+    restore(s) {
+      this.t = +s.t || 0; this.boxT = s.q[0] / 10; this.tnt.forEach((q, i) => { q.t = (s.q[1][i] || 0) / 10; }); this.id = s.q[2] | 0;
+      this.men = []; this.bombs = []; this.things = []; this.boxes = [];
+      for (const a of s.f) {
+        const [g, tr, ty, tt, sh, cu, mi, fr, dn, sf] = a[16];
+        const f = this.add(a[0], { team: a[1], kind: a[2], cl: a[3], x: a[4] / 100, y: a[5] / 100, z: a[6] / 100, yaw: a[7] / 100, vx: a[8] / 10, vy: a[9] / 10, vz: a[10] / 10, og: !!(a[11] & 1), alive: !(a[11] & 64), ai: !!(a[11] & 128), hp: a[12],
+          gloves: g / 10, triple: tr / 10, type: X.BOMB_KEYS[ty] || 'normal', typeT: tt / 10, shield: sh / 10, curse: cu / 10, mines: mi, frozen: fr / 10, down: dn / 10, safe: sf / 10 });
+        f.wantHold = a[15];
+        if (a[17]) f.rag = [0, 1, 2].map(i => ({ x: a[17][i * 3] / 100, y: a[17][i * 3 + 1] / 100, z: a[17][i * 3 + 2] / 100, vx: f.vx, vy: f.vy, vz: f.vz, r: [.22, .27, .27][i] }));
+      }
+      for (const a of s.b) { const b = this.addBomb(X.BOMB_KEYS[a[1]], a[2] / 100, a[3] / 100, a[4] / 100, { id: a[0], vx: a[5] / 10, vy: a[6] / 10, vz: a[7] / 10, fuse: a[8] < 0 ? Infinity : a[8] / 100, by: a[9], slot: a[10], stuck: a[11] === 1, armed: a[12] / 100, free: 1 }); if (a[13] >= 0) b.home = a[13]; if (typeof a[11] === 'string') { b.on = this.man(a[11]); b.ox = b.oz = 0; b.oy = .3; } }
+      for (const a of s.o) this.addThing(a[1], 0, 0, 0, { id: a[0], team: a[2], x: a[3] / 100, y: a[4] / 100, z: a[5] / 100, vx: a[6] / 10, vy: a[7] / 10, vz: a[8] / 10, home: a[9], fixed: !!a[10], last: a[11] });
+      for (const a of s.p) this.boxes.push({ id: a[0], type: X.BOX_KEYS[a[1]], x: a[2] / 100, y: a[3] / 100, z: a[4] / 100, vy: 0, age: a[5] / 10 });
+      this.id = s.q[2] | 0;
+      for (const f of this.men) if (f.wantHold) { const h = this.man(f.wantHold) || this.bombs.find(b => b.id === f.wantHold) || this.things.find(b => b.id === f.wantHold); if (h) { f.hold = h; h.held = f; } }
+    }
+  }
+  X.Sim = Sim; X.touch = touch; X.cut = cut;
+  if (typeof module !== 'undefined' && module.exports) module.exports = X;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -9,7 +9,7 @@ let world, visible = true;
 LM.E = {
   propInfo:LM.E.propInfo,
   loadMap(key) {
-    const def = ['trash','dr','slash','bomb','dodge'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
+    const def = ['dr','slash','dodge'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
     world = { def, props:[], spawns: def.spawns || [[0,0],[4,0],[0,4],[4,4]] };
   },
   world: () => world,
@@ -145,60 +145,6 @@ function court(n=2) {
   hs.rem=0; step(); hs.rem=0; step();
   assert.notDeepEqual(team(),first);
 }
-for (const key of H.mapsFor('trash')) {
-  const bin=LM.MAPS[key]().bin;
-  for (const eye of [7,7.6,8.2]) {
-    const [,z]=H.landing(0,-.12,Math.PI,-Math.atan2(eye,8.12),bin,0,eye);
-    assert.ok(Math.abs(z-8)<.001, 'landing follows the crosshair at different eye heights');
-  }
-  for (let i=0;i<H.junk.length;i++) {
-    const {hs,ros,step,act,role}=round('trash',2,key);
-    const boss=role('boss'), v=role('v');
-    assert.equal(hs.pl[boss].sp[3],6);
-    ros.get(boss).p=[0,6,-2,Math.PI,0];
-    ros.get(v).p=[0,0,8,0,0];
-    hs.rem=0; step();
-    const pitch=-Math.atan2(7.6,10);
-    act(v,'throw',i,Math.PI,pitch);
-    assert.equal(hs.junk.length,0);
-    act(boss,'throw',i,Math.PI,pitch);
-    act(boss,'throw',i,Math.PI,pitch);
-    assert.equal(hs.junk.length,1);
-    assert.equal(hs.cfg.trash.time,60);
-    assert.ok((8-H.junk[i][3])/hs.junk[0][7]<.55,'fast mid-bin landing');
-    assert.equal(hs.stock[i],H.junk[i][4]-1);
-    for (let k=0;k<40 && hs.ph==='play';k++) step();
-    assert.equal(hs.win,'boss',key+' '+H.junk[i][0]);
-    hs.rem=0; step();
-    assert.equal(role('boss'),v);
-    assert.notEqual(hs.map,key);
-  }
-  const {hs,step}=round('trash',3,key);
-  hs.rem=0; step(); hs.rem=0; step();
-  assert.equal(hs.win,'v');
-  const game=round('trash',2,key);
-  game.hs.rem=0; game.step();
-  game.ros.get(game.role('boss')).p=[0,6,-.12,Math.PI,0];
-  game.ros.get(game.role('v')).p=[-6,0,3,0,0];
-  game.act(game.role('boss'),'throw',0,Math.PI,-.4);
-  const migrated=H.fix(JSON.parse(JSON.stringify(H.pub(game.hs))));
-  let bounced=false;
-  for(let k=0;k<40;k++) {
-    H.tick(migrated,game.ros,.05);
-    const a=migrated.junk[0];
-    if(a[7]<0) bounced=true;
-    assert.ok(a[3]>=H.junk[0][2] && a[4]<=world.def.bin[1]-H.junk[0][3]);
-  }
-  assert.ok(bounced);
-  migrated.stock.fill(0);
-  for(let k=0;k<90;k++) H.tick(migrated,game.ros,.05);
-  assert.equal(migrated.win,'v');
-  const pile=round('trash',2,key);
-  pile.hs.rem=0; pile.step();
-  pile.hs.junk=[[1,4,0,.85,4,0,0,9,0],[2,0,0,.45,6.45,0,0,0,0]];
-  pile.step();
-  assert.ok(pile.hs.junk[1][7]>pile.hs.junk[0][7], 'car launches the barrel');
-}
 {
   const {hs,ros,step,role,act}=round('mur',5,'house');
   hs.rem=0; step();
@@ -218,99 +164,6 @@ for (const key of H.mapsFor('trash')) {
   for(let i=0;i<100;i++) step();
   assert.equal(hs.pl[killer].br,0);
   assert.equal(hs.lt.length,0,'no instant clue respawn');
-}
-{
-  const {hs,ros,step}=round('bomb',3,'gym');
-  hs.rem=0; step(); hs.bh='p0'; hs.bt=.01;
-  ros.get('p1').p=[2,0,-1,0,0];
-  ros.get('p2').p=[-6,0,1,0,0];
-  step();
-  const blast=hs.ev.find(e=>e[1]==='x');
-  assert.deepEqual(blast.slice(6),[['p1'],[[2,0,-1]]]);
-}
-{
-  window.THREE={Vector3:class {}};
-  const {hs,ros,step,act}=round('bomb',2,'gym');
-  assert.deepEqual(hs.nf,[20,20]);
-  hs.rem=0; step(); hs.bh='p0'; hs.bt=15; hs._.bc=0; hs._.roll=1;
-  ros.get('p1').p=[0,0,-8,0,0];
-  const view=H.bombView(), held=H.pub(hs);
-  view.launch(held,ros.get('p0').p,0,1,0,0);
-  assert.deepEqual(view.frame(held,0),[0,1.2,-.5]);
-  const early=view.frame(held,.1);
-  assert.ok(early[2]<-2,'release moves before host confirmation');
-  act('p0','th',0,1,0);
-  assert.equal(hs._.roll,0);
-  const snapshot=H.pub(hs), saved=JSON.stringify(snapshot);
-  const confirmed=view.frame(snapshot,.12);
-  assert.ok(confirmed[2]<early[2] && confirmed[2]>early[2]-.55,'late acknowledgement keeps forward motion');
-  assert.equal(view.pending,false);
-  const remote=H.bombView();
-  let last=remote.frame(snapshot,0);
-  for(let i=1;i<=6;i++) {
-    const next=remote.frame(snapshot,i/120);
-    assert.ok(next[2]<last[2],'remote throw moves between host ticks');
-    last=next;
-  }
-  assert.deepEqual(remote.frame(snapshot,.4),remote.frame(snapshot,.8),'prediction stops on stalled connection');
-  assert.equal(JSON.stringify(snapshot),saved,'rendering leaves network state untouched');
-  const migrated=JSON.parse(saved), velocity=migrated.bv.slice(0,3);
-  assert.deepEqual(H.fix(migrated)._.bv,velocity);
-  for(let i=0;i<8;i++) step();
-  assert.equal(hs.bh,'p1','level throw tags target');
-  assert.equal(view.frame(H.pub(hs),.5),null,'tag clears prediction');
-  view.launch(held,ros.get('p0').p,0,1,0,1);
-  assert.equal(view.frame(held,1.7),null,'unconfirmed throw expires');
-  assert.ok(hs._.bc>0,'direct pass cooldown still active');
-  act('p1','th',0,1,.5);
-  assert.ok(hs.bp[1]>1.7,'looking up lobs the bomb');
-  // recall is immediate, on the host and on the thrower's screen
-  view.launch(H.pub(hs),[0,0,-8],0,1,.5,2);
-  view.recall(H.pub(hs),2.01);
-  assert.equal(view.frame(H.pub(hs),2.02),null,'recalled bomb leaves the air at once');
-  assert.ok(view.recalled);
-  act('p1','z');
-  assert.equal(hs.bs,0); assert.equal(hs.bh,'p1');
-  assert.ok(hs.ev.some(e=>e[1]==='bz'));
-  act('p0','z'); assert.equal(hs.bh,'p1','only the holder can recall');
-}
-{
-  const at=(x,z,vx=0,vz=0,y=0)=>({id:'t',x,y,z,vx,vz}), from=[0,0,0];
-  // follow the assisted throw to its closest approach to the moving target
-  const miss=(t,yaw,power=.15,pitch=0)=>{
-    const a=H.assistThrow(from,yaw,power,pitch,[t]), v=H.throwVelocity(a.yaw,a.power,a.pitch), o=H.throwOrigin(from,a.yaw);
-    let best=1e9;
-    for (let s=0;s<1.5;s+=.005) best=Math.min(best,Math.hypot(
-      o[0]+v[0]*s-t.x-t.vx*(s+.1), o[1]+v[1]*s-11*s*s-t.y-1.05, o[2]+v[2]*s-t.z-t.vz*(s+.1)));
-    return [a.id,best];
-  };
-  for (const d of [3,6,10,15,20]) for (const v of [-8,0,8]) for (const y of [0,2.4]) {
-    const [id,gap]=miss(at(0,-d,v,0,y),0,.15,Math.atan2(y-.55,d));
-    assert.equal(id,'t','assist finds a runner at '+[d,v,y]);
-    assert.ok(gap<.4,'led throw meets the runner at '+[d,v,y]+' gap '+gap);
-  }
-  assert.equal(miss(at(0,-10),.15)[0],'t','sloppy aim still counts');
-  assert.equal(miss(at(0,-10),.6)[0],'','far off target is left alone');
-  assert.equal(miss(at(0,-10),0,1,.8)[0],'','a deliberate lob is left alone');
-  visible=false;
-  assert.equal(miss(at(0,-10),0)[0],'','no lock through walls');
-  visible=true;
-}
-{
-  // A runner crossing the path between host steps is still hit, but not behind a wall.
-  const cross=(open,wall)=>{
-    const {hs,ros,step,act}=round('bomb',2,'gym');
-    hs.rem=0; step(); hs.bh='p0'; hs.bt=15; hs._.bc=0;
-    ros.get('p0').p=[0,0,0,0,0]; ros.get('p1').p=[-1.5,0,-2.2,0,0];
-    act('p0','th',0,1,0); hs._.bw={p1:[-1.5,0,-2.2]}; hs.bp=[0,1.2,-1.6];
-    ros.get('p1').p=[1.4,0,-2.2,0,0];
-    visible=open; if (wall) LM.E.ray=()=>({distance:.2});
-    H.tick(hs,ros,.05);
-    visible=true; LM.E.ray=()=>null;
-    return hs.bh;
-  };
-  assert.equal(cross(true),'p1','swept hit');
-  assert.equal(cross(false),'p0','blocked by a wall');
 }
 {
   const {hs,ros,step,role}=round('dr',2,'sky');
@@ -405,4 +258,4 @@ for (const key of H.mapsFor('trash')) {
   while(turns.length<8) { H.toLobby(hs); H.start(hs,ros); turns.push(Object.keys(hs.pl).find(id=>hs.pl[id].t==='m')); }
   assert.equal(new Set(turns).size,8);
 }
-console.log('Passed Murder, Bomb Tag, Dodgeball, Deathrun, and Trash Compactor checks.');
+console.log('Passed Murder, Dodgeball and Deathrun checks.');

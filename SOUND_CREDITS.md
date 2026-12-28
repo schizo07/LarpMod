@@ -1,6 +1,6 @@
 # LarpMod audio
 
-The game plays 156 edited effects and 3 ambience beds in `audio/ctx/`, 15 taunts in `audio/taunts/`, plus a few Kenney and SoundBible files listed below. Everything is Ogg Vorbis.
+The game plays 156 edited effects and 3 ambience beds in `audio/ctx/`, 20 taunts and two gameplay edits in `audio/taunts/`, plus a few Kenney and SoundBible files listed below. Everything is Ogg Vorbis.
 
 ## CTX audio pack
 
@@ -127,6 +127,13 @@ The project owner supplied these clips in `taunt_audios`. They came without lice
 | Oh my god | `audio/taunts/omg.ogg` | `oh-my-god-meme.mp3` |
 | Snore mimimi | `audio/taunts/snore.ogg` | `snore-mimimimimimi.mp3` |
 | Vine boom | `audio/taunts/vine.ogg` | `vine-boom-meme_cCCpxZG.mp3` |
+| Fukumanige | `audio/taunts/fukumanige.ogg` | `fukumanige.wav` |
+| Neck hurt | `audio/taunts/neck.ogg` | `ishowspeed-neck-hurt.wav` |
+| Speed STFU | `audio/taunts/stfu.ogg` | `ishowspeed-stfu.wav` |
+| Oof | `audio/taunts/oof.ogg` | `oof-death-sound.wav` |
+| Please Speed | `audio/taunts/speed.ogg` | `pls-speed-i-need-this.wav` |
+| Personal kill confirmation | `audio/taunts/killpump.ogg` | `fortnite-shotgun-pump.wav` from 0.19 s |
+| Fall scream | `audio/taunts/fallscream.ogg` | `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-e-lutador.mp3` from 0.19 to 0.83 s |
 
 ## Kenney
 

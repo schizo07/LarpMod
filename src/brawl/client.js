@@ -1,4 +1,4 @@
-// Wobble Brawl on each player's screen: smooth motion from the host's snapshots, the moving arena parts,
+// Wobble Royale on each player's screen: smooth motion from the host's snapshots, the moving arena parts,
 // name tags, camera, the replay of the winning throw, HUD text and sounds.
 //
 // The host draws its own physics world directly. Everyone else plays snapshots back about a tenth of a second
@@ -18,9 +18,11 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
 .wins{display:inline-flex;gap:4px;margin-left:6px;vertical-align:-1px}.wins i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff70}.wins i.on{background:#ffc534;box-shadow:none}`;
 
   let style = null, root = null, view = null, scenery = null, key = '', tags = new Map(), bits = null, cine = null, count = null;
+  let gap = .05, late = 0, delay = .085;       // how far apart snapshots are, how late they get, and how far behind we play
   let snaps = [], history = [], lastWb = null, offset = null, heard = -1, shown = null, live = null;
   let replay = null, lastOut = null, cam = null, dist = 4.3, steps = new Map(), countWas = '';
-  const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], touch = { t: 0, side: 0, kick: 0, tap: 0 };
+  const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], touch = { kick: 0 };
+  const arms = { sw: new B.Swing(), yaw: 0, pitch: 0, l: 0, r: 0 }; let last = null, sent = 0;   // your own hands, ahead of the host
 
   // ---------- frames ----------
   // A frame is { A, t, men: Map(id -> { xf, flags, stam }), loose: Map(id -> [id, x, y, z, qx, qy, qz, qw]) }.
@@ -73,6 +75,24 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     return { A: W.A, t: W.t, men, loose };
   }
 
+  // Your own free arms answer the mouse at once instead of after a trip to the host. Only the drawing: hits are
+  // still the host's to call. Arms that hold something, or a body that isn't in control, are left as they are.
+  function ahead(f, id) {
+    const m = f && f.men.get(id);
+    if (!m || (arms.l < .03 && arms.r < .03) || m.flags & (F.KO | F.DAZE | F.LIFT | F.CLIMB)) return f;
+    const xf = m.xf.slice(), men = new Map(f.men);
+    for (const [k, i, hold] of [['l', 3, F.HOLD_L], ['r', 5, F.HOLD_R]]) {
+      if (m.flags & hold || arms[k] < .03) continue;
+      const q = B.armQuat(B.armAim(arms.yaw, arms.pitch, arms.sw, k, .03)), to = [q.x, q.y, q.z, q.w], a = new Float32Array(4);
+      for (const j of [i, i + 1]) {
+        const o = j * 7 + 3, from = xf.subarray(o, o + 4);
+        blendQ(from, to, 0, arms[k] * .85, a); xf.set(a, o);
+      }
+    }
+    men.set(id, Object.assign({}, m, { xf: B.solve(xf) }));
+    return Object.assign({}, f, { men });
+  }
+
   // ---------- small effects ----------
   // One shared pool of tumbling chips: stuffing, sparks, splinters and confetti.
   const CHIPS = 260;
@@ -93,11 +113,54 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       const i = P.i; P.i = (i + 1) % CHIPS;
       const a = Math.random() * 6.283, u = Math.random() * 2 - 1, r = Math.sqrt(1 - u * u), v = speed * (.4 + Math.random() * .8);
       P.live[i] = { x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * r * v, vy: u * v * .7 + (o.up === undefined ? speed * .5 : o.up), vz: Math.sin(a) * r * v, r: Math.random() * 6, w: (Math.random() - .5) * 16, s: size * (.6 + Math.random() * .8), flat: o.flat ? .25 : 1, t: 0, life: (o.life || .9) * (.7 + Math.random() * .6), g: o.g === undefined ? 9 : o.g };
+      if (o.spark) {
+        const spark=P.live[i]; spark.spark=true;
+        spark.vx+=o.dir[0]*speed; spark.vy+=o.dir[1]*speed; spark.vz+=o.dir[2]*speed;
+      }
       P.mesh.setColorAt(i, _c.set(colors[Math.floor(Math.random() * colors.length)]));
     }
     P.mesh.instanceColor.needsUpdate = true;
   }
+  // Ink burst, warm centre and tapered radial marks. Each strike reuses one
+  // billboard from a small pool. Depth testing keeps impacts behind cover.
+  const flashes = [];
+  const flashPaint = new T.MeshBasicMaterial({vertexColors:true, side:T.DoubleSide, depthWrite:false});
+  function contact(p, strength, dir) {
+    let f=flashes.find(m=>!m.visible);
+    if(!f && flashes.length<8) {
+      const vertices=[], colors=[];
+      for(const [scale,color,z] of [[1,0x29172c,0],[.85,0xff9421,.008],[.6,0xfff8d3,.016]]) {
+        for(let i=0;i<13;i++) {
+          const a=i*Math.PI*2/13, radius=scale*(i%2 ? .69 : 1);
+          for(const [r,t] of [[scale*.23,a-.25],[radius,a+.11],[scale*.23,a+.25]]) {
+            vertices.push(r*Math.cos(t),r*Math.sin(t),z);
+            colors.push(...new T.Color(color).toArray());
+          }
+        }
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      f=new T.Mesh(geo,flashPaint);
+      root.add(f); flashes.push(f);
+    }
+    if(f) {
+      f.position.fromArray(p);
+      f.position.addScaledVector(_v.copy(E.camera.position).sub(f.position).normalize(),.18);
+      f.visible=true; f.userData.age=0; f.userData.radius=.24+strength*.34;
+      f.userData.angle=Math.random()*Math.PI;
+    }
+    burst(p,[0xff802d,0xffdf54,0xfffcef],8+Math.round(12*strength),3+strength*3,.046,
+      {life:.28,g:6,spark:true,dir});
+  }
   function drawChips(dt) {
+    for(const m of flashes) if(m.visible) {
+      const t=(m.userData.age+=dt)/.18;
+      m.visible=t<1;
+      m.quaternion.copy(E.camera.quaternion);
+      m.rotateZ(m.userData.angle+t*.24);
+      m.scale.setScalar(m.userData.radius*Math.max(0,1-t*t));
+    }
     if (!bits) return;
     let any = false;
     bits.live.forEach((c, i) => {
@@ -106,6 +169,11 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       if (c.t >= c.life) { bits.live[i] = null; bits.mesh.setMatrixAt(i, _m.makeScale(0, 0, 0)); return; }
       c.vy -= c.g * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.r += c.w * dt;
       const s = c.s * Math.min(1, (1 - c.t / c.life) * 2.5);
+      if (c.spark) {
+        _q.setFromUnitVectors(UP,_v.set(c.vx,c.vy,c.vz).normalize());
+        bits.mesh.setMatrixAt(i,_m.compose(_v.set(c.x,c.y,c.z),_q,_s.set(s*.43,s*4.3,s*.43)));
+        return;
+      }
       bits.mesh.setMatrixAt(i, _m.compose(_v.set(c.x, c.y, c.z), _q.setFromEuler(_e.set(c.r, c.r * .7, c.r * 1.3)), _s.set(s, s * c.flat, s)));
     });
     if (any) bits.mesh.instanceMatrix.needsUpdate = true;
@@ -218,11 +286,11 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     close();
     if (!style) { style = document.createElement('style'); style.textContent = css; document.head.appendChild(style); }
     key = map; root = new T.Group(); E.scene.add(root);
-    scenery = SCENES[map](root, B.ARENAS[map]);
+    scenery = (SCENES[map] || B.SCENES[map])(root, B.ARENAS[map], { box });
     scenery.crates = new Map();
     // the shared view draws fighters from a stand-in world, and takes real models if any are ever added
     view = new B.View(root, { boxes: [], fighters: [] }, { poll: false, watch: online });
-    snaps = []; history = []; lastWb = null; offset = null; heard = -1; shown = live = null; replay = null; lastOut = null; cam = null;
+    snaps = []; history = []; lastWb = null; offset = null; heard = -1; shown = live = null; replay = null; lastOut = null; cam = null; gap = .05; late = 0; delay = .085; arms.l = arms.r = 0;
   }
   function close() {
     if (!root) return;
@@ -231,6 +299,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     if (view) view.watcher.stop();
     E.scene.remove(root);
     root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData.map) { o.userData.map.dispose(); o.material.dispose(); } });
+    flashes.length=0;
     root = view = scenery = null; key = '';
     if (bits) bits.live.forEach((c, i) => { if (c) { bits.live[i] = null; bits.mesh.setMatrixAt(i, _m.makeScale(0, 0, 0)); bits.mesh.instanceMatrix.needsUpdate = true; } });
     hideCine();
@@ -246,12 +315,16 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     if (!Array.isArray(list)) return;
     const top = list.reduce((m, s) => Math.max(m, s[0] | 0), 0);
     if (heard < 0 || top < heard - 200) { heard = top; return; }
-    for (const [n, i, x, y, z, v] of list) {
+    for (const [n, i, x, y, z, v, dx=0, dy=0, dz=0] of list) {
       if (!(n > heard) || !X.SOUNDS[i] || ![x, y, z, v].every(Number.isFinite)) continue;
       const id = X.SOUNDS[i], p = [x, y, z];
       B.audio.play({ id, x, y, z, v }, id + Math.round(x * 2) + ',' + Math.round(z * 2));
-      if (id === 'brawl_hit_heavy') { burst(p, [0xffffff, 0xffe45a], 9, 3.4, .075, { life: .4, g: 3 }); shakeNear(p, .34); }
-      else if (id === 'brawl_hit_light') burst(p, [0xffffff], 4, 2.2, .05, { life: .3, g: 3 });
+      if (id === 'brawl_hit_heavy' || id === 'brawl_hit_light') {
+        contact(p,v,[dx,dy,dz].every(Number.isFinite)?[dx,dy,dz]:[0,0,0]);
+        if(id==='brawl_hit_heavy') shakeNear(p,.34);
+      }
+      else if (id === 'brawl_grab_attach') burst(p,[0x70ffe2,0xffffff],5,1.3,.032,{life:.19,g:2});
+      else if (id === 'brawl_ko_bell') burst(p,[0xffcb42,0xfffa91,0xfffefd],19,2.7,.074,{life:.58,up:2.8,g:7,flat:true});
       else if (id === 'brawl_headbutt_crack') { burst(p, [0xffd23f, 0xffffff], 11, 3.8, .08, { life: .45, g: 2 }); shakeNear(p, .4); }
       else if (id === 'brawl_cable_snap') { burst(p, [0xffd45a, 0xffffff, 0xff8a3c], 22, 6, .06, { life: .6 }); shakeNear(p, .7); }
       else if (id === 'brawl_grinder_loop') { burst(p, [0xc58b4e, 0x8a5a30, 0xe0b070], 26, 5, .13, { life: 1 }); }
@@ -290,11 +363,14 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       while (snaps.length > 40) snaps.shift();
       while (history.length && history[0].t < f.t - KEEP) history.shift();
       const o = f.t - now;
+      if (prev && f.t > prev.t) gap += (Math.min(.25, f.t - prev.t) - gap) * .08;
+      late = Math.max(late * .985, offset === null ? 0 : Math.min(.15, offset - o));
+      delay += (clamp(gap + late + .015, .06, .25) - delay) * .08;
       offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06);
       playSounds(s.wb[4]);
     }
-    // 20 snapshots a second: stay a little over one update behind
-    live = W && W.sim ? hostFrame(W) : at(snaps, now + (offset || 0) - .085);
+    // stay a little over one update behind: about 75 ms on a good connection, more when updates come unevenly
+    live = W && W.sim ? hostFrame(W) : ahead(at(snaps, now + (offset || 0) - delay), c.id);
     shown = live;
     if (replay) {
       const k = now - replay.t0;
@@ -321,13 +397,12 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       if (!q && m) { const cl = ((pl ? pl.cl : 0) | 0) % 10; q = { id, costume: cl, color: '#' + c.color(cl).toString(16).padStart(6, '0'), xf: new Float32Array(N), xfPrev: new Float32Array(N), s: { alive: true, ko: 0 } }; view.addFighter(q); }
       if (!q) continue;
       q.s.alive = !!m;
-      if (m) { q.xf = q.xfPrev = m.xf; q.s.ko = m.flags & F.KO ? 1 : 0; }
+      if (m) { q.xf = q.xfPrev = m.xf; q.s.flags = m.flags; q.s.ko = m.flags & F.KO ? 1 : 0; }
       let t = tags.get(id);
       if (!t && pl) { t = E.label(c.name(id), '#' + c.color((pl.cl | 0) % 10).toString(16).padStart(6, '0')); t.scale.set(1.2, .3, 1); root.add(t); tags.set(id, t); }
       if (t) { t.visible = !!m && (id !== c.id || !!replay); if (m) t.position.set(m.xf[14], m.xf[15] + .72, m.xf[16]); }
     }
     view.update(1, performance.now() / 1000);
-    for (const fv of view.fv.values()) { const p = fv.eyes && fv.eyes.userData.spin; if (p) p.rotation.y += .25; }
   }
   function drawCrates(f) {
     for (const [id, b] of f.loose) {
@@ -436,9 +511,9 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     const i = B.blankInput();
     i.mx = cy * x - sy * z; i.mz = -sy * x - cy * z; i.yaw = m.yaw + Math.PI; i.pitch = clamp(m.pitch * 1.1 + .34, -1.25, 1.3);
     const edge = [0, 0, 0, 0, 0];
-    if (IN.touch) {   // one Fight button: taps alternate fists, holding grabs with both hands
-      if (IN.edge.a) { touch.side ^= 1; touch.t = 0; edge[touch.side] = 1; }
-      if (IN.fire) { touch.t += dt; if (touch.t < .2) i[touch.side ? 'gr' : 'gl'] = 1; else i.gl = i.gr = 1; }
+    if (IN.touch) {   // three arm buttons: both, left and right. Dragging on them turns the aim, which swings.
+      if (IN.edge.a) edge[0] = edge[1] = 1;
+      i.gl = IN.fire || IN.crouch ? 1 : 0; i.gr = IN.fire || IN.run ? 1 : 0;
       i.jump = IN.jhold ? 1 : 0; if (IN.edge.j) edge[2] = 1; if (IN.edge.b) edge[3] = 1;
       if (IN.edge.c) { edge[2] = 1; touch.kick = .5; }
       if (touch.kick > 0) { touch.kick -= dt; if (touch.kick < .32) i.kick = 1; }
@@ -448,14 +523,22 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     }
     let changed = false;
     X.BUTTONS.forEach((k, b) => { const on = i[k] ? 1 : 0; if (edge[b] || (on && !held[b])) { counts[b] = (counts[b] + 1) & 7; changed = true; } if (on !== held[b]) changed = true; held[b] = on; });
-    const a = X.packInput(i, counts);
-    return { a, changed };
+    const a = X.packInput(i, counts), k = 1 - Math.exp(-dt * 13);
+    arms.sw.update(i.yaw, i.pitch, Math.max(.001, dt), !!(i.gl || i.gr));
+    arms.yaw = i.yaw; arms.pitch = i.pitch; arms.l += (i.gl - arms.l) * k; arms.r += (i.gr - arms.r) * k;
+    // a swing is a moving aim, so with a hand out it is sent about 30 times a second rather than 20
+    const now = performance.now(), aim = !!(i.gl || i.gr) && now - sent > 30 && !!last && (last[3] !== a[3] || last[4] !== a[4]);
+    if (changed || aim) sent = now;
+    last = a;
+    return { a, changed, aim };
   }
 
   // ---------- words ----------
   const wins = (n, of) => `<span class="wins">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
   Object.assign(X, {
     frame, camera, control, close,
+    // everything let go, for when the page loses focus
+    rest() { held.fill(0); touch.kick = 0; arms.l = arms.r = 0; return last = last ? [0, 0, 0, last[3], last[4], last[5]] : X.packInput(B.blankInput(), counts); },
     replaying: () => !!(replay && replay.on),
     watching: id => !!(shown && shown.men.has(id)),
     // events from the host. Returns true when handled here.
@@ -465,7 +548,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
         const [, , who, by] = e, m = shown && shown.men.get(who);
         c.feed(by && by !== who ? c.name(by) + ' knocked out ' + c.name(who) : c.name(who) + ' is out cold');
         if (m) burst([m.xf[14], m.xf[15] + .2, m.xf[16]], [0xffd23f, 0xffffff], 14, 3, .08, { life: .7, g: 4 });
-        if (who === c.id) c.say('Knocked out', c.touch ? 'Tap Fight and Jump to wake up faster' : 'Mash the mouse buttons and Space to wake up faster', 1800);
+        if (who === c.id) c.say('Knocked out', c.touch ? 'Tap Both arms and Jump to wake up faster' : 'Mash the mouse buttons and Space to wake up faster', 1800);
         else if (by === c.id) c.mark(false);
         return true;
       }
@@ -488,7 +571,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       if (s.ph === 'pre' && !B.engine.R) return '<span>Loading physics…</span>';
       if (s.ph !== 'play' || !a) return `<span>${n} left</span>`;
       const next = a.next(A, T0, s.ws | 0), left = next ? next.at - A : 0;
-      return `<span>${n} left</span>` + (rem <= 0 ? '<span style="color:#ff9d8a">Sudden death</span>' : next && left < 12 ? `<span style="color:${left < B.WARN ? '#ff9d8a' : '#ffd98a'}">${next.text} ${next.text === 'Ropes' ? 'snap' : next.text === 'Cable' ? 'snaps' : next.text === 'Floor' ? 'falls' : 'opens'} in ${Math.ceil(left)}</span>` : '');
+      return `<span>${n} left</span>` + (rem <= 0 ? '<span style="color:#ff9d8a">Sudden death</span>' : next && left < 12 ? `<span style="color:${left < B.WARN ? '#ff9d8a' : '#ffd98a'}">${next.text} ${next.verb || (next.text === 'Ropes' ? 'snap' : next.text === 'Cable' ? 'snaps' : next.text === 'Floor' ? 'falls' : 'opens')} in ${Math.ceil(left)}</span>` : '');
     },
     stats(me, id, s) {
       const m = live && live.men.get(id), v = m ? Math.round(m.stam) : 0, f = m ? m.flags : 0;
@@ -499,13 +582,14 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     hint(id, touchOn) {
       const m = live && live.men.get(id), f = m ? m.flags : 0;
       if (!m) return '';
-      if (f & F.KO) return touchOn ? 'Tap Fight and Jump to wake up' : 'Mash the buttons to wake up';
-      if (f & F.LIFT) return touchOn ? 'Let go of Fight to throw' : 'Let go of the mouse to throw';
+      if (f & F.KO) return touchOn ? 'Tap Both arms and Jump to wake up' : 'Mash the buttons to wake up';
+      if (f & F.LIFT) return touchOn ? 'Let go of the arm button to throw' : 'Let go of the mouse to throw';
       if ((f & F.HOLD_L) && (f & F.HOLD_R) && !(f & F.AIR)) return touchOn ? 'Hold Jump to lift' : 'Hold Space to lift';
       if ((f & (F.HOLD_L | F.HOLD_R)) && (f & F.AIR)) return touchOn ? 'Hold Jump to climb' : 'Hold Space to climb';
+      if (!(f & (F.HOLD_L | F.HOLD_R)) && Math.max(arms.l, arms.r) > .9 && arms.sw.speed < B.SWING.rate) return touchOn ? 'Drag fast to swing · Hold still on someone to grab' : 'Flick the mouse to swing · Hold still on someone to grab';
       return '';
     },
     // names and numbers for tests
-    debug: () => ({ shown, live, snaps: snaps.length, history: history.length, replay, view, scenery, key, offset }),
+    debug: () => ({ arms, delay, shown, live, snaps: snaps.length, history: history.length, replay, view, scenery, key, offset }),
   });
 })();
