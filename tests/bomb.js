@@ -405,6 +405,14 @@ if (!only || only === 'rules') {
   }
 }
 
+// Bots run with a BombSquad run that turns wide and skids, so they must stop short of ledges on their own.
+if (!only || only === 'rules') {
+  const m = new X.Match('bbyard', 'dm', Array.from({ length: 6 }, (_, i) => ({ id: 'p' + i, cl: i, bot: true })), { list: 'ffa', len: 0, seed: 21 }); let self = 0;
+  const onK = m.sim.onKill; m.sim.onKill = (f, by, how) => { if (how === 'fall' && !by) self++; if (onK) onK.call(m.sim, f, by, how); };
+  for (let n = 0; n < 60 * 60 && !m.result; n++) { m.step(); m.news.length = 0; m.sim.events.length = 0; }
+  assert.ok(self <= 3, self + ' bots ran off a ledge by themselves');
+}
+
 // Every place a game uses can be stood on and walked to, and bots finish every game in every playlist on every arena.
 for (const a of only === 'rules' ? [] : only ? [only] : Object.keys(X.ARENAS)) {
   const A = X.ARENAS[a], s = new X.Sim(A), P = [...A.free, ...A.teams.red, ...A.teams.blue, ...(A.points || []), ...(A.foes || []), ...(A.boxes || []), ...(A.path || []), ...(A.laps || []), ...(A.grid || []), ...(A.hill ? [A.hill] : []), ...(A.flags ? [...A.flags.red, ...A.flags.blue] : [])];
