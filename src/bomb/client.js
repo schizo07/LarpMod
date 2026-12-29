@@ -784,7 +784,7 @@
   const _tq = new T.Quaternion(), scene = () => X.ARENAS[key].scene;
   function sync(have, want, make) { for (const [id, o] of have) if (!want.has(id)) { root.remove(o); have.delete(id); } for (const [id, f] of want) { let o = have.get(id); if (!o) { o = make(f); root.add(o); have.set(id, o); } o.position.set(f.x, f.y, f.z); } }
   function drawBombs(now,dt) {
-    sync(bombs, shown.bombs, f => { const o = V.bomb(f.type); o.rotation.y = f.id * 1.7; return o; });
+    sync(bombs, shown.bombs, f => { const o = V.bomb(f.type); o.userData.baseScale = o.scale.x; o.rotation.y = f.id * 1.7; return o; });
     const carried=new Set();
     for(const m of shown.men.values()) if(m.hold) carried.add(m.hold);
     for (const [id, f] of shown.bombs) { const o = bombs.get(id), lamp = o.userData.lamp;
@@ -796,7 +796,8 @@
       }
       if(carried.has(id)) o.rotation.set(0,0,0);
       else if (!f.stuck && f.type !== 'tnt' && f.type !== 'mine') { o.rotation.z -= f.vx * dt*3.3; o.rotation.x += f.vz * dt*3.3; } if (!lamp) continue;
-      if(f.type==='impact' && (carried.has(id)||f.free<.2)){
+      // (for impact bombs the wire's 'free' is its age: BombSquad's trigger is live 0.2 s after it is made, even in a hand)
+      if(f.type==='impact' && f.free<.2){
         lamp.material=V.lamps.lampOff;
         continue;
       }
@@ -813,13 +814,13 @@
         lamp.scale.setScalar(1.3+heat*.7+pulse*.6);
         o.userData.tint=f.fuse<.85?0xff2412:f.fuse<1.9?0xff6012:0xffbb36;
         o.userData.heat=(.24+.76*heat)*(.58+.42*pulse);
-        o.scale.setScalar(1+.14*Math.max(0,1-f.fuse)*pulse);
+        o.scale.setScalar(o.userData.baseScale * (1+.14*Math.max(0,1-f.fuse)*pulse));
         if(Math.random()>=dt*(12+heat*20))continue;
         lamp.getWorldPosition(_v);
         burst([_v.x,_v.y,_v.z],[o.userData.tint,0xff9728,0xfff9cb],2,1.28,.058,.19,2.1);
         continue;
       }
-      const mine = f.type === 'mine', k = mine ? 0 : clamp(1 - f.fuse / 3, 0, 1), beat = Math.sin(now * (mine ? 5 : 12 + k * 34)); lamp.material = mine ? f.armed < 0 && beat > 0 ? V.lamps.lampRed : V.lamps.lampOff : beat > 0 ? V.lamps.lampOn : V.lamps.lampRed; lamp.scale.setScalar(mine ? 1 : 1.15 + .5 * beat + k * .6); o.scale.setScalar(mine ? 1 : 1 + (f.fuse < 1 ? .14 * Math.max(0, beat) : 0)); }
+      const mine = f.type === 'mine', k = mine ? 0 : clamp(1 - f.fuse / 3, 0, 1), beat = Math.sin(now * (mine ? 5 : 12 + k * 34)); lamp.material = mine ? f.armed < 0 && beat > 0 ? V.lamps.lampRed : V.lamps.lampOff : beat > 0 ? V.lamps.lampOn : V.lamps.lampRed; lamp.scale.setScalar(mine ? 1 : 1.15 + .5 * beat + k * .6); o.scale.setScalar(o.userData.baseScale * (1 + (f.fuse < 1 ? .14 * Math.max(0, beat) : 0))); }
   }
   function drawThings(now, dt) {
     sync(things, shown.things, f => V.thing(f.kind, f.team));

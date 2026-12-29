@@ -460,6 +460,7 @@
         }
         return knead(c.mesh(putty),.009);
       }));
+      g.scale.setScalar((X.BOMB_R.tnt||.41)/.41);   // the crate is 0.82 across; match its collision size
       return g;
     }
     g.add(copy('wick'+type,()=>{
@@ -508,6 +509,8 @@
       g.add(wick);g.userData.wick=wick;
     }
     g.add(lamp);g.userData.lamp=lamp;
+    // The ball models are drawn 0.305 across the middle; grow them to the collision ball (BombSquad's 0.3 sphere).
+    if(!mine)g.scale.setScalar((X.BOMB_R.ball||.305)/.305);
     return g;
   };
   // powerup cubes: a chunky block with a picture on every side

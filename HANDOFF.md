@@ -147,7 +147,7 @@ The host simulates everything. Clients send only controls (`bi`, the same slot W
 
 | File | What it does |
 | --- | --- |
-| `sim.js` | `LM.Bomb`: fixed-step physics. Spheres against turned boxes, running, punches, grabs and throws, ragdolls, damage, every bomb type, TNT chains, power-up boxes and the curse. Tuning is in `X.P` and `X.BOMBS`. |
+| `sim.js` | `LM.Bomb`: fixed-step physics. Spheres against turned boxes, running, punches, grabs and throws, ragdolls, damage, every bomb type, TNT chains, power-up boxes and the curse. Tuning is in `X.P` and `X.BOMBS`, ported from BombSquad's Ballistica engine; `BOMBSQUAD_PHYSICS.md` lists every value and its source. |
 | `arenas.js` | The nine arenas as data (`X.ARENAS`): blocks, ramps, walls, spawns, flags, laps and `view`, the box the camera must frame. Also the bots' path grid. |
 | `games.js` | The 15 games and the three playlists (`X.GAMES`, `X.LISTS`), co-op enemies (`X.FOES`) and `X.Match`, which runs one round. |
 | `bots.js` | `X.Brain`, used for lobby bots and co-op enemies. Bots never collect power-ups. |
