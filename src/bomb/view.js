@@ -37,6 +37,134 @@
     map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
     return grainMaps[key]=map;
   }
+  // ---------- baked shade ----------
+  // BombSquad keeps its maps shaded on the lowest setting: the lighting is painted into the map textures and a
+  // low resolution top-down light and shadow buffer is drawn at every quality (renderer.cc ShadowResForQuality).
+  // Here one top-down height map of the solids is baked when an arena opens. It holds ambient occlusion and the
+  // sun's shadow, and the block, floor and rock shaders read it back with one texture lookup.
+  // R: occlusion of the top surface, G: top height, B: sun (1 lit). Faster also gets the sun's shadow, a
+  // little saturation and contrast, since it draws no shadow map and no finishing pass (finish.js).
+  const blank=new T.DataTexture(new Uint8Array([255,0,255,255]),1,1,T.RGBAFormat);blank.needsUpdate=true;
+  const SHADE={bbShade:{value:blank},bbArea:{value:new T.Vector4(0,0,1,1)},bbRange:{value:new T.Vector2(-1e4,0)},
+    bbSun:{value:0},bbFinish:{value:0}};
+  V.SHADE=SHADE;
+  V.bake=function(a,sun){
+    const CELL=E.mobile ? .14 : .1;   // phones bake about half the cells
+    const [vx0,vx1,,,vz0,vz1]=a.view, margin=5, x0=vx0-margin, z0=vz0-margin;
+    const nx=Math.ceil((vx1-vx0+2*margin)/CELL), nz=Math.ceil((vz1-vz0+2*margin)/CELL);
+    const solids=a.solids.filter(s=>!s.hide && s.k!=='net');
+    const floor=a.lowerFloor ?? a.killY-1, top=Math.max(floor,...solids.map(s=>s.hi[1]))+1;
+    const H=new Float32Array(nx*nz).fill(floor);
+    for(const s of solids){
+      const i0=Math.max(0,Math.floor((s.lo[0]-x0)/CELL)), i1=Math.min(nx-1,Math.ceil((s.hi[0]-x0)/CELL));
+      const j0=Math.max(0,Math.floor((s.lo[2]-z0)/CELL)), j1=Math.min(nz-1,Math.ceil((s.hi[2]-z0)/CELL));
+      for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+        const x=x0+(i+.5)*CELL, z=z0+(j+.5)*CELL;
+        if(s.straight){   // an upright box: its top, wherever the cell's centre lies inside it
+          const k=j*nx+i;
+          if(x>=s.lo[0] && x<=s.hi[0] && z>=s.lo[2] && z<=s.hi[2] && s.hi[1]>H[k])H[k]=s.hi[1];
+          continue;
+        }
+        const t=X.cut(s,[x,top,z],[x,floor,z]);
+        if(t===null)continue;
+        const y=top+(floor-top)*t, k=j*nx+i;
+        if(y>H[k])H[k]=y;
+      }
+    }
+    // Horizon occlusion: per direction, the steepest rise within two and a half metres, averaged over the circle.
+    // Offsets are whole cells, worked out once, so the bake stays well under a frame's budget on a phone.
+    const DIRS=12, RADII=[.2,.45,.9,1.6,2.4], taps=[], ao=new Float32Array(nx*nz), lit=new Float32Array(nx*nz);
+    for(let d=0;d<DIRS;d++)for(const r of RADII){
+      const t=d*Math.PI*2/DIRS;
+      taps.push(Math.round(Math.cos(t)*r/CELL),Math.round(Math.sin(t)*r/CELL),1/r);
+    }
+    const len=Math.hypot(sun[0],sun[2])||1, sx=sun[0]/len, sz=sun[2]/len, rise=sun[1]/len, STEP=CELL*1.5, REACH=8;
+    const ray=[];
+    for(let t=STEP;t<REACH;t+=STEP)ray.push(Math.round(sx*t/CELL),Math.round(sz*t/CELL),t*rise+.03);
+    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+      const k=j*nx+i, h=H[k];
+      let sum=0;
+      for(let q=0;q<taps.length;q+=3*RADII.length){
+        let e=0;
+        for(let w=q;w<q+3*RADII.length;w+=3){
+          const a=i+taps[w], b=j+taps[w+1];
+          const n=H[(b<0?0:b>=nz?nz-1:b)*nx+(a<0?0:a>=nx?nx-1:a)];
+          const v=(n-h)*taps[w+2];
+          if(v>e)e=v;
+        }
+        sum+=e/Math.sqrt(1+e*e);
+      }
+      ao[k]=1-sum/DIRS;
+      let shade=1;
+      for(let w=0;w<ray.length;w+=3){
+        const a=i+ray[w], b=j+ray[w+1];
+        if(a<0||b<0||a>=nx||b>=nz)break;
+        if(H[b*nx+a]>h+ray[w+2]){shade=0;break;}
+      }
+      lit[k]=shade;
+    }
+    // Soften the shadow's edge, as a 256 pixel light buffer would.
+    for(let pass=0;pass<2;pass++){
+      const src=lit.slice();
+      for(let j=1;j<nz-1;j++)for(let i=1;i<nx-1;i++){
+        let s=0;
+        for(let b=-1;b<=1;b++)for(let c=-1;c<=1;c++)s+=src[(j+b)*nx+i+c];
+        lit[j*nx+i]=s/9;
+      }
+    }
+    const low=floor-1, span=top-low, bytes=new Uint8Array(nx*nz*4);
+    for(let k=0;k<nx*nz;k++){
+      bytes[4*k]=255*Math.max(0,Math.min(1,ao[k]));
+      bytes[4*k+1]=255*Math.max(0,Math.min(1,(H[k]-low)/span));
+      bytes[4*k+2]=255*lit[k];bytes[4*k+3]=255;
+    }
+    const map=new T.DataTexture(bytes,nx,nz,T.RGBAFormat);
+    map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
+    SHADE.bbShade.value=map;
+    SHADE.bbArea.value.set(x0,z0,1/(nx*CELL),1/(nz*CELL));
+    SHADE.bbRange.value.set(low,span);
+    return map;
+  };
+  // Read the bake in a lit material. Tops take the baked occlusion, sides darken toward the ground below them,
+  // and anything tucked under a solid is in shade.
+  function shaded(material){
+    const before=material.onBeforeCompile;
+    material.onBeforeCompile=(shader,renderer)=>{
+      if(before)before.call(material,shader,renderer);
+      Object.assign(shader.uniforms,SHADE);
+      shader.vertexShader='varying vec3 bbP;\nvarying vec3 bbN;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+        vec4 bbW=vec4(transformed,1.);vec3 bbO=objectNormal;
+        #ifdef USE_INSTANCING
+          bbW=instanceMatrix*bbW;bbO=mat3(instanceMatrix)*bbO;
+        #endif
+        bbP=(modelMatrix*bbW).xyz;bbN=mat3(modelMatrix)*bbO;`);
+      shader.fragmentShader='varying vec3 bbP;\nvarying vec3 bbN;\nuniform sampler2D bbShade;\nuniform vec4 bbArea;\nuniform vec2 bbRange;\nuniform float bbSun;\nuniform float bbFinish;\n'+
+        shader.fragmentShader.replace('#include <envmap_fragment>',`#include <envmap_fragment>
+        {
+          vec3 bbn=normalize(bbN);
+          float bbTop=smoothstep(.55,.8,bbn.y);
+          vec2 bbSide=length(bbn.xz)>.3?normalize(bbn.xz)*.16:vec2(0.);
+          vec4 bbT=texture2D(bbShade,(bbP.xz+bbSide*(1.-bbTop)-bbArea.xy)*bbArea.zw);
+          float bbAbove=bbP.y-(bbRange.x+bbT.g*bbRange.y);
+          float bbAo=mix(mix(.6,1.,smoothstep(0.,1.4,bbAbove)),bbT.r,bbTop);
+          bbAo=mix(bbAo,.62,(1.-smoothstep(-.3,-.14,bbAbove))*(1.-bbTop*.5));
+          float bbLit=mix(1.,bbT.b,bbTop*bbSun*(1.-smoothstep(.2,.6,abs(bbAbove))));
+          outgoingLight*=mix(1.,bbAo,mix(.5,.85,bbSun))*mix(1.,.6,1.-bbLit);
+          float bbL=dot(outgoingLight,vec3(.299,.587,.114));
+          outgoingLight=mix(vec3(bbL),outgoingLight,1.+.14*bbFinish);
+          outgoingLight=mix(outgoingLight,(outgoingLight-.42)*1.06+.42,bbFinish);
+        }`);
+    };
+    const key=material.customProgramCacheKey;
+    material.customProgramCacheKey=()=>(key?key.call(material):'')+'|bb-shaded';
+    return material;
+  }
+  // Faster draws no shadow map (core.js) and, like phones, no finishing pass (finish.js).
+  V.quality=function(){
+    SHADE.bbSun.value=E.high?0:1;
+    SHADE.bbFinish.value=E.finishing?0:1;
+  };
+
   class Blocks {
     constructor() { this.sets = {}; }
     add(kind, color, c, h, ax, r) {
@@ -104,7 +232,7 @@
     meshes(own) {
       return Object.keys(this.sets).map(k => {
         const S = this.sets[k], g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(S.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(S.n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(S.u, 2)); g.setAttribute('color', new T.Float32BufferAttribute(S.c, 3));
-        const m = new T.Mesh(g, new T.MeshPhongMaterial({vertexColors:true,map:k==='end'?grain(2):k==='wood'||k==='stone'?grain(k==='wood'):k==='plain'?null:E.surfaceTexture(k),bumpMap:k==='wood'||k==='stone'?grain(k==='wood'):null,bumpScale:k==='wood'?.014:.025,shininess:k==='plain'?32:9,specular:0x231c22})); own.push(m.material); m.castShadow = m.receiveShadow = true; return m;
+        const m = new T.Mesh(g, shaded(new T.MeshPhongMaterial({vertexColors:true,map:k==='end'?grain(2):k==='wood'||k==='stone'?grain(k==='wood'):k==='plain'?null:E.surfaceTexture(k),bumpMap:k==='wood'||k==='stone'?grain(k==='wood'):null,bumpScale:k==='wood'?.014:.025,shininess:k==='plain'?32:9,specular:0x231c22}))); own.push(m.material); m.castShadow = m.receiveShadow = true; return m;
       });
     }
   }
@@ -114,16 +242,16 @@
   // ---------- what lies below and around ----------
   const LAND = {
     timber: { rock: [], floor: 0x887463, y: -8, mist: 0xe9d3bb },
-    yard: { rock: [0x60422a, 0x846847, 0x322319, 0x937956], floor: 0x775435, y: -5.5 },
+    yard: { rock: [0x9a7450, 0xb89468, 0x7a8a48, 0xc7a676, 0x8f9c56], floor: 0x9a7a4c, y: -5.5 },
     mist: { rock: [0x677747, 0x828452, 0x4b552c, 0x778349], floor: 0x877537, y: -9, mist: 0xffdc67 },
-    rink: { rock: [0x574a63, 0x6b5a70, 0x453b52], floor: 0x2a2431, y: -3.4 },
+    rink: { rock: [0x7a6c8c, 0x8e7c98, 0x655a7a], floor: 0x46405a, y: -3.4 },
     quilt: { rock: [0xc78aa0, 0x8f7fc0, 0xe0b48c, 0x7fa6b8], floor: 0x513222, y: -3.2, soft: 1 },
     frost: { rock: [0xc6dbe6, 0xdcebf2, 0xa9c8d8], floor: 0x103854, y: -2.1, sea: 1 },
-    table: { rock: [0x6d4350, 0x865460, 0x55333f], floor: 0x3a2632, y: -4.6 },
+    table: { rock: [0xb07080, 0xcc8f8c, 0x9a6278, 0xd9a98f], floor: 0x7a4c5a, y: -4.6 },
   };
   function around(g, a, r, own) {
     const L = LAND[a.scene], [x0, x1, , , z0, z1] = a.view, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const base = new T.Mesh(new T.PlaneGeometry(110,110,12,12).rotateX(-Math.PI / 2), new T.MeshPhongMaterial({color:L.floor,map:grain(false),bumpMap:grain(false),bumpScale:.17,shininess:3,specular:0x1d1914})); base.position.set(cx, a.lowerFloor, cz); base.receiveShadow = true; own.push(base.material); g.add(base);
+    const base = new T.Mesh(new T.PlaneGeometry(110,110,12,12).rotateX(-Math.PI / 2), shaded(new T.MeshPhongMaterial({color:L.floor,map:grain(false),bumpMap:grain(false),bumpScale:.17,shininess:3,specular:0x1d1914}))); base.position.set(cx, a.lowerFloor, cz); base.receiveShadow = true; base.onBeforeRender = V.quality; own.push(base.material); g.add(base);
     // rounded boulders: a lumpy ball, squashed and turned
     const geo = new T.IcosahedronGeometry(1, E.mobile ? 1 : 2), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = L.soft ? 1 : 1 + .13 * Math.sin(x * 4.1 + z * 2.3) * Math.cos(y * 3.7 + x); P.setXYZ(i, x * k, y * k, z * k); } geo.computeVertexNormals();
     const spots = []; const n = L.mist || a.scene==='quilt' || a.scene==='rink' ? 0 : E.mobile ? 90 : 170;
@@ -134,7 +262,7 @@
       if (over || (L.sea && (r() < .5 || (Math.abs(x)<5.2+2*s && Math.abs(z)<2.3+2*s)))) continue;
       spots.push([x, L.y - .75, z, s]);
     }
-    const m = new T.InstancedMesh(geo, new T.MeshPhongMaterial({map:grain(false),bumpMap:grain(false),bumpScale:.055,shininess:6,specular:0x211814}), spots.length), o = new T.Object3D(); own.push(m.material);
+    const m = new T.InstancedMesh(geo, shaded(new T.MeshPhongMaterial({map:grain(false),bumpMap:grain(false),bumpScale:.055,shininess:6,specular:0x211814})), spots.length), o = new T.Object3D(); own.push(m.material);
     spots.forEach(([x, y, z, s], i) => { o.position.set(x, y, z); o.rotation.set(r() * .5, r() * 6, r() * .5); o.scale.set(s * (1 + r() * .5), s * (L.sea ? .35 : .72), s * (1 + r() * .3)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.set(L.rock[Math.floor(r() * L.rock.length)]).multiplyScalar(.85 + r() * .3)); });
     m.receiveShadow = true; m.castShadow = false; g.add(m);
     const drift = [];
@@ -366,7 +494,7 @@
       }
       geo.computeVertexNormals();
       press(geo,.43);
-      const mat=new T.MeshPhongMaterial({map:grain(false),bumpMap:grain(false),bumpScale:.047,specular:0x292018,shininess:8}), mesh=new T.InstancedMesh(geo,mat,parts.length), obj=new T.Object3D();
+      const mat=shaded(new T.MeshPhongMaterial({map:grain(false),bumpMap:grain(false),bumpScale:.047,specular:0x292018,shininess:8})), mesh=new T.InstancedMesh(geo,mat,parts.length), obj=new T.Object3D();
       own.push(mat);
       parts.forEach(([x,y,z,w,h,d,c],i)=>{
         obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(0,r()*.36,(r()-.5)*.18);
@@ -412,6 +540,7 @@
 
   V.stage = function (a) {
     const g = new T.Group(), own = g.userData.own = [], r = X.rng(a.key.length * 977 + a.key.charCodeAt(2) * 31 + a.key.charCodeAt(3)), B = new Blocks();
+    own.push(V.bake(a, LM.MAPS[a.key]?.().theme?.sun?.[2] || [-9, 22, 12]));
     for (const s of a.solids) if (!s.hide && s.k !== 'net') B.solid(s, r, s.k==='wood'||s.k==='trim' ? 3.1 : 99);
     const more = (SCENE[a.key] || (() => { }))(g, a, painter(g, own));
     for (const b of [B, more]) if (b) for (const m of b.meshes(own)) g.add(m);
@@ -439,7 +568,7 @@
     const p = [], line = (a, b) => p.push(...a, ...b), n = 11; for (let i = 0; i <= n; i++) { const z = z1 + (z2 - z1) * i / n; line([mouth, h, z], [back, h * .8, z]); line([back, h * .8, z], [back, 0, z]); } for (let i = 1; i < 5; i++) { const y = h * .8 * i / 5, x = mouth + (back - mouth) * i / 5; line([back, y, z1], [back, y, z2]); line([x, h - h * .2 * i / 5, z1], [x, h - h * .2 * i / 5, z2]); for (const z of [z1, z2]) { line([mouth, y, z], [back, y, z]); line([x, 0, z], [x, h - h * .2 * i / 5, z]); } }
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(p, 3)); const m = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75 }); own.push(m); g.add(new T.LineSegments(geo, m)); return g;
   };
-  V.dispose = function (g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const m of g.userData.own || []) m.dispose(); };
+  V.dispose = function (g) { if (g.userData.own?.includes(SHADE.bbShade.value)) SHADE.bbShade.value = blank; g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const m of g.userData.own || []) m.dispose(); };
 
   // ---------- small things ----------
   // Geometry is built once per kind and shared. Only the glowing tip is a separate mesh.
@@ -578,8 +707,13 @@
   // Soft light through the thin edges of the clay. Operate on the perturbed
   // view-space normals so the thumb ridges interrupt the rim as the pose changes.
   function clayFinish(shader){
-    shader.fragmentShader=shader.fragmentShader.replace('#include <envmap_fragment>',`
+    // Without the finishing pass (Faster and phones) the depth edges go unlinked, so ink the silhouette here:
+    // darken where the smooth surface turns away from the camera.
+    (shader.uniforms ||= {}).bbFinish=SHADE.bbFinish;
+    shader.fragmentShader='uniform float bbFinish;\n'+shader.fragmentShader.replace('#include <envmap_fragment>',`
       #include <envmap_fragment>
+      float bbTurn = 1.0 - abs(dot(normalize(vNormal),normalize(vViewPosition)));
+      outgoingLight *= 1.0 - bbFinish*.62*smoothstep(.74,.95,bbTurn);
       float grazing = 1.0 - clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
       float edge = grazing*grazing*(0.55+0.45*normal.y);
       vec3 bounce = mix(vec3(0.47,0.61,0.89),vec3(1.0,0.72,0.43),normal.x*.5+.5);

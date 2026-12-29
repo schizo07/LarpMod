@@ -543,6 +543,16 @@ if(want('bomb')){
     const shader={fragmentShader:T.ShaderLib.phong.fragmentShader};
     skin.onBeforeCompile(shader);
     assert(shader.fragmentShader.includes('float grazing'),'clay finish hooks into the installed Phong shader');
+    assert(shader.fragmentShader.includes('bbTurn'),'fighters are inked when no finishing pass runs');
+    // The arena's baked shade: occluded corners, the sun's shadow and open, lit floor all appear.
+    const baked=win.LM.Bomb.View.SHADE, px=baked.bbShade.value.image;
+    assert(px.width>100 && px.height>60,'shade covers the arena');
+    let ao=[255,0], sun=[255,0];
+    for(let i=0;i<px.data.length;i+=4){
+      ao=[Math.min(ao[0],px.data[i]),Math.max(ao[1],px.data[i])];
+      sun=[Math.min(sun[0],px.data[i+2]),Math.max(sun[1],px.data[i+2])];
+    }
+    assert(ao[0]<190 && ao[1]>245 && sun[0]<60 && sun[1]===255,'baked occlusion and sun shadow vary');
     assert(skin.color.g<skin.color.r && skin!==M.debug().men.get(other.id).g.userData.skin);
     f.hp=100;run(1);assert.equal(skin.color.g,1);
     const pickup={id:934,type:'ice',x:0,y:.36,z:5,vy:0,age:0};
