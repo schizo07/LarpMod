@@ -12,6 +12,44 @@ const tap = (s, f, k) => { f.in[k] = 1; s.step(); f.in[k] = 0; s.step(); };
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} is not within ${e} of ${b}`);
 
 if (!only || only === 'rules') {
+  for(const map of ['bbrink','bbquilt'])for(const vy of [0,10]){
+    const s=new X.Sim(X.ARENAS[map]),f=s.add('body');
+    s.spawn(f,[0,0,0,0],0);f.vy=vy;s.kill(f,'blast','');
+    run(s,.12);
+    assert.equal(said(s,'bodySlam').length,0,'wait for floor contact');
+    run(s,2);
+    const hits=said(s,'bodySlam');
+    assert.equal(hits.length,1,map+' one impact across rebounds');
+    near(hits[0][3],0,.04,'impact at floor height');
+    assert.equal(said(s,'thud').length,0);
+    assert(f.rag[2].y<.4,'body settles flat');
+    const restored=new X.Sim(X.ARENAS[map]);restored.restore(s.pack());
+    assert(restored.man(f.id).slammed,'host migration preserves played impact');
+  }
+  {
+    const s=world({},[0,0]),f=s.men[0];
+    f.vy=6;s.kill(f,'blast','');run(s,2);
+    assert.equal(said(s,'bodySlam').length,0,'open maps retain ordinary ragdoll sounds');
+  }
+  {
+    function launch(x,y){
+      const s=world({},[0,0]);
+      s.blast(x,y,0,'normal','');
+      return s.men[0];
+    }
+    const under=launch(0,.3),low=launch(-1,.2),high=launch(-1,1.3),edge=launch(-2.89,.3);
+    near(under.vx,0,.001,'centred blast has no arbitrary sideways kick');
+    assert(under.vy>low.vy && low.vy>high.vy);
+    assert(low.rag[0].vx>low.rag[2].vx && high.rag[0].vx<high.rag[2].vx,'impact height reverses tumble');
+    assert(edge.vx<1 && edge.vy<1,'pressure fades at blast radius');
+  }
+  {
+    const s=world({},[0,0]),f=s.men[0];
+    s.limp(f,1);
+    for(const p of f.rag)p.vy=-7;
+    s.stepRag(f);
+    assert(f.rag[0].vy>0 && f.rag[0].vy<=2.21,'bounded rebound at first floor contact');
+  }
   {
     const s=world({},[0,0]), f=s.men[0];
     Object.assign(f,{og:false,y:3,vy:-2});
@@ -25,10 +63,51 @@ if (!only || only === 'rules') {
     s.spawn(f,[0,0],0);
     assert.equal(f.screamed,false);
   }
+  { // Falling cries are one-shot, and only play once recovery is impossible.
+    const s=world({},[0,0]), f=s.men[0];
+    Object.assign(f,{x:23,y:1,og:false,vy:-3,vx:4});
+    run(s,.1);
+    assert.ok(f.rag && f.alive);
+    assert.equal(said(s,'falling').length,1);
+    run(s,.9);
+    assert.equal(said(s,'falling').length,1);
+    assert.ok(!f.alive && f.rag);
+    assert.equal(said(s,'die')[0][5],0);
+    s.spawn(f,[0,0],0);
+    Object.assign(f,{y:2,vy:-3});
+    run(s,.7);
+    assert.equal(said(s,'falling').length,1);
+    s.kill(f,'blast','');
+    assert.ok(f.rag);
+    run(s,1);
+    assert.equal(s.pack().f[0][16][11],100);
+    run(s,2.1);
+    assert.equal(s.pack().f.length,0);
+  }
   { // running: hold any action button, or keep moving for a moment. Punching and throwing don't count.
     const s = world({}, [0, 0]), f = s.men[0], sp = () => Math.hypot(f.vx, f.vz);
     f.in.mz = -1; run(s, .4); near(sp(), X.P.walk, .1, 'walks first'); run(s, .6); near(sp(), X.P.run, .1, 'then runs'); assert.ok(f.z < -1.5, 'yaw 0 is -Z');
     f.in.mz = 0; run(s, .4); f.in.mz = -1; f.in.run = 1; run(s, .3); near(sp(), X.P.run, .1, 'a held button runs at once');
+  }
+  for(const sprint of [0,1]){
+    for(const [load,factor] of [[{in:{}},.55],[{type:'tnt'},.55],[{kind:'puck'},.6],
+      [{kind:'flag'},.7],[{kind:'ball'},.7],[{type:'normal'},.8],[{type:'mine'},.8]]){
+      const s=world({},[0,0]),f=s.men[0],speed=sprint?X.P.run:X.P.walk;
+      f.in.mx=1;f.in.run=sprint;
+      const advance=()=>{for(let i=0;i<12;i++)s.stepMan(f);};
+      s.take(f,load);advance();
+      near(f.vx,speed*factor,.001,'held speed');
+      s.letGo(f);advance();
+      near(f.vx,speed,.001,'free speed');
+    }
+  }
+  {
+    const s=world({},[0,0],[0,-1]),[a,b]=s.men;
+    tap(s,a,'punch');run(s,.2);
+    const hits=said(s,'hurt');
+    assert.equal(hits.length,1,'light jab triggers one hit voice');
+    assert.equal(hits[0][6],b.id);
+    assert(hits[0][5]>0 && hits[0][5]<10);
   }
   { // a punch standing still is a tap, at a run it hurts, and gloves make it worse
     const hit = (setup, dist) => { const s = world({}, [0, 0], [0, -dist]), [a, b] = s.men; setup(a, s); let n = 0; while (!said(s, 'punch').length && n++ < 90) { if (Math.abs(b.z - a.z) < 1.25) a.in.punch = 1; s.step(); } return [100 - b.hp, Math.hypot(b.vx, b.vz)]; };
@@ -72,9 +151,48 @@ if (!only || only === 'rules') {
     run(s, 1); near(b.fuse, 2, .08, 'cooks in the hand'); tap(s, f, 'bomb'); assert.equal(f.hold, null); assert.ok(b.vz < -4, 'thrown ahead'); tap(s, f, 'bomb'); assert.equal(f.hold, null); assert.equal(said(s, 'empty').length, 1);
     f.triple = 20; tap(s, f, 'bomb'); assert.ok(f.hold); tap(s, f, 'bomb'); tap(s, f, 'bomb'); assert.ok(f.hold); assert.equal(s.active(f), 3); run(s, 3.2); assert.equal(said(s, 'blast').length, 3);
   }
+  {
+    const s=world({},[0,0]),f=s.men[0];s.pull(f);const b=f.hold;
+    f.yaw=0;f.vx=4;f.vy=-3;f.og=false;s.release(f);
+    assert(b.vx>2 && b.vy<4,'moving sideways and descending carries into a throw');
+  }
+  {
+    const s=world({},[9,9]);
+    for(const x of [6,3,0]) s.addBomb('tnt',x,.5,0,{fuse:x?Infinity:0});
+    s.step();assert.equal(said(s,'blast').length,3,'instant reverse-order chain');
+  }
   { // a thrown bomb goes farther from a run, and higher from a jump
     const far = (runs, jumps) => { const s = world({}, [0, 8]), f = s.men[0]; if (runs) { f.in.mz = -1; f.in.run = 1; run(s, .6); } tap(s, f, 'bomb'); if (jumps) { tap(s, f, 'jump'); run(s, .1); } const z = f.z, b = f.hold; tap(s, f, 'bomb'); let top = 0; run(s, 1, () => { top = Math.max(top, b.y); }); return [z - b.z, top]; };
     const a = far(0, 0), b = far(1, 0), c = far(0, 1); assert.ok(b[0] > a[0] * 1.4, 'running throw ' + b + ' / ' + a); assert.ok(c[1] > a[1] + .6, 'jump throw ' + c);
+  }
+  { // leaning into a throw carries it farther, and a snatched object has little swing in it
+    const speed = (aim, held) => { const s = world({}, [0, 0]), f = s.men[0]; s.addBomb('normal', 0, .3, -.8); tap(s, f, 'grab'); run(s, held); const b = f.hold; f.in.mz = -aim; s.release(f); return -b.vz; };
+    assert.ok(speed(1, .6) > speed(0, .6) * 1.2, 'leaning in');
+    assert.ok(speed(0, .6) > speed(0, 0) * 1.3, 'just snatched');
+  }
+  { // a flying body bowls over whoever it meets, once, and the thrower gets the credit
+    const s = world({}, [0, 0], [0, -2], [8, 8]), [a, b, c] = s.men; c.x = 0; c.z = 1.5;
+    s.limp(a, 2); s.blame(a, 'p2'); for (const p of a.rag) { p.vz = -8; p.vy = 2; }
+    run(s, .5);
+    assert.ok(b.hp < 100 && b.hp > 70, 'bumped ' + b.hp); assert.equal(b.by, 'p2'); assert.ok(b.z < -2, 'carried along'); assert.equal(c.hp, 100);
+    assert.equal(said(s, 'thud').filter(e => e[6] === 'p1').length >= 1, true); assert.equal(a.bowled.size, 1);
+    const t = world({}, [0, 0], [0, -1]); t.limp(t.men[0], 2); run(t, .5); assert.equal(t.men[1].hp, 100, 'a body at rest hurts nobody');
+  }
+  { // grabbing somebody is heard from them too
+    const s = world({}, [0, 1], [0, .1]); tap(s, s.men[0], 'grab'); assert.equal(said(s, 'grabbed')[0][6], 'p1');
+  }
+  { // A new host inherits the fraction of the arming delay already elapsed.
+    const s=world({}), next=world({});
+    s.addBomb('impact',0,6,0,{});
+    run(s,.1);next.restore(s.pack());
+    run(next,.05);assert.equal(said(next,'arm').length,0);
+    run(next,.1);assert.equal(said(next,'arm').length,1);
+  }
+  { // impact bombs arm in flight: a point-blank touch only bounces
+    const s = world({}, [0, 0], [0, -.8]), b = s.men[1]; s.addBomb('impact', 0, 1, -.2, { by: 'p0', vz: -5 }); run(s, .15); assert.equal(said(s, 'blast').length, 0); assert.equal(said(s, 'arm').length, 0); run(s, 1); assert.equal(said(s, 'arm').length, 1); assert.equal(said(s, 'blast').length, 1); assert.ok(b.hp < 100);
+  }
+  { // a sticky bomb squelches even when it is only set down, and only once
+    const s = world({}, [5, 5]); s.addBomb('sticky', 0, .3, 0); run(s, 1); assert.equal(said(s, 'stick').length, 1); assert.equal(said(s, 'clunk').length, 0);
   }
   { // damage at the centre of each blast, less farther out
     const dmg = (type, d) => { const s = world({}, [0, 0, { hp: 999 }]); s.men[0].hp = 999; s.blast(d, .6, 0, type, ''); return 999 - s.men[0].hp; };
@@ -100,12 +218,68 @@ if (!only || only === 'rules') {
     const s = world({}, [9, 9]); s.setTnt([[0, 0, 0], [3, 0, 0]]); run(s, 1); assert.equal(s.bombs.length, 2); s.addBomb('normal', -2, .3, 0, { fuse: .1 }); run(s, .5); assert.equal(said(s, 'blast').length, 3, 'chain reaction'); s.boxesOn = false; run(s, X.P.tntBack + 1); assert.equal(s.bombs.length, 2);
     const d = s.addBomb('tnt', 0, 9, -9); run(s, 2); assert.ok(d.gone, 'dropped from high up');
   }
-  for(const shield of [true,false]){
+  {
     const s=world({},[0,1],[0,.1]),[a,b]=s.men;
-    if(shield) s.apply(a,'shield');
-    tap(s,a,'grab'); assert.equal(b.held,a);
-    tap(s,b,'punch'); run(s,.22);
-    assert.equal(!!b.held,shield); assert.equal(a.hp,shield?100:94);
+    b.safe=1;
+    tap(s,a,'punch');run(s,.25);
+    assert.equal(b.hp,100);
+    assert.equal(said(s,'block').length,1);
+    assert.equal(said(s,'block')[0][6],b.id);
+  }
+  for(const shield of [0,60,1]){   // none, holding, breaking on the blow
+    const s=world({},[0,1],[0,.1]),[a,b]=s.men;
+    tap(s,a,'grab'); assert.equal(b.held,a); a.shield=shield; s.events.length=0;
+    b.in.punch=1; b.in.jump=1; a.holdT=0; b.in.grab=1; s.step();
+    assert.equal(!!b.held,shield>0); assert.equal(a.hp,shield?100:94); assert.equal(a.holdT<.1,true);
+    if(!shield)assert(!b.rag && !b.down,'punch escape restores control');
+    run(s,.3); assert.equal(!!b.held,shield>0);
+    const to=k=>said(s,k).filter(e=>e[6]==='p0');
+    assert.equal(to('hurt').length,shield?0:1); if(!shield) assert.equal(to('hurt')[0][5],6);
+    assert.equal(to('shield').length,shield?1:0); assert.equal(to('shieldBreak').length,shield===1?1:0);
+    assert.equal(said(s,'punch').length,1); assert.equal(said(s,'swing').length,1);
+    assert.equal(said(s,'swing')[0][5],2,'escape swing is never predicted');
+  }
+  { // A last-step drop can reach killY before the next predictive check.
+    const s=world({},[0,0]), f=s.men[0];
+    f.y=s.killY-.1;s.kill(f,'fall','');
+    assert.equal(said(s,'falling').length,1);
+    assert.equal(said(s,'die')[0][5],0);
+  }
+  {
+    const s=world({},[0,1],[0,.1]),[a,b]=s.men;
+    tap(s,a,'grab');a.holdT=X.P.hold-.1;tap(s,b,'jump');
+    assert(!b.held && !b.rag && !b.down,'wriggle escape restores control');
+    const bomb=s.addBomb('normal',0,0,0);
+    s.take(a,bomb);s.carry();
+    assert(Math.abs(bomb.y-a.y-X.P.bombHeight)<.001);
+  }
+  { // a blocked blow can't ride a wriggle timeout out of the grip on the same step
+    const s=world({},[0,1],[0,.1]),[a,b]=s.men; tap(s,a,'grab'); a.shield=60; a.holdT=X.P.hold+1; tap(s,b,'punch'); assert.equal(said(s,'shield').length,1);
+    const t=world({},[0,1],[0,.1]),[c,d]=t.men; tap(t,c,'grab'); c.shield=60; c.holdT=X.P.hold+1; d.in.punch=1; t.step(); assert.equal(d.held,c);
+  }
+  { // A host change preserves the protection immediately after release.
+    const s=world({},[0,0],[0,-.8]),next=world({});
+    s.men[0].freed='p1';s.men[0].freedT=s.t-.1;
+    next.restore(JSON.parse(JSON.stringify(s.pack())));
+    tap(next,next.men[0],'punch');run(next,.12);
+    assert.equal(next.men[1].hp,100);
+  }
+  { // whoever was just let go can't be punched for a moment
+    const s=world({},[0,0],[0,-.8]),[a,b]=s.men; a.freed=b.id; a.freedT=s.t; tap(s,a,'punch'); run(s,.2); assert.equal(b.hp,100);
+    run(s,.5); tap(s,a,'punch'); run(s,.2); assert.ok(b.hp<100);
+  }
+  { // only the first body met pushes back, and only a slow blow rebounds
+    const s=world({},[0,0],[-.3,-.9],[.3,-.9]),a=s.men[0]; tap(s,a,'punch'); run(s,.05);
+    assert.equal(said(s,'punch').length,2); assert.ok(a.vz>0 && a.vz<1.1,'rebound '+a.vz);
+  }
+  { // the height of a blow decides which end of the body it throws
+    const twist=at=>{ const s=world({},[0,0]),f=s.men[0]; s.hurt(f,20,{vz:-4,at}); return f.rag[2].vz-f.rag[0].vz; };
+    assert.ok(twist(1.3)<twist(.85),'high blow folds harder'); assert.ok(twist(.1)>0,'low blow sweeps the legs');
+    near(twist(.85),twist(undefined),.01,'level blow unchanged');
+  }
+  { // a daze wears off half as fast in the air
+    const s=world({},[0,0],[5,5]),[a,b]=s.men; s.limp(a,1); s.limp(b,1); for(const p of a.rag){p.y+=20;} run(s,.4);
+    near(a.down,.8,.03,'airborne'); assert.ok(b.down<.7,'grounded '+b.down);
   }
   { // grab, carry, throw; a throw over the edge is a knockout for the thrower
     const s = world({ solids: [X.solid([0, -.5, 5], [6, .5, 6])] }, [0, 1], [0, .1]), [a, b] = s.men; const outs = []; s.onKill = (f, by, how) => outs.push([f.id, by, how]);
@@ -142,13 +316,88 @@ if (!only || only === 'rules') {
     { const m = match('bbcross', 'conquest', 'teams', 2); m.put('p0', m.arena.points[1]); m.go(.05); assert.equal(m.g.pt[1], 'red'); m.sim.kill(m.sim.man('p0'), 'blast', 'p1'); m.go(3.2); const f = m.sim.man('p0'); assert.ok(f.alive && Math.hypot(f.x - m.arena.points[1][0], f.z - m.arena.points[1][1]) < 1.6, 'back at the last capture'); m.g.pt.fill('blue'); m.g.pt[2] = ''; m.sim.kill(f, 'blast', 'p1'); m.go(.1); assert.equal(m.result.key, 'blue', 'no flags, no way back'); }
     { const m = match('bbyard', 'koth', 'teams', 4); m.put('p0', m.arena.hill); m.go(1); near(m.g.s.red, 1, .1, 'hill'); m.put('p1', m.arena.hill); m.go(1); near(m.g.s.red, 1, .15, 'contested'); assert.equal(m.g.own, '!'); }
     { const m = match('bbrink', 'hockey', 'teams', 2), o = m.sim.things[0]; m.put('p0', [0, 4]); m.put('p1', [0, -4]); m.go(.2); near(o.y, .22, .05, 'puck on ice'); o.vx = 9; m.go(2); assert.equal(m.g.s.red, 1, 'goal'); m.go(2.2); assert.ok(Math.abs(o.x) < .6, 'back to the middle'); m.put('p0', [0, 4]); o.x = 0; o.z = 4.9; o.vx = 12; o.vz = 3; m.go(3); assert.ok(Math.abs(o.x) < 10.5 && Math.abs(o.z) < 5.6, 'the boards hold'); }
-    { const m = match('bbquilt', 'football', 'teams', 2), o = m.sim.things[0], f = m.put('p0', [8, 0]); m.sim.take(f, o); m.put('p0', [10.5, 0]); m.sim.take(f, o); m.go(.1); assert.equal(m.g.s.red, 7, 'touchdown'); m.go(2.2); o.last = 'p0'; o.x = 10.6; o.z = 2; m.go(.05); assert.equal(m.g.s.red, 10, 'thrown over'); }
+    for(const side of [-1,1]){
+      const s=world(X.ARENAS.bbquilt,[0,0]), f=s.men[0];
+      const ball=s.addThing('ball',0,0,0);
+      s.take(f,ball);
+      Object.assign(f,{yaw:-side*Math.PI/2,vx:side*X.P.run,og:true,tookT:-1});
+      f.in.mx=side;
+      s.release(f);
+      assert(ball.vx*side>10);
+      run(s,.9,()=>assert(ball.x*side<3.86,'midfield throw intercepted by padding'));
+    }
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]]){
+      const s=world(X.ARENAS.bbquilt,[0,0]),f=s.men[0];
+      Object.assign(f,{x:dx*11,z:dz*4.4,y:1.5,vx:dx*18,vz:dz*18});
+      const ball=s.addThing('ball',f.x,f.z,2);
+      ball.vx=24*dx;ball.vz=24*dz;
+      run(s,.3,()=>{for(const o of [ball,f])assert(Math.abs(o.x)<11.96 && Math.abs(o.z)<5.31,'closed football stands');});
+    }
+    for(const list of ['teams','coop']){
+      const m=match('bbquilt','football',list,4),o=m.sim.things[0];
+      const f=m.put('p0',[10.6,0]);m.sim.take(f,o);
+      m.sim.kill(m.sim.man('p1'),'blast','p0');
+      m.go(2.1);
+      for(const p of m.players){
+        const a=m.sim.man(p.id);
+        assert(a.alive && a.hp===100 && !m.g.r[p.id]);
+        assert(m.side(a.team)==='blue'?a.x>5:a.x< -5);
+      }
+      assert(!o.held && Math.abs(o.x)<.1);
+    }
+    { const m = match('bbquilt', 'football', 'teams', 2), o = m.sim.things[0], f = m.put('p0', [8, 0]); m.sim.take(f, o); m.put('p0', [10.5, 0]); m.sim.take(f, o); m.go(.1); assert.equal(m.g.s.red, 7, 'touchdown'); m.go(2.2); o.last = 'p0'; o.x = 10.6; o.z = 2; m.go(.05); assert.equal(m.g.s.red, 10, 'thrown over');m.put('p1',[-5,1]);m.go(2.1);assert(m.sim.man('p1').x>5,'field goal resets defenders too'); }
     { const m = match('bbloop', 'race', 'ffa', 2), L = m.arena.laps; m.g.drop = 999; for (let i = 0; i < 9; i++) { m.put('p0', L[i]); m.go(.05); } assert.equal(m.g.s.p0, 1, 'one lap'); assert.ok(m.sim.man('p0').alive); m.put('p0', L[3]); m.go(.05); assert.ok(!m.sim.man('p0').alive, 'a shortcut costs you'); m.put('p1', L[1]); m.go(.05); assert.equal(m.g.cp.p1, 2, 'one missed gate is forgiven'); }
     { const m = match('bbcross', 'elim', 'ffa', 3); m.sim.kill(m.sim.man('p2'), 'blast', ''); m.sim.kill(m.sim.man('p1'), 'blast', 'p0'); m.go(.05); assert.equal(m.result.key, 'p0'); assert.deepEqual(m.standing(), ['p0', 'p1', 'p2'], 'later is better'); }
     { const m = match('bbswitch', 'runaround', 'coop', 1); m.go(2.2); assert.equal(m.g.w, 1); m.go(.5); const e = m.foes()[0], P = m.arena.path; e.leg = P.length - 1; Object.assign(e, { x: P[5][0], z: P[5][1], y: 0, rag: null }); m.step(); assert.ok(m.g.gate < 12, 'one through the gate'); }
     { const m = match('bbtable', 'onslaught', 'coop', 2); m.go(3); m.sim.kill(m.sim.man('p1'), 'blast', ''); m.go(.1); assert.ok(!m.result); m.g.q.length = 0; for (const f of m.foes()) m.sim.kill(f, 'blast', 'p0'); m.go(4.3); assert.ok(m.sim.man('p1').alive, 'a cleared wave brings everyone back'); assert.equal(m.g.w, 2); }
   }
   assert.equal(Object.keys(X.GAMES).length, 15); for (const k in X.GAMES) for (const l of X.GAMES[k].lists) assert.ok(X.arenasFor(l, k).length, k + ' ' + l + ' has an arena');
+  { // A huge hit carries through a shield; an ordinary one is soaked whole.
+    const s = world({}, [0, 0], [5, 0]), [a, b] = s.men;
+    s.apply(a, 'shield'); s.hurt(a, 100, { vx: 10 }); assert.equal(a.hp, 100); assert.equal(a.shield, 0); near(a.vx, 3.5, .01, 'soaked push');
+    s.apply(b, 'shield'); s.events.length = 0; s.hurt(b, 160, { vx: 10 });
+    assert.equal(b.hp, 100 - (160 - X.P.shield - X.P.spill)); assert.equal(said(s, 'shieldBreak').length, 1); assert.equal(said(s, 'hurt').length, 1);
+    assert.ok(b.vx > 3.5 && b.vx < 10, 'only part of the push gets through');
+    s.apply(b, 'shield'); b.hp = 100; s.hurt(b, 263, {}); assert.ok(!b.alive, 'a mine beats a shield');
+  }
+  { // Any wound sets off a curse.
+    const s = world({}, [0, 0], [8, 0]), [a, b] = s.men;
+    s.apply(a, 'curse'); run(s, .5); assert.ok(a.alive);
+    s.hurt(a, 4, { by: b.id }); assert.ok(a.alive, 'a moment to fly first'); run(s, X.P.hitFuse + .05);
+    assert.ok(!a.alive); assert.equal(a.how, 'curse'); assert.equal(said(s, 'blast').length, 1);
+    s.apply(b, 'curse'); s.hurt(b, 200, {}); assert.equal(b.how, 'curse', 'a killing blow sets it off at once'); assert.equal(said(s, 'blast').length, 2);
+  }
+  { // Shattering a cursed fighter produces one knockout and one explosion.
+    const s=world({},[0,0]), f=s.men[0];
+    s.apply(f,'curse');s.freeze(f);s.hurt(f,15,{});
+    run(s,.25);
+    assert.equal(f.how,'shatter');
+    for(const k of ['die','shatter','blast'])assert.equal(said(s,k).length,1,k);
+  }
+  { // Punching a live impact bomb or an armed mine sets it off; other bombs are only batted away.
+    for (const [type, more, goes] of [['impact', { free: 1 }, true], ['mine', { armed: -1 }, true], ['impact', { free: 0 }, false], ['mine', { armed: 0 }, false], ['normal', { free: 1 }, false]]) {
+      const s = world({}, [0, 0]), f = s.men[0], q = s.addBomb(type, 0, type === 'mine' ? .16 : .85, -.75, Object.assign({ by: 'x' }, more));
+      if (type !== 'mine') q.vy = 1.5;
+      tap(s, f, 'punch'); run(s, .25);
+      assert.equal(!s.bombs.includes(q), goes, `${type} ${JSON.stringify(more)}`);
+      if (goes) assert.equal(said(s, 'blast')[0][6], f.id, 'whoever punched it gets the credit');
+    }
+  }
+  { // A solid knock shakes loose whatever was carried, a graze or a shielded hit doesn't.
+    const s = world({}, [0, 0]), f = s.men[0];
+    tap(s, f, 'bomb'); const q = f.hold; assert.ok(q);
+    s.hurt(f, X.P.fumble - 1, {}); assert.equal(f.hold, q);
+    s.apply(f, 'shield'); s.hurt(f, 20, {}); assert.equal(f.hold, q); f.shield = 0;
+    q.free = 5; s.hurt(f, X.P.fumble, {}); assert.equal(f.hold, null); assert.equal(q.held, null); assert.equal(q.free, 0, 'a dropped bomb arms afresh'); assert.ok(!f.rag);
+    const flag = s.addThing('flag', 0, 0, 0); s.take(f, flag); s.hurt(f, 8, {}); assert.equal(flag.held, null);
+  }
+  { // A cursed box is followed by a medical one, also after a change of host.
+    let rolls = 0; const s = new X.Sim(FLAT, { rand: () => { rolls++; return .9999; } });
+    assert.equal(s.boxType(), 'curse');
+    const t = new X.Sim(FLAT, { rand: () => .9999 }); t.restore(JSON.parse(JSON.stringify(s.pack())));
+    assert.equal(t.boxType(), 'med'); assert.equal(t.boxType(), 'curse');
+    assert.equal(s.boxType(), 'med'); assert.equal(rolls, 1);
+  }
 }
 
 // Every place a game uses can be stood on and walked to, and bots finish every game in every playlist on every arena.

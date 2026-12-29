@@ -81,7 +81,7 @@ function press(code,at){
     assert(r.guest<=60,'own keys show at once: '+r.guest); assert(r.host>=TRIP); assert(r.off<.1);
     // a bomb in hand stays in the runner's hands on the runner's own screen, and flies off when thrown
     guest.key('keydown','KeyE'); run(60); guest.key('keyup','KeyE'); run(300); guest.key('keydown','KeyA'); let far=0, held=0;
-    run(500,()=>{ const s=guest.LM.bomb.debug().shown, m=s.men.get(guest.pid), b=s.bombs.get(m.hold); if(b){ held++; far=Math.max(far,Math.hypot(b.x-m.x,b.z-m.z)); } });
+    run(500,()=>{ const s=guest.LM.bomb.debug().shown, m=s.men.get(guest.pid), b=s.bombs.get(m.hold); if(b){ const mesh=guest.LM.bomb.debug().bombs.get(m.hold); assert.equal(mesh.rotation.x,0); assert.equal(mesh.rotation.z,0); held++; far=Math.max(far,Math.hypot(b.x-m.x,b.z-m.z)); } });
     assert(held>20,'the bomb is held'); assert(far<.6,'and keeps up: '+far); guest.key('keyup','KeyA'); guest.key('keydown','KeyE'); run(60); guest.key('keyup','KeyE'); run(500);
     // knocked down: the page follows the host and comes back to its own keys afterwards
     sim.limp(f,.6); run(400); assert(guest.LM.bomb.debug().shown.men.get(guest.pid).rag); f.x=0; run(4500); if(!f.alive) run(4000);

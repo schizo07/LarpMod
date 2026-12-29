@@ -191,7 +191,7 @@ if(want('slash')) {
     for(const f of document.on.click) f({target:b});
     step(1);
     assert.equal(G.hs.pl[test.pid].t,role); assert.equal(G.hs.pl[test.pid].who,role==='k'?'stag':'acrobat');
-    G.hs.rem=0; step(2);
+    assert.equal(G.hs.ph,'play','last Slasher pick starts play'); step(2);
     for(const id of Object.keys(G.hs.bots)) if(G.hs.pl[id].t==='s') G.hs.pl[id].al=0;
     const id=Object.keys(G.hs.bots).find(k=>role==='k'||G.hs.pl[k].t==='k'); G.hs.pl[id].al=1; G.hs.pl[id].stun=1e6; G.hs.bots[id].still=1;
     return id;
@@ -417,11 +417,111 @@ if(want('bomb')){
   const think=X.Brain.prototype.think; X.Brain.prototype.think=()=>X.blank(); // nobody interrupts
   const wall=win.performance; win.performance={now:()=>t}; // the match runs on these frames, however slow this computer is
   begin('bbyard',2,'dm'); test.renderHud(true);
-  assert(select('#hero-pick').innerHTML.includes('Bramble'));
-  const pick={dataset:{a:'hero',w:'2'},closest:()=>pick};
+  assert.equal(X.art.portraits.length,X.FIGHTERS.length);
+  X.FIGHTERS.forEach(([name,color],hero)=>{
+    assert(select('#hero-pick').innerHTML.includes(name));
+    assert(X.View.man(color,{hero},'',1).userData.u.neck);
+  });
+  const pick={dataset:{a:'hero',w:'7'},closest:()=>pick};
   for(const fn of document.on.click) fn({target:pick});
-  test.netStep(); assert.equal(G.hs.pl[test.pid].fighter,2);
+  test.netStep(); assert.equal(G.hs.pl[test.pid].fighter,7); assert.equal(G.hs.ph,'play','bots never block ready players');
   G.hs.rem=0; test.netStep(); run(1); assert.equal(G.st.ph,'play');
+  {
+    const sim=G.hs._.bomb.m.sim, f=sim.man(test.pid);
+    const start=[f.x,f.z,f.y,f.yaw];
+    sim.spawn(f,[1,5.8,0],0);
+    send(win,'keydown',{code:'KeyS'});send(win,'keydown',{code:'ShiftLeft'});run(11);
+    send(win,'keydown',{code:'Space'});run(12);
+    const jumper=M.debug().men.get(test.pid);
+    assert(f.vy>0 && !f.rag && jumper.fallTime>0,'running jump off the front edge scrambles before the apex');
+    run(22);
+    assert(f.rag && f.screamed && jumper.fallTime>.3,'scramble continues into the physical fall');
+    for(const code of ['KeyS','ShiftLeft','Space'])send(win,'keyup',{code});
+    sim.spawn(f,[1,5,0],0);run(12);
+    send(win,'keydown',{code:'Space'});run(15);
+    assert(f.vy>0 && !jumper.fallTime,'a jump over solid ground stays in the normal pose');
+    send(win,'keyup',{code:'Space'});sim.spawn(f,start,0);run(12);
+    sim.apply(f,'triple'); sim.apply(f,'ice'); run(2);
+    const actor=M.debug().men.get(test.pid);
+    const {shown,fit}=M.debug(),cam=E.camera,wide=fit(X.ARENAS.bbyard,cam.aspect);
+    const ctx={G,s:G.st,id:test.pid,dt:1/60},step=()=>M.camera(ctx,[0,0,0]);
+    const saved=shown.men;
+    shown.men=new Map([['a',{x:3,y:0,z:0}],['b',{x:5,y:0,z:0}]]);
+    for(let i=0;i<80;i++)step();
+    assert.deepEqual(M.debug().view.pos,wide.pos,'a cluster never pulls the camera in');
+    Object.assign(shown.men.get('a'),{falling:true,y:-40});
+    for(let i=0;i<20;i++)step();
+    assert.deepEqual(M.debug().view.pos,wide.pos,'ignore falling players');
+    for(let i=0;i<70;i++)step();
+    assert.equal(M.debug().view.d,wide.d,'no zoom during respawn');
+    Object.assign(shown.men.get('a'),{falling:false,y:0});
+    for(let i=0;i<80;i++)step();
+    shown.men.get('a').x=X.ARENAS.bbyard.view[0]+.5;step();
+    cam.updateMatrixWorld(true);
+    for(const p of shown.men.values())assert(Math.abs(new T.Vector3(p.x,2,p.z).project(cam).x)<1,'keep both fighters on screen');
+    M.camera({...ctx,s:{...G.st,ph:'pre'}},[0,0,0]);
+    assert.equal(M.debug().view.d,wide.d,'restore arena framing at countdown');
+    shown.men=saved;
+    f.safe=1;run(3);
+    assert(actor.spawnGlow>0 && actor.g.userData.tilt.visible);
+    f.safe=0;run(3);assert.equal(actor.spawnGlow,0);
+    assert(actor.icons.has('triple') && actor.icons.has('ice'));
+    assert(actor.icons.get('ice').position.y>actor.tag.position.y);
+    const meter=actor.icons.get('ice').userData.meter;
+    const initial=meter.geometry.drawRange.count;
+    f.typeT=X.P.timed/2;run(2);
+    assert(initial>0 && meter.geometry.drawRange.count<=initial*.51);
+    f.triple=f.typeT=0; f.type='normal'; run(2);
+    const other=sim.men.find(p=>p!==f);
+    sim.emit('punch',f.x,f.y+1,f.z,.85,f.id);
+    sim.emit('hurt',other.x,other.y+1,other.z,15,other.id);
+    run(2);
+    assert(actor.followThrough>.3 && M.debug().men.get(other.id).flinch>.2,'hard punch and recoil');
+    sim.emit('blast',0,.35,5,X.BOMB_KEYS.indexOf('normal'),f.id);
+    run(60);
+    assert(actor.followThrough<.01 && M.debug().men.get(other.id).flinch<.01,'hit reactions settle');
+    const previousAt=sfx.at,impacts=[];
+    sfx.at=(name,...args)=>impacts.push([name,args.at(-1)]);
+    sim.emit('bodySlam',0,0,0,.88,other.id);run(5);
+    sfx.at=previousAt;
+    assert.deepEqual(impacts.filter(([name])=>name==='bb_slam'||name==='bb_thud'),[['bb_slam',other.id]]);
+    sim.apply(f,'shield');run(2);
+    const shield=actor.icons.get('shield').userData.meter;
+    assert.equal(shield.geometry.drawRange.count,360);
+    assert.notEqual(actor.g.userData.dome.material,M.debug().men.get(other.id).g.userData.dome.material);
+    const charge=actor.g.userData.dome.material.uniforms.charge;
+    assert(charge.value>.95);
+    f.shield=X.P.shield/2;run(2);
+    assert(charge.value>.45 && charge.value<=.5);
+    assert.equal(shield.geometry.drawRange.count,180);
+    assert.equal(actor.shieldFlash,0,'passive drain stays quiet');
+    sim.emit('shield',f.x,f.y+1,f.z,1,f.id);run(2);
+    assert(actor.shieldFlash>0);
+    const current=M.debug().live.men.get(f.id),holder=M.debug().live.men.get(other.id);
+    current.fl|=32;holder.hold=f.id;holder.shield=X.P.shield/2;
+    assert.match(M.hint(G.st,f.id,true),/damage shield.*50%/);
+    holder.shield=0;assert.match(M.hint(G.st,f.id,false),/escape/);
+    f.shield=0;run(2);
+    assert(!actor.g.userData.dome.visible);
+    f.hp=26;run(5);assert.equal(actor.pulse,0);
+    f.hp=25;run(5);const slow=actor.pulse;assert(slow>0);
+    f.hp=10;actor.pulse=0;run(5);assert(actor.pulse>slow);
+    const skin=actor.g.userData.skin;
+    const shader={fragmentShader:T.ShaderLib.phong.fragmentShader};
+    skin.onBeforeCompile(shader);
+    assert(shader.fragmentShader.includes('float grazing'),'clay finish hooks into the installed Phong shader');
+    assert(skin.color.g<skin.color.r && skin!==M.debug().men.get(other.id).g.userData.skin);
+    f.hp=100;run(1);assert.equal(skin.color.g,1);
+    const pickup={id:934,type:'ice',x:0,y:.36,z:5,vy:0,age:0};
+    sim.boxes.push(pickup);run(11);
+    const cube=M.debug().boxes.get(pickup.id);
+    assert(cube && cube.scale.x>1,'pickup pops into view');
+    run(10);assert.equal(cube.scale.x,1);
+    sim.boxes=sim.boxes.filter(b=>b!==pickup);run(1);
+    assert(cube.scale.x<1 && cube.scale.x>0);
+    run(10);assert(!M.debug().boxes.has(pickup.id));
+    assert.equal(actor.icons.size,0);
+  }
   document.pointerLockElement=canvas; IN.touch=false; Object.assign(IN,{keys:{},edge:{},tap:0,fire:false,alt:false}); run(12);
   const bi=()=>{const q=G.bi, o={mx:q[1]/100,mz:q[2]/100}; M.BUTTONS.forEach((b,i)=>o[b]=q[0]>>i&1); return o;};
   const only=k=>{const q=bi(); return M.BUTTONS.filter(b=>q[b]).join()===k;};
@@ -431,9 +531,33 @@ if(want('bomb')){
   send(canvas,'mousedown',{button:2}); run(1); assert(only('grab'),'right click grabs'); send(win,'mouseup',{button:2}); run(12);
   send(win,'keydown',{code:'KeyE'}); run(1); assert(only('bomb'),'E is the bomb, not a punch'); send(win,'keyup',{code:'KeyE'}); run(12);
   // and it reaches the physics: you are holding a lit bomb a moment later
-  assert(M.debug().bombs.size>0,'a bomb came out'); assert(/[1-3]\.\d/.test(M.hint(G.st,test.pid,false)),'the hint counts the fuse');
+  assert(M.debug().bombs.size>0,'a bomb came out');
+  const timed=[...M.debug().bombs.values()].find(o=>o.userData.wick);
+  assert(timed,'standard bomb has a visible fuse');
+  if(timed){
+    assert(timed.userData.heat>0 && timed.userData.tint===0xffbb36,'fresh fuse casts warm light');
+    const light=M.debug().stage.userData.fuseLight,quality=E.high;
+    E.high=true;run(1);
+    assert(light.visible && light.intensity>0 && light.position.toArray().every(Number.isFinite));
+    E.high=false;run(1);
+    assert(!light.visible && !light.intensity,'lower quality keeps the glow without a point light');
+    E.high=quality;
+    const y=timed.userData.lamp.position.y;
+    run(4);
+    assert(timed.userData.lamp.position.y<y,'spark follows a shortening wick');
+  }
+  assert(/[1-3]\.\d/.test(M.hint(G.st,test.pid,false)),'the hint counts the fuse');
+  const lit=G.hs._.bomb.m.sim.bombs.find(b=>M.debug().bombs.get(b.id)===timed);
+  lit.fuse=1.5;run(2);assert.equal(timed.userData.tint,0xff6012);
+  lit.fuse=.8;run(2);assert.equal(timed.userData.tint,0xff2412);
   send(win,'keydown',{code:'Space'}); run(1); assert(only('jump')); send(win,'keyup',{code:'Space'}); run(12);
   send(win,'keydown',{code:'KeyW'}); run(1); send(win,'blur'); assert.equal(bi().mz,0,'losing the window lets go'); run(1);
+  for(const [code,action] of [['KeyJ','punch'],['KeyK','bomb'],['KeyL','grab']]){
+    send(win,'keydown',{code});send(win,'keyup',{code});run(1);
+    assert(only(action),code+' survives a tap between frames');
+    assert(select('#round-keys').hidden,'combat clears the controls card');
+    run(12);assert(only(''));
+  }
   // touch
   const real=el=>{const c=new Set(); el.classList={add:k=>c.add(k),remove:k=>c.delete(k),contains:k=>c.has(k),toggle:(k,on)=>{(on===undefined?!c.has(k):on)?c.add(k):c.delete(k);}};};
   const [A,B2,C,D]=['a','b','c','duck'].map(k=>select('#tb-'+k)); [A,B2,C,D].forEach(real);
@@ -470,6 +594,72 @@ if(want('bomb')){
     for(let j=0;j<3;j++){clock.at+=50/3; paint(); stoodUp ||= !!M.debug().men.get(id).rise;}
   }
   assert(stoodUp && !M.debug().men.get(id).rise && !M.debug().men.get(id).limbs,'recovers to locomotion');
+  // Even if all fall events were evicted, a snapshot must restore one
+  // scream per player. A subsequent event for that drop must not repeat it.
+  const savedAt=sfx.at, cries=[];
+  sfx.at=(name,...args)=>{if(name.startsWith('bb_fall'))cries.push(args.at(-1));};
+  for(let i=0;i<3;i++){
+    const s=JSON.parse(JSON.stringify(host));s.r=g.rd;s.t=host.t+3.43+i*.025;
+    s.f[0][16][10]=1;
+    s.e=i===0?[]:[[999,X.KINDS.indexOf('falling'),1,-1,1,1,id]];
+    g.bb=s;clock.at+=25;paint();
+  }
+  sfx.at=savedAt;
+  assert.deepEqual(cries,[id]);
+  // Render a remote knockout through blackening, disappearance and respawn.
+  for(let i=0;i<54;i++){
+    const s=JSON.parse(JSON.stringify(host));s.r=g.rd;s.t=host.t+3.5+i*.05;
+    if(i<47){
+      s.f[0][11]=64;s.f[0][16][11]=i*5;
+      s.f[0][17]=[0,30,0,50,28,0,100,30,0];
+    }else{s.f[0][11]=1;s.f[0][17]=null;}
+    g.bb=s;
+    for(let j=0;j<3;j++){clock.at+=50/3;paint();}
+    const actor=M.debug().men.get(id);
+    if(i===23)assert(actor.ash.mat.color.r<.02 && actor.g.userData.tilt.visible);
+    if(i===46)assert(!actor.g.userData.tilt.visible);
+    if(i===53)assert(!actor.ash && actor.g.userData.tilt.visible);
+  }
+  const swings=[];
+  sfx.at=name=>{if(name==='bb_swing')swings.push(M.debug().shown.men.get(id).punch);};
+  for(let i=0;i<10;i++){
+    const s=JSON.parse(JSON.stringify(host));s.r=g.rd;s.t=host.t+6.2+i*.05;
+    s.f[0][13]=i<3?0:Math.max(0,26-5*(i-3));
+    s.e=i<3?[]:[[1001,X.KINDS.indexOf('swing'),1,1,1,1,id]];
+    g.bb=s;
+    for(let j=0;j<3;j++){clock.at+=50/3;paint();}
+  }
+  sfx.at=savedAt;
+  assert(swings.length===1 && swings[0]>.2,'swing cue plays once at the start of the rendered punch');
+  // A held guest can be back in local prediction before the escape reaches playback.
+  const holderId=host.f.find(row=>row[0]!==test.pid)[0];
+  for(const shield of [false,true]){
+    const heard=[],base=1100+Number(shield)*10;
+    sfx.at=(name,...args)=>heard.push([name,args.at(-1)]);
+    for(let i=0;i<12;i++){
+      const s=JSON.parse(JSON.stringify(host));s.r=g.rd;s.t=host.t+6.7+Number(shield)*.6+i*.05;
+      s.e=[[base,X.KINDS.indexOf('grab'),0,1,0,1,holderId]];
+      if(i>=4)s.e.push(
+        [base+1,X.KINDS.indexOf(shield?'shield':'hurt'),0,1,0,shield?1:6,holderId],
+        [base+2,X.KINDS.indexOf('swing'),0,1,0,2,test.pid],
+        [base+3,X.KINDS.indexOf('punch'),0,1,0,shield?0:.35,test.pid]);
+      g.bb=s;
+      for(let j=0;j<3;j++){clock.at+=50/3;paint();}
+    }
+    const cues=heard.filter(([name])=>/^bb_(attack|hurt|shield|punch|grab|swing)/.test(name));
+    assert.deepEqual(cues,[[shield?'bb_shield':'bb_hurt'+M.debug().men.get(holderId).hero,holderId],
+      ['bb_attack'+M.debug().men.get(test.pid).hero,test.pid],['bb_punch',test.pid]]);
+  }
+  sfx.at=savedAt;
+  const savedPlay=sfx.play, results=[];
+  sfx.play=name=>results.push(name);
+  for(const side of ['red','blue','']){
+    g.rd++;g.ph='play';g.bb.r=g.rd;paint();
+    results.length=0;
+    g.ph='end';g.win='b:'+side;paint();paint();
+    assert.deepEqual(results,side?['bb_round','bb_say_'+side]:['bb_round']);
+  }
+  sfx.play=savedPlay;
   win.performance=wall; t=wall.now(); test.leave(); assert.equal(M.debug().key,''); assert.equal(M.debug().men.size,0);
 }
 // Wobble Royale controls: arms follow the held buttons, the aim follows the mouse, and touch has the same three arms.

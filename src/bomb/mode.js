@@ -12,7 +12,7 @@
   const LM = window.LM, H = LM.H, X = LM.Bomb;
   const { ev, end, shuffle } = H.kit;
   const BUTTONS = X.BUTTONS, MAX = X.MAX = 8, PRE = 4, SHOW = 7;
-  const KINDS = X.KINDS = ['hurt', 'blast', 'fuse', 'throw', 'grab', 'miss', 'empty', 'swing', 'punch', 'jump', 'land', 'thud', 'stick', 'clunk', 'arm', 'box', 'power', 'curse', 'tick', 'shield', 'shieldBreak', 'freeze', 'thaw', 'shatter', 'die', 'spawn', 'foe', 'leak'];
+  const KINDS = X.KINDS = ['hurt', 'blast', 'fuse', 'throw', 'grab', 'miss', 'empty', 'swing', 'punch', 'jump', 'land', 'thud', 'stick', 'clunk', 'arm', 'box', 'power', 'curse', 'tick', 'shield', 'shieldBreak', 'freeze', 'thaw', 'shatter', 'die', 'spawn', 'foe', 'leak', 'falling', 'grabbed', 'bodySlam', 'block'];
   const GAME_KEYS = X.GAME_KEYS = Object.keys(X.GAMES);
   const r2 = v => Math.round(v * 100) / 100;
 
@@ -60,17 +60,12 @@
   function step(hs, W) {
     const m = W.m;
     if (hs.ph !== 'pre') m.step(id => { const q = W.feeds.get(id); return q ? read(q) : null; });
-    if (hs.ph==='play') for (const f of m.sim.men) {
-      if (!hs.pl[f.id] || !m.sim.doomed(f)) continue;
-      f.screamed=true;
-      ev(hs,['wf',f.id,r2(f.x),r2(f.y),r2(f.z)]);
-    }
+    // Sim.step owns the falling flag, ragdoll and voice event together.
     for (const e of m.news.splice(0)) {
       if (e[0] !== 'k') { ev(hs, ['bn', ...e]); continue; }
       const [, vic, by, how, x, y, z] = e, k = by && hs.pl[by];
       if (k) k.kos = (k.kos || 0) + 1;
       if (!hs.pl[vic]) continue;   // an enemy: the page sees that in the snapshot
-      if (how==='fall' && y<m.sim.killY && !m.sim.man(vic)?.screamed) ev(hs,['wf',vic,x,y,z]);
       const f = by && !k ? m.sim.man(by) : null;
       ev(hs, ['k', vic, by, x, y, z, how, f ? f.kind : '']);
     }
@@ -105,6 +100,13 @@
   const RULES = {
     rounds: hs => hs.cfg.bomb.rounds,
     maps(hs) { const c = hs.cfg.bomb, L = X.arenasFor(listOf(c), gameOf(c)); return L.length ? L : Object.keys(X.ARENAS); },
+    orderMaps(hs){
+      const c=hs.cfg.bomb,last=hs.bk?.[0],queue=hs.rotation;
+      if(!last || gameOf(c))return;
+      // Save single-game arenas for a round where they won't force a repeat.
+      const i=queue.findIndex(map=>X.gamesFor(listOf(c),map).some(k=>k!==last));
+      if(i>0)[queue[0],queue[i]]=[queue[i],queue[0]];
+    },
     least: hs => least(hs.cfg.bomb),
     pre: hs => hs.rd===1 ? 15 : PRE, play: () => 999,
     assign(hs, ids) {
@@ -115,7 +117,7 @@
       delete hs.bb; hs._.bomb = null;
       // eight fight; with more, the ones who sat out longest go first
       const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = line.slice(0, MAX), pairs = list === 'teams' ? sides(hs, men) : shuffle(men).map(id => [id, list === 'coop' ? 'us' : 'f']);
-      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.fighter=ids.indexOf(id)%5; p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.fighter=ids.indexOf(id)%X.FIGHTERS.length; p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
       pairs.forEach(([id, t], i) => { const p = hs.pl[id]; p.t = t; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
       build(hs);
     },

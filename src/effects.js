@@ -132,15 +132,16 @@
     if (dir.lengthSq()) stain(dir,2.3*size,.86*size,.09);
     stain(new V(dir.x*.24,-1,dir.z*.24).normalize(),3,1.24*size,.28);
   }
-  function flash(pos,size,strength) {
-    spawn('halo',pos,zero,size,.119,0xff9c41,.68,true);
-    spawn('flare',pos,zero,size*.78,.078,0xffe5a2,1,true);
+  function flash(pos,size,strength,cold=false) {
+    spawn('halo',pos,zero,size,.119,cold?0x409bff:0xff9c41,.68,true);
+    spawn('flare',pos,zero,size*.78,.078,cold?0xd3ffff:0xffe5a2,1,true);
     if(!E.high) return;
     if(!light) {
       light=new T.PointLight(0xffb05c,0,5,2);
       E.scene.add(light);
     }
     if(strength>energy) {
+      light.color.setHex(cold?0x78dfff:0xffb05c);
       light.position.copy(pos); light.distance=strength>2?11:3;
       energy=strength;
     }
@@ -240,8 +241,24 @@
     }
     trail(a,b);
   }
-  function blast(a) {
+  function blast(a,arenaType) {
     const pos=new V(...a), ground=pos.clone().addScaledVector(up,-.982);
+    if(arenaType==='ice'){
+      flash(pos,9,5,true);
+      fragments(pos,up,E.mobile?12:24,15,0xa5edff,true);
+      // A low frost front spreads first. The fine crystals hang in the air.
+      const n=E.mobile?7:13;
+      for(let i=0;i<n;i++){
+        const angle=i*6.283/n;
+        const v=new V(Math.cos(angle)*8,.6,Math.sin(angle)*8);
+        const mist=spawn('vapor',pos,v,2.25,.86,0xbae7ff,.58);
+        mist.drag=2.45;
+        v.multiplyScalar(.42);v.y=rand(1.5,5);
+        const fleck=spawn('flare',pos,v,rand(.13,.36),rand(.6,1.22),0xd6ffff,.94,true);
+        fleck.delay=.07;fleck.gravity=5;fleck.drag=1.6;
+      }
+      return;
+    }
     flash(pos,10,6);
     const floor=E.groundBelow(pos.x,pos.z,pos.y);
     if(Math.abs(floor-ground.y)<.55) {
@@ -249,7 +266,7 @@
       mark(ground,up,5.4,11);
     }
     fragments(pos,up,E.mobile?15:29,16,0xffad3f,true);
-    for(let i=0;i<12;i++) {
+    for(let i=0;i<(arenaType && E.mobile?8:12);i++) {
       const angle=i*2.4;
       const radial=new V(Math.cos(angle),0,Math.sin(angle));
       const dust=spawn('vapor',ground,radial.clone().multiplyScalar(10),2.6,1.02,0xbdae96,.48);
@@ -261,7 +278,9 @@
         const core=spawn('vapor',pos,v,rand(1.6,2.75),rand(.26,.47),0xffcb67,.98,true);
         core.drag=3.8;
       }
-      const smoke=spawn('vapor',pos,v,rand(3.4,5),rand(1.45,2.8),0x494440,.88);
+      const smoke=arenaType
+        ? spawn('vapor',pos,v,rand(2.2,3.6),rand(.82,1.48),0x564842,.66)
+        : spawn('vapor',pos,v,rand(3.4,5),rand(1.45,2.8),0x494440,.88);
       smoke.delay=rand(.06,.24); smoke.drag=2.75; smoke.gravity=-1.52;
     }
   }

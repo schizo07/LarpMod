@@ -27,12 +27,75 @@
   }
   const both = f => { f(-1); f(1); };
   const span = (K, s, a, b, ...r) => K.box(s < 0 ? -b : a, s < 0 ? -a : b, ...r);
-  const pine = { k: 'wood', tint: 0xffbd69 }, oak = { k: 'wood', tint: 0xdf8345 }, birch = { k: 'wood', tint: 0xf0d3a0 }, dark = { k: 'wood', tint: 0x7d4f34 }, red = { k: 'wood', tint: 0xcf5b46 }, blue = { k: 'wood', tint: 0x4a86c5 }, stone = { k: 'stone', tint: 0x6695a4 }, slab = { k: 'stone', tint: 0xffd183 }, moss = { k: 'stone', tint: 0x54c69a };
+  const pine = { k: 'wood', tint: 0xeac48b }, oak = { k: 'wood', tint: 0xd59d53 }, birch = { k: 'wood', tint: 0xf0d3a0 }, dark = { k: 'wood', tint: 0x7d4f34 }, red = { k: 'wood', tint: 0xcf5b46 }, blue = { k: 'wood', tint: 0x4a86c5 }, stone = { k: 'stone', tint: 0x7a7e4d }, slab = { k: 'stone', tint: 0xdac179 }, moss = { k: 'stone', tint: 0x739046 };
   const mirror = list => list.concat(list.map(([x, z, y]) => [-x, z, y]));
   const T = (red) => ({ red, blue: red.map(([x, z, y]) => [-x, z, y]) });
   const ALL = ['dm', 'elim', 'koth', 'keep'], TEAM = ['ctf', 'assault', 'conquest'], WAVES = ['onslaught', 'ninja', 'last'];
 
   const A = X.ARENAS = {
+    bbtrestle: {
+      title:'Switchyard Heights',scene:'timber',killY:-6,view:[-10.6,10.6,-1,3.4,-6.5,6.5],
+      games:[...ALL,...TEAM,'meteor','last'],
+      build(K){
+        both(s=>{
+          span(K,s,5,10,-1,0,-6,6,s<0?red:blue);
+          for(const z of [-4.8,4.8])span(K,s,6,9,-6,-1,z-.8,z+.8,dark);
+          K.ramp([s*5.1,0,-4.6],[s*2.2,1.6,-4.6],2.7,oak);
+          span(K,s,6.4,7.3,0,1.2,-2.7,-1.4,dark);
+          span(K,s,6.4,7.3,0,1.2,1.4,2.7,dark);
+        });
+        K.box(-2.25,2.25,.95,1.6,-6,-3.2,birch);
+        K.box(-5,5,-.55,0,-1.25,1.25,pine);
+        K.box(-5,5,-.55,0,4,5.6,oak);
+        for(const x of [-1.65,1.65])K.box(x-.28,x+.28,-6,.95,-5.6,-3.6,dark);
+      },
+      free:mirror([[-9,-4,0],[-9,4,0],[-6,-.3,0],[-2,4.8,0]]),
+      teams:T([[-9,-4,0],[-9,4,0],[-8,-1,0],[-8,1,0]]),flags:T([[-9,0,0]]),
+      hill:[0,-4.6,1.6,1.3],points:[[-8,0,0],[0,-4.6,1.6],[0,0,0],[0,4.8,0],[8,0,0]],
+      boxes:[[0,-4.6,1.6],[0,4.8,0],...mirror([[-5.8,2,0],[-8,-3.8,0]])],
+      tnt:mirror([[-3.2,0,0]]),foes:mirror([[-8,-5,0],[-7,5,0]])
+    },
+    bbsundae: {
+      title:'Cherry Summit',scene:'table',killY:-5,view:[-10,10,-1,3.6,-7,7],
+      games:[...ALL,'conquest','meteor','onslaught','last'],
+      build(K){
+        const jam={k:'sugar',tint:0xc34965},mint={k:'sugar',tint:0x5eab98};
+        K.box(-2.6,2.6,-3,1.65,-2.6,2.6,jam);
+        both(s=>{
+          span(K,s,6,9.5,-1,0,-6.5,6.5,mint);
+          K.box(-6,6,-1,0,s*5-1.5,s*5+1.5,birch);
+          K.ramp([s*6.1,0,0],[s*2.5,1.65,0],2.55,pine);
+          K.ramp([0,0,s*4.5],[0,1.65,s*2.5],2.15,oak);
+          for(const z of [-3,3])span(K,s,7.3,8.3,0,1.1,z-.5,z+.5,jam);
+        });
+      },
+      free:mirror([[-8,-5,0],[-8,5,0],[-3,-5,0],[-3,5,0]]),
+      teams:T([[-8,-5,0],[-8,5,0],[-8,-1,0],[-8,1,0]]),hill:[0,0,1.65,2],
+      points:[[-8,0,0],[0,0,1.65],[8,0,0]],foes:mirror([[-7,-5,0],[-7,5,0]]),
+      boxes:mirror([[-8,0,0],[-4,5,0],[-4,-5,0]]),tnt:[[0,-1.8,1.65],[0,1.8,1.65]]
+    },
+    bbfort: {
+      title:'Pinecone Fort',scene:'yard',enclosed:true,killY:-6,view:[-9.4,9.4,-.8,2.6,-6.5,6.5],
+      games:[...ALL,...TEAM,'meteor','onslaught','last'],
+      build(K){
+        K.box(-9,9,-1,0,-6,6,{k:'felt',tint:0x679162});
+        const rail={...oak,wall:1},stop={wall:1,hide:1};
+        both(s=>{
+          for(const o of [rail,stop]){
+            const h=o.hide?14:.72;
+            span(K,s,8.7,9.5,-1,h,-6.4,6.4,o);
+            K.box(-9,9,-1,h,s*6-.35,s*6+.35,o);
+          }
+          span(K,s,3,4,0,1.48,-2.5,2.5,s<0?red:blue);
+          span(K,s,4,5.5,0,.78,s*2-.5,s*2+.5,pine);
+          K.box(-1.6,1.6,0,.82,s*3.9-.45,s*3.9+.45,dark);
+        });
+      },
+      free:mirror([[-7,-4,0],[-7,4,0],[-6,0,0],[-2,1,0]]),
+      teams:T([[-7,-4,0],[-7,4,0],[-6,-1,0],[-6,1,0]]),flags:T([[-7.7,0,0]]),
+      hill:[0,0,0,2.1],points:[[-7,0,0],[0,0,0],[7,0,0]],foes:mirror([[-7,-4,0],[-7,4,0]]),
+      boxes:mirror([[-3.5,-4,0],[-3.5,4,0],[-1.7,0,0]]),tnt:mirror([[-5.6,0,0]])
+    },
     // A long front deck, a spool in the pit, and two high decks joined by one narrow plank.
     bbyard: {
       title: 'Timber Yard', scene: 'yard', killY: -5, view: [-10.6, 10.6, -.8, 3.6, -7, 7.2], games: [...ALL, ...TEAM, 'onslaught', 'last'],
@@ -68,9 +131,10 @@
     },
     // An ice rink sunk into a crate of blocks. Nobody falls out of this one.
     bbrink: {
+      enclosed: true,
       title: 'Cold Snap Rink', scene: 'rink', killY: -9, view: [-11, 11, -.2, 2.4, -6, 7.2], games: ['hockey', 'dm', 'koth'],
       build(K) {
-        const ice = { k: 'ice', tint: 0xbdd6e4, ice: 1 }, wall = { k: 'trim', tint: 0x33283e, wall: 1 }, air = { hide: 1, wall: 1 };
+        const ice = { k: 'ice', tint: 0x97acc8, ice: 1 }, wall = { k: 'trim', tint: 0x47312a, wall: 1 }, air = { hide: 1, wall: 1 };
         K.box(-10.6, 10.6, -.5, 0, -5.6, 5.6, ice);
         both(s => { K.box(-10.6, 10.6, 0, .8, s < 0 ? -6 : 5.4, s < 0 ? -5.4 : 6, wall); K.box(-11, 11, .8, 9, s < 0 ? -6 : 5.4, s < 0 ? -5.4 : 6, air); span(K, s, 10.3, 11, 0, .8, -5.6, 5.6, wall); span(K, s, 10.3, 11, .8, 9, -5.6, 5.6, air);
           both(q => { K.turn(s * 9.75, 0, .8, q * 4.85, 2.4, .6, s * q * Math.PI / 4, wall); K.turn(s * 10.05, 0, 9, q * 5.15, 2.6, .6, s * q * Math.PI / 4, air); });
@@ -82,11 +146,31 @@
       free: [[-7, -3.6, 0], [7, -3.6, 0], [-7, 3.6, 0], [7, 3.6, 0], [-2.6, -4, 0], [2.6, -4, 0], [-2.6, 4, 0], [2.6, 4, 0]],
       teams: T([[-5.4, 0, 0], [-4.4, -2.6, 0], [-4.4, 2.6, 0], [-7.2, -3, 0]]), hill: [0, 0, 0, 1.9], boxes: [[-5, -4.4, 0], [5, -4.4, 0], [-5, 4.4, 0], [5, 4.4, 0], [0, -4.4, 0], [0, 4.4, 0]], tnt: [[0, -3.2, 0], [0, 3.2, 0]],
     },
-    // A quilted football pitch on a shelf. The hedge is low enough to be thrown over.
+    // Staggered padded screens block direct field goals but leave two cutting lanes.
     bbquilt: {
+      enclosed: true,
       title: 'Quilt Bowl', scene: 'quilt', killY: -5, view: [-12.3, 12.3, -.6, 2, -5.8, 5.8], games: ['football', 'ctf', 'assault', 'keep', 'ninja', 'onslaught'],
       build(K) {
-        K.box(-12, 12, -1, 0, -5.4, 5.4, { k: 'felt', tint: 0x6d9f58 }); both(s => { K.box(-12.3, 12.3, -1, .42, s < 0 ? -5.7 : 5.3, s < 0 ? -5.3 : 5.7, { k: 'trim', tint: 0x3e6a45, wall: 1 }); span(K, s, 11.95, 12.3, -1, .42, -5.3, 5.3, { k: 'trim', tint: s < 0 ? 0xb94b40 : 0x3f72b8, wall: 1 }); });
+        K.box(-12, 12, -1, 0, -5.4, 5.4, { k: 'felt', tint: 0x8d9d4a });
+        // Keep the low, visible rail and close the stands above it, including
+        // the corners. Use thick backstops so fast throws cannot tunnel out.
+        const barrier={wall:1,hide:1};
+        both(s=>{
+          const z0=s<0?-5.7:5.3, z1=s<0?-5.3:5.7;
+          K.box(-12.3,12.3,-1,.42,z0,z1,{k:'trim',tint:0xcf924c,wall:1});
+          span(K,s,11.95,12.3,-1,.42,-5.3,5.3,{k:'trim',tint:s<0?0xb94b40:0x3f72b8,wall:1});
+          K.box(-14,14,-1,14,s<0?-7:5.3,s<0?-5.3:7,barrier);
+          span(K,s,11.95,14,-1,14,-7,7,barrier);
+          const pad={k:'felt',tint:s<0?0xc44539:0x366ac1};
+          const stripe={k:'felt',tint:0xffedbc};
+          span(K,s,3.85,4.85,0,2.92,-2.25,2.25,pad);
+          span(K,s,3.85,4.85,2.92,3.08,-2.25,2.25,stripe);
+          span(K,s,3.85,4.85,3.08,3.35,-2.25,2.25,pad);
+          for(const z of [-4.3,4.3]){
+            span(K,s,6.95,7.95,0,1.85,z-1,z+1,pad);
+            span(K,s,6.95,7.95,1.85,2,z-1,z+1,stripe);
+          }
+        });
       },
       ends: [[-12, -9.6, 'red'], [9.6, 12, 'blue']], ball: [0, 0, 0],
       free: [[-8, -3.6, 0], [8, -3.6, 0], [-8, 3.6, 0], [8, 3.6, 0], [-3, -4, 0], [3, -4, 0], [-3, 4, 0], [3, 4, 0]],
@@ -109,7 +193,7 @@
     bbfrost: {
       title: 'Frostbite Lagoon', scene: 'frost', killY: -2.6, view: [-10.8, 10.8, -.4, 2, -7, 7], games: ['race', 'dm', 'elim', 'meteor'],
       build(K) {
-        const ice = { k: 'ice', tint: 0xb7dcea, ice: 1 }, snow = { k: 'snow', tint: 0xe9f1f6 };
+        const ice = { k: 'ice', tint: 0x9daee3, ice: 1 }, snow = { k: 'snow', tint: 0xe9f1f6 };
         K.box(-10.2, 10.2, -.7, 0, 2.3, 6.4, ice).box(-10.2, 10.2, -.7, 0, -6.4, -2.3, ice); both(s => { span(K, s, 5.2, 10.2, -.7, 0, -2.3, 2.3, ice); both(q => { K.turn(s * 9.6, -.7, .75, q * 5.9, 2.8, 1.2, s * q * .8, snow); K.turn(s * 5, -.7, .3, q * 2.1, 1.7, 1, -s * q * .7, snow); }); });
       },
       laps: [[3.6, 4.4, 0], [7.8, 3.6, 0], [8, 0, 0], [7.6, -3.8, 0], [0, -4.4, 0], [-7.6, -3.8, 0], [-8, 0, 0], [-7.8, 3.6, 0], [0, 4.4, 0]], lapR: 2.2,
@@ -147,7 +231,7 @@
     },
     // Three rows joined into a long switchback. Trouble starts at the top left and wants out at the bottom right.
     bbswitch: {
-      title: 'Switchback Siding', scene: 'yard', killY: -5, view: [-11.4, 11.4, -.6, 4, -7, 6.8], games: ['runaround', 'onslaught', 'dm', 'elim'],
+      title: 'Switchback Siding', scene: 'timber', killY: -5, view: [-11.4, 11.4, -.6, 4, -7, 6.8], games: ['runaround', 'onslaught', 'dm', 'elim'],
       build(K) {
         K.box(-11, 11, 1.6, 2.4, -6.8, -4.2, birch).box(-11, 11, .5, 1.2, -1.8, .8, oak).box(-11, 11, -.8, 0, 3.4, 6.4, pine);
         K.ramp([9.6, 2.4, -4.3], [9.6, 1.2, -1.7], 2.8, red).ramp([-9.6, 1.2, .7], [-9.6, 0, 3.5], 2.8, red); both(s => { span(K, s, 5, 6.4, -4, 1.6, -6.2, -4.8, dark); span(K, s, 5, 6.4, -4, .5, -1.2, .2, dark); });
@@ -223,12 +307,13 @@
   // ---------- register with the shared engine ----------
   // The engine only supplies sky, light and fog. These maps hold invisible boxes, and client.js draws the arena.
   const SKY = {
-    yard: { bg: 0x17120f, sky: [0x0e0b0b, 0x3a2c22, 0x120e0c], fog: [0x1c1511, 34, 78], hemi: [0xfff1e6, 0x7464a0, .91], sun: [0xffdda6, .84, [-9, 22, 12]] },
-    mist: { bg: 0xb79352, sky: [0x8d6b3a, 0xe2bd72, 0xa9854a], fog: [0x539599, 34, 68], hemi: [0xe8ffff, 0x526695, .94], sun: [0xffe29a, .7, [10, 20, 9]] },
-    rink: { bg: 0x1d1a24, sky: [0x17141d, 0x453a4c, 0x17141d], fog: [0x231e2b, 40, 90], hemi: [0xf1f3ff, 0x8a6f63, .85], sun: [0xfff3da, .6, [-6, 24, 10]] },
-    quilt: { bg: 0x3a2b4d, sky: [0x2b2140, 0x8a5b78, 0x2b2140], fog: [0x49365c, 38, 90], hemi: [0xffeedd, 0x6e5a80, .82], sun: [0xffe2b8, .72, [9, 20, 12]] },
-    frost: { bg: 0x1c3550, sky: [0x122a48, 0x6fb0c8, 0x1c3550], fog: [0x2c4d68, 34, 80], hemi: [0xe6f6ff, 0x4d6f8a, .85], sun: [0xe8f4ff, .66, [-10, 20, 8]] },
-    table: { bg: 0x2a1c2c, sky: [0x1d1420, 0x7a4a4a, 0x1d1420], fog: [0x33222f, 38, 86], hemi: [0xffe9d2, 0x6a4a50, .8], sun: [0xffdca6, .78, [8, 22, 10]] },
+    timber: { bg: 0x6e5d50, sky: [0x32281f, 0xb9a68c, 0x50362c], fog: [0xc6af92, 34, 78], hemi: [0xffede0, 0x775f50, .54], sun: [0xffdeac, .87, [-11, 21, 8]] },
+    yard: { bg: 0x17120f, sky: [0x0e0b0b, 0x3a2c22, 0x120e0c], fog: [0x1c1511, 34, 78], hemi: [0xfff1e6, 0x54352b, .47], sun: [0xffe1b4, .89, [-9, 22, 12]] },
+    mist: { bg: 0xb79352, sky: [0x8d6b3a, 0xe2bd72, 0xa9854a], fog: [0xc0a956, 34, 68], hemi: [0xfff5c6, 0x596537, .59], sun: [0xffe29a, .7, [10, 20, 9]] },
+    rink: { bg: 0x1d1a24, sky: [0x17141d, 0x453a4c, 0x17141d], fog: [0x231e2b, 40, 90], hemi: [0xf1f3ff, 0x8a6f63, .53], sun: [0xfff3da, .6, [-6, 24, 10]] },
+    quilt: { bg: 0x3a2b4d, sky: [0x2b2140, 0x8a5b78, 0x2b2140], fog: [0x49365c, 38, 90], hemi: [0xffeedd, 0x6e4d36, .5], sun: [0xffe2b8, .72, [9, 20, 12]] },
+    frost: { bg: 0x1c3550, sky: [0x122a48, 0x6fb0c8, 0x1c3550], fog: [0x2c4d68, 34, 80], hemi: [0xe6f6ff, 0x4d6f8a, .53], sun: [0xe8f4ff, .66, [-10, 20, 8]] },
+    table: { bg: 0x2a1c2c, sky: [0x1d1420, 0x7a4a4a, 0x1d1420], fog: [0x33222f, 38, 86], hemi: [0xffe9d2, 0x6a4a50, .47], sun: [0xffdca6, .78, [8, 22, 10]] },
   };
   LM.MAPS = LM.MAPS || {}; LM.MAP_TITLES = LM.MAP_TITLES || {}; LM.MAP_MODES = LM.MAP_MODES || {};
   for (const k in A) {

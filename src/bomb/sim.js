@@ -8,13 +8,19 @@
   const X = LM.Bomb = LM.Bomb || {};
   const DT = X.DT = 1 / 60;
 
+  X.FIGHTERS=[
+    ['Slate',0x302f3b,'Field agent'],['Vega',0xd8d8e0,'Silver knight'],
+    ['Bramble',0x998776,'Polar bruiser'],['Unit 9',0x858ba9,'Cyborg'],['Orin',0xe8dcc0,'Alchemist'],
+    ['Piper',0x259698,'Stunt pilot'],['Roux',0xfff4e0,'Pastry chef'],['Cinder',0x703c85,'Pumpkin guard']
+  ];
+
   // ---------- numbers to tune ----------
   const P = X.P = {
-    gravity: 18, walk: 2.6, run: 5.4, runAfter: .65, jump: 6.7,
+    bombHeight: 1.98, gravity: 18, walk: 2.6, run: 5.4, runAfter: .65, jump: 6.7,
     accel: 34, iceAccel: 7, airAccel: 9, turn: 15,
     radius: .36, height: 1.5,
     punchCd: .48, punchBase: 3, punchSpeed: 1.95, punchMax: 22, glove: 2.1,
-    downAt: 18, downTime: 1.15, freeze: 5, shield: 65, shieldDecay: 2,
+    downAt: 18, downTime: 1.15, freeze: 5, shield: 65, shieldDecay: 2, spill: 45, fumble: 5, hitFuse: .1,
     timed: 20, curse: 5, mines: 3, hold: 3, credit: 5,
     boxEvery: 9, boxLife: 8, tntBack: 25, bodyMass: 10,
   };
@@ -77,13 +83,25 @@
     return t0;
   }
 
+  // The renderer can check a jump before its apex without taking away control.
+  X.canLand = function(solids,f,margin){
+    return solids.some(s=>{
+      const drop=f.y+margin-(s.straight ? s.hi[1] : s.lo[1]);
+      if(drop<0 && (f.vy<=0 || f.vy*f.vy+2*P.gravity*drop<0))return false;
+      const t=(f.vy+Math.sqrt(f.vy*f.vy+2*P.gravity*drop))/P.gravity;
+      const x=f.x+f.vx*t, z=f.z+f.vz*t;
+      const gap=Math.hypot(Math.max(0,s.lo[0]-x,x-s.hi[0]),Math.max(0,s.lo[2]-z,z-s.hi[2]));
+      return gap<=margin+P.airAccel*t*t*.5;
+    });
+  };
+
   class Sim {
     constructor(arena, o) {
       o = o || {};
       this.arena = arena; this.solids = arena.solids; this.killY = arena.killY === undefined ? -6 : arena.killY;
       this.rand = o.rand || X.rng(o.seed || 1); this.t = 0; this.n = 0;
       this.men = []; this.bombs = []; this.boxes = []; this.things = [];
-      this.events = []; this.boxT = 4; this.friendly = .35; this.boxesOn = true; this.tnt = [];
+      this.events = []; this.lastBox = ''; this.boxT = 4; this.friendly = .35; this.boxesOn = true; this.tnt = [];
       this.id = 1;
     }
     emit(k, x, y, z, v, who) { this.events.push([++this.n, k, x, y, z, v === undefined ? 1 : v, who || '']); }
@@ -120,7 +138,7 @@
         id, team: '', kind: '', ai: false, cl: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, wind: 0, rush: 0, alive: true, hp: 100, speed: 1, power: 1, size: 1,
         in: X.blank(), was: X.blank(), og: false, ice: false, mv: 0, running: false, air: 0,
         punchT: 0, punchCd: 0, hits: null, grabCd: 0, hold: null, held: null, holdT: 0, rag: null, down: 0, frozen: 0, safe: 0,
-        type: 'normal', typeT: 0, gloves: 0, triple: 0, shield: 0, curse: 0, mines: 0, by: '', byT: -99, how: '', throwT: 0, jumpT: 0, landV: 0,
+        type: 'normal', typeT: 0, gloves: 0, triple: 0, shield: 0, curse: 0, mines: 0, by: '', byT: -99, how: '', screamed: false, throwT: 0, jumpT: 0, landV: 0, tookT: -99, bowled: null, freed: '', freedT: -99, recoiled: false,
       }, o);
       this.men.push(f); return f;
     }
@@ -134,14 +152,7 @@
     doomed(f) {
       if (!f.alive || f.held || f.screamed || f.vy>-.9 || (!f.rag && f.og)) return false;
       const margin=f.rag ? 1.15 : .42*f.size;
-      return !this.solids.some(s=>{
-        const drop=f.y+margin-(s.straight ? s.hi[1] : s.lo[1]);
-        if (drop<0) return false;
-        const t=(f.vy+Math.sqrt(f.vy*f.vy+2*P.gravity*drop))/P.gravity;
-        const x=f.x+f.vx*t, z=f.z+f.vz*t;
-        const gap=Math.hypot(Math.max(0,s.lo[0]-x,x-s.hi[0]),Math.max(0,s.lo[2]-z,z-s.hi[2]));
-        return gap<=margin+P.airAccel*t*t*.5;
-      });
+      return !X.canLand(this.solids,f,margin);
     }
     height(f) { return f.rag ? f.rag[1].y : f.y + .85; }
     foe(a, b) { return a !== b && (!a.team || a.team !== b.team); }
@@ -152,10 +163,20 @@
       const h = f.hold; if (!h) return null;
       f.hold = null;
       h.held = null;
+      if (h.bomb) h.free = 0;   // however it got loose, an impact bomb has to arm again
+      if (h.in) { f.freed = h.id; f.freedT = this.t; }
       if (h.type === 'mine') h.armed = 1.1;
       if (h.rag) { h.down = Math.max(h.down, .5); }
       if (kick) { h.vx = kick[0]; h.vy = kick[1]; h.vz = kick[2]; if (h.rag) for (const p of h.rag) { p.vx = kick[0]; p.vy = kick[1]; p.vz = kick[2]; } }
       return h;
+    }
+    // Escaping is an active dismount. Throws and forced drops still use letGo alone.
+    escapeGrab(f, lift) {
+      const h=f.held;
+      this.letGo(h,[h.vx-Math.sin(h.yaw)*2.6,lift,h.vz-Math.cos(h.yaw)*2.6]);
+      f.rag=null;
+      f.down=0;
+      f.og=false;
     }
     freeFrom(f) { if (f.held) this.letGo(f.held); }
 
@@ -163,33 +184,55 @@
       this.letGo(f);
       if (!f.rag) {
         const v = { vx: f.vx, vy: f.vy, vz: f.vz };
+        f.bowled = null;
         f.rag = [[.24, .22], [.8, .27], [1.28, .27]].map(([y, r]) => Object.assign({ x: f.x, y: f.y + y * f.size, z: f.z, r: r * f.size }, v));
       }
       f.down = Math.max(f.down, time);
     }
-    // One hit. o: { by, vx, vy, vz push in m/s, how, freeze, limp }
+    // One hit. o: { by, vx, vy, vz push in m/s, how, freeze, limp, at: height it landed, tell: always sound it }
     hurt(f, dmg, o) {
-      if (!f.alive || f.safe > 0) return 0;
+      if (!f.alive) return 0;
+      if (f.safe > 0) {
+        if (dmg > 0 && o.how !== 'fall' && o.how !== 'shatter')
+          this.emit('block', f.x, f.y + .9, f.z, 1, f.id);
+        return 0;
+      }
       const by = o.by && this.man(o.by), mate = by && by !== f && f.team && by.team === f.team;
       if (mate) dmg *= this.friendly; else if (by && by !== f && by.team === 'foe') dmg *= .65;
       let k = f.shield > 0 ? .35 : 1;
       if (f.frozen > 0 && dmg >= 9) { this.blame(f, o.by); this.emit('shatter', f.x, f.y + .8, f.z, 1, f.id); this.kill(f, 'shatter', o.by); return dmg; }
       this.blame(f, o.by);
       if (f.shield > 0) {
-        f.shield -= dmg; this.emit(f.shield > 0 ? 'shield' : 'shieldBreak', f.x, f.y + .9, f.z, 1, f.id);
+        // A shield soaks an ordinary hit whole, but a huge one breaks it and carries on into the body.
+        const over = Math.max(0, dmg - f.shield - P.spill);
+        f.shield -= dmg;
+        if (f.shield > 0 || o.tell) this.emit('shield', f.x, f.y + .9, f.z, 1, f.id);
+        if (f.shield <= 0) this.emit('shieldBreak', f.x, f.y + .9, f.z, o.tell ? 0 : 1, f.id);
         if (f.shield < 0) f.shield = 0;
-        dmg = 0;
-      } else if (dmg > 0) { f.hp -= dmg; if (dmg >= 10) this.emit('hurt', f.x, this.height(f) + .9, f.z, Math.round(dmg), f.id); }
+        if (over > 0) { k += (1 - k) * over / dmg; f.hp -= over; this.emit('hurt', f.x, this.height(f) + .9, f.z, Math.round(over), f.id); }
+        dmg = over;
+      } else if (dmg > 0) {
+        f.hp -= dmg;
+        // Even a standing jab needs the victim's hit voice. Keep chip damage
+        // from the edge of explosions below the usual feedback threshold.
+        if (dmg >= 10 || o.tell || o.how === 'punch')
+          this.emit('hurt', f.x, this.height(f) + .9, f.z, Math.max(1,Math.round(dmg)), f.id);
+      }
       const m = k / Math.sqrt(f.size);
       const v = [(o.vx || 0) * m, (o.vy || 0) * m, (o.vz || 0) * m];
       if (f.held && Math.hypot(...v) > 3) this.freeFrom(f);
+      if (dmg >= P.fumble) this.letGo(f);   // a solid knock shakes loose whatever was carried
       const alreadyDown = !!f.rag;
       f.vx += v[0]; f.vy += v[1]; f.vz += v[2]; if (v[1] > 1) f.og = false;
+      // Where a blow lands sets the tumble: high up folds them back harder, far below the hips sweeps the legs.
+      const lever = o.at === undefined ? 1 : clamp(1 + (o.at - this.height(f)) * 2, -1, 1.6);
       if (o.freeze && !f.shield && f.hp > 0) this.freeze(f);
       else if ((dmg >= P.downAt || o.limp) && !f.shield && !f.frozen) this.limp(f, P.downTime + Math.min(1, dmg / 100));
       if (f.rag) f.rag.forEach((p, i) => {
         // New particles already inherited the impulse. Only add torque on top.
-        const h = (alreadyDown ? 1 : 0) + (i-1)*.44; p.vx += v[0] * h; p.vy += v[1] * h; p.vz += v[2] * h; });
+        const h = (alreadyDown ? 1 : 0) + (i-1)*.44*lever; p.vx += v[0] * h; p.vy += v[1] * h; p.vz += v[2] * h; });
+      // Any wound sets off a curse: a moment later, or at once if the wound was the last one.
+      if (f.curse > 0 && dmg > 0) { if (f.hp <= 0) { this.detonateCurse(f); return dmg; } f.curse = Math.min(f.curse, P.hitFuse); }
       if (f.hp <= 0) this.kill(f, o.how || 'hit', o.by);
       return dmg;
     }
@@ -206,13 +249,34 @@
       if (!f.alive) return;
       if (!by || by === f.id) by = this.t - f.byT < P.credit ? f.by : '';
       this.letGo(f); this.freeFrom(f);
+      // A deep drop can cross killY in a single tick before the steering
+      // check, especially after a collision or a late release from a grab.
+      if(how==='fall' && f.y<this.killY && !f.screamed){
+        f.screamed=true;
+        this.emit('falling',f.x,f.y,f.z,1,f.id);
+      }
       f.alive = false; f.how = how; f.hp = 0; f.frozen = 0;
       for (const b of this.bombs) if (b.on === f) b.on = null;
-      // the body stays a moment, limp, unless it fell off or broke into pieces
-      if (how === 'fall' || how === 'shatter' || how === 'left') f.rag = null; else this.limp(f, 9);
+      // Capture the blast position before shattering removes the ragdoll.
+      const cursedShatter=how==='shatter' && f.curse>0;
+      const height=this.height(f);
+      if(cursedShatter)f.curse=0;
+      if (how === 'shatter' || how === 'left') f.rag = null; else this.limp(f, 9);
+      f.slammed=false;
+      if(this.arena.enclosed && f.rag){
+        // A vertical launch can leave all three masses balanced on the feet.
+        // Tip the body without changing its centre-of-mass velocity.
+        const [feet,,head]=f.rag;
+        if(head.y-feet.y>.7*f.size && Math.hypot(head.vx-feet.vx,head.vz-feet.vz)<2){
+          const yaw=Math.hypot(f.vx,f.vz)>.5?Math.atan2(f.vx,f.vz):f.yaw;
+          const x=1.65*Math.sin(yaw),z=1.65*Math.cos(yaw);
+          head.vx+=x;head.vz+=z;feet.vx-=x;feet.vz-=z;
+        }
+      }
       f.deadT = this.t;
-      this.emit('die', f.x, this.height(f), f.z, 1, f.id);
+      this.emit('die', f.x, this.height(f), f.z, f.screamed ? 0 : 1, f.id);
       if (this.onKill) this.onKill(f, by || '', how);
+      if(cursedShatter)this.blast(f.x,height,f.z,'curse',f.id);
     }
 
     // ---------- bombs ----------
@@ -228,7 +292,7 @@
       if (!mine && this.active(f) >= this.limit(f)) { this.emit('empty', f.x, f.y, f.z, 1, f.id); return null; }
       if (mine) f.mines--;
       const b = this.addBomb(mine ? 'mine' : f.type, f.x, f.y + 1.7, f.z, { by: f.id, slot: f.id });
-      this.take(f, b); this.emit('fuse', f.x, f.y + 1.5, f.z, 1, f.id);
+      this.take(f, b); f.tookT = -99; this.emit('fuse', f.x, f.y + 1.5, f.z, 1, f.id);
       return b;
     }
     take(f, o) {
@@ -239,10 +303,16 @@
     release(f) {
       const h = f.hold; if (!h) return;
       const s = Math.sin(f.yaw), c = Math.cos(f.yaw), run = Math.max(0, -f.vx * s - f.vz * c), person = !h.bomb && !!h.in, heavy = person || h.type === 'tnt';
-      const v = (heavy ? 5 : h.type === 'mine' ? 4.2 : 6.2) + run * .95, up = (heavy ? 3.7 : h.type === 'mine' ? 1.6 : 4) + (f.og ? 0 : 2.8);
-      this.letGo(f, [-s * v + f.vx * .1, up, -c * v + f.vz * .1]);
+      // Leaning into a throw puts the body behind it, and something only just snatched up has no swing yet.
+      const aim = Math.min(1, Math.hypot(f.in.mx, f.in.mz)), grip = clamp((this.t - f.tookT) / .5, 0, 1);
+      const v = (heavy ? 5 : h.type === 'mine' ? 4.2 : 6.2) * (.82 + .23 * aim) * (.6 + .4 * grip) + run * .95, up = (heavy ? 3.7 : h.type === 'mine' ? 1.6 : 4) + (f.og ? 0 : 2.8);
+      // Preserve sideways momentum when pivoting. Release on the rise for
+      // a high lob, or on descent for a flatter throw.
+      const lateral=(c*f.vx-s*f.vz)*(heavy?.45:.78);
+      const arc=f.og?up:up-2.8+clamp(f.vy*.72,-2.5,3.4);
+      this.letGo(f, [-s*v+c*lateral, arc, -c*v-s*lateral]);
       h.x = f.x - s * .5; h.z = f.z - c * .5;
-      if (h.bomb) { h.free = 0; } else if (person) { this.blame(h, f.id); h.down = Math.max(h.down, .9); } else { h.thrown = f.id; h.thrownT = this.t; h.vx *= 1.1; h.vz *= 1.1; }
+      if (h.bomb) { h.free = 0; } else if (person) { this.blame(h, f.id); h.bowled = null; h.down = Math.max(h.down, .9); } else { h.thrown = f.id; h.thrownT = this.t; h.vx *= 1.1; h.vz *= 1.1; }
       f.throwT = .3; this.emit('throw', f.x, f.y + 1.2, f.z, 1, f.id);
     }
     // The nearest thing in reach: lit bombs first, then flags and boxes, then people.
@@ -258,8 +328,8 @@
       const o = this.reach(f);
       f.grabCd = .35; f.throwT = .2;
       if (!o) { this.emit('miss', f.x, f.y + 1, f.z, 1, f.id); return; }
-      if (o.in) { this.letGo(o); if (!o.frozen) this.limp(o, .4); this.blame(o, f.id); }
-      this.take(f, o); this.emit('grab', f.x, f.y + 1, f.z, 1, f.id);
+      if (o.in) { this.letGo(o); if (!o.frozen) { this.limp(o, .4); this.emit('grabbed', o.x, o.y + 1, o.z, 1, o.id); } this.blame(o, f.id); }
+      this.take(f, o); f.tookT = this.t; this.emit('grab', f.x, f.y + 1, f.z, 1, f.id);
       if (this.onGrab) this.onGrab(f, o);
     }
     blast(x, y, z, type, by) {
@@ -273,12 +343,16 @@
       for (const f of this.men) {
         if (!f.alive) continue;
         const head = f.rag ? f.rag[2] : { x: f.x, y: f.y + 1.2, z: f.z }, feet = f.rag ? f.rag[0] : { x: f.x, y: f.y + .3, z: f.z };
-        const k = Math.max(reach(head.x, head.y, head.z), reach(feet.x, feet.y, feet.z));
+        const high=reach(head.x, head.y, head.z),low=reach(feet.x, feet.y, feet.z);
+        const k = Math.max(high,low);
         if (k <= 0) continue;
-        let dx = f.x - x, dz = f.z - z; const L = Math.hypot(dx, dz);
-        if (L < .05) { const a = this.rand() * 6.283; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= L; dz /= L; }
-        const v = s.push * (.25 + .75 * k);
-        this.hurt(f, s.dmg * Math.pow(k, 1.3), { by, vx: dx * v, vz: dz * v, vy: 3 + v * .45, how: type === 'curse' ? 'curse' : 'blast', freeze: s.freeze, limp: k > .3 });
+        // Pressure from below lifts the feet, while a high blast tips the head away.
+        // Taper the impulse at the rim so a grazing hit cannot launch like a direct hit.
+        const dx=f.x-x,dz=f.z-z,dy=this.height(f)-y;
+        const v=s.push*Math.sqrt(k), horizontal=v/Math.hypot(dx,dz,.42,dy*.62);
+        const lift=clamp(.57+.54*dy/Math.hypot(dx,dz,dy,.42),.14,1.08);
+        this.hurt(f, s.dmg * Math.pow(k, 1.3), { by, vx: dx*horizontal, vz: dz*horizontal,
+          vy:v*lift,at:y,how:type==='curse'?'curse':'blast',freeze:s.freeze,limp:k>.3 });
       }
       for (const b of this.bombs) {
         if (b.gone) continue;
@@ -300,6 +374,9 @@
         if (b.fuse <= 0) { this.explode(b); continue; }
         if (b.held) continue;
         b.free += DT;
+        // An impact bomb only becomes touchy after a moment in the air, and says so.
+        const live = b.type === 'impact' && b.free >= .2;
+        if (live && b.free - DT < .2) this.emit('arm', b.x, b.y, b.z);
         if (b.armed > 0) { b.armed -= DT; if (b.armed <= 0) { b.armed = -1; this.emit('arm', b.x, b.y, b.z); } }
         if (b.on) {   // stuck to somebody
           const f = b.on, s = Math.sin(f.yaw), c = Math.cos(f.yaw), h = f.rag ? f.rag[1] : { x: f.x, y: f.y + .85, z: f.z };
@@ -316,16 +393,16 @@
             const drag = b.type === 'mine' ? 14 : b.type === 'tnt' ? 9 : s.ice ? .5 : 1.7, L = Math.hypot(b.vx, b.vz), k = L > 0 ? Math.max(0, 1 - drag * DT / L) : 0;
             if (n.y > .5) { b.vx *= k; b.vz *= k; }
           }
-          if (b.type === 'sticky') { b.stuck = true; b.vx = b.vy = b.vz = 0; }
-          if (b.type === 'impact') boom = true;
+          if (b.type === 'sticky') { if (!b.stuck) this.emit('stick', b.x, b.y, b.z, clamp(-v / 8, .2, 1)); b.stuck = true; b.vx = b.vy = b.vz = 0; }
+          if (live) boom = true;
         });
-        if (hard > 1.5) this.emit(b.stuck ? 'stick' : 'clunk', b.x, b.y, b.z, clamp(hard / 8, .2, 1));
+        if (hard > 1.5 && !b.stuck) this.emit('clunk', b.x, b.y, b.z, clamp(hard / 8, .2, 1));
         if (b.type === 'tnt' && hard > 8.5) boom = true;
         if (b.y < this.killY) { b.gone = true; continue; }
         for (const f of this.men) {
           if (!f.alive || boom) continue;
           const own = f.id === b.by && b.free < .35, d = this.gap(f, b); if (d > .34 + b.r) continue;
-          if (b.type === 'impact' && f.id !== b.by) boom = true;
+          if (live && f.id !== b.by) boom = true;
           else if (b.type === 'sticky' && !own && !(f.shield > 0)) {
             const h = f.rag ? f.rag[1] : { x: f.x, y: f.y + .85, z: f.z }, dx = b.x - h.x, dz = b.z - h.z, s = Math.sin(f.yaw), c = Math.cos(f.yaw);
             Object.assign(b, { on: f, ox: dx * c - dz * s, oz: dx * s + dz * c, oy: clamp(b.y - h.y, -.6, .6), vx: 0, vy: 0, vz: 0 }); this.emit('stick', b.x, b.y, b.z);
@@ -342,12 +419,16 @@
         for (const q of this.bombs) {
           if (q === b || q.gone || q.held || q.on || q.type === 'mine') continue;
           const d = Math.hypot(q.x - b.x, q.y - b.y, q.z - b.z), r = q.r + b.r; if (d > r || d < 1e-4) continue;
-          if (b.type === 'impact' && !(q.type === 'impact' && q.by === b.by)) { b.fuse = 0; break; }
+          if (live && !(q.type === 'impact' && q.by === b.by)) { b.fuse = 0; break; }
           const nx = (b.x - q.x) / d, ny = (b.y - q.y) / d, nz = (b.z - q.z) / d, m = q.type === 'tnt' && b.type !== 'tnt' ? 1 : .5;
           b.x += nx * (r - d) * m; b.y += ny * (r - d) * m; b.z += nz * (r - d) * m;
           const v = (b.vx - q.vx) * nx + (b.vy - q.vy) * ny + (b.vz - q.vz) * nz; if (v < 0) { b.vx -= nx * v * m; b.vy -= ny * v * m; b.vz -= nz * v * m; if (!q.stuck) { q.vx += nx * v * (1 - m); q.vz += nz * v * (1 - m); } }
         }
       }
+      // Resolve hits on earlier entries too. A reverse-ordered TNT chain
+      // must go off in the same physics step, without recursion.
+      let next;
+      while((next=this.bombs.find(b=>!b.gone && b.fuse<=0))) this.explode(next);
       this.bombs = this.bombs.filter(b => !b.gone);
     }
     // an armed mine waits for anything that isn't another mine
@@ -363,7 +444,13 @@
     }
 
     // ---------- powerup boxes ----------
-    boxType() { let n = this.rand() * 21; for (const k in BOXES) { n -= BOXES[k]; if (n < 0) return k; } return 'triple'; }
+    // A cursed box is always followed by a medical one, so there is a cure to race for.
+    boxType() {
+      let type = 'triple';
+      if (this.lastBox === 'curse') type = 'med';
+      else { let n = this.rand() * 21; for (const k in BOXES) { n -= BOXES[k]; if (n < 0) { type = k; break; } } }
+      return this.lastBox = type;
+    }
     dropBoxes() {
       const at = this.arena.boxes || []; if (!at.length) return;
       const n = Math.min(at.length, 2 + Math.floor(this.rand() * 5)), order = at.map((p, i) => [this.rand(), i]).sort((a, b) => a[0] - b[0]);
@@ -417,6 +504,8 @@
           const nx = (o.x - f.x) / L, nz = (o.z - f.z) / L, v = (o.vx - f.vx) * nx + (o.vz - f.vz) * nz; o.x += nx * (R - L); o.z += nz * (R - L);
           if (v < 0) { o.vx -= nx * v * 1.35; o.vz -= nz * v * 1.35; o.last = f.id; if (v < -9 && Math.hypot(f.vx, f.vz) < 4) this.hurt(f, 12, { by: o.last === f.id ? '' : o.last, vx: -nx * 3, vz: -nz * 3, limp: 1 }); }
         }
+        // A player can press the football into the stands after the bounce.
+        if(o.kind==='ball')this.push(o,r,bounce);
         if (o.y < this.killY && this.onLost) this.onLost(o); else if (o.y < this.killY) this.sendHome(o);
       }
     }
@@ -435,20 +524,24 @@
         if(hit('punch') && !f.frozen && f.punchCd<=0){
           const holder=f.held, protectedByShield=holder.shield>0;
           f.punchCd=P.punchCd; f.punchT=.26; f.hits=new Set(this.men.map(p=>p.id));
-          // Release the actual carried masses, not just their display position.
-          if(!protectedByShield) this.letGo(holder,[
-            holder.vx-Math.sin(holder.yaw)*2.6,2.4,holder.vz-Math.cos(holder.yaw)*2.6
-          ]);
-          this.hurt(holder,6,{by:f.id,how:'punch'});
-          this.emit('punch',holder.x,holder.y+1,holder.z,.35,f.id);
-          if(!f.held) return;
+          if(!protectedByShield) this.escapeGrab(f,2.4);
+          this.hurt(holder,6,{by:f.id,how:'punch',tell:true});
+          // Held fighters have no local prediction. Mark the authoritative
+          // escape swing even if prediction resumes before the sound arrives.
+          this.emit('swing',f.x,f.y+1,f.z,2,f.id);
+          this.emit('punch',holder.x,holder.y+1,holder.z,protectedByShield?0:.35,f.id);
+          // A blocked blow is this step's whole escape attempt: no mashing or timing out on top of it.
+          if(protectedByShield && f.held && f.rag) this.stepRag(f);
+          return;
         }
         if (hit('jump') || hit('grab') || hit('bomb')) f.held.holdT += .28;
-        if (!f.frozen && f.held.holdT > P.hold) { this.freeFrom(f); f.vy = 3; }
+        if (!f.frozen && f.held.holdT > P.hold) this.escapeGrab(f,3);
         if (f.rag) this.stepRag(f); return;
       }
       if (f.rag) {
-        this.stepRag(f); if (!f.alive || !f.rag) return; f.down -= DT;
+        this.stepRag(f); if (!f.alive || !f.rag) return;
+        // Nobody shakes off a knock in mid-air: the daze wears off half as fast without contact.
+        f.down -= DT * (f.rag.some(p => p.hit) ? 1 : .5);
         const h = f.rag[1], slow = Math.hypot(h.vx, h.vy, h.vz) < 2.2;
         if (!f.frozen && f.down <= 0 && (slow || f.down < -2)) { const g = this.ground(h.x, h.z, h.y, .2); if (g !== null && h.y - g < 1.1) { Object.assign(f, { x: h.x, z: h.z, y: g + .02, vx: h.vx * .5, vy: 0, vz: h.vz * .5, rag: null, down: 0, og: true }); } }
         return;
@@ -458,8 +551,11 @@
       const busy = f.punchT > 0 || f.throwT > 0;
       f.mv = L > .3 ? f.mv + DT : 0;
       f.running = L > .3 && (f.mv > P.runAfter || ((i.run || i.jump || i.bomb || i.grab || i.punch) && !busy));
-      const heavy = f.hold && (f.hold.in || f.hold.type === 'tnt') ? .72 : f.hold && f.hold.kind === 'puck' ? .6 : f.hold && f.hold.kind ? .86 : 1;
-      const top = (f.running ? P.run : P.walk) * f.speed * heavy, a = (f.frozen ? 5 : !f.og ? P.airAccel : f.ice ? P.iceAccel : P.accel) * DT;
+      const load=f.hold;
+      const heavy=load && (load.in || load.type==='tnt');
+      const puck=load && load.kind==='puck';
+      const carrySpeed=!load ? 1 : heavy ? .55 : puck ? .6 : load.kind ? .7 : .8;
+      const top = (f.running ? P.run : P.walk) * f.speed * carrySpeed, a = (f.frozen ? 5 : !f.og ? P.airAccel : f.ice ? P.iceAccel : P.accel) * DT;
       const dx = mx * top - f.vx, dz = mz * top - f.vz, dl = Math.hypot(dx, dz), k = dl > a ? a / dl : 1;
       if (f.og || L > .1) { f.vx += dx * k; f.vz += dz * k; }
       const yaw = f.yaw; if (L > .2) f.yaw += clamp(angle(f.yaw, Math.atan2(-mx, -mz)), -P.turn * DT, P.turn * DT);
@@ -469,8 +565,8 @@
 
       if (can) {
         if (hit('jump')) f.jumpT = .12;
-        if (f.jumpT > 0 && f.og) { f.vy = P.jump * (heavy < .8 ? .85 : 1); f.og = false; f.jumpT = 0; this.emit('jump', f.x, f.y, f.z, 1, f.id); }
-        if (hit('punch')) { if (f.hold) this.letGo(f); else if (f.punchCd <= 0) { f.punchT = .26; f.punchCd = f.gloves > 0 ? P.punchCd * .85 : P.punchCd; f.hits = new Set(); this.emit('swing', f.x, f.y + 1, f.z, 1, f.id); } }
+        if (f.jumpT > 0 && f.og) { f.vy = P.jump * (heavy || puck ? .85 : 1); f.og = false; f.jumpT = 0; this.emit('jump', f.x, f.y, f.z, 1, f.id); }
+        if (hit('punch')) { if (f.hold) this.letGo(f); else if (f.punchCd <= 0) { f.punchT = .26; f.punchCd = f.gloves > 0 ? P.punchCd * .85 : P.punchCd; f.hits = new Set(); f.recoiled = false; this.emit('swing', f.x, f.y + 1, f.z, 1, f.id); } }
         if (hit('bomb')) { if (f.hold) this.release(f); else this.pull(f); }
         else if (hit('grab')) { if (f.hold) this.release(f); else if (f.grabCd <= 0) this.grab(f); }
         if (f.punchT > .06 && f.punchT < .22) this.strike(f);
@@ -500,6 +596,7 @@
       const s = Math.sin(f.yaw), c = Math.cos(f.yaw), x = f.x - s * .72, y = f.y + .85, z = f.z - c * .72, reach = .62 * f.size;
       for (const g of this.men) {
         if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(g, { x, y, z }) > reach) continue;
+        if (g.id === f.freed && this.t - f.freedT < .36) continue;   // only just let go of them
         f.hits.add(g.id);
         // Momentum does the work: closing speed, plus a share of how fast the puncher is spinning.
         const forward=Math.max(0,-f.vx*s-f.vz*c);
@@ -513,12 +610,23 @@
           + 4*turn + 10*charge)*glove*f.power;
         const kick=Math.min(6.8,1.05+speed*.68+2*charge)*(glove>1?1.32:1);
         const arc=.42*turn*Math.sign(f.wind), norm=kick/Math.hypot(1,arc);
-        this.hurt(g,dmg,{by:f.id,vx:-(s+c*arc)*norm,vz:-(c-s*arc)*norm,vy:.36+kick*.29+.65*charge,how:'punch'});
+        this.hurt(g,dmg,{by:f.id,vx:-(s+c*arc)*norm,vz:-(c-s*arc)*norm,vy:.36+kick*.29+.65*charge,how:'punch',at:y});
         this.emit('punch', x, y, z, clamp(dmg / 32, .15, 1), f.id);
-        f.vx *= .55; f.vz *= .55;
+        // The first body met pushes back once. A slow jab rebounds; a charged one carries through.
+        if (!f.recoiled) {
+          f.recoiled = true;
+          const carry = clamp(speed / P.run, 0, 1), keep = .45 + .3 * carry, back = 1.1 * (1 - carry);
+          f.vx = f.vx * keep + s * back; f.vz = f.vz * keep + c * back;
+        }
       }
       const shove = (o, m) => { if (o.held || f.hits.has(o)) return; if (Math.hypot(o.x - x, (o.y - y) * .6, o.z - z) > reach + (o.r || .3)) return; f.hits.add(o); const v = (4 + Math.max(0, -f.vx * s - f.vz * c) * 1.4) * (f.gloves > 0 ? 1.5 : 1) * m; o.vx -= s * v; o.vz -= c * v; o.vy += o.kind === 'puck' ? .2 : 1.5 * m; o.last = f.id; if (o.bomb) { o.stuck = false; o.free = 0; if (o.type !== 'tnt') o.by = f.id; } this.emit('punch', o.x, o.y, o.z, .4, f.id); };
-      for (const b of this.bombs) if (b.type !== 'mine' && !b.on) shove(b, b.type === 'tnt' ? .6 : 1);
+      for (const b of this.bombs) {
+        if (b.on || (b.type === 'mine' && b.armed >= 0)) continue;
+        // Touchy bombs go off when punched; the rest are only batted away.
+        const touchy = !b.held && (b.type === 'mine' || (b.type === 'impact' && b.free >= .2)), fresh = !f.hits.has(b);
+        shove(b, b.type === 'tnt' ? .6 : 1);
+        if (touchy && fresh && f.hits.has(b)) { b.by = f.id; b.fuse = Math.min(b.fuse, P.hitFuse); }
+      }
       for (const o of this.things) if (!o.fixed) shove(o, o.kind === 'flag' ? .7 : 1.4);
     }
     // Three linked balls (feet, hips, head) that fall, fold and roll.
@@ -533,31 +641,52 @@
         const tuck=DT*(f.in.jump ? 7 : 2.3);
         R[1].vy-=tuck; R[0].vy+=tuck*.5; R[2].vy+=tuck*.5;
       }
-      for (const p of R) { p.vy -= P.gravity * DT; p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.hit = null; }
+      const body=!f.alive && this.arena.enclosed;
+      for (const p of R) { p.vy -= P.gravity * DT * (body && p.vy<0 ? 1.35 : 1); p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.hit = null; }
+      let floorHit=null, floorSpeed=2.5;
       if (f.held) { const h = f.held, k = Math.sin(h.yaw), c = Math.cos(h.yaw); Object.assign(R[1], { x: h.x - k * .28, y: h.y + 1.62, z: h.z - c * .28 }); }
       const link = (a, b, len, min) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-4; if (min && d >= len) return; const e = (d - len) / d * .5, hold = f.held ? (a === R[1] ? [0, 2] : b === R[1] ? [2, 0] : [1, 1]) : [1, 1]; a.x += dx * e * hold[0]; a.y += dy * e * hold[0]; a.z += dz * e * hold[0]; b.x -= dx * e * hold[1]; b.y -= dy * e * hold[1]; b.z -= dz * e * hold[1]; };
       for (let n = 0; n < 5; n++) {
         link(R[0], R[1], .56 * f.size); link(R[1], R[2], .5 * f.size); link(R[0], R[2], f.frozen ? 1.06*f.size : (f.alive && f.in.jump ? .53 : .64) * f.size, true);
-        if (!f.held) for (const p of R) this.push(p, p.r, (c, s) => { p.hit = { x: c.x, y: c.y, z: c.z, ice: s.ice }; });
+        if (!f.held) for (const p of R) this.push(p, p.r, (c, s) => {
+          p.hit = { x: c.x, y: c.y, z: c.z, ice: s.ice };
+          if(this.arena.enclosed && p!==R[0] && !s.wall && c.y>.65 && -p.vy>floorSpeed){
+            floorHit=p;floorSpeed=-p.vy;
+          }
+        });
       }
       let slam = 0;
       R.forEach((p, i) => {
         const vx = (p.x - old[i][0]) / DT, vy = (p.y - old[i][1]) / DT, vz = (p.z - old[i][2]) / DT;
-        if (p.hit) { const into = -(p.vx * p.hit.x + p.vy * p.hit.y + p.vz * p.hit.z); slam = Math.max(slam, into); }
+        const incoming=p.hit ? -(p.vx*p.hit.x+p.vy*p.hit.y+p.vz*p.hit.z) : 0;
+        slam=Math.max(slam,incoming);
         const k = p.hit ? (f.frozen ? .994 : p.hit.ice ? .995 : .93) : .999, L = Math.hypot(vx, vy, vz), m = L > 15 ? 15 / L : 1;
         p.vx = vx * k * m; p.vy = vy * m; p.vz = vz * k * m;
+        // Rebound along the contact normal once per hard impact. Retain tangential slide.
+        if(incoming>2.5 && !f.frozen && !f.held){
+          const n=p.hit,closing=-(p.vx*n.x+p.vy*n.y+p.vz*n.z);
+          const impulse=Math.max(0,closing+Math.min(2.2,incoming*.23));
+          p.vx+=n.x*impulse;p.vy+=n.y*impulse;p.vz+=n.z*impulse;
+        }
       });
       const h = R[1]; f.x = h.x; f.z = h.z; f.y = h.y - .55; f.vx = h.vx; f.vy = h.vy; f.vz = h.vz;
-      if (slam > 3.5 && this.t - (f.thudT || -9) > .3) { f.thudT = this.t; this.emit('thud', h.x, h.y, h.z, clamp(slam / 12, .2, 1), f.id); }
       if (f.alive && f.frozen && slam>12) { this.hurt(f,12,{how:'shatter'}); return; }
       if (f.alive && slam > 10) this.hurt(f, Math.min(35, (slam - 9) * 4), { how: 'fall' });
+      if(!f.alive && this.arena.enclosed){
+        if(floorHit && !f.slammed && this.t-f.deadT<2){
+          f.slammed=true;
+          this.emit('bodySlam',floorHit.x,floorHit.y-floorHit.r,floorHit.z,clamp(floorSpeed/12,.4,1),f.id);
+        }
+      }else if(slam>3.5 && this.t-(f.thudT??-9)>.3){
+        f.thudT=this.t;this.emit('thud',h.x,h.y,h.z,clamp(slam/12,.2,1),f.id);
+      }
       if (f.alive && f.y < this.killY) this.kill(f, 'fall', '');
     }
     carry() {
       for (const f of this.men) {
         const h = f.hold; if (!h) continue;
         f.holdT += DT;
-        const s = Math.sin(f.yaw), c = Math.cos(f.yaw), y = f.y + (h.in ? .9 : 1.72);
+        const s = Math.sin(f.yaw), c = Math.cos(f.yaw), y = f.y + (h.bomb ? P.bombHeight : 1.72);
         if (h.in) { if (!h.rag) { h.x = f.x - s * .3; h.z = f.z - c * .3; h.y = f.y + 1.3; h.vx = f.vx; h.vy = 0; h.vz = f.vz; h.yaw = f.yaw; } }
         else { h.x = f.x - s * .12; h.y = y; h.z = f.z - c * .12; h.vx = f.vx; h.vy = f.vy; h.vz = f.vz; }
       }
@@ -590,10 +719,39 @@
         const v = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (v < 0) { a.vx += nx * v * .5; a.vz += nz * v * .5; b.vx -= nx * v * .5; b.vz -= nz * v * .5; }
       }
     }
+    // A body in flight is a projectile: whoever it runs into goes down with it.
+    bowl() {
+      for (const a of this.men) {
+        if (!a.alive || !a.rag || a.held) continue;
+        const h = a.rag[1];
+        for (const g of this.men) {
+          if (g === a || !g.alive || g.rag || g.held || g.safe > 0 || (a.bowled && a.bowled.has(g.id))) continue;
+          if (g.id === a.by && this.t - a.byT < .45) continue;   // still leaving the thrower's hands
+          const dx = g.x - h.x, dz = g.z - h.z, d = Math.hypot(dx, dz) || 1e-4, nx = dx / d, nz = dz / d;
+          const v = (h.vx - g.vx) * nx + (h.vz - g.vz) * nz;
+          if (v < 3.8 || Math.min(...a.rag.map(p => this.gap(g, p))) > .34 + h.r) continue;
+          (a.bowled || (a.bowled = new Set())).add(g.id);
+          const by = this.t - a.byT < P.credit && a.by ? a.by : a.id;
+          this.emit('thud', h.x, h.y, h.z, clamp(v / 10, .2, 1), g.id);
+          this.hurt(g, Math.min(22, 4 + (v - 3.8) * 4), { by, vx: nx * v * .6, vz: nz * v * .6, vy: 1.6, limp: 1 });
+          for (const p of a.rag) { p.vx -= nx * v * .45; p.vz -= nz * v * .45; }
+        }
+      }
+    }
     step() {
       this.t += DT;
-      for (const f of this.men.slice()) { this.stepMan(f); Object.assign(f.was, f.in); }
-      this.apart(); this.carry(); this.stepBombs(); this.stepThings(); this.stepBoxes();
+      for (const f of this.men.slice()) {
+        // Keep air control until even full steering cannot reach another landing.
+        if(f.vy < -2 && this.doomed(f)){
+          f.screamed=true;
+          this.emit('falling',f.x,f.y,f.z,1,f.id);
+          this.limp(f,2);
+          const [feet,,head]=f.rag;
+          head.vx+=2;feet.vx-=2;head.vz-=1.6;feet.vz+=1.6;
+        }
+        this.stepMan(f); Object.assign(f.was, f.in);
+      }
+      this.apart(); this.bowl(); this.carry(); this.stepBombs(); this.stepThings(); this.stepBoxes();
     }
 
     // ---------- on the wire ----------
@@ -602,30 +760,34 @@
       const c = v => Math.round(v * 100), d = v => Math.round(v * 10), M = this.men.filter(f => f.alive || (f.rag && this.t - (f.deadT || 0) < 3));
       const who = h => h ? h.id : 0;
       return {
-        t: Math.round(this.t * 1000) / 1000, q: [d(this.boxT), this.tnt.map(s => d(s.t)), this.id],
+        t: Math.round(this.t * 1000) / 1000, q: [d(this.boxT), this.tnt.map(s => d(s.t)), this.id, this.lastBox],
         f: M.map(f => {
           const flags = (f.og ? 1 : 0) | (f.running ? 2 : 0) | (f.gloves > 0 ? 4 : 0) | (f.triple > 0 ? 8 : 0) | (f.safe > 0 ? 16 : 0) | (f.held ? 32 : 0) | (f.alive ? 0 : 64) | (f.ai ? 128 : 0);
           const a = [f.id, f.team, f.kind, f.cl, c(f.x), c(f.y), c(f.z), c(angle(0, f.yaw)), d(f.vx), d(f.vy), d(f.vz), flags, Math.ceil(f.hp), c(Math.max(0, f.punchT)), c(Math.max(0, f.throwT)), who(f.hold),
-            [d(f.gloves), d(f.triple), X.BOMB_KEYS.indexOf(f.type), d(f.typeT), d(f.shield), d(f.curse), f.mines, d(f.frozen), d(f.down), d(f.safe)].map(v => v > 0 ? v : 0)];
+            [d(f.gloves), d(f.triple), X.BOMB_KEYS.indexOf(f.type), d(f.typeT), d(f.shield), d(f.curse), f.mines, d(f.frozen), d(f.down), d(f.safe), f.screamed?1:0, f.alive?0:c(this.t-f.deadT)].map(v => v > 0 ? v : 0)];
           if (f.rag) a.push(f.rag.flatMap(p => [c(p.x), c(p.y), c(p.z)]));
+          if(!f.alive && f.slammed)a[16].push(1);
+          if(f.freed && this.t-f.freedT<.36)a[18]=[f.freed,Math.round((this.t-f.freedT)*1000)];
           return a;
         }),
-        b: this.bombs.map(b => [b.id, X.BOMB_KEYS.indexOf(b.type), c(b.x), c(b.y), c(b.z), d(b.vx), d(b.vy), d(b.vz), isFinite(b.fuse) ? c(b.fuse) : -1, b.by, b.slot, b.stuck ? 1 : b.on ? b.on.id : 0, c(b.armed), b.home === undefined ? -1 : b.home]),
+        b: this.bombs.map(b => [b.id, X.BOMB_KEYS.indexOf(b.type), c(b.x), c(b.y), c(b.z), d(b.vx), d(b.vy), d(b.vz), isFinite(b.fuse) ? c(b.fuse) : -1, b.by, b.slot, b.stuck ? 1 : b.on ? b.on.id : 0, c(b.armed), b.home === undefined ? -1 : b.home, ...(b.type==='impact'?[Math.round(b.free*1000)]:[])]),
         o: this.things.map(o => [o.id, o.kind, o.team, c(o.x), c(o.y), c(o.z), d(o.vx), d(o.vy), d(o.vz), o.home, o.fixed ? 1 : 0, o.last]),
         p: this.boxes.map(b => [b.id, X.BOX_KEYS.indexOf(b.type), c(b.x), c(b.y), c(b.z), d(b.age)]),
       };
     }
     restore(s) {
-      this.t = +s.t || 0; this.boxT = s.q[0] / 10; this.tnt.forEach((q, i) => { q.t = (s.q[1][i] || 0) / 10; }); this.id = s.q[2] | 0;
+      this.t = +s.t || 0; this.boxT = s.q[0] / 10; this.tnt.forEach((q, i) => { q.t = (s.q[1][i] || 0) / 10; }); this.id = s.q[2] | 0; this.lastBox = s.q[3] || '';
       this.men = []; this.bombs = []; this.things = []; this.boxes = [];
       for (const a of s.f) {
         const [g, tr, ty, tt, sh, cu, mi, fr, dn, sf] = a[16];
         const f = this.add(a[0], { team: a[1], kind: a[2], cl: a[3], x: a[4] / 100, y: a[5] / 100, z: a[6] / 100, yaw: a[7] / 100, vx: a[8] / 10, vy: a[9] / 10, vz: a[10] / 10, og: !!(a[11] & 1), alive: !(a[11] & 64), ai: !!(a[11] & 128), hp: a[12],
           gloves: g / 10, triple: tr / 10, type: X.BOMB_KEYS[ty] || 'normal', typeT: tt / 10, shield: sh / 10, curse: cu / 10, mines: mi, frozen: fr / 10, down: dn / 10, safe: sf / 10 });
+        f.screamed=!!a[16][10];f.slammed=!!a[16][12]; if(!f.alive)f.deadT=this.t-(a[16][11]||0)/100;
+        if(a[18]){f.freed=a[18][0];f.freedT=this.t-a[18][1]/1000;}
         f.wantHold = a[15];
         if (a[17]) f.rag = [0, 1, 2].map(i => ({ x: a[17][i * 3] / 100, y: a[17][i * 3 + 1] / 100, z: a[17][i * 3 + 2] / 100, vx: f.vx, vy: f.vy, vz: f.vz, r: [.22, .27, .27][i] }));
       }
-      for (const a of s.b) { const b = this.addBomb(X.BOMB_KEYS[a[1]], a[2] / 100, a[3] / 100, a[4] / 100, { id: a[0], vx: a[5] / 10, vy: a[6] / 10, vz: a[7] / 10, fuse: a[8] < 0 ? Infinity : a[8] / 100, by: a[9], slot: a[10], stuck: a[11] === 1, armed: a[12] / 100, free: 1 }); if (a[13] >= 0) b.home = a[13]; if (typeof a[11] === 'string') { b.on = this.man(a[11]); b.ox = b.oz = 0; b.oy = .3; } }
+      for (const a of s.b) { const b = this.addBomb(X.BOMB_KEYS[a[1]], a[2] / 100, a[3] / 100, a[4] / 100, { id: a[0], vx: a[5] / 10, vy: a[6] / 10, vz: a[7] / 10, fuse: a[8] < 0 ? Infinity : a[8] / 100, by: a[9], slot: a[10], stuck: a[11] === 1, armed: a[12] / 100, free: (a[14]??1000)/1000 }); if (a[13] >= 0) b.home = a[13]; if (typeof a[11] === 'string') { b.on = this.man(a[11]); b.ox = b.oz = 0; b.oy = .3; } }
       for (const a of s.o) this.addThing(a[1], 0, 0, 0, { id: a[0], team: a[2], x: a[3] / 100, y: a[4] / 100, z: a[5] / 100, vx: a[6] / 10, vy: a[7] / 10, vz: a[8] / 10, home: a[9], fixed: !!a[10], last: a[11] });
       for (const a of s.p) this.boxes.push({ id: a[0], type: X.BOX_KEYS[a[1]], x: a[2] / 100, y: a[3] / 100, z: a[4] / 100, vy: 0, age: a[5] / 10 });
       this.id = s.q[2] | 0;

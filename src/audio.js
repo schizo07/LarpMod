@@ -33,27 +33,109 @@
     ['pump', 'ctx', 'pump1', 0.21, 0.018, 1, 20, 300, 'sfx'],
     ['reload', 'ctx', 'reload1', 0.28, 0.02, 1, 20, 300, 'sfx'],
     ['revolver_reload', 'ctx', 'revolver_reload1', 0.17, 0.02, 1, 20, 300, 'sfx'],
-    ['bomb_fuse', 'ctx', 'bomb_fuse', .35, 0, 1, 55, 0, 'sfx'],
+    ['bomb_fuse', 'arena', 'fuse01', .29, 0, 1, 55, 0, 'sfx'],
     ['win', 'arena', 'yeah', 0.47, 0, 0, 55, 150, 'ui'],
     ['lose', 'arena', 'aww', 0.47, 0, 0, 55, 150, 'ui'],
     ['go', 'arena', 'refWhistle', 0.47, 0, 0, 55, 150, 'ui'],
-    ['bb_hurt0','arena','pixieHit1 pixieHit2',.33,.03,1,55,300,'sfx'],
-    ['bb_die0','arena','pixieDeath',.33,.03,1,55,300,'sfx'],
-    ['bb_hurt1','arena','bunnyHit1 bunnyHit2',.33,.03,1,55,300,'sfx'],
-    ['bb_die1','arena','bunnyDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_attack5','arena','pixie1 pixie2',.34,.025,1,55,65,'sfx'],
+    ['bb_jump5','arena','pixie3 pixie4',.34,.025,1,55,65,'sfx'],
+    ['bb_hurt5','arena','pixieHit1 pixieHit2',.34,.025,1,55,65,'sfx'],
+    ['bb_die5','arena','pixieDeath',.34,.025,1,55,65,'sfx'],
+    ['bb_fall5','arena','pixieFall',.41,.025,1,55,65,'sfx'],
+    ['bb_attack6','arena','ali1 ali2',.34,.025,1,55,65,'sfx'],
+    ['bb_jump6','arena','ali3 ali4',.34,.025,1,55,65,'sfx'],
+    ['bb_hurt6','arena','aliHit1 aliHit2',.34,.025,1,55,65,'sfx'],
+    ['bb_die6','arena','aliDeath',.34,.025,1,55,65,'sfx'],
+    ['bb_fall6','arena','aliFall',.41,.025,1,55,65,'sfx'],
+    ['bb_attack7','arena','jack01 jack02 jack05',.34,.025,1,55,65,'sfx'],
+    ['bb_jump7','arena','jack03 jack04 jack06',.34,.025,1,55,65,'sfx'],
+    ['bb_hurt7','arena','jackHit01 jackHit02 jackHit03 jackHit04 jackHit05 jackHit06 jackHit07',.34,.025,1,55,65,'sfx'],
+    ['bb_die7','arena','jackDeath01',.34,.025,1,55,65,'sfx'],
+    ['bb_fall7','arena','jackFall01',.41,.025,1,55,65,'sfx'],
+    ['bb_hurt0','arena','agentHit1 agentHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die0','arena','agentDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_attack0','arena','agent1 agent2',0.34,0.025,1,55,65,'sfx'],
+    ['bb_jump0','arena','agent3 agent4',0.34,0.025,1,55,65,'sfx'],
+    ['bb_fall0','arena','agentFall',0.41,0.025,1,55,65,'sfx'],
+    ['bb_attack1','arena','zoeAttack01 zoeAttack02 zoeAttack03 zoeAttack04',0.34,0.025,1,55,65,'sfx'],
+    ['bb_jump1','arena','zoeJump01 zoeJump02 zoeJump03',0.34,0.025,1,55,65,'sfx'],
+    ['bb_fall1','arena','zoeFall01',0.41,0.025,1,55,65,'sfx'],
+    ['bb_attack2','arena','bear1 bear2',0.34,0.025,1,55,65,'sfx'],
+    ['bb_jump2','arena','bear3 bear4',0.34,0.025,1,55,65,'sfx'],
+    ['bb_fall2','arena','bearFall',0.41,0.025,1,55,65,'sfx'],
+    ['bb_attack3','arena','cyborg1 cyborg2',0.34,0.025,1,55,65,'sfx'],
+    ['bb_jump3','arena','cyborg3 cyborg4',0.34,0.025,1,55,65,'sfx'],
+    ['bb_fall3','arena','cyborgFall',0.41,0.025,1,55,65,'sfx'],
+    ['bb_attack4','arena','wizard1 wizard2',0.34,0.025,1,55,65,'sfx'],
+    ['bb_jump4','arena','wizard3 wizard4',0.34,0.025,1,55,65,'sfx'],
+    ['bb_fall4','arena','wizardFall',0.41,0.025,1,55,65,'sfx'],
+    ['bb_hurt1','arena','zoeImpact01 zoeImpact02 zoeImpact03 zoeImpact04',0.34,0.025,1,55,65,'sfx'],
+    ['bb_die1','arena','zoeDeath01',0.34,0.025,1,55,65,'sfx'],
+    ['bb_roll','arena','bombRoll01',0.29,0.025,1,55,400,'sfx'],
+    ['bb_skid','arena','skid01 gravelSkid',0.29,0.025,1,55,400,'sfx'],
+    ['bb_light','arena','impactMedium impactMedium2',0.29,0.025,1,55,100,'sfx'],
+    ['bb_slam','arena','bigImpact bigImpact2',0.29,0.025,1,55,100,'sfx'],
+    ['bb_metal','arena','metalHit',0.29,0.025,1,55,100,'sfx'],
+    ['bb_debris','arena','woodDebrisFall',0.29,0.025,1,55,400,'sfx'],
+    ['bb_shine','arena','sparkle01 sparkle02 sparkle03',0.29,0.025,1,55,400,'sfx'],
+    ['bb_fast','arena','tickingCrazy',0.34,0,1,55,100,'sfx'],
+    ['bb_expire','arena','powerdown01',0.29,0.025,1,55,100,'sfx'],
+    ['bb_warn','arena','warnBeeps',0.29,0.025,1,55,100,'sfx'],
+    ['bb_splatter','arena','splatter',0.29,0.025,1,55,100,'sfx'],
+    ['bb_pickup','arena','zoePickup01',0.29,0.025,1,55,100,'sfx'],
+    ['bb_miss','arena','swish swish2 swish3',0.29,0.025,1,55,100,'sfx'],
+    ['bb_steam','arena','hiss',0.29,0.025,1,55,100,'sfx'],
+    ['bb_puck','arena','scoreHit01 scoreHit02',0.29,0.025,1,55,100,'sfx'],
+    ['bb_point','arena','dingSmall dingSmallHigh',0.29,0.025,1,55,100,'sfx'],
+    ['bb_crowd','arena','crowdChant',0.29,0.025,1,55,400,'sfx'],
+    ['bb_goal','arena','score',0.29,0.025,1,55,100,'sfx'],
+    ['bb_horn','arena','foghorn',0.29,0.025,1,55,100,'sfx'],
+    ['bb_block','arena','block',.36,.015,1,55,100,'sfx'],
+    ['bb_round','arena','boxingBell',0.29,0.025,1,55,100,'sfx'],
+    ['bb_wave','arena','gong',0.29,0.025,1,55,100,'sfx'],
+    ['bb_race','arena','raceBeep1',0.29,0.025,1,55,100,'sfx'],
+    ['bb_start','arena','raceBeep2',0.29,0.025,1,55,100,'sfx'],
+    ['bb_clear','arena','fanfare',0.29,0.025,1,55,100,'sfx'],
+    ['bb_cut','arena','error',0.29,0.025,1,55,100,'sfx'],
+    ['bb_leak','arena','alarm',0.29,0.025,1,55,100,'sfx'],
+    ['bb_cheer','arena','woo woo2 woo3',0.29,0.025,1,55,100,'sfx'],
+    ['bb_final','arena','bellHigh',0.29,0.025,1,55,100,'sfx'],
+    ['bb_reward','arena','scoreIncrease',0.29,0.025,1,55,100,'sfx'],
+    ['bb_ko','arena','playerDeath',0.29,0.025,1,55,100,'sfx'],
+    ['bb_say_dm','arena','announceDeathMatch',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_elim','arena','announceElimination',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_ctf','arena','announceCaptureTheFlag',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_assault','arena','announceAssault',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_conquest','arena','announceConquest',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_koth','arena','announceKingOfTheHill',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_keep','arena','announceKeepAway',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_hockey','arena','announceHockey',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_football','arena','announceFootball',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_race','arena','announceRace',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_meteor','arena','announceSurvival',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_onslaught','arena','announceOnslaught',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_runaround','arena','announceRunaround',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_last','arena','announceSurvival',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_red','arena','announceRedWins',0.44,0.025,0,55,400,'ui'],
+    ['bb_say_blue','arena','announceBlueWins',0.44,0.025,0,55,400,'ui'],
+    ['bb_time4','arena','announceFour',0.39,0.025,0,55,350,'ui'],
+    ['bb_time5','arena','announceFive',0.39,0.025,0,55,350,'ui'],
+    ['bb_time6','arena','announceSix',0.39,0.025,0,55,350,'ui'],
+    ['bb_time7','arena','announceSeven',0.39,0.025,0,55,350,'ui'],
+    ['bb_time8','arena','announceEight',0.39,0.025,0,55,350,'ui'],
+    ['bb_time9','arena','announceNine',0.39,0.025,0,55,350,'ui'],
+    ['bb_time10','arena','announceTen',0.39,0.025,0,55,350,'ui'],
     ['bb_hurt2','arena','bearHit1 bearHit2',.33,.03,1,55,300,'sfx'],
     ['bb_die2','arena','bearDeath',.33,.03,1,55,300,'sfx'],
-    ['bb_hurt3','arena','penguinHit1 penguinHit2',.33,.03,1,55,300,'sfx'],
-    ['bb_die3','arena','penguinDeath',.33,.03,1,55,300,'sfx'],
+    ['bb_hurt3','arena','cyborgHit1 cyborgHit2',.33,.03,1,55,300,'sfx'],
+    ['bb_die3','arena','cyborgDeath',.33,.03,1,55,300,'sfx'],
     ['bb_hurt4','arena','wizardHit1 wizardHit2',.33,.03,1,55,300,'sfx'],
     ['bb_die4','arena','wizardDeath',.33,.03,1,55,300,'sfx'],
     ['bb_blast', 'arena', 'explosion01 explosion02 explosion03 explosion04 explosion05', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_throw', 'arena', 'swip swip2', 0.42, 0.05, 1, 55, 45, 'sfx'],
-    ['bb_grab', 'arena', 'block', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_punch', 'arena', 'punch01 punchWeak01', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_heavy', 'arena', 'punchStrong01 punchStrong02 superPunch', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_swing', 'arena', 'punchSwish', 0.42, 0.05, 1, 55, 45, 'sfx'],
-    ['bb_jump', 'arena', 'bunnyJump', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_land', 'arena', 'footImpact01 footImpact02 footImpact03', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_thud', 'arena', 'impactHard impactHard2 impactHard3', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_stick', 'arena', 'stickyImpact', 0.42, 0.05, 1, 55, 45, 'sfx'],
@@ -63,7 +145,6 @@
     ['bb_freeze', 'arena', 'freeze', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_thaw', 'arena', 'powerdown01', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_shatter', 'arena', 'shatter', 0.42, 0.05, 1, 55, 45, 'sfx'],
-    ['bb_die', 'arena', 'playerDeath', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_shield', 'arena', 'shieldHit', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_shieldBreak', 'arena', 'shieldDown', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_spawn', 'arena', 'spawn', 0.42, 0.05, 1, 55, 45, 'sfx'],
@@ -352,7 +433,7 @@
     const q = [];
     MANIFEST.forEach(e => e.files.forEach((_, i) => q.push([e,i])));
     // Get one usable variant of each cue before downloading alternates.
-    const priority = ([e,i]) => i ? 3 : e.id.startsWith('ui_') ? 0 : e.bus === 'taunts' ? 1 : 2;
+    const priority = ([e,i]) => i ? 3 : e.id.startsWith('ui_') || e.id.startsWith('bb_fall') || e.id==='bb_fast' || e.id==='bb_curse' ? 0 : e.bus === 'taunts' ? 1 : 2;
     q.sort((a,b) => priority(a) - priority(b));
     stats.total = new Set(q.map(([e,i]) => e.files[i])).size;
     let k = 0;
@@ -393,12 +474,26 @@
   function reap(t) { for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end < t) voices.splice(i, 1); }
   function steal(t) {   // drop the voice with least remaining loudness (quiet and/or nearly finished)
     let best = -1, bs = 1e9;
-    voices.forEach((v, i) => { const s = v.v * Math.max(0, 1 - (t - v.t0) / (v.end - v.t0)) + (v.e.bus === 'taunts' ? 10 : 0); if (s < bs) { bs = s; best = i; } });
+    voices.forEach((v, i) => { const s = v.v * Math.max(0, 1 - (t - v.t0) / (v.end - v.t0)) + (v.e.bus === 'taunts' || v.e.id.startsWith('bb_fall') ? 10 : 0); if (s < bs) { bs = s; best = i; } });
     if (best < 0) return;
     const v = voices.splice(best, 1)[0];
     try { v.g.gain.setTargetAtTime(0, t, .01); v.src.stop(t + .06); } catch (e) { }
   }
+  // Shared UI and delayed effects can fire after a mode switch. Restrict
+  // playback at the final mixer entry as well as at the individual callers.
+  let arenaOnly=false;
+  const arenaClip=e=>e.files.every(file=>file.startsWith('audio/arena/'));
+  function bombMode(enabled){
+    if(arenaOnly===enabled)return;
+    arenaOnly=enabled;
+    if(!enabled){fuses(null);curses(null);return;}
+    ambience(false);
+    for(const v of voices)if(!arenaClip(v.e)){
+      try{v.g.gain.setTargetAtTime(0,ctx.currentTime,.008);v.src.stop(ctx.currentTime+.035);}catch(_){}
+    }
+  }
   function voice(e, vol, opt) {
+    if(arenaOnly && !arenaClip(e))return;
     // A cue added with define() plays its fallback until its own files have loaded.
     if (e.fallback && !e.bufs.some(Boolean) && M[e.fallback] && M[e.fallback] !== e) {
       if (e.files.length) e.files.forEach((_, i) => fetchSample(e, i));
@@ -409,7 +504,7 @@
     if (!e.bufs.some(Boolean)) {
       if (opt.ready) return;
       const start = now();
-      const deadline = e.bus === 'taunts' && !opt.pos ? 1800 : e.bus === 'ui' ? 180 : 105;
+      const deadline = e.id.startsWith('bb_fall') ? 550 : e.bus === 'taunts' && !opt.pos ? 1800 : e.bus === 'ui' ? 180 : 105;
       fetchSample(e,0).then(() => {
         if (now()-start > deadline) { stats.late++; return; }
         if (canPlay()) voice(e,vol,{...opt,ready:true});
@@ -441,7 +536,12 @@
       g.connect(sp); sp.connect(out);
     } else g.connect(out);
     src.onended = () => { const i = voices.indexOf(rec); if (i >= 0) voices.splice(i, 1); try { g.disconnect(); } catch (er) { } };
-    src.start(t, offset);
+    if(opt.loop){
+      src.loop=true;
+      src.start(t,offset%buf.duration);
+      rec.end=t+opt.loop;
+      src.stop(rec.end);
+    }else src.start(t, offset);
     stats.plays[e.id] = (stats.plays[e.id] || 0) + 1;
     voices.push(rec);
     return rec;
@@ -454,6 +554,31 @@
   }
 
   // Keep the loudest few burning wicks in sync with the arena, even on a late join.
+  // One accelerating recording per curse. Seek to the server's remaining
+  // time on late joins and on a sudden fuse reduction after taking damage.
+  const cursed=new Map();
+  function curses(active){
+    const e=M.bb_fast, t=ctx?.currentTime||0;
+    const current=new Set();
+    if(active && canPlay())for(const p of active){
+      current.add(p.id);
+      const old=cursed.get(p.id);
+      if(old && voices.includes(old) && Math.abs(old.until-t-p.left)<.32){
+        setPos(old.pn,p.x,p.y,p.z);continue;
+      }
+      if(old)stopCurse(p.id,old);
+      if(!e.bufs[0]){fetchSample(e,0);continue;}
+      const rec=voice(e,1,{pos:[p.x,p.y,p.z],d:dist(p.x,p.y,p.z),offset:Math.max(0,p.duration-p.left)});
+      if(rec){rec.until=t+p.left;cursed.set(p.id,rec);}
+    }
+    for(const [id,v] of cursed)if(!current.has(id))stopCurse(id,v);
+  }
+  function stopCurse(id,v){
+    cursed.delete(id);
+    const t=ctx.currentTime;
+    v.g.gain.setTargetAtTime(0,t,.008);
+    v.src.stop(t+.035);
+  }
   const burning = new Map();
   function fuses(bombs) {
     const e=M.bomb_fuse, active=[];
@@ -471,7 +596,7 @@
       const v=burning.get(b.id);
       if(v){setPos(v.pn,b.x,b.y,b.z);continue;}
       if(!e.bufs.some(Boolean)){fetchSample(e,0);break;}
-      const rec=voice(e,1,{pos:[b.x,b.y,b.z],d,offset:3-b.fuse});
+      const rec=voice(e,1,{pos:[b.x,b.y,b.z],d,offset:3-b.fuse,loop:b.fuse});
       if(rec) burning.set(b.id,rec);
     }
   }
@@ -640,7 +765,7 @@
   let activeBed;
   function ambience(map, room) {
     if (!ctx) return;
-    const name = map === true ? 'pines' : places[map];
+    const name = arenaOnly ? undefined : map === true ? 'pines' : places[map];
     const level = room === 'indoor' || room === 'hall' ? .42 : 1;
     const t = ctx.currentTime;
     if (activeBed) {
@@ -820,7 +945,7 @@
 
   LM.sfx = {
     define, setFiles,
-    init, play, at, fuses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
+    init, play, at, bombMode, fuses, curses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests
     manifest: MANIFEST, rooms: Object.keys(ROOMS),

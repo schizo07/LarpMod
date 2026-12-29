@@ -38,7 +38,7 @@ function setup(local=false, src='') {
     }};
   }
   vm.runInNewContext(read('src/audio.js'), context);
-  const flush = async () => { for (let i = 0; i < 300; i++) { while (waiting.length) waiting.shift()[1](); await null; } };
+  const flush = async () => { for (let i = 0; i < 100 + window.LM.sfx.status().total * 2; i++) { while (waiting.length) waiting.shift()[1](); await null; } };
   return { sfx: window.LM.sfx, made, waiting, document: context.document, LM: window.LM, clock, flush, see: v => { visible = v; },window };
 }
 
@@ -142,14 +142,39 @@ async function run() {
   sfx.followTaunts(id => id === 'b' ? null : at);
   assert.ok(made.sources[1].stopped);
   assert.ok(!made.sources[2].stopped);
+  sfx.bombMode(true);
+  assert(!sfx.manifest.some(e=>e.files.some(f=>f.includes('metalSkid'))),'no metal skid in the match sound bank');
+  assert.equal(sfx.manifest.filter(e=>e.files.some(f=>f.endsWith('/block.ogg'))).map(e=>e.id).join(','),'bb_block','only respawn protection uses block.ogg');
+  const before=made.sources.length;
+  sfx.play('hitmarker');
+  sfx.at('step_wood',2,0,0,1,'other');
+  assert.equal(made.sources.length,before,'shared CTX effects stay out of Bomb Brawl');
+  for(const id of ['a','b','a'])sfx.at('bb_fall0',2,0,0,1,id);
+  assert.equal(made.sources.length,before+2,'simultaneous falls use per-fighter cooldowns');
+  for(const e of sfx.manifest.filter(e=>e.id.startsWith('bb_')||e.id==='bomb_fuse'))
+    assert(e.files.every(f=>f.startsWith('audio/arena/')),e.id);
   const b={id:4,x:2,y:1,z:0,fuse:2,type:'normal'};
   sfx.fuses([b]);
   const wick=made.sources.at(-1);
   assert.equal(wick.started[1],1);
+  assert.equal(wick.loop,true,'short wick sample loops until detonation');
   b.x=4; sfx.fuses([b]);
   assert.equal(wick,made.sources.at(-1));
   assert.deepEqual(made.panners.at(-1).at,[4,1,0]);
   sfx.fuses(null); assert.ok(wick.stopped);
+  const curse={id:'a',x:0,y:1,z:1,left:5,duration:5};
+  sfx.curses([curse]);
+  const ticking=made.sources.at(-1);
+  assert.equal(ticking.started[1],0,'ticks begin at pickup');
+  clock.t+=1;curse.left=4;sfx.curses([curse]);
+  assert.equal(made.sources.at(-1),ticking);
+  curse.left=.1;sfx.curses([curse]);
+  assert(ticking.stopped);assert.equal(made.sources.at(-1).started[1],4.9);
+  sfx.curses([]);assert(made.sources.at(-1).stopped,'healing stops the curse');
+  sfx.bombMode(false);
+  clock.t+=1;
+  sfx.play('hitmarker');
+  assert.equal(made.sources.length,before+6,'other modes retain CTX');
   await machineLoops();
   console.log('audio ok');
 }

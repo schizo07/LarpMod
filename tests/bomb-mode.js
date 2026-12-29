@@ -16,6 +16,17 @@ function game(people, bots, map, cfg) {
 }
 const at = k => B.GAME_KEYS ? 0 : X.GAME_KEYS.indexOf(k) + 1, [COOP, TEAMS, FFA] = [0, 1, 2];
 assert.equal(H.MODES.bomb.name, 'Bomb Brawl'); assert.deepEqual(LM.MAP_MODES.bomb, Object.keys(X.ARENAS)); for (const k of LM.MAP_MODES.bomb) { const d = LM.MAPS[k](); assert.ok(d.spawns.length >= 8 && d.theme && LM.MAP_TITLES[k]); }
+{ // Bots never block the picker. Each human needs a valid choice, including the default fighter.
+  const g = game(2, 1, 'bbyard', { list: FFA, game: at('dm') });
+  g.step();
+  function pick(id, n, hero) {
+    const a = g.ros.get(id).a;
+    a.n = n; a.l = [[n, 'pickHero', 1, hero]]; g.step();
+  }
+  pick('p0', 1, 0); assert.equal(g.hs.ph, 'pre');
+  pick('p1', 1, 99); assert.equal(g.hs.ph, 'pre');
+  pick('p1', 2, X.FIGHTERS.length-1); assert.equal(g.hs.pl.p1.fighter,X.FIGHTERS.length-1); assert.equal(g.hs.ph, 'play');
+}
 { // the playlist and game decide which arenas come up
   const hs = H.newState('bomb'); hs.cfg.bomb.list = TEAMS; hs.cfg.bomb.game = at('hockey'); assert.deepEqual(H.mapsFor('bomb', hs), ['bbrink']); hs.cfg.bomb.list = FFA; assert.equal(B.gameOf(hs.cfg.bomb), '', 'hockey needs teams'); assert.ok(H.mapsFor('bomb', hs).length > 5);
   hs.cfg.bomb.list = COOP; assert.equal(H.least(hs), 1); hs.cfg.bomb.list = TEAMS; assert.equal(H.least(hs), 2); hs.mode = 'ph'; assert.equal(H.least(hs), 2);
@@ -30,6 +41,15 @@ assert.equal(H.MODES.bomb.name, 'Bomb Brawl'); assert.deepEqual(LM.MAP_MODES.bom
   ros.get('p1').bi = packed({ mx: x > 0 ? -1 : 1 }); g.step(); assert.equal(f.x, x, 'nobody moves during the countdown'); g.until(() => hs.ph === 'play', 18); for (let i = 0; i < 10; i++) g.step(); assert.ok(Math.abs(f.x - x) > .5, JSON.stringify([f.x, x, f.in, hs.ph, hs._.bomb.m.age, hs._.bomb.m.sim.man('p1') === f]));
   ros.get('p1').bi = packed({ bomb: 1 }, [0, 0, 1, 0, 0]); g.step(); assert.ok(f.hold && f.hold.type === 'normal'); ros.get('p1').bi = null; for (let i = 0; i < 8; i++) g.step(); assert.ok(Math.hypot(f.vx, f.vz) < .2, 'lets go of the keys');
   const out = H.pub(hs); assert.ok(out.bb.b.some(b => b[9] === 'p1')); assert.ok(out.bb.e.some(e => X.KINDS[e[1]] === 'fuse')); assert.ok(!('_' in out)); assert.ok(out.rem > 100 && out.rem < 200, 'the clock is the game’s ' + out.rem);
+}
+{ // Only Keep Away supports FFA on Quilt Bowl.
+  const g=game(2,0,'bbyard',{list:FFA,game:at('keep'),rounds:2});
+  g.until(()=>g.hs.ph==='play',18);
+  g.hs.cfg.bomb.game=0;
+  g.hs.rotation=['bbquilt','bbcross'];
+  g.hs._.bomb.m.end('p0');g.until(()=>g.hs.rd===2,12);
+  assert.equal(g.hs.map,'bbcross');assert.notEqual(g.hs.bk[0],'keep');
+  assert.equal(g.hs.rotation[0],'bbquilt');
 }
 { // the round ends, points are shared out, the next round is another game, and the match ends
   const g = game(2, 2, '?', { list: FFA, rounds: 2, len: 0 }), { hs } = g; const first = hs.bk[0]; g.until(() => hs.ph === 'play', 18); const m = hs._.bomb.m; m.g.o.length = 0; m.end('p1'); if (m.game.order) m.g.winner = 'p1'; else m.g.s.p1 = 99; g.step(); assert.equal(hs.ph, 'end'); assert.equal(hs.win, 'b:p1'); assert.equal(hs.pl.p1.sc, 5); assert.deepEqual(Object.values(hs.pl).map(p => p.sc).sort(), [1, 2, 3, 5]);

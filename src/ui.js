@@ -147,6 +147,11 @@
     if (G.screen !== 'room') return;
     const k = e.code;
     if (!IN.keys[k]) {
+      if(G.st?.mode==='bomb' && !e.repeat){
+        if(k==='KeyJ')press('bbPunch');
+        if(k==='KeyK')press('bbBomb');
+        if(k==='KeyL')press('bbGrab');
+      }
       if (k === 'KeyE') { press('a'); press('e'); }
       if (k === 'KeyF') press('b');
       if (k === 'KeyG' && !e.repeat) showTaunts(!G.tauntMenu);
@@ -536,6 +541,7 @@
     const s = G.st;
     if (!s) return;
     const mode = H.MODES[s.mode] ? s.mode : 'ph';
+    SND.bombMode(mode==='bomb' && inPlay());
     const mapName = typeof s.map === 'string' && LM.MAPS[s.map] ? s.map : H.MODES[mode].map;
     const seed = mode === 'ph' ? s.ps | 0 : 0;
     if (mode !== lastMode || mapName !== lastMap || seed !== lastSeed) { lastMode = mode; lastMap = mapName; lastSeed = seed; stainFor(mode); E.loadMap(mapName, false, seed); clearViews(); applyNight(); G.camSnap = true; }
@@ -637,7 +643,7 @@
     el.classList.remove('on', 'kill'); void el.offsetWidth;
     el.classList.add('on'); if (kill) el.classList.add('kill');
     clearTimeout(G.hmT); G.hmT = setTimeout(() => el.classList.remove('on', 'kill'), kill ? 260 : 150);
-    SND.play('hitmarker', kill ? 1 : .75);
+    SND.play(G.st?.mode==='bomb'?'bb_point':'hitmarker', kill ? 1 : .75);
   }
   // what killed you, for the death cam
   function deathCause(vic, by, how) {
@@ -982,7 +988,7 @@
     const follow = last ? 'Final scores coming up' : next ? 'Next map · ' + (LM.MAP_TITLES[next] || next) : 'Next round soon';
     let title = '', good = false;
     if (s.mode === 'ph') { title = w === 'h' ? 'Hunters win' : 'Props win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 'p' && mine.t === 'p')); }
-    else if (s.mode === 'bomb') { const [head, line, won] = LM.bomb.result(w, s, pid); endSound(won); return say(head, line + ' · ' + follow, 6500); }
+    else if (s.mode === 'bomb') { const [head, line] = LM.bomb.result(w, s, pid); return say(head, line + ' · ' + follow, 6500); }
     else if (s.mode === 'mur') {
       const mid = Object.keys(s.pl).find(id => s.pl[id].t === 'm');
       title = (w === 'i' ? 'Bystanders win' : 'The murderer wins');
@@ -1090,6 +1096,8 @@
       if (!me || me.al !== 1 || !inPlay()) { G.bi = null; return; }
       const q = LM.bomb.control({ IN, dt });
       G.bi = q.a;
+      // Clear the reference once fighting starts so it can't cover the left lane.
+      if(s.rd===1 && s.ph==='play' && q.changed && (q.a[0]&7))$('#round-keys').hidden=true;
       if (G.host) LM.bomb.own(G.hs, pid, q.a); else if (q.changed) publish(true);
       return;
     }
@@ -2550,23 +2558,16 @@
   }
   setInterval(renderRooms, 700);
 
-  function fighterBadge(i,color){
-    const ears=[
-      '<path d="M12 30L9 5L30 20M52 30L55 5L34 20"/>',
-      '<ellipse cx="21" cy="18" rx="8" ry="17"/><ellipse cx="43" cy="18" rx="8" ry="17"/>',
-      '<circle cx="13" cy="23" r="10"/><circle cx="51" cy="23" r="10"/>',
-      '<path d="M25 22Q18 0 36 9L44 18"/><circle cx="9" cy="38" r="8" fill="#ffbc36"/><circle cx="55" cy="38" r="8" fill="#ffbc36"/>',
-      '<path fill="#ffbc36" d="M11 32L5 7L29 22M53 32L59 7L35 22"/>'
-    ];
-    return '<svg width="58" height="58" viewBox="0 0 64 64" aria-hidden="true"><g fill="'+hex(color)+'" stroke="#241b31" stroke-width="3" stroke-linejoin="round">'+ears[i]+'<ellipse cx="32" cy="38" rx="25" ry="22"/></g><ellipse cx="32" cy="41" rx="19" ry="15" fill="#ffedcf"/><g fill="#271f36"><ellipse cx="24" cy="38" rx="4" ry="6"/><ellipse cx="40" cy="38" rx="4" ry="6"/><path fill="'+(i===3?'#ed8725':'#271f36')+'" d="M26 46Q32 42 38 46L32 52Z"/></g><g fill="#fff"><circle cx="23" cy="36" r="1.6"/><circle cx="39" cy="36" r="1.6"/></g></svg>';
+  function fighterBadge(i){
+    return '<img width="76" height="76" alt="" src="'+LM.Bomb.art.portraits[i]+'">';
   }
   function heroPick(s,p){
     const panel=$('#hero-pick');
     const bomb=s.mode==='bomb', slash=s.mode==='slash';
-    panel.hidden=s.ph!=='pre'||!(slash || bomb && s.rd===1)||!p||(!bomb && !p.al)||G.menu;
+    panel.hidden=s.ph!=='pre'||!(slash || bomb && s.rd===1)||!p||p.al!==1||G.menu;
     if(panel.hidden){panel.dataset.key='';return;}
     if(locked()) document.exitPointerLock();
-    const chosen=bomb?p.fighter:p.who, key=[s.mode,p.t,chosen].join('/');
+    const chosen=p.heroReady?(bomb?p.fighter:p.who):null, key=[s.mode,p.t,chosen].join('/');
     if(panel.dataset.key===key) return;
     panel.dataset.key=key;
     const buttons=bomb ? LM.Bomb.View.heroes.map(([name,color,look],i)=>
@@ -2613,7 +2614,10 @@
     const expanded = $('#last-scores')?.open;
     const least = H.least(s);
     const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? 'Play again · ' : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
-    const controls = IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
+    const controls = mode==='bomb' ? (IN.touch
+      ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Use Punch to drop what you carry.'
+      : 'Move and face your target with <kbd>WASD</kbd> or the arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. Left click or <kbd>J</kbd> punches. <kbd>E</kbd> or <kbd>K</kbd> pulls a bomb. Right click or <kbd>L</kbd> grabs. Repeat Bomb or Grab to throw.')
+      : IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
       <div class="ticket"><div><div class="small" style="color:var(--ink)">${G.solo ? 'Practice room' : 'Room code'}${!G.solo && G.netKind==='server' ? ' · <span id="roomPing">'+(latency??'…')+' ms</span>' : ''}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
         <div class="row">${G.solo ? '' : '<button class="btn alt" data-a="copy">Copy code</button>'}<button class="btn alt" data-a="leave">Leave</button></div></div>
@@ -2648,7 +2652,7 @@
     hudT = t;
     const me = meP(), m = G.me, mode = s.mode;
     heroPick(s,me);
-    if(!$('#hero-pick').hidden) $('#hero-clock').textContent=Math.ceil(s.rem)+'s';
+    if(!$('#hero-pick').hidden) $('#hero-clock').textContent=(me?.heroReady?'Waiting for others / ':'')+Math.ceil(s.rem)+'s';
     const rounds = (s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?', round = mode === 'brawl' ? `Round ${s.rd} · First to ${rounds}` : `Round ${s.rd}/${rounds}`;
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
     top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${mode === 'bomb' && LM.bomb.clock(s, 1) === '' ? '' : fmt(remLeft())}</span>`;
@@ -2801,6 +2805,7 @@
       }
     }
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
+    he.classList.toggle('arena-hint',mode==='bomb');
     $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
@@ -2979,6 +2984,7 @@
     clearViews(); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
     for (const m of fuseMeshes) m.visible = false;
     homeMap();
+    LM.sfx.bombMode(false);
     LM.sfx.ambience(false);
     if (document.pointerLockElement) document.exitPointerLock();
     showScreens(); renderMenu(); renderBoard(); netStatus();

@@ -185,6 +185,7 @@
       return queue;
     }
     if (!Array.isArray(hs.rotation) || !hs.rotation.length || !hs.rotation.every(n => list.includes(n))) hs.rotation = refill();
+    M[hs.mode].orderMaps?.(hs);
     hs.map = hs.rotation.shift();
     if (!hs.rotation.length) hs.rotation = refill();
     // Prop Hunt moves its furniture every round. Pages rebuild the same layout from this seed.
@@ -196,7 +197,7 @@
       const r = ros.get(id), b = hs.bots[id];
       p.nm = r ? r.name : b.nm; if (p.cl === undefined) p.cl = r ? r.cl : b.cl;
       p.al = 1; p.hp = 100; p.m = ''; p.on = 1;
-      delete p.hidden; delete p.down; delete p.guard; delete p.help; delete p.cn; delete p.gn; delete p.lo; delete p.nb; delete p.sk; delete p.rc; delete p.sl; delete p.br; delete p.st; delete p.g;
+      delete p.heroReady; delete p.hidden; delete p.down; delete p.guard; delete p.help; delete p.cn; delete p.gn; delete p.lo; delete p.nb; delete p.sk; delete p.rc; delete p.sl; delete p.br; delete p.st; delete p.g;
     }
     M[hs.mode].assign(hs, ids, ros);
     hs.ph = 'pre';
@@ -1762,15 +1763,20 @@
         seen[key] = n;
         if(act[1]==='pickHero'){
           const p=hs.pl[id], choice=act[3];
-          if(hs.ph!=='pre' || act[2]!==hs.rd || !p) continue;
-          if(hs.mode==='bomb' && hs.rd===1 && Number.isInteger(choice) && choice>=0 && choice<5) p.fighter=choice;
+          if(hs.ph!=='pre' || act[2]!==hs.rd || !p || p.al!==1) continue;
+          if(hs.mode==='bomb' && hs.rd===1 && Number.isInteger(choice) && choice>=0 && choice<LM.Bomb.FIGHTERS.length){p.fighter=choice;p.heroReady=1;}
           if(hs.mode==='slash' && typeof choice==='string' && Object.hasOwn(cast[p.t]||{},choice)){
-            p.who=choice; p.power=cast[p.t][choice].power;
+            p.heroReady=1; p.who=choice; p.power=cast[p.t][choice].power;
           }
           continue;
         }
         if (hs.ph === 'pre' || hs.ph === 'play') mode.act(hs, id, act, ros);
       }
+    }
+    // Random defaults keep the timeout playable, but only an explicit pick counts.
+    if(hs.ph==='pre' && (hs.mode==='slash' || hs.mode==='bomb' && hs.rd===1)){
+      const playing=Object.keys(hs.pl).filter(id=>!hs.bots[id] && hs.pl[id].al===1 && ros.has(id));
+      if(playing.length && playing.every(id=>hs.pl[id].heroReady)) hs.rem=0;
     }
     if (hs.ph === 'pre' || hs.ph === 'play' || hs.ph === 'end') hs.rem -= dt;
     if (hs.ph === 'pre' && hs.rem <= 0) { hs.ph = 'play'; hs.rem = mode.play(hs); ev(hs, ['go']); }

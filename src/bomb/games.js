@@ -134,7 +134,32 @@
       init(m) { m.g.goal = len(m, 21); m.sim.addThing('ball', 0, 0, 0); m.g.pause = 0; if (m.list === 'coop') { m.g.names = { us: 'You', foe: 'Bots' }; for (let i = 0; i < Math.min(6, 2 + m.size()); i++) m.g.q.push(['charger', 'brawler', 'bomber'][i % 3]); } },
       step(m) {
         if (m.list === 'coop') m.pump(6);
-        const o = m.sim.things[0]; if (m.g.pause > 0) { if ((m.g.pause -= DT) <= 0) { m.g.pause = 0; m.sim.sendHome(o); } return; }
+        const o=m.sim.things[0];
+        if(m.g.pause>0){
+          m.g.pause-=DT;
+          if(m.g.pause>0)return;
+          m.g.pause=0;
+          // Release carriers before resetting their passengers. Revive anyone
+          // on the respawn clock and preserve each co-op opponent's class.
+          const slots={red:0,blue:0};
+          for(const f of m.sim.men)m.sim.letGo(f);
+          for(const f of m.sim.men){
+            if(f.gone || (f.kind && !f.alive))continue;
+            const side=m.side(f.team), home=m.arena.teams[side];
+            const n=slots[side]++, p=home[n%home.length];
+            const x=p[0]-Math.sign(p[0])*1.35*Math.floor(n/home.length);
+            delete m.g.r[f.id];
+            m.sim.spawn(f,[x,p[1],p[2],Math.sign(x)*Math.PI/2],1);
+            if(f.kind){
+              f.hp=FOES[f.kind].hp;
+              if(FOES[f.kind].shield)f.shield=X.P.shield;
+            }
+            m.sim.emit('spawn',f.x,f.y+.8,f.z,1,f.id);
+          }
+          m.sim.bombs=m.sim.bombs.filter(b=>b.type==='tnt');
+          m.sim.sendHome(o);
+          return;
+        }
         const f = o.held || m.sim.man(o.last); if (!f) return;
         const goalFor = m.side(f.team) === 'red' ? 'blue' : 'red', e = m.arena.ends.find(q => q[2] === goalFor);
         if (o.x > e[0] && o.x < e[1] && o.y < 3) { const n = o.held ? 7 : 3; m.add(f.team, n); if (o.held) m.sim.letGo(o.held); m.g.pause = 2; o.last = ''; m.say(n === 7 ? 'touchdown' : 'fieldgoal', f.team, f.id); }
@@ -255,7 +280,7 @@
     // A start point: your side of the arena in teams, else the one farthest from everybody.
     spot(f, first, i) {
       const at = this.game.at && !first && this.game.at(this, f); if (at) return at;
-      const side = this.side(f.team), list = f.kind ? this.arena.foes || this.arena.teams.blue : side && this.list === 'teams' ? this.arena.teams[side] : this.arena.free;
+      const side = this.side(f.team), list = f.kind ? this.arena.foes || this.arena.teams.blue : side && (this.list === 'teams'||this.key==='football') ? this.arena.teams[side] : this.arena.free;
       if (first && i !== undefined) { const mates = this.players.filter(p => p.team === f.team), n = this.list === 'teams' ? mates.findIndex(p => p.id === f.id) : i, p = list[n % list.length]; return n >= list.length ? [p[0] + .8, p[1], p[2]] : p; }
       let best = list[0], score = -1;
       for (const p of list) { let d = 30; for (const q of this.sim.men) if (q !== f && q.alive) d = Math.min(d, flat(q, p) * (this.sim.foe(f, q) ? 1 : 2.5)); d += this.sim.rand() * 2; if (d > score) { score = d; best = p; } }

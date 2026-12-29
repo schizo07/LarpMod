@@ -49,6 +49,10 @@ assert.equal(E.scene.children.length,0);
 const looks=()=>E.scene.children.filter(o=>o.isSprite||o.isMesh).map(o=>({add:o.material.blending===THREE.AdditiveBlending,
   c:o.material.color,flat:o.isMesh}));
 E.mobile=false;
+E.effects.blast([0,1,0],'ice');
+assert(looks().length>=30 && looks().every(o=>o.c.b>o.c.r),'ice detonation uses cold mist and crystals');
+advance(100);
+assert.equal(looks().length,0,'ice fragments clear without a scorch mark');
 E.fx('fault',[0,1,0]); advance(18);
 assert.ok(looks().filter(o=>o.flat&&o.add&&o.c.r>.7).length>=8,'sparks');
 assert.ok(looks().filter(o=>!o.flat&&!o.add&&o.c.r<.15&&o.c.g<.15&&o.c.b<.15).length>=5,'black smoke');
