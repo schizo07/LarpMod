@@ -1,10 +1,40 @@
-// LarpMod rules. Only the host's copy of the page runs this: it reads everyone's moves, decides
-// what happens and publishes the result. It also drives the bots.
+// Shared rules run in the online worker or the local practice host.
 (function () {
   'use strict';
   const LM = window.LM;
   const E = LM.E;
   const H = LM.H = {};
+  H.walkSpeed = function(s,me,run) {
+    const mode=s.mode,t=me.t;
+
+    if (mode === 'slash') { const p=me; if (t === 'k') return p.stun?.5:p.task?.[0]==='break'?0:p.blind?3:p.active && p.power==='Rush'?8.6:5.7; if (p.active && p.power==='Burst') return 9; if (me?.down) return 1.1; if (me?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
+    if (mode === 'mur') { return (run ? 7.2 : 5.0) * (me && me.sl > 0 ? .6 : 1); }
+    if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return H.DR_SPEED[t === 'd' ? 'd' : 'r'] * (run ? 1.32 : 1); }
+    if (mode === 'gw') return t==='s'?LM.GW.HUNT:run?LM.GW.SPRINT:LM.GW.WALK;
+    if (mode==='snow') return 5.2*(run?1.4:1)*LM.snow.pace(me);
+    return (t === 'p' ? 5.0 : 5.2) * (run ? 1.4 : 1);
+  };
+  H.walkDims = function(m) {
+    if (m.m) {
+      // a disguised prop collides with its real footprint, turned the way it faces, so it can sit flush to a wall
+      const i = E.propInfo(m.m), r = m.r || 0;
+      const box = { a: Math.max(.08, (i.maxx - i.minx) / 2 - .02), b: Math.max(.08, (i.maxz - i.minz) / 2 - .02), ox: (i.minx + i.maxx) / 2, oz: (i.minz + i.maxz) / 2, c: Math.cos(r), s: Math.sin(r) };
+      return [box, Math.max(.3, i.h)];
+    }
+    return [.35, m.crouch ? 1.2 : 1.8];
+  };
+  H.runStep = function(s,me,m,wantSprint,dt) {
+    const mode=s.mode,t=me.t;
+    // stamina only matters for Slasher survivors and Guess Who hiders; everywhere else sprint is free
+    const usesStam = (mode === 'slash' && t !== 'k') || (mode === 'gw' && t === 'h');
+    if (!usesStam && !(mode === 'slash' && t === 'k')) { m.sprint = wantSprint; m.stam = 1; }
+    else if (!(mode === 'slash' && t === 'k')) {
+      if (wantSprint && m.stam > (m.sprint ? 0 : .15)) { m.sprint = true; m.stam = Math.max(0, m.stam - dt / (((mode === 'slash' || mode === 'gw') ? 5 : 6) * H.trait(mode === 'slash' && me, 'stamina'))); }
+      else { m.sprint = false; m.stam = Math.min(1, m.stam + dt / ((mode === 'slash' || mode === 'gw') ? 9 : 7)); }
+    } else m.sprint = false;
+    return H.walkSpeed(s,me,m.sprint) * (m.crouch ? .5 : 1);
+  };
+
 
   const MODES = {
     ph: { name: 'Prop Hunt', map: 'house', min: 2 },

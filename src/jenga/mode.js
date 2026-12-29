@@ -40,7 +40,7 @@
     q.seen = n;
   }
   function read(q) {
-    const i = Object.assign({}, q.cur); if (q.seq !== undefined) q.age++;
+    const i = Object.assign({}, q.cur); if (q.seq !== undefined) q.applied = [q.seq, ++q.age];
     for (let j = 0; j < 3; j++) { const k = BTN[j]; if (q.pend[j] > 0) { if (q.was[j]) i[k] = 0; else { i[k] = 1; q.pend[j]--; } } q.was[j] = i[k]; }
     return i;
   }
@@ -343,7 +343,7 @@
       const W = hs._ && hs._.jenga;
       if (!W || W.rd !== hs.rd) return;
       const men = {}, acks = {};
-      for (const [id, q] of W.feeds) if (q.seq !== undefined) acks[id] = [q.seq, q.age];
+      for (const [id, q] of W.feeds) if (q.applied) acks[id] = q.applied;
       for (const [id, m] of W.sim.men) men[id] = J.packMan([...W.sim.feet(m), m.yaw, (m.og ? 0 : J.FLAGS.AIR) | (m.hit > 0 ? J.FLAGS.HIT : 0) | (m.isle ? J.FLAGS.ISLE : 0), m.spd, m.vy]);
       o.jw = [r3(W.t), men, J.packShots(shots(W.sim)), [r2(W.sim.car[0]), r2(W.sim.car[1]), r2(W.sim.cool), r2(W.power), W.prop | 0], W.sounds.map(s => s.cue), acks];
       o.jb = W.blocks;

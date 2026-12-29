@@ -7,7 +7,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 ## Run it
 
 - **On claude.ai:** it opens as a page and multiplayer works through the page's built-in `room` feature.
-- **Self-hosted:** install Node.js 16+, then run `node server.js` in this folder and open http://localhost:8080. Setup for friends, ports and proxies is in `README.txt`.
+- **Self-hosted:** install Node.js 22+, run `npm ci`, then run `npm start` in this folder and open http://localhost:8080. Setup for friends, ports and proxies is in `README.txt`.
 - **Any static web server with no `server.js`:** it falls back to test mode. Bots work, and tabs in the same browser can join each other through a BroadcastChannel.
 - **Opening `index.html` as a file (`file://`):** works for practice. Sounds come from `audio/local-bank.js`, because browsers block `fetch` on `file:` pages.
 - **Internet:** three.js r128 loads from cdnjs, and Wobble Royale's physics engine from jsDelivr (unpkg as a backup) when someone picks that mode. Fonts (Barlow, Barlow Condensed, JetBrains Mono) load from Google Fonts.
@@ -26,7 +26,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `src/audio.js` | Sound engine, exported as `LM.sfx`. See Sound below. |
 | `src/net.js` | Sync layer, exported as `LM.net`: claude.ai room, self-hosted WebSocket server, or the BroadcastChannel test mode. |
 | `src/core.js` | Engine, exported as `LM.E`: the world, colliders, movement, characters and animation, weapons, effects. |
-| `src/modes.js` | Host-run game rules for every mode except Snowball Fight, Wobble Royale, Bomb Brawl and Chaos Jenga, exported as `LM.H`. `H.addMode` lets a mode live in its own file. |
+| `src/modes.js` | Shared game rules for every mode except Snowball Fight, Wobble Royale, Bomb Brawl and Chaos Jenga, exported as `LM.H`. `H.addMode` lets a mode live in its own file. |
 | `src/guesswho.js` | Guess Who rules, bots, villagers and shared helpers, exported as `LM.GW`. Timers are stored as the `hs.rem` value at which they expire. Test with `node tests/guesswho.js`. |
 | `src/guesswho-ui.js` | Guess Who client, created by `ui.js` with `LM.GW.client(kit)`: crowd, job outlines, sabotage effects, ghosts, revolver, gamepad and HUD panel. |
 | `src/snow.js` | Snowball Fight: rules, bots, the Mistletoe Village and Whiteout Station maps and their drawing (`LM.snow`). Tuning numbers are in `S` at the top. Test with `node tests/snow.js`. |
@@ -37,16 +37,16 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `audio/ctx/`, `audio/taunts/` | Effects, ambience and taunts in use. |
 | audio/arena/ | Supplied arena recordings, including countdown and result cues. |
 | `audio/edits/` | Earlier edited effects. Only the garden ambience is used. |
-| `server.js` | Self-hosting server: static files plus a WebSocket at `/ws`. Needs no packages. |
+| `server.js` | Self-hosting server: static files plus a WebSocket at `/ws`. Online physics uses `physics-rooms.js`, `physics-worker.js` plus `physics-walk.js` for walking modes and Rapier for Wobble Royale and Chaos Jenga. |
 | `ENGINE_NOTES.md` | Rules for map geometry: flicker (z-fighting), stairs, floors, headroom. Read it before editing maps. |
 
 ## How multiplayer works
 
-- Every open page publishes one small presence object: name, room code, position, its last 8 actions, chat, and flags such as `cr` (crouch), `si` (sitting) and `fb` (flashlight battery).
-- The host's page also publishes the game state.
-- The host runs `LM.H.tick` from `modes.js`. That turns clients' actions into state and events, emitted with `ev(hs, [...])`.
+- Every open page publishes one small presence object: name, room code, movement inputs, its last 8 actions, chat, and flags such as `cr` (crouch), `si` (sitting) and `fb` (flashlight battery).
+- The room creator publishes the lobby. During online matches, the server publishes the game state.
+- The server worker (or local browser in practice) runs `LM.H.tick` from `modes.js`. That turns clients' actions into state and events, emitted with `ev(hs, [...])`.
 - Clients send actions with `pushAct([...])` in `ui.js` and handle events in the big event switch there.
-- The WebSocket relay sends gameplay updates within a room and sends directory entries elsewhere. Clients send changed fields every 50 ms and actions immediately. Deathrun processes incoming actions between ticks. The relay allows 16 KB per player. Other transports retain the smaller 4 KB budget.
+- The WebSocket relay sends gameplay updates within a room and sends directory entries elsewhere. Clients send changed fields every 50 ms and actions immediately. Walking modes replay sequenced frames with server time limits and acknowledge them in `motion`. The relay allows 48 KB per player. Other transports retain the smaller 4 KB budget.
 - `net.js` gives the same API whichever backend is used: `peers()`, `onPeers(fn)`, `presence(delta)` and `connected()`.
 
 Event formats worth knowing:

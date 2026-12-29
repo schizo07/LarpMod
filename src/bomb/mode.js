@@ -36,7 +36,7 @@
     q.seen = n;
   }
   function read(q) {   // a pending press is let go first if the button still looks held
-    const i = Object.assign({}, q.cur); if (q.seq !== undefined) q.age++;
+    const i = Object.assign({}, q.cur); if (q.seq !== undefined) q.applied = [q.seq, ++q.age];
     BUTTONS.forEach((k, b) => { if (k !== 'run' && q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } q.was[b] = i[k] ? 1 : 0; });
     return i;
   }
@@ -145,7 +145,7 @@
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
       const s = W.m.pack(); s.r = hs.rd; s.e = W.fx.map(e => e.slice(0, 7));
       if (s.g.q.length > 40) s.g.q.length = 40;
-      s.a = {}; for (const [id, q] of W.feeds) if (q.seq !== undefined) s.a[id] = [q.seq, q.age];
+      s.a = {}; for (const [id, q] of W.feeds) if (q.applied) s.a[id] = q.applied;
       out.bb = s;
     },
   };

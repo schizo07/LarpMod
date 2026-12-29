@@ -72,6 +72,67 @@ function press(code,at){
 (async()=>{
   await new Promise(r=>setTimeout(r,20));   // both pages connect
   const enter=mode=>{ host.enterRoom('TEST',true,mode,false); host.netStep(); run(400); guest.enterRoom('TEST',false); run(700); assert.equal(guest.G.host,false); assert(guest.G.st,'the guest sees the match'); };
+  // The two perspectives send the same walking inputs and render worker
+  // positions even when there is no peer-to-peer position stream.
+  {
+    enter('dodge');
+    const H=host.LM.H, hs=H.newState('dodge');
+    H.tick(hs,host.G.ros,0); H.start(hs,host.G.ros);
+    const h=H.pub(hs);
+    h.motion={};
+    for(const p of [host,guest]){
+      const [x,z,yaw]=h.pl[p.pid].sp;
+      h.motion[p.pid]={p:[x,0,z,yaw,0],ack:0,vy:0};
+    }
+    const send=()=>{for(const p of [host,guest])p.G.net.onPhysics({gc:'TEST',owner:host.pid,h:JSON.parse(JSON.stringify(h))});};
+    const spawns={...h.motion};
+    send();run(200);
+    h.ph='play';
+    send();
+    for(const p of [host,guest])p.key('keydown','KeyW');
+    run(200);
+    for(const p of [host,guest]){
+      const mine=p.G.net.peers()[0].presence;
+      assert(!mine.p && mine.walk.some(frame=>Math.hypot(frame[3],frame[4])>.9));
+      const other=p===host?guest:host;
+      assert.deepEqual(Array.from(p.G.ros.get(other.pid).p),spawns[other.pid].p);
+      p.key('keyup','KeyW');
+      const ack=mine.walk.at(-1)[1],step=p.G.steps.find(e=>e.input[1]===ack);
+      h.motion[p.pid]={p:[step.x,step.y,step.z,0,0],ack,vy:0};
+    }
+    send();
+    for(const p of [host,guest])assert(p.G.steps.every(e=>e.input[1]>h.motion[p.pid].ack));
+    guest.leave();host.leave();run(400);
+    console.log('  Server walking: both pages predict, acknowledge and render remote positions');
+  }
+  // The page that owns an online lobby must become a predicting guest too.
+  {
+    const net=host.G.net, commands=[];
+    net.physics=true;net.physicsCommand=cmd=>commands.push(cmd);
+    enter('bomb');
+    const click=a=>{
+      const button={dataset:{a},closest:()=>button};
+      for(const fn of host.win.document.on.click)fn({target:button});
+    };
+    click('start');
+    assert.deepEqual(commands,['start']);
+    assert.equal(host.G.hs.ph,'lobby','no parallel browser match');
+    const H=host.LM.H, hs=H.newState('bomb');
+    H.tick(hs,host.G.ros,0);H.start(hs,host.G.ros);
+    const snapshot=()=>{
+      for(const p of [host,guest])p.G.net.onPhysics({gc:'TEST',owner:host.pid,h:JSON.parse(JSON.stringify(H.pub(hs)))});
+      run(200);
+    };
+    snapshot();
+    assert(!host.G.host && !guest.G.host && !host.G.hs && !guest.G.hs);
+    assert.equal(host.G.authority,host.pid);
+    click('tolobby');assert.deepEqual(commands,['start','stop']);
+    H.toLobby(hs);snapshot();
+    assert(host.G.host && !guest.G.host && !host.G.authority);
+    assert.equal(host.G.hs.ph,'lobby');
+    net.physics=false;guest.leave();host.leave();run(400);
+    console.log('  Server physics: creator and guest both use snapshots, lobby control restored');
+  }
   const start=()=>{ const {H}=host.LM; H.start(host.G.hs,host.G.ros); run(300); host.G.hs.rem=0; run(500); assert.equal(guest.G.st.ph,'play'); };
   {
     enter('bomb'); Object.assign(host.G.hs.cfg.bomb,{list:2,game:host.LM.Bomb.GAME_KEYS.indexOf('dm')+1}); host.LM.H.setMap(host.G.hs,'bbyard'); start();
@@ -80,9 +141,33 @@ function press(code,at){
     const r=press('KeyD',at); console.log(`  Bomb Brawl, ${TRIP*2} ms round trip: the guest's own screen moves after ${Math.round(r.guest)} ms, the host's after ${Math.round(r.host)} ms, then ${r.off.toFixed(2)} m apart`);
     assert(r.guest<=60,'own keys show at once: '+r.guest); assert(r.host>=TRIP); assert(r.off<.1);
     // a bomb in hand stays in the runner's hands on the runner's own screen, and flies off when thrown
-    guest.key('keydown','KeyE'); run(60); guest.key('keyup','KeyE'); run(300); guest.key('keydown','KeyA'); let far=0, held=0;
+    guest.key('keydown','KeyE'); run(60);
+    const scene=()=>guest.LM.bomb.debug().shown;
+    const mine=()=>scene().men.get(guest.pid);
+    assert(scene().bombs.has(mine().hold) && !f.hold,'local bomb before host receipt');
+    guest.key('keyup','KeyE'); run(300); guest.key('keydown','KeyA'); let far=0, held=0;
     run(500,()=>{ const s=guest.LM.bomb.debug().shown, m=s.men.get(guest.pid), b=s.bombs.get(m.hold); if(b){ const mesh=guest.LM.bomb.debug().bombs.get(m.hold); assert.equal(mesh.rotation.x,0); assert.equal(mesh.rotation.z,0); held++; far=Math.max(far,Math.hypot(b.x-m.x,b.z-m.z)); } });
-    assert(held>20,'the bomb is held'); assert(far<.6,'and keeps up: '+far); guest.key('keyup','KeyA'); guest.key('keydown','KeyE'); run(60); guest.key('keyup','KeyE'); run(500);
+    assert(held>20,'the bomb is held'); assert(far<.6,'and keeps up: '+far); guest.key('keyup','KeyA'); guest.key('keydown','KeyE'); run(60);
+    assert(!mine().hold && f.hold && scene().bombs.get(f.hold.id).vy>0,'local throw before host receipt');
+    guest.key('keyup','KeyE'); run(500);
+    // Pick up a loose item before the host can reply. A competing host
+    // pickup must then cancel our preview.
+    sim.bombs.length=0;
+    sim.spawn(f,[-3,5,0],0);
+    const ball=sim.addThing('ball',-3,4.5,0);
+    run(350);
+    guest.key('keydown','KeyL');run(50);guest.key('keyup','KeyL');
+    assert.equal(mine().hold,ball.id,'preview nearby item');
+    assert(!f.hold);
+    sim.take(sim.man(host.pid),ball);run(420);
+    assert(!mine().hold && ball.held===sim.man(host.pid),'host resolves competing grabs');
+    sim.letGo(sim.man(host.pid));sim.things.length=0;
+    const box={id:sim.id++,type:'shield',x:-3,y:.36,z:4.05,vy:0,age:0};
+    sim.boxes.push(box);run(400);
+    assert(scene().boxes.has(box.id));
+    guest.key('keydown','KeyW');run(180);guest.key('keyup','KeyW');
+    assert(!scene().boxes.has(box.id) && mine().shield>0,'power-up responds before confirmation');
+    run(500);assert(f.shield>0 && mine().shield>0);
     // knocked down: the page follows the host and comes back to its own keys afterwards
     sim.limp(f,.6); run(400); assert(guest.LM.bomb.debug().shown.men.get(guest.pid).rag); f.x=0; run(4500); if(!f.alive) run(4000);
     sim.bombs.length=0; sim.spawn(f,[-3,5,0],0); run(600); assert(press('KeyW',at).guest<=60);
@@ -94,6 +179,14 @@ function press(code,at){
     {
       for(const page of [host,guest]) page.LM.Brawl.engine.R=RAPIER;
       enter('brawl'); host.LM.H.setMap(host.G.hs,'ring'); start(); run(700);
+      const ages=[];
+      run(500,()=>{
+        const age=host.LM.brawl.debug().shown.t-guest.LM.brawl.debug().shown.t;
+        ages.push(age*1000);
+      });
+      const age=ages.reduce((a,b)=>a+b,0)/ages.length;
+      assert(age<TRIP+65,'guest playback added too much delay: '+age);
+      console.log('  Wobble Royale: mean guest pose age',Math.round(age),'ms');
       const at=p=>Array.from(p.LM.brawl.debug().shown.men.get(guest.pid).xf.slice(0,3));
       const r=press('KeyW',at);
       console.log('  Wobble Royale: guest',r.guest,'host',r.host,'settled difference',r.off);

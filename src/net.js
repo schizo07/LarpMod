@@ -115,11 +115,15 @@
     return new Promise((resolve) => {
       let ws, done = false, myId = '', mine = {}, cache = null, open = false;
       let probe=0, lastPong=0, latency=null, patches=false;
+      let physicsState=null;
       let sent={}, flow=null, got=0, told=0, ackT=0;   // what the server has, and updates confirmed both ways
       const all = new Map(), fns = new Set();
       const emit = change => { cache = null; const ps = api.peers(); for (const f of fns) { try { f({ peers: ps, change }); } catch (e) { console.error(e); } } };
       const api = {
         kind: 'server',
+        physicsCommand(action){
+          if(open && api.physics)ws.send(JSON.stringify({t:'physics',action}));
+        },
         moderate(action,value) {
           if (!open || !api.moderation) return;
           ws.send(JSON.stringify({t:'mod',action,...(action==='verify'?{code:value}:{target:value})}));
@@ -197,14 +201,16 @@
             if (m.t !== 'hi' || typeof m.id !== 'string' || !Array.isArray(m.all)) return;
             clearTimeout(timeout);
             open = true; patches=!!m.patches; probe=0; latency=null;
-            api.moderation=!!m.moderation; api.verified=false;
-            myId = m.id; all.clear();
+            api.physics=!!m.physics; api.moderation=!!m.moderation; api.verified=false;
+            myId = m.id; physicsState=null; all.clear();
             for (const q of m.all || []) all.set(q.peer, { presence: Object.freeze(q.presence || {}), at: q.at });
             flow=m.flow ? new Flow() : null; got=told=0; sent={};
             if (flow) ws.send('{"t":"flow"}');
             if (Object.keys(mine).length) { ws.send(JSON.stringify({ t: 'd', p: mine })); sent=mine; flow?.push(now()); }
             if (!done) { done = true; resolve(api); }
             emit();
+          } else if(m.t==='physicsError'){
+            api.onPhysicsError?.(m.text);
           } else if (m.t==='mod') {
             if ('verified' in m) api.verified=!!m.verified;
             if (m.removed && mine.gc===m.removed) { mine={}; sent={}; cache=null; }
@@ -217,6 +223,16 @@
             if (flow) {   // game snapshots are confirmed at once, small updates together
               got++;
               if (m.hd || m.p?.h) confirm(); else if (!ackT) ackT=setTimeout(confirm,30);
+            }
+            if(m.peer==='@physics'){
+              if(m.replace)physicsState=m.p;
+              else if(physicsState?.h && physicsState.gc===m.p.gc){
+                const h={...physicsState.h,...m.hd};
+                for(const k in m.hd)if(m.hd[k]===null)delete h[k];
+                physicsState={...m.p,h};
+              }else return;
+              api.onPhysics?.(physicsState);
+              return;
             }
             const prev = all.get(m.peer), pr = Object.assign({}, prev && !m.replace ? prev.presence : {});
             if (m.hd && pr.h) {

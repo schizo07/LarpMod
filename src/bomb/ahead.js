@@ -1,9 +1,10 @@
 // Bomb Brawl: your own runner, ahead of the host (see src/ahead.js). Running, jumping, turning and the punch swing are
-// predicted. Hits, bombs, grabs, falls and knockouts are left to the host, and so is anybody limp, frozen or carried.
+// predicted along with local item handling. Hits, player grabs, explosions,
+// scoring and knockouts remain authoritative on the host.
 (function (root) {
   'use strict';
   const LM = root.LM, X = LM.Bomb;
-  const KEPT = ['mv', 'gas', 'spd', 'dx', 'dz', 'pa', 'pad', 'pl', 'pld', 'avs', 'dizzy', 'punchCd', 'jumpT', 'ice', 'air'];   // not in the snapshot
+  const KEPT = ['mv', 'gas', 'spd', 'dx', 'dz', 'pa', 'pad', 'pl', 'pld', 'avs', 'dizzy', 'punchCd', 'jumpT', 'ice', 'air', 'grabCd', 'tookT'];   // not in the snapshot
   const EXACT = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw'];
   const SOUNDS = new Set(['jump', 'land', 'swing']);
 
@@ -11,8 +12,12 @@
     constructor(map, id) {
       const sim = this.sim = new X.Sim(X.ARENAS[map]);
       this.id = id; this.f = null; this.others = []; this.news = []; this.live = false; this.glide = new LM.Glide();
+      sim.boxesOn=false;
+      this.echoes=[];
+      sim.explode = b => { b.gone=true; };
       sim.hurt = () => 0; sim.kill = () => { };
-      sim.emit = (k, x, y, z, v) => { if (this.live && SOUNDS.has(k)) this.news.push([k, x, y, z, v === undefined ? 1 : v]); };
+      sim.emit = (k, x, y, z, v) => { if (this.live && (SOUNDS.has(k) || k==="throw" || k==="power" || k==="grab")) this.news.push([k, x, y, z, v === undefined ? 1 : v]); };
+      this.handled=new Set();
       this.line = new LM.Ahead(X.DT);
       const me = this;
       this.o = {
@@ -30,9 +35,20 @@
     }
     step(i) {
       const f = this.f;
-      f.in = i; f.was.bomb = f.was.grab = 1;   // held already, so neither starts here
-      this.sim.stepMan(f);
+      const sim=this.sim;
+      sim.t+=X.DT;
+      f.in=i;
+      // A carried player has no local body. Wait for the host to release them.
+      if(f.hold?.in) f.was.bomb=f.was.grab=f.was.punch=1;
+      const held=f.hold;
+      sim.stepMan(f);
+      if(held && !held.in && !held.held)this.handled.add(held.id);
+      if(f.hold && !f.hold.in)this.handled.add(f.hold.id);
       f.was = Object.assign({}, i);
+      sim.carry();
+      sim.stepBombs();
+      sim.stepThings();
+      if(sim.boxes.length)sim.stepBoxes();
       for (const g of this.others) {
         const dx = g.x - f.x, dz = g.z - f.z, d = Math.hypot(dx, dz), r = .31 * (f.size + g.size);
         if (d >= r || d < 1e-4 || Math.abs(g.y - f.y) > 1.3) continue;
@@ -43,9 +59,24 @@
     }
     load(p) {
       const { sim, s, a } = this;
-      sim.restore({ t: s.t, q: [0, [], 1], f: [a], b: [], o: [], p: [] });
+      // Temporary IDs are negative so simultaneous host spawns cannot collide.
+      const busy=new Set(s.f.filter(q=>q[0]!==this.id && q[15]).map(q=>q[15]));
+      sim.restore({t:s.t,q:[0,[],-1000],f:[a],b:s.b,o:s.o,p:s.p||[]});
+      this.handled.clear();
+      for(const [i,b] of sim.bombs.entries()){
+        if(busy.has(b.id) || b.on || typeof s.b[i][11]==='string')b.held={id:null};
+        else if(b.by===this.id)this.handled.add(b.id);
+      }
+      for(const o of sim.things){
+        if(busy.has(o.id))o.held={id:null};
+        X.GAMES?.[s.g?.k]?.thing?.(null,o);
+        if(o.last===this.id && !o.held && !o.fixed){
+          o.thrown=this.id;o.thrownT=sim.t;
+          this.handled.add(o.id);
+        }
+      }
       const f = this.f = sim.men[0], old = p && p.s;
-      f.shield = f.curse = 0; f.hp = 100;
+      f.curse = 0; f.hp = 100;
       if (old) {
         for (const k of KEPT) f[k] = old[k];
         // The wire is rounded. Where both agree, go on with the finer numbers.
@@ -53,8 +84,9 @@
       }
       if (f.punchT > 0) f.hits = new Set();
       f.was = Object.assign(X.blank(), p && p.i);
-      const id = a[15], b = id && s.b.find(q => q[0] === id), o = id && s.o.find(q => q[0] === id);
-      f.hold = !id ? null : b ? { type: X.BOMB_KEYS[b[1]] } : o ? { kind: o[1] } : { in: {} };
+      f.throwT=a[14]/100;
+      if(a[15] && !f.hold)f.hold={in:{},id:a[15]};
+      else if(f.hold)this.handled.add(f.hold.id);
     }
     // s: a snapshot from the host. men: the same, decoded
     snapshot(s, men) {
@@ -66,12 +98,25 @@
       if (!this.line.rewind(s.a && s.a[this.id], this.o)) this.f = null;
       else if (was) this.glide.add(was, this.f);
     }
+    // Suppress only confirmed copies of locally played cues. Player grabs and
+    // contested pickups that the client didn't predict still need their sounds.
+    echo(k,v,now,predicted){
+      this.echoes=this.echoes.filter(q=>now-q.at<.75);
+      if(predicted){
+        this.echoes.push({k,v,at:now});
+        return false;
+      }
+      const i=this.echoes.findIndex(q=>q.k===k && q.v===v);
+      if(i<0)return false;
+      this.echoes.splice(i,1);
+      return true;
+    }
     // The runner as of now, or null when the host's word is all there is
     now(now) {
       this.live = true; this.line.advance(now, this.o); this.live = false;
       const f = this.f, d = this.line.acc;
       if (!f) return null;
-      return { x: f.x + f.vx * d, y: f.y + (f.og ? 0 : f.vy * d), z: f.z + f.vz * d, yaw: f.yaw, vx: f.vx, vy: f.vy, vz: f.vz, og: f.og, running: f.running, punch: Math.max(0, f.punchT) };
+      return { hold:f.hold?.id||0, thr:f.throwT, shield:f.shield, triple:f.triple, gloves:f.gloves, type:f.type, mines:f.mines, x: f.x + f.vx * d, y: f.y + (f.og ? 0 : f.vy * d), z: f.z + f.vz * d, yaw: f.yaw, vx: f.vx, vy: f.vy, vz: f.vz, og: f.og, running: f.running, punch: Math.max(0, f.punchT) };
     }
   }
   X.Runner = Runner; X.AHEAD_SOUNDS = SOUNDS;

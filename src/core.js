@@ -648,6 +648,99 @@
   }
 
   // seed: Prop Hunt's prop layout for this round (0: the map's own)
+  function settleProps(W,def) {
+    // rest every prop on whatever is under it (the floor, a table, another prop), the same way a player's feet find the ground,
+    // so a prop never floats or sinks and a disguised player sits at exactly the same height as the real thing.
+    // On another prop it rests on that prop's real top surface (a shelf board, a table top), not its bounding box.
+    const partTop = (type, rot, wx, wz) => {
+      const def2 = LM.PROPS[type] || LM.PROPS.smallbox, a = (rot || 0) * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
+      const lx = wx * c - wz * sn, lz = wx * sn + wz * c;
+      let top = -1e9;
+      for (const q of def2.p) {
+        const [sh, sx, sy, sz, px, py, pz, , rx] = q;
+        let hx, hz, t;
+        if (sh === 'b') { hx = sx / 2; hz = sz / 2; t = py + sy / 2; }
+        else if (sh === 'c' || sh === 't' || sh === 'k') {
+          const r = sh === 't' ? Math.max(sx, sz) / 2 : sx / 2;
+          if (rx === 'x') { hx = r; hz = sy / 2; t = py + r; } else if (rx === 'z') { hx = sy / 2; hz = r; t = py + r; } else { hx = r; hz = r; t = py + sy / 2; }
+        } else { hx = hz = sx / 2; t = py + sx / 2; }
+        if (Math.abs(lx - px) <= hx && Math.abs(lz - pz) <= hz && t > top) top = t;
+      }
+      return top;
+    };
+    const restY = [];
+    {
+      const placed = [], order = def.props.map((_, i) => i).sort((a, b) => (def.props[a][4] || 0) - (def.props[b][4] || 0));
+      for (const i of order) {
+        const [type, x, z, rot, y0] = def.props[i], info = E.propInfo(type), y = y0 || 0;
+        const bot = y + Math.max(0, info.miny), r = Math.min(.2, info.rad * .45);
+        let sup = null;
+        for (const c of W.col) {
+          if (c.off || c.gate || c.maxy > bot + .15) continue;
+          if (x + r < c.minx || x - r > c.maxx || z + r < c.minz || z - r > c.maxz) continue;
+          if (sup === null || c.maxy > sup) sup = c.maxy;
+        }
+        for (const q of placed) {
+          if (x + r < q.minx || x - r > q.maxx || z + r < q.minz || z - r > q.maxz || q.y > bot + .15) continue;
+          for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
+            const t = q.y + partTop(q.type, q.rot, x + dx - q.x, z + dz - q.z);
+            if (t <= bot + .15 && (sup === null || t > sup)) sup = t;
+          }
+        }
+        const ny = sup === null ? y : y + (sup - bot);
+        restY[i] = Math.round(ny * 1000) / 1000;
+        const bb = rotBox(info, rot || 0);
+        placed.push({ type, x, z, rot: rot || 0, y: restY[i], minx: x + bb[0], maxx: x + bb[1], minz: z + bb[2], maxz: z + bb[3] });
+      }
+    }
+    return restY;
+  }
+  function finishMap(W,def) {
+    world = W;
+    W.spawnsGiven = !!(def.spawns && def.spawns.length);
+    if (!W.spawnsGiven) {
+      const r = LM.rng(77);
+      def.spawns = [];
+      for (let i = 0; i < 16; i++) { const p = E.freeSpot(r, .45, def.spawnArea); def.spawns.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10, Math.round(p[2] * 100) / 100]); }
+      W.spawns = def.spawns;
+    }
+    return W;
+  }
+
+  // Dedicated workers share the walking grid, prop supports and collision math.
+  // Skip material, mesh, lighting and scene construction entirely.
+  E.physicsMap = function(name,force,seed=0) {
+    if(world && world.name===name && world.seed===seed && !force)return world;
+    const def=LM.MAPS[name]();
+    if(seed)LM.PH.layout(def,seed);
+    const W={name,seed,def,col:[],solid:[],props:[],bounds:def.bounds,spawns:def.spawns,traps:[],gates:[],pallets:[]};
+    function box(x,y,z,w,h,d,extra){
+      const c={minx:x-w/2,maxx:x+w/2,miny:y,maxy:y+h,minz:z-d/2,maxz:z+d/2,...extra};
+      W.col.push(c);
+      return c;
+    }
+    for(const [x,y,z,w,h,d,,flag,k] of def.boxes)
+      if(flag!==1 || (h>0 && h<=.05 && w>=.4 && d>=.4))box(x,y,z,w,h,d,{k});
+    for(const [x,z,s] of def.trees||[])box(x,0,z,.5*s,4*s,.5*s);
+    for(const [y,,a,b,c,d] of def.ceilings||[])box((a+b)/2,y,(c+d)/2,b-a,.3,d-c,{ceil:1});
+    const heights=settleProps(W,def);
+    def.props.forEach(([type,x,z,rot],id)=>{
+      const y=heights[id]||0,i=E.propInfo(type),bb=rotBox(i,rot||0);
+      W.props.push({type,x,y,z,rot:rot||0,id});
+      W.col.push({minx:x+bb[0],maxx:x+bb[1],minz:z+bb[2],maxz:z+bb[3],miny:y+Math.max(0,i.miny),maxy:y+i.maxy,wp:id});
+    });
+    for(const [x,y,z,w,h,d] of def.gates||[])W.gates.push({col:box(x,y,z,w,h,d,{gate:1})});
+    for(const [x,z,r,y=0] of def.pallets||[])W.pallets.push({col:box(x,y,z,r?.6:2.4,2.9,r?2.4:.6,{gate:1,off:true})});
+    if(def.gen)box(def.gen[0],0,def.gen[1],1.6,1.25,1);
+    for(const tr of def.traps||[]){
+      const [a,b,c,d]=tr.zone;
+      const col=tr.kind==='drop'?box((a+b)/2,-.2,(c+d)/2,b-a,.2,d-c,{trap:1}):null;
+      W.traps.push({def:tr,col});
+      if(tr.btn)box(tr.btn[0],tr.btn[2]||0,tr.btn[1],.5,1.1,.5);
+    }
+    return finishMap(W,def);
+  };
+
   E.loadMap = function (name, force, seed = 0) {
     if (!LM.MAPS[name]) name = Object.keys(LM.MAPS)[0];
     if (world && world.name === name && world.seed === seed && !force) return world;
@@ -809,50 +902,7 @@
       }
       return off;
     };
-    // rest every prop on whatever is under it (the floor, a table, another prop), the same way a player's feet find the ground,
-    // so a prop never floats or sinks and a disguised player sits at exactly the same height as the real thing.
-    // On another prop it rests on that prop's real top surface (a shelf board, a table top), not its bounding box.
-    const partTop = (type, rot, wx, wz) => {
-      const def2 = LM.PROPS[type] || LM.PROPS.smallbox, a = (rot || 0) * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
-      const lx = wx * c - wz * sn, lz = wx * sn + wz * c;
-      let top = -1e9;
-      for (const q of def2.p) {
-        const [sh, sx, sy, sz, px, py, pz, , rx] = q;
-        let hx, hz, t;
-        if (sh === 'b') { hx = sx / 2; hz = sz / 2; t = py + sy / 2; }
-        else if (sh === 'c' || sh === 't' || sh === 'k') {
-          const r = sh === 't' ? Math.max(sx, sz) / 2 : sx / 2;
-          if (rx === 'x') { hx = r; hz = sy / 2; t = py + r; } else if (rx === 'z') { hx = sy / 2; hz = r; t = py + r; } else { hx = r; hz = r; t = py + sy / 2; }
-        } else { hx = hz = sx / 2; t = py + sx / 2; }
-        if (Math.abs(lx - px) <= hx && Math.abs(lz - pz) <= hz && t > top) top = t;
-      }
-      return top;
-    };
-    const restY = [];
-    {
-      const placed = [], order = def.props.map((_, i) => i).sort((a, b) => (def.props[a][4] || 0) - (def.props[b][4] || 0));
-      for (const i of order) {
-        const [type, x, z, rot, y0] = def.props[i], info = E.propInfo(type), y = y0 || 0;
-        const bot = y + Math.max(0, info.miny), r = Math.min(.2, info.rad * .45);
-        let sup = null;
-        for (const c of W.col) {
-          if (c.off || c.gate || c.maxy > bot + .15) continue;
-          if (x + r < c.minx || x - r > c.maxx || z + r < c.minz || z - r > c.maxz) continue;
-          if (sup === null || c.maxy > sup) sup = c.maxy;
-        }
-        for (const q of placed) {
-          if (x + r < q.minx || x - r > q.maxx || z + r < q.minz || z - r > q.maxz || q.y > bot + .15) continue;
-          for (const [dx, dz] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
-            const t = q.y + partTop(q.type, q.rot, x + dx - q.x, z + dz - q.z);
-            if (t <= bot + .15 && (sup === null || t > sup)) sup = t;
-          }
-        }
-        const ny = sup === null ? y : y + (sup - bot);
-        restY[i] = Math.round(ny * 1000) / 1000;
-        const bb = rotBox(info, rot || 0);
-        placed.push({ type, x, z, rot: rot || 0, y: restY[i], minx: x + bb[0], maxx: x + bb[1], minz: z + bb[2], maxz: z + bb[3] });
-      }
-    }
+    const restY = settleProps(W,def);
     def.props.forEach((p, id) => {
       const [type, x, z, rot] = p, y = restY[id];
       const info = E.propInfo(type);
@@ -955,15 +1005,7 @@
     }
     (def.traps || []).forEach((tr, i) => W.traps.push(buildTrap(tr, i, root, W)));
     if (set) W.animateSet = set.mount(W);
-    world = W;
-    W.spawnsGiven = !!(def.spawns && def.spawns.length);
-    if (!W.spawnsGiven) {
-      const r = LM.rng(77);
-      def.spawns = [];
-      for (let i = 0; i < 16; i++) { const p = E.freeSpot(r, .45, def.spawnArea); def.spawns.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10, Math.round(p[2] * 100) / 100]); }
-      W.spawns = def.spawns;
-    }
-    return W;
+    return finishMap(W,def);
   };
 
   function rotBox(i, rot) {

@@ -1,8 +1,8 @@
 // Wobble Royale on each player's screen: smooth motion from the host's snapshots, the moving arena parts,
 // name tags, camera, the replay of the winning throw, HUD text and sounds.
 //
-// The host draws its own physics world directly. Everyone else plays snapshots back about a tenth of a second
-// late, so there is always a next one to blend towards. Both keep the last few seconds for the replay.
+// The host draws the physics world directly. Guests predict local motion and
+// buffer a fraction of a snapshot for remote poses. Replays use unmodified poses.
 (function () {
   'use strict';
   const LM = window.LM, E = LM.E, H = LM.H, B = LM.Brawl, T = window.THREE;
@@ -18,7 +18,8 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
 .wins{display:inline-flex;gap:4px;margin-left:6px;vertical-align:-1px}.wins i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff70}.wins i.on{background:#ffc534;box-shadow:none}`;
 
   let style = null, root = null, view = null, scenery = null, key = '', tags = new Map(), bits = null, cine = null, count = null;
-  let gap = .05, late = 0, delay = .085;       // how far apart snapshots are, how late they get, and how far behind we play
+  let gap = .05, late = 0, delay = .025;       // how far apart snapshots are, how late they get, and how far behind we play
+  let playback=-Infinity;
   let snaps = [], history = [], lastWb = null, offset = null, heard = -1, shown = null, live = null;
   let replay = null, lastOut = null, cam = null, dist = 4.3, steps = new Map(), countWas = '';
   const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], touch = { kick: 0 };
@@ -62,6 +63,27 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     }
     return list[0];
   }
+  // Only live playback coasts through a late packet. Move the entire rig
+  // together, never extrapolate joint angles, grabs or replay history.
+  function livePose(t) {
+    // Increasing the jitter buffer can pause playback, never rewind a fight.
+    if(snaps.length)t=playback=Math.max(playback,Math.min(t,snaps.at(-1).t+.045));
+    const b=snaps.at(-1), a=snaps.at(-2);
+    if(!a || t<=b.t)return at(snaps,t);
+    const dt=b.t-a.t, extra=Math.min(.045,t-b.t);
+    if(dt<.012 || dt>.12)return b;
+    const men=new Map(b.men);
+    for(const [id,m] of b.men){
+      const prev=a.men.get(id);
+      if(!prev || (m.flags|prev.flags)&(F.KO|F.DAZE|F.CLIMB|F.HOLD_L|F.HOLD_R|F.LIFT))continue;
+      const dx=m.xf[0]-prev.xf[0],dz=m.xf[2]-prev.xf[2];
+      if(Math.hypot(dx,dz)>dt*5)continue;
+      const xf=m.xf.slice();
+      for(let j=0;j<N;j+=7){xf[j]+=dx*extra/dt;xf[j+2]+=dz*extra/dt;}
+      men.set(id,{...m,xf});
+    }
+    return {...b,men};
+  }
   function hostFrame(W) {
     const k = clamp(W.acc / B.DT, 0, 1), men = new Map(), prev = new Map((W.last || []).map(b => [b[0], b]));
     for (const [id, f] of W.who) {
@@ -98,7 +120,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
   let lead=null;
   function runner(){
     const clock=new LM.Ahead(B.DT), glide=new LM.Glide(), dt=B.DT;
-    let pos=null, received=0;
+    let pos=null, received=0, lastDraw=null, predicting=false;
     const sim={
       ready:true,save(){return null;},
       step(i){
@@ -126,23 +148,32 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
         const m=f.men.get(id);
         clock.advance(now,sim);
         if(!m || !Array.isArray(ack) || m.flags&(F.KO|F.DAZE|F.LIFT|F.CLIMB|F.HOLD_L|F.HOLD_R)){
-          pos=null; glide.clear(); return;
+          pos=null; return;
         }
         const before=pos;
         sim.load=()=>{pos={x:m.xf[0],y:m.xf[1],z:m.xf[2],vx:ack[2],vy:ack[3],vz:ack[4],
           gx:ack[5],gz:ack[6],ground:ack[7],jump:ack[8]};};
-        if(!clock.rewind(ack,sim)){pos=null;glide.clear();return;}
+        if(!clock.rewind(ack,sim)){pos=null;return;}
         if(before) glide.add(before,pos);
         received=now;
       },
       draw(f,id,now,elapsed){
         clock.advance(now,sim);
         const m=f?.men.get(id);
-        if(!m || !pos || now-received>.3 || m.flags&(F.KO|F.DAZE|F.LIFT|F.CLIMB|F.HOLD_L|F.HOLD_R)) return f;
+        if(!m){lastDraw=null;glide.clear();return f;}
+        const active=!!pos && now-received<=.3 && !(m.flags&(F.KO|F.DAZE|F.LIFT|F.CLIMB|F.HOLD_L|F.HOLD_R));
+        const xf=m.xf.slice(), target=active?pos:{x:xf[0],y:xf[1],z:xf[2]};
+        // Keep the visible pelvis continuous when entering or leaving a grab.
+        if(active!==predicting){
+          glide.clear();
+          if(lastDraw)glide.add(lastDraw,target);
+          predicting=active;
+        }
         glide.fade(elapsed);
-        const xf=m.xf.slice(), dx=pos.x+glide.x-xf[0], dy=pos.y+glide.y-xf[1], dz=pos.z+glide.z-xf[2];
+        const dx=target.x+glide.x-xf[0],dy=target.y+glide.y-xf[1],dz=target.z+glide.z-xf[2];
         const weight=Math.min(1,1.25/(Math.hypot(dx,dy,dz)||1));
         for(let j=0;j<xf.length;j+=7){xf[j]+=dx*weight;xf[j+1]+=dy*weight;xf[j+2]+=dz*weight;}
+        lastDraw={x:xf[0],y:xf[1],z:xf[2]};
         const men=new Map(f.men);men.set(id,{...m,xf});
         return {...f,men};
       }
@@ -346,7 +377,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     scenery.crates = new Map();
     // the shared view draws fighters from a stand-in world, and takes real models if any are ever added
     view = new B.View(root, { boxes: [], fighters: [] }, { poll: false, watch: online });
-    lead=null; snaps = []; history = []; lastWb = null; offset = null; heard = -1; shown = live = null; replay = null; lastOut = null; cam = null; gap = .05; late = 0; delay = .085; arms.l = arms.r = 0;
+    lead=null; snaps = []; history = []; lastWb = null; offset = null; playback=-Infinity; heard = -1; shown = live = null; replay = null; lastOut = null; cam = null; gap = .05; late = 0; delay = .025; arms.l = arms.r = 0;
   }
   function close() {
     lead=null;
@@ -409,7 +440,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       return;
     }
     root.userData.idle = false;
-    if (G.brawlRd !== s.rd) { G.brawlRd = s.rd; snaps = []; history = []; offset = null; replay = null; lastOut = null; cam = null; shown = live = null; hideCine(); }
+    if (G.brawlRd !== s.rd) { G.brawlRd = s.rd; snaps = []; history = []; offset = null; playback=-Infinity; replay = null; lastOut = null; cam = null; shown = live = null; hideCine(); }
     const now = performance.now() / 1000;
     const W = c.host ? X.pump(c.hs, c.dt) : null;
     if(c.host || s.ph!=='play' || lead?.round!==s.rd || lead?.map!==key) lead=null;
@@ -417,20 +448,20 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     if (s.wb && s.wb !== lastWb && Array.isArray(s.wb)) {
       lastWb = s.wb;
       const f = decode(s.wb), prev = snaps[snaps.length - 1];
-      if (prev && f.t < prev.t - 1) { lead=null; snaps = []; history = []; offset = null; }
+      if (prev && f.t < prev.t - 1) { lead=null; snaps = []; history = []; offset = null; playback=-Infinity; }
       if (!prev || f.t > prev.t || !snaps.length) { snaps.push(f); history.push(f); }
       while (snaps.length > 40) snaps.shift();
       while (history.length && history[0].t < f.t - KEEP) history.shift();
       const o = f.t - now;
       if (prev && f.t > prev.t) gap += (Math.min(.25, f.t - prev.t) - gap) * .08;
-      late = Math.max(late * .985, offset === null ? 0 : Math.min(.15, offset - o));
-      delay += (clamp(gap + late + .015, .06, .25) - delay) * .08;
+      late = Math.max(late * .88, offset === null ? 0 : Math.min(.15, offset - o));
+      delay += (clamp(gap * .4 + late * .55, .016, .065) - delay) * .08;
       offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06);
       lead?.sync(f,c.id,s.wb[5]?.[c.id],now);
       playSounds(s.wb[4]);
     }
-    // stay a little over one update behind: about 75 ms on a good connection, more when updates come unevenly
-    live = W && W.sim ? hostFrame(W) : ahead(at(snaps, now + (offset || 0) - delay), c.id);
+    // Use a small jitter buffer and bounded movement between updates.
+    live = W && W.sim ? hostFrame(W) : ahead(livePose(now + (offset || 0) - delay), c.id);
     if(lead && !replay) live=lead.draw(live,c.id,now,c.dt);
     shown = live;
     if (replay) {

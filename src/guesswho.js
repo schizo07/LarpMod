@@ -1,4 +1,4 @@
-// Guess Who rules. Runs on the host's page only, except for the constants and helpers on LM.GW that the client shares.
+// Guess Who rules. Runs in the server worker or local practice host, except for the constants and helpers on LM.GW that the client shares.
 // Player state lives in pl[id].g and round state in hs.gw. Every timer is stored as the value of hs.rem at which it
 // runs out, so a running timer costs no network traffic and survives a host change.
 (function () {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // LarpMod server: serves the game files and links players together, so a copy you host yourself
-// works online with friends. No packages needed, just Node.js 16 or newer.
+// works online with friends. Run npm ci first to install the server physics engine.
 //
 //   node server.js            -> http://localhost:8080
 //   PORT=3000 node server.js  -> another port
@@ -176,6 +176,7 @@ function control(sock, op, payload) {
   sock.write(Buffer.concat([Buffer.from([0x80 | op, b.length]), b]));
 }
 
+const physics=require('./physics-rooms')(peers,update,sendTo);
 server.on('upgrade', (req, sock) => {
   if ((req.url || '').split('?')[0] !== '/ws' || (req.headers.upgrade || '').toLowerCase() !== 'websocket' || !req.headers['sec-websocket-key']) { sock.destroy(); return; }
   if (peers.size >= MAX_PEERS) { sock.end('HTTP/1.1 503 Server Full\r\n\r\n'); return; }
@@ -190,20 +191,22 @@ server.on('upgrade', (req, sock) => {
   const id = 'p' + (nextId++).toString(36) + crypto.randomBytes(3).toString('hex');
   const me = { sock, session, pack, flow: null, told: 0, out: new Map(), heard: 0, presence: {}, at: Date.now(), alive: true,
     removeFromRoom(room) {
+      physics.leave(me);
       me.presence={};
       broadcast(id,{t:'bye',peer:id});
       sendTo(me,{t:'mod',removed:room,text:'Voted out of '+room+' for five minutes.'});
     }
   };
   peers.set(id, me);
-  sendTo(me, { t:'hi', id, patches:true, flow:true, moderation:votes.enabled, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: listing(p.presence), at: p.at })) });
+  sendTo(me, { t:'hi', id, patches:true, physics:true, flow:true, moderation:votes.enabled, all: [...peers].filter(([k]) => k !== id).map(([k, p]) => ({ peer: k, presence: listing(p.presence), at: p.at })) });
 
   let buf = Buffer.alloc(0), parts = [], partsLen = 0, packed = false;
   sock.on('drain', () => drain(me));
-  const bye = () => { if (!peers.has(id)) return; peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { sock.destroy(); } catch (e) { } };
+  const bye = () => { if (!peers.has(id)) return; physics.leave(me); peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { sock.destroy(); } catch (e) { } };
 
   function onText(str) {
     let m; try { m = JSON.parse(str); } catch (e) { return; }
+    if (m?.t==='physics') return physics.command(me,m.action);
     if (m?.t==='mod') return votes.command(me,m);
     if (m?.t==='flow') { if (!me.flow) { me.flow=new Flow(); me.flow.sent=me.flow.acked=me.told; } return; }
     if (m?.t==='ack') { if (me.flow) { me.flow.ack(m.n,Date.now()); drain(me); } return; }
@@ -220,17 +223,26 @@ server.on('upgrade', (req, sock) => {
     if (votes.blocked(me,next.gc)) return me.removeFromRoom(next.gc);
     if (old.gc!==next.gc) { me.joined=Date.now(); me.hasKill=false; }
     // Kill events originate in the game host's public round snapshot.
-    if (next.gc && Array.isArray(next.h?.ev) && (m.p.h || m.hd?.ev)) {
+    if (next.gc && !physics.active(next.gc) && Array.isArray(next.h?.ev) && (m.p.h || m.hd?.ev)) {
       for (const e of next.h.ev) if (Array.isArray(e) && e[1]==='k' && e[3] && e[3]!==e[2] && e[0]>(old.h?.evn||0)) {
         for (const q of peers.values()) if (q.presence.gc===next.gc && q.presence.pid===e[3]) q.hasKill=true;
       }
     }
+    if(old.gc!==next.gc || old.pid!==next.pid)physics.leave(me);
     me.presence = next; me.at = Date.now();
+    if(['gc','pid','nm','walk','view','cast','bi','ji','a','jv'].some(k=>k in m.p))physics.changed(me);
     if (Number.isFinite(m.ping)) sendTo(me,{t:'pong',ping:m.ping});
     const moved=old.gc!==next.gc;
     const changed=moved || old.nm!==next.nm || old.h?.mode!==next.h?.mode || old.h?.ph!==next.h?.ph;
     if (!Object.keys(m.p).length && !m.hd) return;
-    const news={t:'d',peer:id,p:m.p,hd:m.hd,at:me.at}, ready=[];
+    // Physics inputs terminate here. Sending them to the other browsers
+    // as well would spend bandwidth on data they no longer simulate.
+    const fields={...m.p};
+    if(physics.active(next.gc)){
+      for(const key of ['walk','view','bi','ji','a','p','r','jv'])delete fields[key];
+      if(!moved && !Object.keys(fields).length && !m.hd)return;
+    }
+    const news={t:'d',peer:id,p:fields,hd:m.hd,at:me.at}, ready=[];
     for (const [key,other] of peers) {
       if (key===id || other.sock.destroyed) continue;
       const same=next.gc && next.gc===other.presence.gc;
@@ -278,7 +290,7 @@ server.on('upgrade', (req, sock) => {
 setInterval(() => {
   votes.sweep();
   for (const [id, p] of peers) {
-    if (!p.alive) { peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { p.sock.destroy(); } catch (e) { } continue; }
+    if (!p.alive) { physics.leave(p); peers.delete(id); broadcast(id, { t: 'bye', peer: id }); try { p.sock.destroy(); } catch (e) { } continue; }
     p.alive = false;
     try { control(p.sock, 0x9); } catch (e) { }
   }

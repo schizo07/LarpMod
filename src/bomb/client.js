@@ -8,7 +8,8 @@
   const css = `#bomb-count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;font:700 clamp(80px,18vw,170px)/1 var(--f-cond);color:#fff4d8;text-shadow:0 5px 0 #3a2230,0 0 22px rgba(40,20,30,.6)}
 #top .bb-s{display:inline-block;padding:0 9px;border-radius:5px;color:#1d1722;font-weight:800;margin-right:4px}`;
   let root = null, stage = null, key = '', men = new Map(), bombs = new Map(), things = new Map(), boxes = new Map(), pops = [], chips = null, marks = [], style = null, count = null, countWas = '';
-  let snaps = [], lastBb = null, offset = null, gap = .05, late = 0, delay = .085, heard = -1, shown = null, live = null, view = null, viewKey = '', G = null, round = -1, foeNames = new Map(), gameMarks = null;
+  let playback=-Infinity;
+  let snaps = [], lastBb = null, offset = null, gap = .05, late = 0, delay = .055, heard = -1, shown = null, live = null, view = null, viewKey = '', G = null, round = -1, foeNames = new Map(), gameMarks = null;
   const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], tapT = [0, 0, 0, 0, 0];
   let fore = null, led = false, drawn = null, carry = null, way = [0, 0];   // your own runner, ahead of the host
   const text = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
@@ -43,6 +44,8 @@
     return f;
   }
   function at(t) {
+    // Increasing the jitter buffer can pause playback, never rewind a fight.
+    if(snaps.length)t=playback=Math.max(playback,Math.min(t,snaps.at(-1).t));
     for (let i = snaps.length - 1; i >= 0; i--) if (snaps[i].t <= t || !i) { const a = snaps[i], b = snaps[i + 1]; return b ? mix(a, b, clamp((t - a.t) / Math.max(.001, b.t - a.t), 0, 1)) : a; }
     return null;
   }
@@ -65,6 +68,25 @@
     if (carry && Math.hypot(carry.x, carry.y, carry.z) < 4) for (const set of ['bombs', 'things', 'men']) { const q = o[set].get(carry.id); if (q) o[set].set(carry.id, Object.assign({}, q, { x: q.x + carry.x, y: q.y + carry.y, z: q.z + carry.z }, q.rag ? { rag: q.rag.map((v, i) => v + [carry.x, carry.y, carry.z][i % 3]) } : null)); }
     // and something just picked up is there as soon as the host says so
     if (p && me.hold && me.hold !== has) for (const set of ['bombs', 'things']) { const q = top[set].get(me.hold); if (q) o[set].set(me.hold, Object.assign({}, q, { x: me.x - Math.sin(me.yaw) * .12, y: me.y + (set==='bombs'?X.P.bombHeight:1.72), z: me.z - Math.cos(me.yaw) * .12 })); }
+    if(p){
+      if(o.boxes.size){
+        o.boxes=new Map(o.boxes);
+        for(const id of o.boxes.keys())if(!fore.sim.boxes.some(b=>b.id===id))o.boxes.delete(id);
+      }
+      // Draw only local interactions ahead. Never write predicted objects into
+      // the snapshot ring or let another player's held object follow us.
+      for(const items of [fore.sim.bombs,fore.sim.things])for(const item of items){
+        if(!fore.handled.has(item.id) || item.gone)continue;
+        const set=item.bomb?'bombs':'things';
+        const q={...item,held:undefined,on:undefined};
+        if(item.held===fore.f){
+          q.x=me.x-Math.sin(me.yaw)*.12;
+          q.z=me.z-Math.cos(me.yaw)*.12;
+          q.y=me.y+(item.bomb?X.P.bombHeight:1.72);
+        }
+        o[set].set(item.id,q);
+      }
+    }
     return o;
   }
   // The host's frame falls between two physics steps, so carry everything on by the time left over.
@@ -166,6 +188,7 @@
     for (const [n, kind, x, y, z, v, who] of list) {
       if (!(n > heard) || ![x, y, z, v].every(Number.isFinite)) continue;
       const k = X.KINDS[kind], p = [x, y, z], me = who === c.id;
+      if(me && fore && (k==='throw'||k==='power'||k==='grab') && fore.echo(k,v,performance.now()/1000,predicted))continue;
       const escapeSwing=k==='swing' && v===2;
       if(me && led && !predicted && !escapeSwing && X.AHEAD_SOUNDS.has(k))continue;
       const m = shown && shown.men.get(who);
@@ -369,7 +392,7 @@
     close(); if (!style) { style = document.createElement('style'); style.textContent = css; document.head.appendChild(style); }
     key = map; root = new T.Group(); stage = V.stage(X.ARENAS[map]); stage.userData.contacts=contactLayer(stage,X.ARENAS[map]); root.add(stage); E.scene.add(root); viewKey = ''; round = -1; reset();
   }
-  function reset() { screams.clear();lastVoice.clear();resultPlayed=false;announced='';timeCall=0;fore = drawn = carry = null; led = false; SND.fuses?.(); SND.curses?.(); snaps = []; lastBb = null; offset = null; heard = -1; shown = live = null; gap = .05; late = 0; delay = .085; foeNames.clear(); }
+  function reset() { screams.clear();lastVoice.clear();resultPlayed=false;announced='';timeCall=0;fore = drawn = carry = null; led = false; SND.fuses?.(); SND.curses?.(); snaps = []; lastBb = null; offset = null; playback=-Infinity; heard = -1; shown = live = null; gap = .05; late = 0; delay = .055; foeNames.clear(); }
   function dropBadge(o){
     root.remove(o);o.material.dispose();
     const meter=o.userData.meter;
@@ -415,9 +438,9 @@
     const W = c.host ? M.pump(c.hs, c.dt) : null, s2 = s.bb;
     if (s2 && s2 !== lastBb && s2.r === s.rd && Array.isArray(s2.f)) {
       lastBb = s2; const f = decode(s2), prev = snaps[snaps.length - 1];
-      if (prev && f.t < prev.t - 1) { snaps = []; offset = null; }
+      if (prev && f.t < prev.t - 1) { snaps = []; offset = null; playback=-Infinity; }
       if (prev && f.t === prev.t) snaps[snaps.length - 1] = f; else if (!prev || f.t > prev.t || !snaps.length) snaps.push(f); while (snaps.length > 30) snaps.shift();
-      if (!prev || f.t > prev.t) { const o = f.t - now; if (prev) gap += (Math.min(.25, f.t - prev.t) - gap) * .08; late = Math.max(late * .985, offset === null ? 0 : Math.min(.15, offset - o)); delay += (clamp(gap + late + .015, .06, .25) - delay) * .08; offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06); }
+      if (!prev || f.t > prev.t) { const o = f.t - now; if (prev) gap += (Math.min(.25, f.t - prev.t) - gap) * .08; late = Math.max(late * .92, offset === null ? 0 : Math.min(.15, offset - o)); delay += (clamp(gap + late * .6, .04, .11) - delay) * .08; offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06); }
       if (!W) { f.events=s2.e; if (!fore) fore = new X.Runner(s.map, c.id); fore.snapshot(s2, f.men); }
     }
     if (W) { shown = live = own(W); play(W.fx, c); confirmFalls(shown,c); } else if (snaps.length) shown = live = lead(at(now + (offset || 0) - delay), c, now);

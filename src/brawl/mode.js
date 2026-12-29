@@ -53,7 +53,10 @@
   // what the next physics step sees: a pending press is let go first if the button still looks held
   function read(q) {
     const i = Object.assign({}, q.cur);
-    if(q.seq) q.steps++;
+    // Publishing can fall between receiving input and stepping physics.
+    // Acknowledge only the input that actually produced the published pose.
+    q.applied=q.seq;
+    q.appliedSteps=q.seq ? ++q.steps : 0;
     q.age++;
     if (q.yaw !== null) {
       if (q.left > 0) { q.yaw += arc(q.yaw, i.yaw) / q.left; q.pitch += (i.pitch - q.pitch) / q.left; q.left--; }
@@ -252,9 +255,9 @@
         if(hand.otherF) held.add(hand.otherF);
       for(const [id,q] of W.feeds){
         const f=W.who.get(id);
-        if(!q.seq || !q.steps || !f?.s.alive || held.has(f)) continue;
+        if(!q.applied || !q.appliedSteps || !f?.s.alive || held.has(f)) continue;
         const v=f.bodies[0].linvel(),s=f.s;
-        motion[id]=[q.seq,q.steps,r2(v.x),r2(v.y),r2(v.z),r2(s.gvx||0),r2(s.gvz||0),s.grounded?1:0,f.prev.jump?1:0];
+        motion[id]=[q.applied,q.appliedSteps,r2(v.x),r2(v.y),r2(v.z),r2(s.gvx||0),r2(s.gvz||0),s.grounded?1:0,f.prev.jump?1:0];
       }
       for (const [id, f] of W.who) if (f.s.alive) poses[id] = B.packPose(f.xf, W.sim.flagsOf(f), f.s.stam);
       out.wb = [Math.round(W.A * 1000) / 1000, Math.round(W.t * 1000) / 1000, poses, B.packBodies(W.bodies), W.sounds.map(s => s.cue), motion];

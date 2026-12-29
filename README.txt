@@ -1,18 +1,28 @@
 LarpMod: hosting it yourself
 ============================
 
-What you need: Node.js 16 or newer (https://nodejs.org). No other installs.
+Use Node.js 22 or newer with npm (https://nodejs.org).
 
 1. Unzip the LarpMod files into a folder.
 2. Open a terminal in that folder and run:
 
-       node server.js
+       npm ci
+       npm start
 
    It prints an address, http://localhost:8080 by default.
    For another port:   PORT=3000 node server.js   (Windows PowerShell: $env:PORT=3000; node server.js)
 
 3. Open that address in your browser. The home screen should say
    "Online / Share your room code with friends on this server."
+
+Server physics
+- All ten online modes use one server worker per running
+  match. The creator manages the lobby and sends the same inputs as guests.
+  The simulation runs at 60 steps per second and sends about 30 updates per
+  second. A room stays on one server process for the duration of the match.
+- MAX_PHYSICS_ROOMS sets the concurrent match limit (default 6). Size this
+  for available CPU and RAM. Solo practice stays in the browser.
+- Run node tests/physics-server.js to test all ten modes on loopback.
 
 Playing with friends
 - Same Wi-Fi: friends open http://YOUR-PC-IP:8080 (find your IP with ipconfig on Windows).

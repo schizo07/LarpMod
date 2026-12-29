@@ -6,7 +6,7 @@ For the person taking over the whole project: code, art, audio, testing and host
 
 ## 1. Read this first
 
-- LarpMod is a browser 3D multiplayer party game: **10 modes, 51 maps**, desktop and phone. It is plain JavaScript with Three.js r128, no build step and no runtime packages.
+- LarpMod is a browser 3D multiplayer party game: **10 modes, 51 maps**, desktop and phone. It is plain JavaScript with Three.js r128, no build step and server dependencies on Rapier and Three.js.
 - **The newest work is not on GitHub.** 19 modified and 3 untracked files exist only in the owner's folder, plus this guide. A fresh clone misses all of it. See section 2.
 - **Treat a push to `master` as a production release.** Railway has been deploying `master` commits.
 - Automated tests pass. The newest work has **not** been played live with people, listened to, or reviewed on screen.
@@ -78,14 +78,15 @@ There are no layered art files in the repo. It has 30 finished `.webp` textures 
 
 ## 3. Setup and running
 
-**Needs:** Git, a modern browser with Ogg Vorbis support, internet access and Node.js. The server is documented for Node 16+; this machine used Node 24.13.
+**Needs:** Git, a modern browser with Ogg Vorbis support, internet access and Node.js. Use Node 22+ with npm.
 
 ```
 cd path/to/LarpMod
-node server.js
+npm ci
+npm start
 ```
 
-Open **http://localhost:8080**. No install step is needed. Press Ctrl+C to stop. If the port is busy:
+Open **http://localhost:8080**. Press Ctrl+C to stop. If the port is busy:
 
 ```
 # PowerShell
@@ -112,8 +113,8 @@ To test alone, open a normal window and a private window, host in one and join f
 
 **How it works**
 
-- The **room creator's browser runs the game rules, bots and physics**. The server only relays messages, so a slow host makes the game slow for everyone.
-- If the host leaves, another player takes over from the last published state.
+- All ten online modes run in server workers. The room owner keeps lobby controls. When they leave, another player receives those controls and the worker continues.
+- Local games still use browser simulation. The server allows six concurrent physics rooms by default, configurable via MAX_PHYSICS_ROOMS.
 - `MAX_PEERS` defaults to 64 connections per server. Rooms live in memory, so a restart drops everyone.
 - Hidden roles are sent to every browser. An edited page can reveal them, so play with people you trust.
 - A static copy can use another server: `https://SITE/?server=wss://SERVER`.
@@ -205,8 +206,9 @@ The server also exposes project files such as this guide, `HANDOFF.md` and `serv
 Scripts are plain globals under `window.LM`, loaded in the order at the bottom of `index.html`. Order matters. A new script must be added there.
 
 ```
-Player's page (ui.js) --actions--> net.js --> server.js --> host's page
-Host's page (modes.js + mode files) --state, events--> everyone's page
+Online physics modes use ui.js -> net.js -> server.js -> physics-rooms.js -> physics-worker.js
+Walking modes use physics-walk.js and the shared core.js collision world.
+Worker snapshots -> server.js -> net.js -> all players, including the owner.
 ```
 
 | Area | Files |
@@ -231,7 +233,7 @@ Host's page (modes.js + mode files) --state, events--> everyone's page
 
 **Rules that prevent expensive bugs**
 
-- Host physics is authoritative. Visual changes must not alter hitboxes or rules.
+- Online server physics is authoritative. Visual changes must not alter hitboxes or rules.
 - Seeded layouts must produce the same result on every page.
 - Bomb Brawl snapshots must stay under 4 KB. The server allows 16 KB per player.
 - Keep old internal keys: `trash` is Chaos Jenga and `brawl` is Wobble Royale.

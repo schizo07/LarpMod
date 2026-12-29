@@ -479,6 +479,9 @@
         });
       }
     }
+    if(G.authority && G.st?.motion)for(const [id,pose] of Object.entries(G.st.motion)){
+      if(m.has(id))Object.assign(m.get(id),pose,{a:G.st.fxInputs?.[id]});
+    }
     m.set(pid, { pid, name: G.name || 'Player', cl, j: G.jAt, p: myP(), cr: !!G.me.crouch, m: G.me.m, r: G.me.r, fl: G.me.fl, fb: Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100), si: G.me.sit | 0, a: G.act, h: G.host ? G.st : null, hj: G.hj, cast: G.cast, jv: G.jv || '', me: true, at: Date.now() });
     return m;
   }
@@ -505,6 +508,64 @@
     G.st = H.pub(G.hs); G.stAt = Date.now();
     if (!adopt && G.code !== 'SOLO' && G.joinedAt) toast('No one was hosting ' + G.code + ', so you are the host now.');
   }
+  // While the server simulates a match even its creator runs the guest
+  // renderer. Only the lobby is browser-owned, including after a match ends.
+  function serverState({gc,owner,h,error}){
+    if(G.screen!=='room'||G.solo||gc!==G.code)return;
+    if(error)toast(error);
+    if(!h){
+      if(!G.authority)return;
+      h=H.newState(G.st.mode);
+    }
+    const first=!G.authority, lobby=h.ph==='lobby';
+    if(first){
+      G.evSeen=-1;G.myRd=-1;G.fxSeen={};
+      G.savedRoomConfig=G.st?.cfg;
+    }
+    if(lobby && G.savedRoomConfig){
+      h.cfg={...G.savedRoomConfig,[h.mode]:h.cfg[h.mode]};
+      G.savedRoomConfig=null;
+    }
+    G.authority=lobby?null:owner;
+    G.host=false;G.hs=null;G.hostPid=owner;G.lastHostSeen=Date.now();
+    G.stRaw=null;G.st=h;G.stAt=Date.now();
+    if(first || !G.steps || G.stepRound!==h.rd){
+      G.steps=[];G.stepRound=h.rd;G.stepSeq=0;
+    }
+    if(h.motion)G.ros=roster();
+    if(lobby && owner===pid)becomeHost(h);
+    onState();
+    const pose=h.motion?.[pid];
+    if(pose && G.steps.length){
+      const last=G.steps.find(e=>e.input[1]===pose.ack);
+      G.steps=G.steps.filter(e=>e.input[1]>pose.ack);
+      if(last && !G.me.vault && meP()?.al===1){
+        const m=G.me,dx=pose.p[0]-last.x,dy=pose.p[1]-last.y,dz=pose.p[2]-last.z;
+        // Compare matching simulation times. Carry the correction through
+        // pending predictions instead of rewinding to a delayed snapshot.
+        if(Math.hypot(dx,dy,dz)>.045){
+          if(h.mode==='snow' || h.mode==='slash' || h.mode==='gw'){
+            // Ragdolls, moving lifts, vaults and hideout transitions have
+            // their own timelines. Don't run those effects a second time.
+            for(const q of [m,...G.steps]){q.x+=dx;q.y+=dy;q.z+=dz;}
+            if(Math.abs(dy)>.35)m.vy=pose.vy;
+          }else{
+            // Replay pending moves from the corrected body, including wall
+            // contacts, instead of shifting an entire path through a wall.
+            const body={x:pose.p[0],y:pose.p[1],z:pose.p[2],vy:pose.vy,hvx:pose.hvx,hvz:pose.hvz,
+              og:pose.og,grace:pose.grace,buffer:pose.buffer,jumpSpeed:7.1};
+            for(const q of G.steps){
+              const [,,dt,x,z,flags]=q.input;
+              E.pmove(body,x,z,q.sp,dt,q.rad,q.hgt,{jump:flags&2?7.1:0,cap:h.mode==='dr'?q.sp*1.32:q.sp});
+              q.x=body.x;q.y=body.y;q.z=body.z;
+            }
+            Object.assign(m,body);
+          }
+        }
+      }
+    }
+    if(first || lobby)publish(true);
+  }
   let lastNet = performance.now();
   function netStep(urgent=false) {
     if (G.screen !== 'room') return;
@@ -516,6 +577,12 @@
     const ros = roster();
     G.ros = ros;
     readChat(ros);
+    if(G.authority){
+      if(Date.now()-G.lastHostSeen<5000){publish(urgent);return;}
+      // A lost worker or a server restart returns the room to a fresh lobby.
+      serverState({gc:G.code,owner:G.authority,error:'Lost the physics server.'});
+      return;
+    }
     if (!G.solo) elect(ros);
     if (G.host && G.hs) {
       try { H.tick(G.hs, ros, dt); } catch (e) { console.error(e); }
@@ -523,6 +590,7 @@
     }
     publish(urgent || (G.host && G.st && G.st.ph !== lastPh));
     onState();
+
   }
   LM.net.ticker(() => netStep(), 50);
   function publish(force) {
@@ -533,8 +601,10 @@
     const inRoom = G.screen === 'room';
     const p = {
       lm: 1, pid, nm: G.name || 'Player', cl, gc: inRoom ? G.code : null, j: inRoom ? G.jAt : null,
-      p: inRoom ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
-      fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : null, hj: inRoom && G.host ? G.hj : null,
+      walk: inRoom && G.authority && G.st.motion ? G.steps?.slice(-40).map(e=>e.input) : null,
+      view: inRoom && G.authority && G.st.motion ? myP().slice(3) : null,
+      p: inRoom && !G.authority ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
+      fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : inRoom && G.authority===pid ? {mode:G.st.mode,ph:G.st.ph} : null, hj: inRoom && G.host ? G.hj : null,
       bi: inRoom && G.st && (G.st.mode === 'brawl' || G.st.mode === 'bomb') ? G.bi : null,
       ji: inRoom && G.st && G.st.mode === 'trash' ? G.ji : null, jv: inRoom && G.st && G.st.mode === 'trash' ? G.jv : null,
       cast: inRoom && G.st && G.st.mode === 'slash' ? G.cast : null,
@@ -1041,31 +1111,11 @@
 
   // ---------- local player ----------
   const lookDir = new T.Vector3();
-  function speedFor(t, mode) {
-    const s = G.st;
-    const run = G.me.sprint;
-    if (mode === 'slash') { const p=meP(); if (t === 'k') return p.stun?.5:p.task?.[0]==='break'?0:p.blind?3:p.active && p.power==='Rush'?8.6:5.7; if (p.active && p.power==='Burst') return 9; if (meP()?.down) return 1.1; if (meP()?.guard>0) return 7.7; return run ? 6.6 : 4.3; }
-    if (mode === 'mur') { const me = meP(); return (run ? 7.2 : 5.0) * (me && me.sl > 0 ? .6 : 1); }
-    if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return H.DR_SPEED[t === 'd' ? 'd' : 'r'] * (run ? 1.32 : 1); }
-    if (mode === 'gw') return gwc.speed(t, run);
-    if (mode==='snow') return 5.2*(run?1.4:1)*LM.snow.pace(meP());
-    return (t === 'p' ? 5.0 : 5.2) * (run ? 1.4 : 1);
-  }
   function frozen() {
     const s = G.st, me = meP();
     if (!s || !me || me.al !== 1) return true;
     return (s.mode==='snow' && me.rag>0) || (s.ph==='pre' && H.startLocked(s.mode,me.t)) || gwc.rooted();
   }
-  function myDims() {
-    if (G.me.m) {
-      // a disguised prop collides with its real footprint, turned the way it faces, so it can sit flush to a wall
-      const i = E.propInfo(G.me.m), r = G.me.r || 0;
-      const box = { a: Math.max(.08, (i.maxx - i.minx) / 2 - .02), b: Math.max(.08, (i.maxz - i.minz) / 2 - .02), ox: (i.minx + i.maxx) / 2, oz: (i.minz + i.maxz) / 2, c: Math.cos(r), s: Math.sin(r) };
-      return [box, Math.max(.3, i.h)];
-    }
-    return [.35, G.me.crouch ? 1.2 : 1.8];
-  }
-
   // seconds a snowball has been held at full charge
   function snowHeld() { return G.charge>=1 ? (performance.now()-G.chargeT)/1000-LM.snow.S.charge : 0; }
   // the waiting lift you are standing on, or -1
@@ -1154,14 +1204,7 @@
     else if (m.crouch && E.canStand(m, .35, 1.8)) m.crouch = false;
     // sprint and stamina: everyone can sprint (hold Shift, or the Sprint button), except the slasher
     const wantSprint = (IN.keys.ShiftLeft || IN.keys.ShiftRight || IN.run || IN.outer) && Math.hypot(mx, mz) > .3 && !m.crouch && !(mode === 'gw' && t === 's');
-    // stamina only matters for Slasher survivors and Guess Who hiders; everywhere else sprint is free
-    const usesStam = (mode === 'slash' && t !== 'k') || (mode === 'gw' && t === 'h');
-    if (!usesStam && !(mode === 'slash' && t === 'k')) { m.sprint = wantSprint; m.stam = 1; }
-    else if (!(mode === 'slash' && t === 'k')) {
-      if (wantSprint && m.stam > (m.sprint ? 0 : .15)) { m.sprint = true; m.stam = Math.max(0, m.stam - dt / (((mode === 'slash' || mode === 'gw') ? 5 : 6) * H.trait(mode === 'slash' && me, 'stamina'))); }
-      else { m.sprint = false; m.stam = Math.min(1, m.stam + dt / ((mode === 'slash' || mode === 'gw') ? 9 : 7)); }
-    } else m.sprint = false;
-    const sp = speedFor(t, mode) * (m.crouch ? .5 : 1);
+    const sp = H.runStep(s,me,m,wantSprint,dt);
     const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw);
     const wx = cy * mx - sy * mz, wz = -sy * mx - cy * mz;
     // jump: a tap, or hold it to hop again the moment you land (bunny hop). Only Deathrun lets hops build speed.
@@ -1170,7 +1213,7 @@
     if (block && (IN.edge.j || (IN.edge.e && t === 'k')) && m.useCd <= 0) useObstacle(block);
     const jump = (IN.edge.j || IN.keys.Space || IN.jhold) && !frozen() && !m.sit && !me.down && !block && !m.vault;
     if (t === 'p' && !m.rlock) m.r = m.yaw;
-    const [rad, hgt] = myDims();
+    const [rad, hgt] = H.walkDims(m);
     const wasAir = !m.og;
     if (mode==='snow') LM.snow.ride(m,LM.snow.lifts(LM.snow.roundTime(s,remLeft()),s.lifts));
     if (m.vault) vaultStep(dt);
@@ -1180,6 +1223,13 @@
       const ox = m.x, oz = m.z;
         E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: mode === 'dr' ? sp * 1.32 : sp });
       if (mode === 'gw') gwc.barrier(m, ox, oz);
+    }
+    if(G.authority && s.motion && dt>0){
+      const flags=(wantSprint?1:0)|(jump?2:0)|(wantCrouch?4:0);
+      const input=[s.rd,++G.stepSeq,Math.min(.1,dt),wx,wz,flags];
+      G.steps.push({input,x:m.x,y:m.y,z:m.z,sp,rad,hgt});
+      if(G.steps.length>128)G.steps.shift();
+      if(IN.edge.j)publish(true);
     }
     if (!m.og && !wasAir && m.vy > 6) SND.play(STEP_OF[E.surfaceAt(m.x, m.z, m.y)] || 'step_concrete', .18);
     // your own footsteps (quiet, 2D)
@@ -2985,7 +3035,7 @@
       ${[['master', 'Master'], ['sfx', 'Effects'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
       <button class="btn alt" data-a="mute">${LM.sfx.isMuted() ? 'Turn sound on' : 'Turn sound off'}</button>
       ${IN.touch ? '<button class="btn alt" data-a="full">Full screen</button>' : ''}
-      ${G.host ? '<button class="btn alt" data-a="tolobby">End the game, back to the room</button>' : ''}
+      ${G.host || G.authority===pid ? '<button class="btn alt" data-a="tolobby">End the game, back to the room</button>' : ''}
       ${moderationMenu()}
       <button class="btn alt" data-a="leave">Leave the room</button>
       <button class="btn" data-a="menu">Back to the game</button></div></div>`;
@@ -2995,6 +3045,7 @@
   function enterRoom(code, host, mode, solo) {
     if (!solo && reconnecting()) return;
     LM.sfx.init();
+    G.authority=null;
     G.code = code; G.solo = !!solo; G.screen = 'room'; G.host = false; G.hs = null; G.st = null; G.stRaw = null; G.hostPid = '';
     G.jAt = Date.now(); G.joinedAt = Date.now(); G.lastHostSeen = Date.now(); G.evSeen = -1; G.myRd = -1; G.fxSeen = {}; G.feed = []; G.wantMode = mode;
     lastPh = ''; lobbyKey = '';
@@ -3007,6 +3058,7 @@
     store.set('lm-room', { code, at: Date.now() });
   }
   function leave() {
+    G.authority=null;
     voteUntil=0;
     G.chatLog = []; renderChat();
     G.screen = 'home'; G.code = ''; G.host = false; G.hs = null; G.st = null; G.solo = false; G.menu = false; G.board = false;
@@ -3057,7 +3109,13 @@
     else if (a === 'bot+' && G.host) { if (Object.keys(G.hs.pl).length < (G.hs.mode === 'trash' ? LM.Jenga.MAX : 12)) H.addBot(G.hs); netStep(); }
     else if (a === 'jvote') { jengaVote(b.dataset.m); if (G.screen === 'room' && G.st?.ph === 'lobby') { netStep(); renderLobby(true); } }
     else if (a === 'bot-' && G.host) { H.removeBot(G.hs); netStep(); }
-    else if (a === 'start' && G.host && G.hs.ph === 'lobby') { H.start(G.hs, G.ros); netStep(); }
+    else if (a === 'start' && G.host && G.hs.ph === 'lobby') {
+      if(!G.solo && G.net?.physics){
+        netStep(true);
+        G.net.physicsCommand('start');
+      }else{H.start(G.hs,G.ros);netStep();}
+    }
+    else if(a==='tolobby' && G.authority===pid)G.net.physicsCommand('stop');
     else if (a === 'tolobby' && G.host) { H.toLobby(G.hs); G.menu = false; renderMenu(); netStep(); }
     else if (a === 'board') { G.board = !G.board; renderBoard(); }
     else if (a === 'chat') openChat();
@@ -3180,14 +3238,18 @@
     requestAnimationFrame(frame);
     LM.net.connect().then((n) => {
       G.net = n;
-      if(n?.kind==='server') n.onModeration=moderationNotice;
+      if(n?.kind==='server'){
+        n.onModeration=moderationNotice;
+        n.onPhysics=serverState;
+        n.onPhysicsError=toast;
+      }
       G.netKind = n ? n.kind : 'off';
       renderHome();
       if (n) {
         let offline = reconnecting();
         n.onPeers(({change}={}) => {
           // React to actions and authoritative snapshots between simulation ticks.
-          if (change && !G.solo && G.screen==='room') {
+          if (change && !G.solo && !G.authority && G.screen==='room') {
             const q=n.peers().find(p=>p.peer===change.peer)?.presence;
             if (q?.gc===G.code) {
               if (G.host && G.st?.mode === 'brawl' && change.p?.bi) LM.brawl.heard(G.hs, q.pid, change.p.bi);
