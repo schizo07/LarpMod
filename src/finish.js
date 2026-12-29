@@ -98,7 +98,8 @@
     };
   }
   E.drawFrame = (renderer,scene,camera) => {
-    if (!E.high || E.mobile || !renderer.capabilities?.isWebGL2) {
+    E.finishing = !(!E.high || E.mobile || !renderer.capabilities?.isWebGL2);
+    if (!E.finishing) {
       if (pass) { pass.dispose(); pass=null; }
       renderer.render(scene,camera);
     } else {
