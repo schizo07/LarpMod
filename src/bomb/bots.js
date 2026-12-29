@@ -75,8 +75,13 @@
       if (fuse) { if (foe && D < 2.6 && !(f.curse > 0)) S.apply(f, 'curse'), f.curse = 1.1; return; }
       const h = f.hold;
       if (h && h.bomb) {   // aim, cook, throw
-        this.cook -= .15; const ready = h.type === 'normal' || h.type === 'ice' ? h.fuse < 1.9 : true;
-        if ((foe && turned(foe) < .3 && this.cook <= 0 && ready && D > 1.6) || (h.fuse < 1.25 && isFinite(h.fuse)) || this.cook < -2.5) this.tap(i, 'bomb'); return;
+        this.cook -= .15; this.shot = null; const timed = h.type === 'normal' || h.type === 'ice' || h.type === 'sticky', ready = !timed || h.fuse < 1.4, late = (isFinite(h.fuse) && h.fuse < (timed ? .55 + this.react : 1.25)) || this.cook < -2.5;
+        // Throw once a throw would go off on somebody. A timed bomb cooks while it would still roll past them or give
+        // them time to run, down to its last moment (one more think, then a little over half a second).
+        const a = foe && (late || (this.cook <= 0 && ready && D > 1.6)) ? this.pick(late) : null;
+        if (a && (late || a.miss < 1.1 + (timed ? 1.9 - h.fuse : 0))) { this.tap(i, 'bomb'); if (i.bomb) this.shot = a; }
+        else if (late) this.tap(i, 'bomb');
+        return;
       }
       if (h && h.in) { if (this.r() < .3) this.tap(i, 'grab'); return; }
       if (h && q && q.shoot && Math.abs(q.at[0] - f.x) < q.shoot && turned({ x: q.at[0], z: q.at[1] }) < .3) { this.tap(i, 'grab'); return; }
@@ -92,9 +97,13 @@
     }
     move(i, q) {
       const f = this.f, foe = this.foe && this.foe.alive ? this.foe : null; i.mx = i.mz = 0; i.run = 1;
+      if (i.bomb && this.shot && f.hold && f.hold.bomb) { const a = this.shot; i.mx = a.mx; i.mz = a.mz; this.shot = null; if (a.t) this.duck = { x: a.x, z: a.z, t: a.t + .1 }; return; }   // the throw goes where the stick points
+      if (this.duck && (this.duck.t -= DT) <= 0) this.duck = null;   // then backs away from where it will go off
+      if (this.duck && !this.leap && Math.hypot(this.duck.x - f.x, this.duck.z - f.z) < 3.6) { this.steer(i, f.x - this.duck.x, f.z - this.duck.z); return; }
       if (this.leap) { this.leap.t -= DT; const dx = this.leap.x - f.x, dz = this.leap.z - f.z, d = Math.hypot(dx, dz); if (this.leap.t < 0 || (f.og && this.leap.t < .7) || d < .1) this.leap = null; else { i.mx = dx / d * Math.min(1, d * 1.5); i.mz = dz / d * Math.min(1, d * 1.5); return; } }
       if (this.flee && !(q && q.path && this.r() < .5)) { this.steer(i, this.flee[0], this.flee[1]); return; }
-      if (f.hold && f.hold.bomb && foe && f.hold.type !== 'mine') { const d = Math.hypot(foe.x - f.x, foe.z - f.z); if (d > 1.4) { this.steer(i, foe.x - f.x, foe.z - f.z); if (d < 4) { i.mx *= .35; i.mz *= .35; i.run = 0; } } return; }
+      // A lit bomb wants throwing room: back off when they are close, close in when they are far.
+      if (f.hold && f.hold.bomb && foe && f.hold.type !== 'mine') { const d = Math.hypot(foe.x - f.x, foe.z - f.z), k = d < 3 ? -.6 : d < 4.5 ? .25 : 1; this.steer(i, (foe.x - f.x) * k, (foe.z - f.z) * k); i.mx *= Math.abs(k); i.mz *= Math.abs(k); if (k < 1) i.run = 0; return; }
       const chase = q && q.foe && q.foe.alive ? q.foe : foe;
       if (q && q.at) {
         const d = Math.hypot(q.at[0] - f.x, q.at[1] - f.z), level = Math.abs((q.at[2] || 0) - f.y) < 1;
@@ -111,6 +120,73 @@
         this.steer(i, x, z); if (q.dodge && !this.flee) i.run = 0; return;
       }
       if (chase) { if (this.foeD < 2.2 && Math.abs(feet(chase) - f.y) < .9) this.close(i, chase); else this.go(i, [chase.x, chase.z, feet(chase)]); }
+    }
+    // Where a throw with the stick at (mx, mz) goes off, and when: a copy of the bot and its bomb, alone on the same
+    // arena, takes this step with the bomb button down (so Sim.release does the throw), then the bomb plays out.
+    // Null if it falls off the world, or below low on its way down.
+    fly(mx, mz, at, low = -1e9) {
+      const f = this.f, G = this.ghost || (this.ghost = new X.Sim(this.m.arena)), b = Object.assign({}, f.hold);
+      const g = Object.assign({}, f, { in: Object.assign(X.blank(), { mx, mz, bomb: 1, run: 1 }), was: X.blank(), hold: b, hits: new Set() });
+      delete b.home; b.held = g; G.t = this.m.sim.t + DT; G.men = [g]; G.bombs = [b]; G.stepMan(g); G.men = []; G.events.length = 0;
+      if (b.held) return null;
+      // seen: when it first comes within 3 m of where they will be, which is when a bot starts running from it
+      const end = Math.min(isFinite(b.fuse) ? b.fuse : 9, 3.5), out = (t, seen) => ({ x: b.x, y: b.y, z: b.z, t, seen: seen === undefined ? t : seen }); let seen;
+      for (let t = DT; t < end + DT; t += DT) {
+        G.stepBombs(); if (b.y < G.killY || (b.y < low && b.vy < 0)) return null;
+        if (at) { const p = at(t), d = Math.hypot(b.x - p[0], b.z - p[1]); if (seen === undefined && d < 3) seen = t; }
+        if (b.gone) return out(t, seen);
+        if (b.stuck) return out(t + b.fuse, seen);
+        if (!isFinite(b.fuse) && b.free > .3 && Math.hypot(b.vx, b.vy, b.vz) < .3) return out(Math.max(t, b.armed > 0 ? t + b.armed : t), seen);
+      }
+      G.events.length = 0; return out(end, seen);
+    }
+    // How bad a blast at r is for the thrower and its friends, where they will be by then.
+    harm(r) {
+      const S = this.m.sim, u = Math.min(r.t, .5), R = 2.8; let bad = 0;
+      for (const g of S.men) if (g.alive && !S.foe(this.f, g)) { const e = Math.hypot(r.x - g.x - g.vx * u, r.z - g.z - g.vz * u); if (e < R && Math.abs(r.y - g.y) < 2) bad += (R - e) * 4; }
+      return bad;
+    }
+    // The best throw at any of the three nearest foes: a cornered or knocked-down one beats a runner. With no time
+    // left and nothing worth it, the bomb goes wherever it hurts the thrower least (off the world will do).
+    pick(late) {
+      const f = this.f, S = this.m.sim, list = S.men.filter(g => g.alive && S.foe(f, g) && g.held !== f && !(g.safe > .5)).map(g => [Math.hypot(g.x - f.x, g.z - f.z), g]).filter(e => e[0] < 11).sort((a, b) => a[0] - b[0]).slice(0, 3);
+      let best = null; for (const [, g] of list) { const a = this.aim(g); if (a && (!best || a.miss < best.miss)) best = a; }
+      if (best) best = best.fine();
+      if (late && !(best && best.miss < 6)) for (let j = 0; j < 8; j++) {
+        const mx = Math.sin(j * Math.PI / 4), mz = Math.cos(j * Math.PI / 4), r = this.fly(mx, mz), miss = 2.5 + (r ? this.harm(r) : 0);
+        if (!best || miss < best.miss) best = { mx, mz, L: 1, miss, t: r ? r.t : 0, x: r ? r.x : 0, z: r ? r.z : 0 };
+      }
+      return best;
+    }
+    // The stick for a throw that goes off on foe where it will be by then, as a good player leads a runner. Tries a
+    // few stick lengths, each pointed so the bomb's flat speed (thrower's drift included) heads at them, then
+    // fine-tunes the best one. Keeps a little error so bots stay beatable.
+    aim(foe) {
+      const f = this.f, S = this.m.sim, h = f.hold, x0 = f.x - Math.sin(f.yaw) * .5, z0 = f.z - Math.cos(f.yaw) * .5, fy = feet(foe);
+      const lead = h.type === 'mine' ? .2 : .55 + this.r() * .45, at = t => [foe.x + foe.vx * t * lead, foe.z + foe.vz * t * lead];
+      const stuck = foe.rag || foe.frozen || foe.held || h.type === 'mine', k = .05 / (X.HEFT[h.type] || X.HEFT.normal) * X.UNIT * 50;
+      const shot = (L, t0, turn) => {
+        const [tx, tz] = at(t0), d = Math.hypot(tx - x0, tz - z0) || 1, ux = (tx - x0) / d, uz = (tz - z0) / d;
+        // the push across the line cancels the thrower's own sideways drift
+        const p = Math.max(.05, (.8 * (.6 + .4 * L) - .1) * 1.15 * k), n = Math.max(-1, Math.min(1, -(f.vz * ux - f.vx * uz) / p)), a = Math.sqrt(1 - n * n);
+        let dx = a * ux - n * uz, dz = a * uz + n * ux; if (turn) { const cs = Math.cos(turn), sn = Math.sin(turn); [dx, dz] = [dx * cs + dz * sn, dz * cs - dx * sn]; }
+        const r = this.fly(dx * L, dz * L, at, Math.min(fy, f.y) - 2.5); if (!r) return null;
+        const [ex, ez] = at(r.t); let miss = Math.hypot(r.x - ex, r.z - ez) + Math.max(0, Math.abs(r.y - fy - .3) - .8) * 2 + Math.hypot(foe.vx, foe.vz) * r.t * .3 + (stuck ? 0 : Math.max(0, r.t - r.seen - .15) * 3);   // a runner can turn, and anybody can run from a bomb they see coming
+        miss += this.harm(r);
+        return { mx: dx * L, mz: dz * L, L, miss, t: r.t, x: r.x, z: r.z, turn: turn || 0, ex, ez };
+      };
+      const t0 = isFinite(h.fuse) && h.fuse < 3.5 ? h.fuse : 1; let best = null;
+      for (const L of [.15, .4, .7, 1]) { const o = shot(L, t0); if (o && (!best || o.miss < best.miss)) best = o; }
+      if (!best) return null;
+      // fine-tune (only for the foe picked): lead by its own flight time, turn by the sideways error, and try a little
+      // more and less
+      best.fine = () => {
+        const turn = best.turn + X.angle(Math.atan2(best.x - x0, best.z - z0), Math.atan2(best.ex - x0, best.ez - z0));
+        for (const L of [best.L, best.L - .12, best.L + .12]) if (L > .1 && L <= 1) { const o = shot(L, best.t, turn); if (o && o.miss < best.miss) best = o; }
+        const e = (this.r() - .5) * .1, g = 1 + (this.r() - .5) * .1, cs = Math.cos(e), sn = Math.sin(e), L = Math.min(1, best.L * g) / best.L;
+        return Object.assign(best, { mx: (best.mx * cs + best.mz * sn) * L, mz: (best.mz * cs - best.mx * sn) * L });
+      };
+      return best;
     }
     close(i, foe) { if (this.f.og && feet(foe) - this.f.y > .35) this.tap(i, 'jump'); const f = this.f, d = this.foeD, back = f.punchCd > .1 && !f.kind && d < 1.1 ? -1 : 1; this.steer(i, (foe.x - f.x) * back + (d > 1 ? (foe.z - f.z) * .15 * this.strafe : 0), (foe.z - f.z) * back); if (back > 0 && d < .75) { i.mx *= .4; i.mz *= .4; } }
   }

@@ -403,6 +403,15 @@ if (!only || only === 'rules') {
     assert.equal(t.boxType(), 'med'); assert.equal(t.boxType(), 'curse');
     assert.equal(s.boxType(), 'med'); assert.equal(rolls, 1);
   }
+  { // A bot aims its throws: the bomb goes off on a standing target near or far, and the thrower backs clear.
+    for (const [D, type] of [[3, 'normal'], [5, 'normal'], [7, 'normal'], [5, 'impact']]) {
+      const s = world({ view: [-19, 19, 0, 0, -19, 19] }, [0, 0], [D, 1]), [f, g] = s.men, B = new X.Brain({ sim: s, arena: s.arena, game: {} }, f); let at = null;
+      f.type = type; s.pull(f);
+      run(s, 4, () => { if (at) { f.in = X.blank(); return; } f.in = B.think(); const e = said(s, 'blast')[0]; if (e) at = [e[2], e[4], g.x, g.z]; });
+      assert.ok(at, `${type} at ${D} m goes off`); near(Math.hypot(at[0] - at[2], at[1] - at[3]), 0, 1.3, `${type} thrown ${D} m`);
+      assert.ok(g.hp < 90, `${type} at ${D} m hurts them`); assert.equal(f.hp, 100, `${type} at ${D} m spares the thrower`);
+    }
+  }
 }
 
 // Bots run with a BombSquad run that turns wide and skids, so they must stop short of ledges on their own.
