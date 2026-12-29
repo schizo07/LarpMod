@@ -22,6 +22,8 @@
   // lengths, speeds and accelerations are multiplied by U. Its physics steps every 8 ms (TICK). Its per-step
   // smoothing runs here as two half steps in each 1/60 s frame (Q ticks each), so it keeps the same time constants.
   const U = X.UNIT = 1.25, TICK = X.TICK = .008, Q = DT / 2 / TICK;
+  // How far back a punch or grab may reach for where a player's page drew the others (see seen()).
+  const LAG_MOST = X.LAG_MOST = .3, LAG_STEPS = Math.ceil(LAG_MOST / DT) + 2;
   const P = X.P = {
     bombHeight: 1.98, gravity: 20 * U,
     // The roller ball: 7.68 rad/s at a 0.3 radius walks, a run adds up to 15 rad/s more as the smoothed speed
@@ -140,7 +142,7 @@
     constructor(arena, o) {
       o = o || {};
       this.arena = arena; this.solids = arena.solids; this.hockey = !!arena.hockey; this.killY = arena.killY === undefined ? -6 : arena.killY;
-      this.rand = o.rand || X.rng(o.seed || 1); this.t = 0; this.n = 0;
+      this.rand = o.rand || X.rng(o.seed || 1); this.t = 0; this.n = 0; this.past = [];
       this.men = []; this.bombs = []; this.boxes = []; this.things = [];
       this.events = []; this.lastBox = ''; this.boxT = 4; this.friendly = .35; this.boxesOn = true; this.tnt = [];
       this.id = 1;
@@ -394,10 +396,10 @@
     // The nearest thing in reach: lit bombs first, then flags and boxes, then people.
     reach(f) {
       const x = f.x - Math.sin(f.yaw) * .55, z = f.z - Math.cos(f.yaw) * .55, y = f.y + .7; let best = null, score = 9;
-      const look = (o, r, bias) => { if (o.held || o === f) return; const oy = o.in ? this.height(o) : o.y, d = Math.hypot(o.x - x, (oy - y) * .8, o.z - z); if (d < r && d + bias < score) { score = d + bias; best = o; } };
+      const look = (o, r, bias, w = o) => { if (o.held || o === f) return; const oy = o.in ? this.height(w) : w.y, d = Math.hypot(w.x - x, (oy - y) * .8, w.z - z); if (d < r && d + bias < score) { score = d + bias; best = o; } };
       for (const b of this.bombs) if (b.type !== 'mine' && !(b.on === f)) look(b, 1.15, 0);
       for (const o of this.things) if (!(o.lock && o.lock(f))) look(o, 1.25, .15);
-      for (const g of this.men) if (g.alive && !(g.safe > 0)) look(g, 1.05, .5);
+      for (const g of this.men) if (g.alive && !(g.safe > 0)) look(g, 1.05, .5, this.seen(f, g));   // where f's page shows them
       return best;
     }
     grab(f) {
@@ -751,10 +753,10 @@
       // The first body met kicks back with a fixed 400 for one step (half on a hockey map), so a slow jab rebounds.
       const recoil = () => { if (f.recoiled) return; f.recoiled = true; const k = 400 * (this.hockey ? P.skateKick : 1) * TICK / P.mass * U; f.vx -= dir[0] * k; f.vz -= dir[2] * k; };
       for (const g of this.men) {
-        if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(g, { x, y, z }) > reach) continue;
+        if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(this.seen(f, g), { x, y, z }) > reach) continue;
         if (g.id === f.freed && this.t - f.freedT < .36) continue;   // only just let go of them
         f.hits.add(g.id);
-        const dmg = 5 * total, v = push(P.mass, 1), B = this.bodies(g);
+        const dmg = 5 * total, v = push(P.mass, 1), B = this.bodies(this.seen(f, g));
         const part = Math.hypot(B[2][0] - x, B[2][1] - y, B[2][2] - z) < Math.hypot(B[1][0] - x, B[1][1] - y, B[1][2] - z) ? 2 : 1;
         const took = this.hurt(g, P.hpScale * dmg * f.power, { by: f.id, vx: v[0], vy: v[1], vz: v[2], how: 'punch', at: y, ko: this.ko(dmg), part, kick: 1 });
         this.emit('punch', x, y, z, X.punchValue(took, f.gloves > 0), f.id);
@@ -933,6 +935,34 @@
         this.stepMan(f); Object.assign(f.was, f.in);
       }
       this.apart(); this.bowl(); this.carry(); this.stepBombs(); this.stepThings(); this.stepBoxes();
+      this.remember();
+    }
+
+    // ---------- lag compensation ----------
+    // A player's page shows everyone else a moment in the past: their trip to the server and back plus the
+    // playback buffer. f.lag (seconds, set from the time their page was showing) lets their punches and grabs
+    // meet other fighters where that page drew them, so a hit lands where you saw it. Only positions go back
+    // in time; health, shields and who is alive are always as they are now.
+    remember() {
+      const m = new Map();
+      for (const g of this.men) m.set(g.id, { x: g.x, y: g.y, z: g.z, rag: g.rag ? g.rag.map(p => ({ x: p.x, y: p.y, z: p.z })) : null });
+      this.past.push({ t: this.t, m });
+      while (this.past.length > LAG_STEPS) this.past.shift();
+    }
+    // g as f's page had it: a stand-in with older positions, or g itself.
+    seen(f, g) {
+      if (!(f.lag > 0) || g === f || !this.past || !this.past.length) return g;
+      const t = this.t - Math.min(f.lag, LAG_MOST), P = this.past;
+      let i = P.length - 1; while (i > 0 && P[i].t > t) i--;
+      const a = P[i].m.get(g.id), b = P[i + 1] && P[i + 1].m.get(g.id);
+      if (!a) return g;
+      const k = b ? clamp((t - P[i].t) / DT, 0, 1) : 0, q = b || a;
+      // a teleport, a spawn or a change of ragdoll in between: use the nearer of the two, not a blend
+      const same = b && !a.rag === !b.rag && Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
+      const near = same || k < .5 ? a : q, o = Object.create(g);
+      o.x = same ? a.x + (b.x - a.x) * k : near.x; o.y = same ? a.y + (b.y - a.y) * k : near.y; o.z = same ? a.z + (b.z - a.z) * k : near.z;
+      o.rag = near.rag && (same ? near.rag.map((p, j) => ({ x: p.x + (b.rag[j].x - p.x) * k, y: p.y + (b.rag[j].y - p.y) * k, z: p.z + (b.rag[j].z - p.z) * k })) : near.rag);
+      return o;
     }
 
     // ---------- on the wire ----------
@@ -958,7 +988,7 @@
     }
     restore(s) {
       this.t = +s.t || 0; this.boxT = s.q[0] / 10; this.tnt.forEach((q, i) => { q.t = (s.q[1][i] || 0) / 10; }); this.id = s.q[2] | 0; this.lastBox = s.q[3] || '';
-      this.men = []; this.bombs = []; this.things = []; this.boxes = [];
+      this.men = []; this.bombs = []; this.things = []; this.boxes = []; this.past = [];
       for (const a of s.f) {
         const [g, tr, ty, tt, sh, cu, mi, fr, dn, sf] = a[16];
         const f = this.add(a[0], { team: a[1], kind: a[2], cl: a[3], x: a[4] / 100, y: a[5] / 100, z: a[6] / 100, yaw: a[7] / 100, vx: a[8] / 10, vy: a[9] / 10, vz: a[10] / 10, og: !!(a[11] & 1), alive: !(a[11] & 64), ai: !!(a[11] & 128), hp: a[12],

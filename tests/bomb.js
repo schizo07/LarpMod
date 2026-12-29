@@ -121,6 +121,23 @@ if (!only || only === 'rules') {
     assert.equal(hits[0][6],b.id);
     assert(hits[0][5]>0 && hits[0][5]<10);
   }
+  { // Lag compensation: a punch or grab meets the others where the attacker's page drew them (f.lag seconds ago),
+    // up to X.LAG_MOST. The damage still lands on the fighter as they are now.
+    const dodge = (lag, button, near, far) => {
+      const s = world({}, [0, 0], [0, -1]), [a, b] = s.men;
+      run(s, near); b.z = -2.6; b.x = 0; b.vx = b.vz = 0; run(s, far);
+      a.lag = lag; const hp = b.hp; tap(s, a, button); run(s, .2);
+      return button === 'punch' ? hp - b.hp : a.hold === b ? 1 : 0;
+    };
+    assert.equal(dodge(0, 'punch', .4, .15), 0, 'no lag: the punch misses a fighter who has stepped away');
+    assert.ok(dodge(.25, 'punch', .4, .15) > 0, 'a punch lands where the attacker saw them a quarter second ago');
+    assert.equal(dodge(0, 'grab', .4, .15), 0, 'no lag: the grab misses');
+    assert.equal(dodge(.25, 'grab', .4, .15), 1, 'a grab takes hold of who the attacker saw in reach');
+    assert.equal(dodge(5, 'punch', .4, .4), 0, 'the reach back in time stops at ' + X.LAG_MOST + ' s');
+    const s = world({}, [0, 0], [0, -1]); run(s, .2); const g = s.men[1], o = s.seen({ lag: .1 }, g);
+    assert.ok(o !== g && o.hp === g.hp && o.alive === g.alive, 'only positions go back in time');
+    assert.equal(s.seen({ lag: 0 }, g), g, 'no lag, no stand-in');
+  }
   { // Punch damage is momentum: a dead-still jab chips about 3%, a walk does more, and a full run knocks down.
     const hit = (setup, dist) => { const s = world({}, [0, 0], [0, -dist]), [a, b] = s.men; setup(a, s); let n = 0; while (!said(s, 'punch').length && n++ < 400) { if (Math.abs(b.z - a.z) < 1.25) a.in.punch = 1; s.step(); }
       // The event tells players what the punch took, and whether gloves threw it, so they hear and see it at its size.

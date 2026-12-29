@@ -4,7 +4,7 @@
 //   hs.bk   [game, playlist, length] of this round
 //   hs.bb   snapshot: Sim.pack() plus g (the game's public state), r (round) and e (recent sounds and effects).
 //           A new host rebuilds the match from it.
-//   bi      [buttons, move x, move z, press counters, input number]
+//   bi      [buttons, move x, move z, press counters, input number, match time shown (ms)]
 //   bb.a    { id: [input number, steps run with it] }, so a page can run ahead with its own keys (see ahead.js)
 // Points: teams and co-op give 3 for a win, free-for-all gives 5, 3, 2 and 1 to the first four.
 (function () {
@@ -26,8 +26,9 @@
   // A press counter (0 to 7) per button travels along, so a quick tap between two updates still lands.
   const blankFeed = () => ({ cur: X.blank(), seen: null, pend: [0, 0, 0, 0, 0], was: [0, 0, 0, 0, 0] });
   const pack = (i, counts) => [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(i.mx * 100), Math.round(i.mz * 100), counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0)];
+  // a[5], when sent, is the match time (ms) the page was showing everyone else at when it made this input.
   function feed(q, a) {
-    if (Array.isArray(a) && a.length > 4 && a[4] !== q.seq && a.every(Number.isFinite)) { q.seq = a[4]; q.age = 0; }
+    if (Array.isArray(a) && a.length > 4 && a[4] !== q.seq && a.every(Number.isFinite)) { q.seq = a[4]; q.age = 0; q.view = a.length > 5 ? a[5] / 1000 : null; q.fresh = true; }
     if (!Array.isArray(a) || a.length < 4 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
     let mx = a[1] / 100, mz = a[2] / 100; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
     q.cur = { mx, mz }; BUTTONS.forEach((k, b) => { q.cur[k] = a[0] >> b & 1; });
@@ -59,6 +60,11 @@
 
   function step(hs, W) {
     const m = W.m;
+    // How far behind each player's page draws the others, measured when their newest input arrives.
+    for (const [id, q] of W.feeds) {
+      if (q.fresh) { q.fresh = false; q.lag = q.view === null ? 0 : X.clamp(m.sim.t - q.view, 0, X.LAG_MOST); }
+      const f = m.sim.man(id); if (f) f.lag = q.lag || 0;
+    }
     if (hs.ph !== 'pre') m.step(id => { const q = W.feeds.get(id); return q ? read(q) : null; });
     // Sim.step owns the falling flag, ragdoll and voice event together.
     for (const e of m.news.splice(0)) {
