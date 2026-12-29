@@ -320,6 +320,18 @@ if (!only || only === 'rules') {
     { const m = match('bbcross', 'conquest', 'teams', 2); m.put('p0', m.arena.points[1]); m.go(.05); assert.equal(m.g.pt[1], 'red'); m.sim.kill(m.sim.man('p0'), 'blast', 'p1'); m.go(3.2); const f = m.sim.man('p0'); assert.ok(f.alive && Math.hypot(f.x - m.arena.points[1][0], f.z - m.arena.points[1][1]) < 1.6, 'back at the last capture'); m.g.pt.fill('blue'); m.g.pt[2] = ''; m.sim.kill(f, 'blast', 'p1'); m.go(.1); assert.equal(m.result.key, 'blue', 'no flags, no way back'); }
     { const m = match('bbyard', 'koth', 'teams', 4); m.put('p0', m.arena.hill); m.go(1); near(m.g.s.red, 1, .1, 'hill'); m.put('p1', m.arena.hill); m.go(1); near(m.g.s.red, 1, .15, 'contested'); assert.equal(m.g.own, '!'); }
     { const m = match('bbrink', 'hockey', 'teams', 2), o = m.sim.things[0]; m.put('p0', [0, 4]); m.put('p1', [0, -4]); m.go(.2); near(o.y, .22, .05, 'puck on ice'); o.vx = 9; m.go(2); assert.equal(m.g.s.red, 1, 'goal'); m.go(2.2); assert.ok(Math.abs(o.x) < .6, 'back to the middle'); m.put('p0', [0, 4]); o.x = 0; o.z = 4.9; o.vx = 12; o.vz = 3; m.go(3); assert.ok(Math.abs(o.x) < 10.5 && Math.abs(o.z) < 5.6, 'the boards hold'); }
+    { // the rink skates as BombSquad's hockey maps do: no run, 8.16 m/s on ice grip of 3 m/s/s, and a long glide
+      const s = new X.Sim(X.ARENAS.bbrink, { seed: 3 }); s.boxesOn = false; const f = s.add('p0'); s.spawn(f, [-9.5, 3, 0, -Math.PI / 2], 0); run(s, .3);
+      f.in.mx = 1; f.in.run = 1; run(s, 1); near(Math.hypot(f.vx, f.vz), 3, .15, 'skating speed after 1 s'); assert.equal(f.gas, 0, 'nobody runs on the rink');
+      run(s, 2); near(Math.hypot(f.vx, f.vz), X.P.skate, .05, 'skating top speed'); near(X.P.skate, 8.16, .01, '0.17 × 128 rad/s on a 0.3 ball');
+      f.x = -9; f.in.mx = 0; f.in.run = 0; run(s, 1); near(Math.hypot(f.vx, f.vz), X.P.skate - 3, .15, 'a glide loses 3 m/s each second');
+      const w = world({ solids: [X.solid([0, -.5, 0], [20, .5, 20], null, { ice: 1 })] }, [0, 0]), h = w.men[0]; h.in.mx = 1; h.in.run = 1; run(w, 1); assert.ok(h.gas > .5, 'other ice still runs'); }
+    { // punching the puck: Ballistica's impulse with the speed term × 0.06, flat, on its 0.517 mass, so only a spin shoots it
+      near(X.PUCK.mass, .517, .001, 'puck mass'); const puck = (moving) => { const s = new X.Sim(X.ARENAS.bbrink, { seed: 3 }); s.boxesOn = false; const f = s.add('p0'); s.spawn(f, [-9.5, 3, 0, -Math.PI / 2], 0); const o = s.addThing('puck', 6, 3, 0); run(s, .3);
+        if (moving) { f.in.mx = 1; f.in.run = 1; let n = 0; while (o.x - f.x > 1.95 && n++ < 900) s.step(); } else { f.x = o.x - 1.3; run(s, .5); }
+        f.in.punch = 1; let v = 0; for (let i = 0; i < 30 && !v; i++) { s.step(); f.in.punch = 0; if (Math.hypot(o.vx, o.vz) > .01) v = [Math.hypot(o.vx, o.vz), o.vy, Math.hypot(f.vx, f.vz)]; } return v; };
+      const [still, up, back] = puck(0); near(still, .92, .1, 'a standing jab nudges the puck'); near(up, 0, .01, 'only sideways'); near(back, 1.36, .05, 'half the kick-back on the rink');
+      assert.ok(puck(1)[0] < 1.5, 'a straight skating punch barely adds'); }
     for(const side of [-1,1]){
       const s=world(X.ARENAS.bbquilt,[0,0]), f=s.men[0];
       const ball=s.addThing('ball',0,0,0);
