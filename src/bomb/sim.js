@@ -31,6 +31,9 @@
     gasUp: .95, gasDown: .5, gasIdle: .02, gasHold: .05, gasAir: .05, steer: .975,
     // Traction is friction on the ball (mu 1.2 at 20 units/s/s of gravity). The ball can't push on air.
     accel: 1.2 * 20 * U, iceAccel: 7, airAccel: 0,
+    // Hockey maps: nobody runs, and the ball is driven at 0.17 × 128 rad/s (× its 0.3 radius) by a motor far
+    // stronger than the grip of ice friction 0.01 (1.2 × sqrt(1 × 0.01) at 20 units/s/s). A punch kicks back half.
+    skate: .17 * 128 * .3 * U, skateGrip: 1.2 * Math.sqrt(.01) * 20 * U, skateKick: .5,
     jump: 5.44 * U, jumpFor: .056, turn: 25,
     radius: .36, height: 1.5,
     punchCd: .4, gloveCd: .3, punchPower: 1.2, glovePower: 1.4, punchFor: .28, punchFrom: .08, jab: 22.7,
@@ -49,6 +52,10 @@
   const HEFT = X.HEFT = { normal: .5655, sticky: .5655, ice: .5655, impact: .5655, mine: .882, tnt: 1.2005, man: 1.4725 };
   // Jump speed while carrying each of those, from the roller-spring model in BOMBSQUAD_PHYSICS.md.
   const LIFT = { bomb: .77, mine: .68, tnt: .6, man: .55, thing: .77 };
+  // The puck: a 0.7 radius, 0.48 thick cylinder at density 0.14 × 5 (mass 0.517). Its 0.5 friction meets the ice's
+  // 0.01 (or a plain floor's 1), and props scale contact friction by 0.2. Punches count its speed term × 0.06.
+  // Walls give back about a sixth, as for a bomb (the same 5000 stiffness, 10 damping contact). Top speed 20.
+  const PUCK = X.PUCK = { mass: Math.PI * .7 * .7 * .48 * .14 * 5, ice: 1.2 * Math.sqrt(.5 * .01) * .2, floor: 1.2 * Math.sqrt(.5) * .2, punch: .06, wall: .17, top: 20 * U };
   // radius in metres, impulse magnitude, seconds until it goes off. Radii are a spaz's 2.0 times each type's scale.
   const BOMBS = X.BOMBS = {
     normal: { r: 2 * U, mag: 2000, fuse: 3 },
@@ -72,6 +79,11 @@
   // ---------- helpers ----------
   const clamp = X.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const angle = X.angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  // A 'punch' event that landed on a fighter carries what the fighter took, so players hear and see the hit as
+  // BombSquad sizes it: 1 + damage %, negative with boxing gloves. Values under 1 are the older kinds of punch
+  // (a bomb or object batted away, a held fighter's escape), read as a strength from 0 to 1.
+  X.punchValue = (took, gloves) => (gloves ? -1 : 1) * (1 + Math.max(0, took || 0));
+  X.punchHit = v => Math.abs(v) >= 1 ? { took: Math.abs(v) - 1, gloves: v < 0 } : null;
   X.rng = seed => { let s = (seed >>> 0) || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   X.blank = () => ({ mx: 0, mz: 0, punch: 0, grab: 0, bomb: 0, jump: 0, run: 0 });
 
@@ -127,7 +139,7 @@
   class Sim {
     constructor(arena, o) {
       o = o || {};
-      this.arena = arena; this.solids = arena.solids; this.killY = arena.killY === undefined ? -6 : arena.killY;
+      this.arena = arena; this.solids = arena.solids; this.hockey = !!arena.hockey; this.killY = arena.killY === undefined ? -6 : arena.killY;
       this.rand = o.rand || X.rng(o.seed || 1); this.t = 0; this.n = 0;
       this.men = []; this.bombs = []; this.boxes = []; this.things = [];
       this.events = []; this.lastBox = ''; this.boxT = 4; this.friendly = .35; this.boxesOn = true; this.tnt = [];
@@ -578,16 +590,17 @@
         const r = o.kind === 'puck' ? .22 : o.r;
         const bounce = (n, s) => {
           const v = o.vx * n.x + o.vy * n.y + o.vz * n.z; if (v >= 0) return;
-          const e = o.kind === 'flag' ? .1 : n.y > .6 && o.kind === 'puck' ? 0 : .55, j = -(1 + (v < -1 ? e : 0)) * v; o.vx += n.x * j; o.vy += n.y * j; o.vz += n.z * j;
+          const e = o.kind === 'flag' ? .1 : o.kind === 'puck' ? (n.y > .6 ? 0 : PUCK.wall) : .55, j = -(1 + (v < -1 ? e : 0)) * v; o.vx += n.x * j; o.vy += n.y * j; o.vz += n.z * j;
           if (v < -2) this.emit('clunk', o.x, o.y, o.z, clamp(-v / 8, .2, 1));
-          if (n.y > .5) { const L = Math.hypot(o.vx, o.vz), d = o.kind === 'puck' ? (s.ice ? .45 : 2.5) : o.kind === 'ball' ? 1.6 : 8, k = L > 0 ? Math.max(0, 1 - d * DT / L) : 0; o.vx *= k; o.vz *= k; }
+          if (n.y > .5) { const L = Math.hypot(o.vx, o.vz), d = o.kind === 'puck' ? (s.ice ? PUCK.ice : PUCK.floor) * P.gravity : o.kind === 'ball' ? 1.6 : 8, k = L > 0 ? Math.max(0, 1 - d * DT / L) : 0; o.vx *= k; o.vz *= k; }
         };
         this.push(o, r, bounce);
         if (o.kind === 'puck') for (const s of this.solids) {   // a puck is wide and flat: its rim meets walls, not floors
           if (s.hi[1] < o.y + .15) continue; const n = touch(s, o.x, o.y + .1, o.z, .42); if (!n || Math.abs(n.y) > .3) continue;
           o.x += n.x * n.d; o.z += n.z * n.d; bounce(n, s);
         }
-        const sp = Math.hypot(o.vx, o.vz); if (sp > 17) { o.vx *= 17 / sp; o.vz *= 17 / sp; }
+        if (o.kind === 'puck') { const sp = Math.hypot(o.vx, o.vy, o.vz); if (sp > PUCK.top) { o.vx *= PUCK.top / sp; o.vy *= PUCK.top / sp; o.vz *= PUCK.top / sp; } }
+        else { const sp = Math.hypot(o.vx, o.vz); if (sp > 17) { o.vx *= 17 / sp; o.vz *= 17 / sp; } }
         if (o.kind !== 'flag') for (const f of this.men) {
           if (!f.alive || (o.thrown === f.id && this.t - o.thrownT < .3)) continue;
           const L = Math.hypot(o.x - f.x, o.z - f.z), R = .34 + o.r; if (L > R || L < 1e-4 || Math.abs(o.y - f.y - .4) > 1) continue;
@@ -642,10 +655,10 @@
       const stick = Math.min(1, L);
       f.mv = L > .3 ? f.mv + DT : 0;
       const load = f.hold;
-      // Any held button is the run trigger, as on a BombSquad pad. Nobody runs while carrying something, or in the
-      // first 200 ms of a throw.
-      const held = can && !!(i.run || i.jump || i.bomb || i.grab || i.punch);
-      const running = held && L > .02 && !load && !(f.throwT > .1);
+      // Any held button is the run trigger, as on a BombSquad pad. Nobody runs while carrying something, in the
+      // first 200 ms of a throw, or on a hockey map, where everybody skates.
+      const held = can && !!(i.run || i.jump || i.bomb || i.grab || i.punch), skate = this.hockey;
+      const running = held && L > .02 && !load && !(f.throwT > .1) && !skate;
       // The ball's speed, skewed so that downhill speeds a run up and uphill slows it.
       let vy = f.vy, walkK = 1, skew = 1;
       if (f.og) { if (vy < 0) { vy *= 2; walkK = 1 - vy * P.downhill; } else { skew = walkK = Math.max(0, 1 - vy * P.uphill); vy = 0; } }
@@ -668,8 +681,9 @@
         const k = Math.pow(ballSpeed > f.spd ? P.speedUp : P.speedDown, Q); f.spd = k * f.spd + (1 - k) * ballSpeed;
       }
       f.running = f.gas > .2 && L > .02;
-      const gear = Math.min(1, f.spd / P.gearUp), top = (walkK * P.walk + gear * f.gas * P.runAdd) * f.speed;
-      const a = (f.frozen ? 5 : !f.og ? P.airAccel : f.ice ? P.iceAccel : P.accel) * DT;
+      // A skater's ball spins at one speed set by the stick, with no gearing or slopes; ice grip sets the push.
+      const gear = Math.min(1, f.spd / P.gearUp), top = (skate ? P.skate : walkK * P.walk + gear * f.gas * P.runAdd) * f.speed;
+      const a = (f.frozen ? 5 : !f.og ? P.airAccel : f.ice ? (skate ? P.skateGrip : P.iceAccel) : P.accel) * DT;
       const dx = f.dx * top - f.vx, dz = f.dz * top - f.vz, dl = Math.hypot(dx, dz), k = dl > a ? a / dl : 1;
       f.vx += dx * k; f.vz += dz * k;
       const yaw = f.yaw; if (Math.hypot(f.dx, f.dz) > .2) f.yaw += clamp(angle(f.yaw, Math.atan2(-f.dx, -f.dz)), -P.turn * DT, P.turn * DT);
@@ -734,21 +748,26 @@
       const dir = [nx / nl, .1 / nl, nz / nl];
       // Applied for one 8 ms step with Ballistica's 1.8 boost, and twice that upward. Damage is 5 times the impulse.
       const push = (m, k) => { const v = total * 1.8 * TICK / m * U * k; return [dir[0] * v, dir[1] * 2 * v, dir[2] * v]; };
+      // The first body met kicks back with a fixed 400 for one step (half on a hockey map), so a slow jab rebounds.
+      const recoil = () => { if (f.recoiled) return; f.recoiled = true; const k = 400 * (this.hockey ? P.skateKick : 1) * TICK / P.mass * U; f.vx -= dir[0] * k; f.vz -= dir[2] * k; };
       for (const g of this.men) {
         if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(g, { x, y, z }) > reach) continue;
         if (g.id === f.freed && this.t - f.freedT < .36) continue;   // only just let go of them
         f.hits.add(g.id);
         const dmg = 5 * total, v = push(P.mass, 1), B = this.bodies(g);
         const part = Math.hypot(B[2][0] - x, B[2][1] - y, B[2][2] - z) < Math.hypot(B[1][0] - x, B[1][1] - y, B[1][2] - z) ? 2 : 1;
-        this.hurt(g, P.hpScale * dmg * f.power, { by: f.id, vx: v[0], vy: v[1], vz: v[2], how: 'punch', at: y, ko: this.ko(dmg), part, kick: 1 });
-        this.emit('punch', x, y, z, clamp(P.hpScale * dmg / 32, .15, 1), f.id);
-        // The first body met kicks back with a fixed 400 for one step, so a slow jab rebounds.
-        if (!f.recoiled) { f.recoiled = true; const k = 400 * TICK / P.mass * U; f.vx -= dir[0] * k; f.vz -= dir[2] * k; }
+        const took = this.hurt(g, P.hpScale * dmg * f.power, { by: f.id, vx: v[0], vy: v[1], vz: v[2], how: 'punch', at: y, ko: this.ko(dmg), part, kick: 1 });
+        this.emit('punch', x, y, z, X.punchValue(took, f.gloves > 0), f.id);
+        recoil();
       }
       const shove = (o, m) => {
         if (o.held || f.hits.has(o)) return; if (Math.hypot(o.x - x, (o.y - y) * .6, o.z - z) > reach + (o.r || .3)) return; f.hits.add(o);
         if (o.bomb) { const v = push(HEFT[o.type] || HEFT.normal, 1); o.vx += v[0]; o.vy += v[1]; o.vz += v[2]; o.stuck = false; o.free = 0; if (o.type !== 'tnt') o.by = f.id; }
-        else { const v = (4 + Math.max(0, -f.vx * s - f.vz * c) * 1.4) * (f.gloves > 0 ? 1.5 : 1) * m; o.vx -= s * v; o.vz -= c * v; o.vy += o.kind === 'puck' ? .2 : 1.5 * m; }
+        else if (o.kind === 'puck') {   // the same impulse with its speed term × 0.06, flat, on the puck's mass; it counts as a body met
+          const t = Math.max(scale * f.pa * scale * 110 + f.pl * scale * 40 * PUCK.punch, P.jab * scale), h = Math.hypot(dir[0], dir[2]) || 1, v = t * 1.8 * TICK / PUCK.mass * U / h;
+          o.vx += dir[0] * v; o.vz += dir[2] * v; recoil();
+        }
+        else { const v = (4 + Math.max(0, -f.vx * s - f.vz * c) * 1.4) * (f.gloves > 0 ? 1.5 : 1) * m; o.vx -= s * v; o.vz -= c * v; o.vy += 1.5 * m; }
         o.last = f.id; this.emit('punch', o.x, o.y, o.z, .4, f.id);
       };
       for (const b of this.bombs) {

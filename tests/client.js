@@ -480,6 +480,39 @@ if(want('bomb')){
     sim.emit('blast',0,.35,5,X.BOMB_KEYS.indexOf('normal'),f.id);
     run(60);
     assert(actor.followThrough<.01 && M.debug().men.get(other.id).flinch<.01,'hit reactions settle');
+    // Landed punches sound, flash and count as BombSquad's do: three thuds split at 10% and 50%, gloves add a
+    // smack, a number only from 35%, and a flash that grows with the hit. Other damage shows no number.
+    {
+      const savedAt=sfx.at, heard=[], dbg=M.debug(), flashes=[], label=(d,gloves)=>{
+        heard.length=0; flashes.length=0; const popped=dbg.pops.length;
+        sim.emit('punch',f.x,f.y+1,f.z,X.punchValue(d,gloves),f.id); run(10);
+        return [heard.filter(n=>/^bb_(jab|punch|heavy|gloves)$/.test(n)).sort().join(),dbg.pops.length>popped?dbg.pops.at(-1):null,flashes[0]];
+      };
+      dbg.marks.push=function(...o){flashes.push(...o);return Array.prototype.push.apply(this,o);};
+      sfx.at=name=>heard.push(name);
+      assert.equal(X.punchValue(12,true),-13); assert.equal(JSON.stringify(X.punchHit(-13)),'{"took":12,"gloves":true}'); assert.equal(X.punchHit(.4),null);
+      const [weak,none,small]=label(4), [normal]=label(10), [strong,shown,big]=label(55), [gloved]=label(20,true), [blocked,,blockedFlash]=label(0);
+      assert.deepEqual([weak,normal,strong,gloved,blocked],['bb_jab','bb_punch','bb_heavy','bb_gloves,bb_punch','']);
+      assert(none===null && shown,'only a big punch shows its damage');
+      assert(big.r>small.r*2 && big.life<.1 && blockedFlash===undefined,'a short flash that grows with the hit');
+      const before=dbg.pops.length; sim.emit('hurt',other.x,other.y+1,other.z,60,other.id); run(2);
+      assert.equal(dbg.pops.length,before,'no number for damage that is not a punch');
+      sfx.at=savedAt; delete dbg.marks.push;
+    }
+    // Blasts shake the camera as BombSquad's do: TNT five times as far as any other bomb, and nothing else shakes it.
+    {
+      const {jolt}=M.debug(), adds=[]; let a=jolt.a;
+      Object.defineProperty(jolt,'a',{configurable:true,get:()=>a,set:x=>{if(x>a)adds.push(x-a);a=x;}});
+      const blast=type=>{adds.length=0;sim.emit('blast',0,.35,5,X.BOMB_KEYS.indexOf(type),f.id);run(3);return adds.slice();};
+      sim.emit('punch',f.x,f.y+1,f.z,X.punchValue(60),f.id); sim.emit('hurt',f.x,f.y+1,f.z,60,f.id); run(3);
+      assert.equal(adds.length,0,'punches and hurts leave the camera still');
+      const [bomb]=blast('normal'), [mine]=blast('mine'), [tnt]=blast('tnt');
+      assert(Math.hypot(...jolt.p)>0,'the view moves');
+      assert(Math.abs(mine-bomb)<1e-9 && Math.abs(tnt/bomb-5)<1e-9,'TNT shakes five times as hard as any other bomb');
+      adds.length=0; sim.emit('blast',0,.35,5,0,f.id); sim.emit('blast',0,.35,5,0,f.id); run(3);
+      assert.equal(adds.length,2,'shakes add up');
+      delete jolt.a; jolt.a=a; run(90);
+    }
     const previousAt=sfx.at,impacts=[];
     sfx.at=(name,...args)=>impacts.push([name,args.at(-1)]);
     sim.emit('bodySlam',0,0,0,.88,other.id);run(5);

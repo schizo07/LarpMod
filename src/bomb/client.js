@@ -100,7 +100,10 @@
     while (n-- > 0) { const i = chips.i; chips.i = (i + 1) % CHIPS; const a = Math.random() * 6.283, v = speed * (.4 + Math.random() * .8); chips.live[i] = { fragments, x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (up === undefined ? speed * .8 : up) * (.5 + Math.random() * .8), r: Math.random() * 6, s: size * (.6 + Math.random() * .8), t: 0, life: life * (.7 + Math.random() * .6) }; chips.m.setColorAt(i, _c.set(colors[Math.floor(Math.random() * colors.length)])); }
     chips.m.instanceColor.needsUpdate = true;
   }
-  function impactFlash(p,power){
+  // A fist's flash, as BombSquad sizes it (spaz.py HitMessage): 0.06 s, growing with what the hit took.
+  // Its 'hurtiness' is damage x 0.003 on a 1000-point scale, so 0.03 per percent here.
+  function impactFlash(p,took){
+    const hurtiness=took*.03;
     // Thin, uneven rays around a clear centre leave the fighter visible.
     const vertices=[];
     for(let i=0;i<11;i++){
@@ -110,11 +113,25 @@
     }
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    const o=new T.Mesh(geo,new T.MeshBasicMaterial({color:power>.72?0xffac31:0xfff4a4,
+    const o=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xffcc66,
       blending:T.AdditiveBlending,depthWrite:false,transparent:true}));
     o.position.fromArray(p);o.quaternion.copy(E.camera.quaternion);
     o.rotateZ(Math.random()*Math.PI);root.add(o);
-    marks.push({o,r:.75+power,t:0,life:.18});
+    marks.push({o,r:.84*(1+hurtiness),t:0,life:.06});
+  }
+  // BombSquad's camera shake (game_camera.cc Shake and Update): each shake adds 0.12 x intensity to an amount that
+  // fades by 3% a millisecond while it kicks a damped spring. The offset grows in step with the intensity and every
+  // shake lasts about as long, so a TNT blast (5) moves the view five times as far as a bomb (1). JOLT turns
+  // that offset into the units camera() takes; a bomb moves the view about as far as it did before.
+  const JOLT=.05, jolt={a:0,p:[0,0,0],v:[0,0,0]};
+  function shake(intensity){jolt.a+=.12*intensity;}
+  function jostle(dt){
+    const at=jolt.p,v=jolt.v;
+    if(jolt.a<=.0001 && Math.hypot(...at,...v)<1e-5){jolt.a=0;at.fill(0);v.fill(0);return;}
+    for(let i=Math.min(100,Math.round((dt||0)*1000));i>0;i--){
+      if(jolt.a>.0001){jolt.a*=.97;for(let k=0;k<3;k++)v[k]+=.05*jolt.a*(.5-Math.random());}
+      for(let k=0;k<3;k++){at[k]+=v[k];v[k]-=.001*at[k];v[k]*=.99;}
+    }
   }
   function drawChips(dt) {
     for (let i = marks.length - 1; i >= 0; i--) { const k = marks[i]; k.t += dt; const u = k.t / k.life; if (u >= 1) { root.remove(k.o); k.o.geometry.dispose(); k.o.material.dispose(); marks.splice(i, 1); } else { k.o.scale.setScalar(k.r * (1 - Math.pow(1 - u, 3))); k.o.material.opacity = .55 * (1 - u); } }
@@ -194,15 +211,18 @@
       const m = shown && shown.men.get(who);
       if (k === 'blast') {
         const cold=X.BOMB_KEYS[v]==='ice';
+        // BombSquad's blast light (bomb.py Blast) is as wide as the blast, and TNT's is 1.4 times wider and lasts
+        // three times longer; its scorch is half the blast wide, 1.15 times that for TNT.
+        const kind=X.BOMB_KEYS[v]||'normal', reach=X.BOMBS[kind].r/X.BOMBS.normal.r, tnt=kind==='tnt';
         if(afterglow.length>=12)afterglow.shift();
-        afterglow.push({p,cold,born:performance.now()});
+        afterglow.push({p,cold,born:performance.now(),wide:reach*(tnt?1.4:1),slow:tnt?3:1,scorch:reach*(tnt?1.15:1)});
         const wood=['yard','timber','table','quilt'].includes(scene());
         const shards=cold?[0xdafaff,0x68c6f9,0x91dfff]:wood?[0x552b20,0x9d4f21,0xf8b565]:[0x39313d,0x2e201f,0xff6521];
         burst(p,shards,16,4.7,.15,1.38,5,{heard:cold});
         const type = X.BOMB_KEYS[v] || 'normal', big = type === 'tnt' || type === 'mine';
         E.effects.blast(p,type);
         burst(p, BLAST[type], big ? 40 : 26, big ? 8 : 6, big ? .26 : .19, .9); wave(p, X.BOMBS[type].r, BLAST[type][0]);
-        sound('bb_blast', p, big ? 1 : .75); if (type === 'ice') sound('bb_shatter', p, .8); G.shake = Math.max(G.shake || 0, big ? .75 : .42); continue;
+        sound('bb_blast', p, big ? 1 : .75); if (type === 'ice') sound('bb_shatter', p, .8); shake(type === 'tnt' ? 5 : 1); continue;
       }
       const voice=men.get(who)?.hero ?? FOE_HERO[m?.kind] ?? c.s.pl[who]?.fighter ?? 0;
       if(k==='block'){sound('bb_block',p,.9,who);continue;}
@@ -229,31 +249,44 @@
         sound('bb_slam',p,.78+.22*v,who);
         const colors=scene()==='rink'?[0xd6f4ff,0x91bceb]:[0xc4b770,0x817535];
         burst([x,y+.04,z],colors,6+Math.round(v*6),2+v,.075,.26,1.45);
-        G.shake=Math.max(G.shake||0,.09*v);
         continue;
       }
       if(k==='thud' && v<.55){sound('bb_light',p,.6);continue;}
       if(k==='thud' && v>.9)sound('bb_slam',p,.73);
       if(k==='tick')continue; // the synced curse track includes every tick
       if(k==='hurt' && voice===3)sound('bb_metal',p,.45);
-      if (k === 'hurt') { pop([x, y, z], v + '%', v >= 100 ? '#ff5a4a' : v >= 40 ? '#ffb03c' : '#fff4d8', v >= 60); if (me) { G.shake = Math.max(G.shake || 0, .3); } }
-      else if (k === 'die') { const t = m ? c.color((m.cl | 0) % 10) : 0xffffff; burst(p, [t, 0xffffff], 14, 4, .14, .7); pop([x, y + .6, z], 'KO!', '#ffe27a', true); }
+      // BombSquad shows a number only for a punch (below), and shakes the camera only for blasts.
+      if (k === 'die') { const t = m ? c.color((m.cl | 0) % 10) : 0xffffff; burst(p, [t, 0xffffff], 14, 4, .14, .7); pop([x, y + .6, z], 'KO!', '#ffe27a', true); }
       else if (k === 'shatter') burst(p, [0xbdf1ff, 0xffffff, 0x6fd0ee], 34, 5, .2, 1); else if (k === 'freeze') burst(p, [0xbdf1ff, 0xffffff], 12, 2.4, .11, .6);
       else if (k === 'shieldBreak') burst(p, [0x7fb4ff, 0xffffff], 14, 3.5, .12, .6); else if (k === 'power') { const b = X.BOX_KEYS[v]; burst(p, [V.BOX[b][1], 0xffffff], 14, 3, .12, .7); pop([x, y + 1.2, z], V.BOX[b][0], text(V.BOX[b][1])); }
       else if (k === 'curse') pop([x, y + 1.2, z], 'Cursed!', '#c79bff', true); else if (k === 'spawn' || k === 'foe' || k === 'box') E.fx('poof', p); else if (k === 'leak') { sound('bb_leak', p, 1); pop(p, 'Through!', '#ff5a4a', true); }
+      else if (k === 'punch' && X.punchHit(v)) {
+        // A fist that met a fighter, fed back as BombSquad does for what they took (spaz.py HitMessage): a flash
+        // and chips that grow with it, a number only from 35%, and one of three thuds, split at 10% and 50%.
+        // Boxing gloves always add their own extra smack. A shield that took the whole hit leaves its own sound.
+        const {took,gloves}=X.punchHit(v), power=clamp(took/32,.15,1), striker=men.get(who);
+        if(striker)striker.followThrough=power;
+        if(!(took>0))continue;
+        impactFlash(p,took);
+        burst(p,power>.42?[0xff8126,0xffdf54,0xffffff]:[0xffedd2,0x84634c],Math.min(10,1+Math.floor(took*.025)),2+power*4,.05+.07*power,.24);
+        burst(p,[0xe6f6ff,0xffffff],Math.min(30,1+Math.floor(took*.4)),1.3,.035,.45,5);
+        if(took>=35)pop(p,'-'+Math.floor(took)+'%','#ff4040');
+        if(gloves)sound('bb_gloves',p,1,who);
+        sound(took>=50?'bb_heavy':took>=10?'bb_punch':'bb_jab',p,1,who);
+        continue;
+      }
       else if (k === 'punch' && v>0) {
-        if(v>.42)impactFlash(p,v);
+        // A bomb or object batted away, or a held fighter's escape: v is a strength from 0 to 1.
         const striker=men.get(who);
         if(striker)striker.followThrough=v;
         burst(p,v>.42?[0xff8126,0xffdf54,0xffffff]:[0xffedd2,0x84634c],3+Math.round(v*10),2+v*4,.05+.07*v,.24);
-        G.shake=Math.max(G.shake||0,.13*v);
       }
       if(k==='hurt' && men.has(who))men.get(who).flinch=clamp(v/22,.28,1);
       // Zero strength means a shield caught the escape. Keep the fist impact
       // alongside shieldHit, without the extra shield-down or swish sample.
       if(escapeSwing || (!v && k==='shieldBreak'))continue;
       if(k==='punch' && !v){sound('bb_punch',p,.61,who);continue;}
-      if (k === 'punch' && v > .42) sound('bb_heavy', p, v); else if (k === 'empty') { if (me) SND.play('bb_cut', .35); } else if (k==='power' && ['shield','med'].includes(X.BOX_KEYS[v])) sound(X.BOX_KEYS[v]==='med'?'bb_med':'bb_armor',p,.85);
+      if (k === 'empty') { if (me) SND.play('bb_cut', .35); } else if (k==='power' && ['shield','med'].includes(X.BOX_KEYS[v])) sound(X.BOX_KEYS[v]==='med'?'bb_med':'bb_armor',p,.85);
       else if (HEAR[k]) { const [name, vol] = HEAR[k]; if (vol) sound(name, p, vol * (k === 'clunk' || k === 'land' || k === 'thud' || k === 'punch' ? .4 + .6 * v : 1),who); else sound('bb_light', p, .5); }
     }
     if(!predicted)heard = Math.max(heard, top);
@@ -337,12 +370,12 @@
             .94*Math.max(0,Math.sin(phase))**3);
         }
       }
-      while(afterglow.length && now-afterglow[0].born>=1800)afterglow.shift();
-      for(const {p,cold,born} of afterglow){
-        const age=(now-born)/1000;
-        if(age<.32)glow(...p,5+age*7,cold?0x6cdcff:0xff8a2c,1.25*(1-age/.32)**2);
-        if(age<.72)stamp(light,...p,4+3*Math.sin(age*4.36),2.5*(1-age/.72)**3,cold?0x80eaff:0xff731d);
-        if(!cold)stamp(shade,...p,3.6*Math.min(1,(1.8-age)*1.8));
+      for(let i=afterglow.length-1;i>=0;i--)if(now-afterglow[i].born>=Math.max(1800,720*afterglow[i].slow))afterglow.splice(i,1);
+      for(const {p,cold,born,wide,slow,scorch} of afterglow){
+        const age=(now-born)/1000, lit=age/slow;
+        if(lit<.32)glow(...p,(5+lit*7)*wide,cold?0x6cdcff:0xff8a2c,1.25*(1-lit/.32)**2);
+        if(lit<.72)stamp(light,...p,(4+3*Math.sin(lit*4.36))*wide,2.5*(1-lit/.72)**3,cold?0x80eaff:0xff731d);
+        if(!cold && age<1.8)stamp(shade,...p,3.6*scorch*Math.min(1,(1.8-age)*1.8));
       }
       for(const f of shown.men.values()){
         const size=men.get(f.id)?.g.userData.size||1;
@@ -907,7 +940,8 @@
     const cm = E.camera, a = X.ARENAS[c.s.map]; if (!a) return; const k = c.s.map + '|' + c.s.rd + '|' + cm.aspect.toFixed(3);
     if(k!==viewKey){viewKey=k;view=fit(a,cm.aspect);}
     if (Math.abs(cm.fov - FOV) > .05) { cm.fov = FOV; cm.updateProjectionMatrix(); }
-    const j = view.d * .22; cm.position.set(view.pos[0] + shake[0] * j, view.pos[1] + shake[1] * j, view.pos[2]); cm.rotation.set(-PITCH, 0, shake[2] * .3, 'YXZ');
+    jostle(c.dt); const r = JOLT * (c.G && c.G.reduce ? .3 : 1), q = jolt.p;
+    const j = view.d * .22; cm.position.set(view.pos[0] + (shake[0] + q[0] * r) * j, view.pos[1] + (shake[1] + q[1] * r) * j, view.pos[2] + q[2] * r * j); cm.rotation.set(-PITCH, 0, shake[2] * .3, 'YXZ');
     const fog = E.scene.fog; if (fog) { fog.near = view.d * 1.12; fog.far = view.d * 2.3; }
     const m = shown && shown.men.get(c.id); if (m) { c.G.me.x = m.x; c.G.me.y = m.y; c.G.me.z = m.z; c.G.me.yaw = m.yaw; }
   }
@@ -944,7 +978,7 @@
       if (k === 'k') {
         const [, , vic, by, , , , how, kind] = e, who = by && c.s.pl[by] ? c.name(by) : FOE_NAME(kind);
         c.feed(who ? (who === FOE_NAME(kind) && !c.s.pl[by] ? who[0].toUpperCase() + who.slice(1) : who) + ' ' + (VERB[how] || 'knocked out') + ' ' + c.name(vic) : c.name(vic) + ' ' + (ALONE[how] || 'is out'));
-        if (vic === c.id) { G.shake = .7; if(how!=='fall') SND.play('bb_ko', .35); if (me && me.al !== 1) c.say('You’re out', 'You can watch the rest', 2200); } else if (by === c.id) c.mark(true); return true;
+        if (vic === c.id) { if(how!=='fall') SND.play('bb_ko', .35); if (me && me.al !== 1) c.say('You’re out', 'You can watch the rest', 2200); } else if (by === c.id) c.mark(true); return true;
       }
       if (k === 'bn') {
         const [, , what, team, id] = e, side = NAMES[team] || (team && c.s.pl[team] ? c.name(team) : ''), name = id && c.s.pl[id] ? c.name(id) : '', mine = me && (team === me.t || team === c.id), win = () => {
@@ -990,6 +1024,6 @@
     },
     waiting: (s, id) => { const g = stateOf(s); return !!(g.r && g.r[id] > 0); },
     foeName: id => foeNames.get(id) || '',
-    debug: () => ({ key, root, stage, shown, live, view, men, bombs, things, boxes, snaps: snaps.length, delay, fit }),
+    debug: () => ({ key, root, stage, shown, live, view, men, bombs, things, boxes, snaps: snaps.length, delay, fit, pops, marks, jolt }),
   });
 })();

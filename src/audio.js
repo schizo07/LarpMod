@@ -133,8 +133,11 @@
     ['bb_die4','arena','wizardDeath',.33,.03,1,55,300,'sfx'],
     ['bb_blast', 'arena', 'explosion01 explosion02 explosion03 explosion04 explosion05', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_throw', 'arena', 'swip swip2', 0.42, 0.05, 1, 55, 45, 'sfx'],
-    ['bb_punch', 'arena', 'punch01 punchWeak01', 0.42, 0.05, 1, 55, 45, 'sfx'],
-    ['bb_heavy', 'arena', 'punchStrong01 punchStrong02 superPunch', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    // A landed punch picks one of three by what it took (src/bomb/client.js); gloves add the fourth on top.
+    ['bb_jab', 'arena', 'punchWeak01', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_punch', 'arena', 'punch01', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_heavy', 'arena', 'punchStrong01 punchStrong02', 0.42, 0.05, 1, 55, 45, 'sfx'],
+    ['bb_gloves', 'arena', 'superPunch', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_swing', 'arena', 'punchSwish', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_land', 'arena', 'footImpact01 footImpact02 footImpact03', 0.42, 0.05, 1, 55, 45, 'sfx'],
     ['bb_thud', 'arena', 'impactHard impactHard2 impactHard3', 0.42, 0.05, 1, 55, 45, 'sfx'],

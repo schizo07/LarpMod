@@ -129,9 +129,10 @@
       hill: [0, 4.4, .75, 1.6], boxes: [[-9.4, 2, .9], [9.4, 2, .9], [-3.2, 1.8, 0], [3.2, 1.8, 0], [0, -4.8, 2.05], [-9.6, -3, 2.1], [9.6, -3, 2.1]], tnt: [[-4.9, -5.8, 2.1], [4.9, -5.8, 2.1], [-9.6, 4, 0], [9.6, 4, 0]],
       foes: [[-8, -5, 2.1], [8, -5, 2.1], [-6, -3.2, 2.1], [6, -3.2, 2.1]],
     },
-    // An ice rink sunk into a crate of blocks. Nobody falls out of this one.
+    // An ice rink sunk into a crate of blocks. Nobody falls out of this one. hockey: everybody skates here, in
+    // every game, as on BombSquad's hockey maps.
     bbrink: {
-      enclosed: true,
+      enclosed: true, hockey: true,
       title: 'Cold Snap Rink', scene: 'rink', killY: -9, view: [-11, 11, -.2, 2.4, -6, 7.2], games: ['hockey', 'dm', 'koth'],
       build(K) {
         const ice = { k: 'ice', tint: 0x97acc8, ice: 1 }, wall = { k: 'trim', tint: 0x47312a, wall: 1 }, air = { hide: 1, wall: 1 };

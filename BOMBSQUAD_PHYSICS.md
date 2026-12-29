@@ -171,8 +171,9 @@ model of the head (0.46 on a 6000 stiffness contact) gives the summed jolt for e
 
 - The capsule runner, the three-ball ragdoll and its rebound, and arena collisions.
 - Frozen fighters topple and slide, as asked for earlier (BombSquad's frozen body brakes its ball).
-- Throws of flags, pucks and footballs, and punches on them.
-- Ice floors keep their own traction.
+- Throws of flags, pucks and footballs, and punches on flags and footballs (punches on pucks follow BombSquad's
+  hockey, below).
+- Ice floors keep their own traction, except on the hockey rink (below).
 - Bodies bowling each other over, teammate damage (35%), foes' 65%, the 2 to 6 boxes per drop, grabs, escapes and
   the curse's contact rule.
 
@@ -181,7 +182,7 @@ model of the head (0.46 on a 6000 stiffness contact) gives the summed jolt for e
 - The jump height and the jolt table come from simple models of Ballistica's springs, not its formulas.
 - The fist's direction is the facing swept by the spin, where Ballistica uses the fist's real path.
 - BombSquad applies forces at slightly random points on each body, which adds tumble; this port doesn't.
-- Hockey's own skating motor isn't ported.
+- The hockey rink's puck keeps Bomb Brawl's size and pick-ups (see "Follow-up: hockey").
 - Ballistica's 'standing still' punch does almost nothing because its current physics (bg limbs) moves the arm
   only visually. The older main-sim-limb physics gave a slightly harder jab through the arm's recoil. Bomb Brawl
   adds a floor so a standing jab chips about 3% instead (`X.P.jab`).
@@ -196,6 +197,15 @@ model of the head (0.46 on a 6000 stiffness contact) gives the summed jolt for e
 - Tests in `tests/bomb.js` that encoded the old tuning now check BombSquad's: the run building up, carrying walks,
   punch damage by momentum (with the standing-jab floor), the blast sum, delayed chains, the shield soaking the push, and the rest.
 - Nobody has played it yet. Feel, especially the slow run build-up and the lack of air control, needs a real match.
+
+## Follow-up: bots and the new run
+
+BombSquad's run turns in wide arcs and skids about 0.8 m to a stop, and bots were written for instant steering, so
+they ran off ledges by themselves: 43 times in a minute of a six-bot deathmatch on bbyard, against none before.
+Each step, `Brain.guard` in `src/bomb/bots.js` now looks along where a bot is really heading, as far as it would
+take to stop. If that leaves the floor, the bot lets go of every run button (so it steers at once again, as a
+walking BombSquad player does) and brakes back toward safe ground, unless it is lining up a path jump. The same
+match now has one such fall. `tests/bomb.js` checks that a minute of it has at most three.
 
 ## License
 
