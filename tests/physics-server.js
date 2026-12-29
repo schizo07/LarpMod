@@ -78,6 +78,13 @@ async function until(predicate,label){
     }),'both inputs acknowledged in '+mode);
     b.net.physicsCommand('stop');await pause(100);assert.equal(b.frames.at(-1).h.ph,'play');
     if(mode==='bomb'){
+      // Every physics step goes out: about 60 snapshots a second, each one step newer than the last.
+      const from=a.frames.length,t0=performance.now();await pause(1000);
+      const got=a.frames.slice(from),rate=got.length/((performance.now()-t0)/1000);
+      assert(rate>50 && rate<66,'bomb snapshots a second: '+rate.toFixed(1));
+      const times=got.map(p=>p.h.bb.t),steps=times.slice(1).map((t,i)=>Math.round((t-times[i])*60));
+      assert(steps.filter(n=>n===1).length>=steps.length*.9,'one physics step per snapshot: '+steps.join());
+      console.log('bomb',rate.toFixed(0),'snapshots a second');
       const late=await page(port,'cccccccccc');
       await late.net.presence({lm:1,pid:late.pid,nm:'Late',gc:'PLAY'});
       await until(()=>late.frames.at(-1)?.h.pl[late.pid],'late join baseline');

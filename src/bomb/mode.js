@@ -77,7 +77,9 @@
   function advance(hs, dt, most) {
     const W = world(hs); if (!W) return null;
     W.acc = Math.min(most || .3, W.acc + dt);
-    while (W.acc >= X.DT) { W.acc -= X.DT; step(hs, W); }
+    // A frame that comes a fraction of a millisecond early still takes its step (the debt carries over), so a
+    // 60 Hz loop takes exactly one step a frame instead of none and then two.
+    while (W.acc >= X.DT - .002) { W.acc -= X.DT; step(hs, W); }
     return W;
   }
   // The host's screen drives the match at the display's pace. When that page is hidden, the game loop takes over (see bots).

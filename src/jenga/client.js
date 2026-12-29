@@ -126,7 +126,7 @@ body.touch #jenga-vote{bottom:auto;top:64px}`;
       if (!prev || f.t > prev.t || !snaps.length) snaps.push(f);
       while (snaps.length > 30) snaps.shift();
       const o = f.t - now;
-      if (prev && f.t > prev.t) delay += (clamp((f.t - prev.t) * 1.3 + .025, .07, .28) - delay) * .1;
+      if (prev && f.t > prev.t) delay += (clamp((f.t - prev.t) * 1.3 + .025, .045, .28) - delay) * .1;
       offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06);
       playCues(s.jw[4]);
       if (!W && c.id && J.engine.R) { const me = s.pl[c.id]; if (!own) own = new J.Climber(J.engine.R, key, c.id); own.snapshot(f, s.jw[5] && s.jw[5][c.id], !!me && me.t === 'boss' && me.al === 1 && s.ph !== 'end'); }

@@ -186,7 +186,7 @@
     const W = world(hs);
     if (!W) return null;
     W.acc = Math.min(most || .3, W.acc + dt);
-    while (W.acc >= B.DT) { W.acc -= B.DT; step(hs, W); }
+    while (W.acc >= B.DT - .002) { W.acc -= B.DT; step(hs, W); }   // one step a frame at 60 Hz (see bomb/mode.js)
     return W;
   }
   // The host's own screen drives the world, so it moves at the display's pace. When that page is hidden or

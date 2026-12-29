@@ -454,7 +454,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
       while (history.length && history[0].t < f.t - KEEP) history.shift();
       const o = f.t - now;
       if (prev && f.t > prev.t) gap += (Math.min(.25, f.t - prev.t) - gap) * .08;
-      late = Math.max(late * .88, offset === null ? 0 : Math.min(.15, offset - o));
+      late = Math.max(late * Math.pow(.88, prev && f.t > prev.t ? Math.min(.25, f.t - prev.t) * 30 : 1), offset === null ? 0 : Math.min(.15, offset - o));   // fades by the second, whatever the snapshot rate
       delay += (clamp(gap * .4 + late * .55, .016, .065) - delay) * .08;
       offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06);
       lead?.sync(f,c.id,s.wb[5]?.[c.id],now);

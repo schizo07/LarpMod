@@ -18,8 +18,10 @@ Use Node.js 22 or newer with npm (https://nodejs.org).
 Server physics
 - All ten online modes use one server worker per running
   match. The creator manages the lobby and sends the same inputs as guests.
-  The simulation runs at 60 steps per second and sends about 30 updates per
-  second. A room stays on one server process for the duration of the match.
+  The simulation runs at 60 steps per second and sends every step, about
+  35 KB/s to each player in an eight-fighter Bomb Brawl match. PHYSICS_SEND_HZ
+  (20 to 60) sends fewer updates to save bandwidth or CPU, at the cost of a
+  little delay. A room stays on one server process for the duration of the match.
 - MAX_PHYSICS_ROOMS sets the concurrent match limit (default 6). Size this
   for available CPU and RAM. Solo practice stays in the browser.
 - Run node tests/physics-server.js to test all ten modes on loopback.

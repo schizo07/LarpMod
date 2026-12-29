@@ -140,7 +140,7 @@
     if (!W) return null;
     W.acc = Math.min(most || .3, W.acc + dt);
     let n = 0;
-    while (W.acc >= DT) { W.acc -= DT; step(hs, W); n++; }
+    while (W.acc >= DT - .002) { W.acc -= DT; step(hs, W); n++; }   // one step a frame at 60 Hz (see bomb/mode.js)
     if (n) W.blocks = J.packBlocks(W.sim.list());
     return W;
   }

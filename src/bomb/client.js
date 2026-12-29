@@ -9,6 +9,8 @@
 #top .bb-s{display:inline-block;padding:0 9px;border-radius:5px;color:#1d1722;font-weight:800;margin-right:4px}`;
   let root = null, stage = null, key = '', men = new Map(), bombs = new Map(), things = new Map(), boxes = new Map(), pops = [], chips = null, marks = [], style = null, count = null, countWas = '';
   let playback=-Infinity;
+  // The buffer is a little over one snapshot gap plus the recent lateness, and the lateness fades by the second,
+  // so it holds the same whether the server sends 30 or 60 snapshots a second.
   let snaps = [], lastBb = null, offset = null, gap = .05, late = 0, delay = .055, heard = -1, shown = null, live = null, view = null, viewKey = '', G = null, round = -1, foeNames = new Map(), gameMarks = null;
   const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], tapT = [0, 0, 0, 0, 0];
   let fore = null, led = false, drawn = null, carry = null, way = [0, 0];   // your own runner, ahead of the host
@@ -492,7 +494,7 @@
       lastBb = s2; const f = decode(s2), prev = snaps[snaps.length - 1];
       if (prev && f.t < prev.t - 1) { snaps = []; offset = null; playback=-Infinity; }
       if (prev && f.t === prev.t) snaps[snaps.length - 1] = f; else if (!prev || f.t > prev.t || !snaps.length) snaps.push(f); while (snaps.length > 30) snaps.shift();
-      if (!prev || f.t > prev.t) { const o = f.t - now; if (prev) gap += (Math.min(.25, f.t - prev.t) - gap) * .08; late = Math.max(late * .92, offset === null ? 0 : Math.min(.15, offset - o)); delay += (clamp(gap + late * .6, .04, .11) - delay) * .08; offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06); }
+      if (!prev || f.t > prev.t) { const o = f.t - now; if (prev) gap += (Math.min(.25, f.t - prev.t) - gap) * .08; late = Math.max(late * Math.pow(.92, prev ? Math.min(.25, f.t - prev.t) * 30 : 1), offset === null ? 0 : Math.min(.15, offset - o)); delay += (clamp(gap * 1.25 + late * .6, .024, .11) - delay) * .08; offset = offset === null || Math.abs(o - offset) > .4 ? o : offset + (o - offset) * (o > offset ? .3 : .06); }
       if (!W) { f.events=s2.e; if (!fore) fore = new X.Runner(s.map, c.id); fore.snapshot(s2, f.men); }
     }
     if (W) { shown = live = own(W); play(W.fx, c); confirmFalls(shown,c); } else if (snaps.length) shown = live = lead(at(now + (offset || 0) - delay), c, now);

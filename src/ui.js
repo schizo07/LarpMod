@@ -1747,7 +1747,8 @@
     if (!s) return;
     if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
     const night = s.mode === 'slash';
-    const k = 1 - Math.exp(-dt * 14);
+    // Server matches send 60 snapshots a second, so their players can follow more closely.
+    const k = 1 - Math.exp(-dt * (G.authority ? 20 : 14));
     for (const e of entities()) {
       seen.add(e.id);
       const v = viewFor(e.id);
