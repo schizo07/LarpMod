@@ -197,6 +197,15 @@ model of the head (0.46 on a 6000 stiffness contact) gives the summed jolt for e
   punch damage by momentum (with the standing-jab floor), the blast sum, delayed chains, the shield soaking the push, and the rest.
 - Nobody has played it yet. Feel, especially the slow run build-up and the lack of air control, needs a real match.
 
+## Follow-up: bots and the new run
+
+BombSquad's run turns in wide arcs and skids about 0.8 m to a stop, and bots were written for instant steering, so
+they ran off ledges by themselves: 43 times in a minute of a six-bot deathmatch on bbyard, against none before.
+Each step, `Brain.guard` in `src/bomb/bots.js` now looks along where a bot is really heading, as far as it would
+take to stop. If that leaves the floor, the bot lets go of every run button (so it steers at once again, as a
+walking BombSquad player does) and brakes back toward safe ground, unless it is lining up a path jump. The same
+match now has one such fall. `tests/bomb.js` checks that a minute of it has at most three.
+
 ## License
 
 Parts of `src/bomb/sim.js` are adapted from Ballistica, under the MIT License:

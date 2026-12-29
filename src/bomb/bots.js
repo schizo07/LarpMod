@@ -53,7 +53,23 @@
       [this.foe, this.foeD] = this.nearest(); this.flee = this.danger();
       this.act(i); this.move(i, this.plan); return this.done(i);
     }
-    done(i) { this.px = this.f.x; this.pz = this.f.z; this.last = i; return i; }
+    done(i) { this.guard(i); this.px = this.f.x; this.pz = this.f.z; this.last = i; return i; }
+    // BombSquad's run can't turn or stop on a coin: it steers in wide arcs and skids about 0.8 m from full speed.
+    // Before each step, look along where the body is really heading for as far as it would take to stop. If that
+    // runs off the floor, let go of run (which steers at once again) and brake back toward safe ground.
+    guard(i) {
+      const f = this.f, S = this.m.sim; if (!f.og || f.rag || this.leap) return;
+      const P = this.path, p = P && P[this.leg], from = P && P[this.leg - 1];
+      if (p && from && Math.hypot(from.x - p.x, from.z - p.z) > .75 && Math.hypot(from.x - f.x, from.z - f.z) < 1.6) return;   // lining up a jump
+      const unsafe = (dx, dz, far) => { for (let d = .45; d <= far; d += .35) { const g = S.ground(f.x + dx * d, f.z + dz * d, f.y, .7); if (g === null || g < f.y - 2.6 || g < S.killY + 1) return true; } return false; };
+      const sp = Math.hypot(f.vx, f.vz), a = f.ice ? X.P.iceAccel : X.P.accel, stop = sp * sp / (2 * a) + f.gas * .8 + .5;
+      const heading = sp > .5 ? [f.vx / sp, f.vz / sp] : null, run = Math.hypot(f.dx, f.dz) > .2 ? [f.dx / Math.hypot(f.dx, f.dz), f.dz / Math.hypot(f.dx, f.dz)] : null;
+      if (!(heading && unsafe(heading[0], heading[1], stop)) && !(run && f.gas > .2 && unsafe(run[0], run[1], stop))) return;
+      i.run = i.punch = i.grab = i.jump = 0; if (!f.hold) i.bomb = 0;
+      const want = Math.hypot(i.mx, i.mz);
+      if (want > .1 && !unsafe(i.mx / want, i.mz / want, 1.2)) return;
+      if (heading) { i.mx = -heading[0]; i.mz = -heading[1]; }
+    }
     act(i) {
       const f = this.f, S = this.m.sim, q = this.plan, foe = this.foe, D = this.foeD, turned = o => Math.abs(X.angle(f.yaw, Math.atan2(f.x - o.x, f.z - o.z))), fuse = f.kind === 'fuse';
       if (fuse) { if (foe && D < 2.6 && !(f.curse > 0)) S.apply(f, 'curse'), f.curse = 1.1; return; }
