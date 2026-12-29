@@ -15,8 +15,11 @@
       sim.boxesOn=false;
       this.echoes=[];
       sim.explode = b => { b.gone=true; };
-      sim.hurt = () => 0; sim.kill = () => { };
-      sim.emit = (k, x, y, z, v) => { if (this.live && (SOUNDS.has(k) || k==="throw" || k==="power" || k==="grab")) this.news.push([k, x, y, z, v === undefined ? 1 : v]); };
+      // A fist meeting a fighter as this page draws them is shown and heard at once (see sees()). The guess at
+      // what it took only sizes the flash; the host's punch still decides the damage.
+      sim.hurt = (g, dmg) => g.ghost ? Math.max(0, Math.min(dmg, g.hp)) : 0; sim.kill = () => { };
+      sim.emit = (k, x, y, z, v) => { if (this.live && (SOUNDS.has(k) || k==="throw" || k==="power" || k==="grab" || k==="punch" && X.punchHit(v))) this.news.push([k, x, y, z, v === undefined ? 1 : v]); };
+      this.ghosts = [];
       this.handled=new Set();
       this.line = new LM.Ahead(X.DT);
       const me = this;
@@ -41,7 +44,9 @@
       // A carried player has no local body. Wait for the host to release them.
       if(f.hold?.in) f.was.bomb=f.was.grab=f.was.punch=1;
       const held=f.hold;
-      sim.stepMan(f);
+      // Other fighters take part only in your punch, never in grabs (they are marked safe) or anything else.
+      if (this.ghosts.length) sim.men = [f, ...this.ghosts];
+      try { sim.stepMan(f); } finally { sim.men = [f]; }
       if(held && !held.in && !held.held)this.handled.add(held.id);
       if(f.hold && !f.hold.in)this.handled.add(f.hold.id);
       f.was = Object.assign({}, i);
@@ -97,6 +102,17 @@
       this.live = false;
       if (!this.line.rewind(s.a && s.a[this.id], this.o)) this.f = null;
       else if (was) this.glide.add(was, this.f);
+    }
+    // men: the frame this page draws. Fighters that a punch could plainly hurt stand in for your fist to meet,
+    // where you see them. Shields, spawn protection, teammates, held and knocked-out fighters wait for the host.
+    sees(men) {
+      const me = men.get(this.id), team = me && me.team;
+      this.ghosts = [];
+      for (const g of men.values()) {
+        if (g.id === this.id || g.fl & (32 | 64) || g.shield > 0 || g.safe > 0 || g.frozen > 0 || (team && g.team === team) || !(g.hp > 0)) continue;
+        const rag = g.rag ? Array.from({ length: g.rag.length / 3 | 0 }, (_, i) => ({ x: g.rag[i * 3], y: g.rag[i * 3 + 1], z: g.rag[i * 3 + 2] })) : null;
+        this.ghosts.push({ ghost: true, id: g.id, x: g.x, y: g.y, z: g.z, rag, hp: g.hp, alive: true, safe: 1, held: null, in: {}, team: g.team, size: X.FOES && X.FOES[g.kind] && X.FOES[g.kind].size || 1 });
+      }
     }
     // Suppress only confirmed copies of locally played cues. Player grabs and
     // contested pickups that the client didn't predict still need their sounds.
