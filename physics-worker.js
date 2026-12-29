@@ -51,7 +51,10 @@ async function start(){
   if(roster.size+bots.length<H.least(hs))throw Error('Not enough players');
   H.start(hs,roster);
   const walk=classic?require('./physics-walk')(LM,hs,roster):null;
-  let previous=performance.now(),sent=-Infinity,phase='';
+  // Every physics step goes out as soon as it is taken (PHYSICS_SEND_HZ, 20 to 60, can send fewer).
+  // An input that arrives now is in the next snapshot, at most one step later.
+  const STEP=1000/60,every=Math.max(1,Math.round(60/Math.min(60,Math.max(20,Number(process.env.PHYSICS_SEND_HZ)||60))));
+  let previous=performance.now(),ticks=0,phase='',timer=0,stopped=false;
   const publish=()=>{
     const state=H.pub(hs);
     if(walk && hs.ph!=='lobby'){
@@ -73,12 +76,22 @@ async function start(){
     H.tick(hs,roster,dt);
     walk?.events();
     if(!classic)LM[name].pump(hs,dt);
-    if(now-sent>=32 || phase!==hs.ph){publish();sent=now;phase=hs.ph;}
+    if(++ticks%every===0 || phase!==hs.ph){publish();phase=hs.ph;}
   }
-  tick();
-  const timer=setInterval(tick,1000/60);
+  // setInterval(fn,16.67) runs every 16 ms in Node and drifts. Aim each step at its own slot on a 60 Hz clock,
+  // so every snapshot holds one new physics step.
+  let due=performance.now();
+  function loop(){
+    if(stopped)return;
+    tick();
+    due+=STEP;
+    const now=performance.now();
+    if(now-due>100)due=now;   // a long stall: carry on from here instead of racing to catch up
+    timer=setTimeout(loop,Math.max(0,due-now));
+  }
+  loop();
   parentPort.on('message',m=>{
-    if(m.stop){clearInterval(timer);H.toLobby(hs);publish();return;}
+    if(m.stop){stopped=true;clearTimeout(timer);H.toLobby(hs);publish();return;}
     if(m.leave){roster.delete(m.leave);return;}
     roster.set(m.pid,m);
     // Preserve quick taps between ticks (including press counters).

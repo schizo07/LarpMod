@@ -54,12 +54,16 @@ module.exports=function rooms(peers,update,send){
       for(const key of new Set([...Object.keys(prev),...Object.keys(h)]))
         if(JSON.stringify(prev[key])!==JSON.stringify(h[key]))hd[key]=h[key]??null;
       delta={t:'d',peer:msg.peer,at:msg.at,p:{gc:m.code,owner:msg.p.owner},hd};
+      // Nothing changed since the last snapshot: skip it, but still say something twice a second,
+      // because pages take a long silence for a lost server.
+      if(!Object.keys(hd).length && msg.p.owner===m.sentOwner && msg.at-m.sentAt<500 &&
+        [...m.players.values()].every(q=>m.synced.has(q)))return;
     }
     for(const peer of m.players.values()){
       if(delta && m.synced.has(peer))update(peer,delta,patchReady);
       else {update(peer,msg,ready);m.synced.add(peer);}
     }
-    m.previous=h;
+    m.previous=h;m.sentOwner=msg.p.owner;m.sentAt=msg.at;
     if(error || h.ph==='lobby')close(m);
   }
   function leave(peer){
