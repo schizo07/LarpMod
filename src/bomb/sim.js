@@ -72,6 +72,11 @@
   // ---------- helpers ----------
   const clamp = X.clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const angle = X.angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  // A 'punch' event that landed on a fighter carries what the fighter took, so players hear and see the hit as
+  // BombSquad sizes it: 1 + damage %, negative with boxing gloves. Values under 1 are the older kinds of punch
+  // (a bomb or object batted away, a held fighter's escape), read as a strength from 0 to 1.
+  X.punchValue = (took, gloves) => (gloves ? -1 : 1) * (1 + Math.max(0, took || 0));
+  X.punchHit = v => Math.abs(v) >= 1 ? { took: Math.abs(v) - 1, gloves: v < 0 } : null;
   X.rng = seed => { let s = (seed >>> 0) || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   X.blank = () => ({ mx: 0, mz: 0, punch: 0, grab: 0, bomb: 0, jump: 0, run: 0 });
 
@@ -740,8 +745,8 @@
         f.hits.add(g.id);
         const dmg = 5 * total, v = push(P.mass, 1), B = this.bodies(g);
         const part = Math.hypot(B[2][0] - x, B[2][1] - y, B[2][2] - z) < Math.hypot(B[1][0] - x, B[1][1] - y, B[1][2] - z) ? 2 : 1;
-        this.hurt(g, P.hpScale * dmg * f.power, { by: f.id, vx: v[0], vy: v[1], vz: v[2], how: 'punch', at: y, ko: this.ko(dmg), part, kick: 1 });
-        this.emit('punch', x, y, z, clamp(P.hpScale * dmg / 32, .15, 1), f.id);
+        const took = this.hurt(g, P.hpScale * dmg * f.power, { by: f.id, vx: v[0], vy: v[1], vz: v[2], how: 'punch', at: y, ko: this.ko(dmg), part, kick: 1 });
+        this.emit('punch', x, y, z, X.punchValue(took, f.gloves > 0), f.id);
         // The first body met kicks back with a fixed 400 for one step, so a slow jab rebounds.
         if (!f.recoiled) { f.recoiled = true; const k = 400 * TICK / P.mass * U; f.vx -= dir[0] * k; f.vz -= dir[2] * k; }
       }
