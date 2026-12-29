@@ -79,7 +79,12 @@ model of Ballistica rather than its formula, so treat it as within about 15%.
 | Punching while carrying | dropped the load | throws it, like every button | `SetPunchPressed` and `SetPickupPressed` call `Throw` (`spaz_node.cc:1173`, `1089`) |
 | Punching bombs | 4 m/s plus speed | the same impulse on the bomb's 0.5655 mass, so a run sends it flying and a still jab barely nudges it | bombs take the punch through `_handle_hit` (`bomb.py:1129-1145`) |
 
-What that gives, measured in the sim: a dead-still jab does about 0%, a walking jab about 10%, a full running punch
+**One deliberate change from Ballistica:** a punch never counts for less than an impulse of 22.7 before the power
+scale (`X.P.jab`), so a jab from a standstill chips about 3% (a little more with gloves) and gives a small push. In
+Ballistica's current physics a dead-still jab does almost nothing (see the last section). Moving and spinning
+punches are well above that floor, so they're unchanged.
+
+What that gives, measured in the sim: a dead-still jab does about 3%, a walking jab about 10%, a full running punch
 about 48% and knocks down, and gloves add about 17% to that. Spinning while you punch adds the spin term on top,
 which is how BombSquad's spin punches reach a kill.
 
@@ -178,7 +183,8 @@ model of the head (0.46 on a 6000 stiffness contact) gives the summed jolt for e
 - BombSquad applies forces at slightly random points on each body, which adds tumble; this port doesn't.
 - Hockey's own skating motor isn't ported.
 - Ballistica's 'standing still' punch does almost nothing because its current physics (bg limbs) moves the arm
-  only visually. The older main-sim-limb physics gave a slightly harder jab through the arm's recoil.
+  only visually. The older main-sim-limb physics gave a slightly harder jab through the arm's recoil. Bomb Brawl
+  adds a floor so a standing jab chips about 3% instead (`X.P.jab`).
 
 ## Verification
 
@@ -188,7 +194,7 @@ model of the head (0.46 on a 6000 stiffness contact) gives the summed jolt for e
   new runner state kept for client prediction.
 - `node tests/client.js <path to three r128>` passes for every mode.
 - Tests in `tests/bomb.js` that encoded the old tuning now check BombSquad's: the run building up, carrying walks,
-  punch damage by momentum, the blast sum, delayed chains, the shield soaking the push, and the rest.
+  punch damage by momentum (with the standing-jab floor), the blast sum, delayed chains, the shield soaking the push, and the rest.
 - Nobody has played it yet. Feel, especially the slow run build-up and the lack of air control, needs a real match.
 
 ## License

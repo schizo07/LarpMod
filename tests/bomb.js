@@ -110,10 +110,10 @@ if (!only || only === 'rules') {
     assert.equal(hits[0][6],b.id);
     assert(hits[0][5]>0 && hits[0][5]<10);
   }
-  { // Punch damage is momentum: a dead-still jab does next to nothing, a walk chips, and a full run knocks down.
+  { // Punch damage is momentum: a dead-still jab chips about 3%, a walk does more, and a full run knocks down.
     const hit = (setup, dist) => { const s = world({}, [0, 0], [0, -dist]), [a, b] = s.men; setup(a, s); let n = 0; while (!said(s, 'punch').length && n++ < 400) { if (Math.abs(b.z - a.z) < 1.25) a.in.punch = 1; s.step(); } return [100 - b.hp, Math.hypot(b.vx, b.vz), !!b.rag]; };
     const still = hit(() => { }, 1), walk = hit(a => { a.in.mz = -1; }, 4), fast = hit(a => { a.in.mz = -1; a.in.run = 1; }, 12), glove = hit(a => { a.in.mz = -1; a.in.run = 1; a.gloves = 20; }, 12);
-    assert.ok(still[0] < 1, 'standing punch ' + still); assert.ok(walk[0] > 5 && walk[0] < 15 && !walk[2], 'walking punch ' + walk);
+    assert.ok(still[0] > 2 && still[0] < 4 && !still[2], 'a standing jab chips ' + still); assert.ok(walk[0] > 5 && walk[0] < 15 && !walk[2], 'walking punch ' + walk);
     assert.ok(fast[0] > 35 && fast[0] < 70 && fast[2], 'running punch ' + fast); assert.ok(glove[0] > fast[0] * 1.1 && glove[1] > fast[1], 'gloves ' + glove);
   }
   {

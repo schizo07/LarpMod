@@ -33,7 +33,7 @@
     accel: 1.2 * 20 * U, iceAccel: 7, airAccel: 0,
     jump: 5.44 * U, jumpFor: .056, turn: 25,
     radius: .36, height: 1.5,
-    punchCd: .4, gloveCd: .3, punchPower: 1.2, glovePower: 1.4, punchFor: .28, punchFrom: .08,
+    punchCd: .4, gloveCd: .3, punchPower: 1.2, glovePower: 1.4, punchFor: .28, punchFrom: .08, jab: 22.7,
     // Ballistica body masses (head, torso, pelvis, roller ball) and how high each sits on a standing spaz.
     mass: 1.4725, hpScale: .022, koTick: .04,
     freeze: 5, shield: 65, shieldDecay: 2, spill: 50, fumble: .1, hitFuse: .05,
@@ -726,7 +726,9 @@
       const pp = into < .2 ? .7 + .3 * (.5 + .5 * Math.sin(into / .2 * 2 * Math.PI - Math.PI / 2)) : 0;
       const scale = (f.gloves > 0 ? P.glovePower : P.punchPower) * pp;
       // Spin momentum sets the base, and moving momentum times 40 adds to it.
-      const total = scale * f.pa * scale * 110 + f.pl * scale * 40;
+      // Not Ballistica: a jab from a standstill still chips about 3% (more with gloves), where BombSquad's current
+      // physics gives almost nothing. P.jab is that floor in impulse units, before the power scale.
+      const total = Math.max(scale * f.pa * scale * 110 + f.pl * scale * 40, P.jab * scale);
       // The fist travels along the facing, swept sideways by a spin, and a little upward.
       const arc = clamp(f.avs * .03, -.6, .6), nx = -(s + c * arc), nz = -(c - s * arc), nl = Math.hypot(nx, nz, .1);
       const dir = [nx / nl, .1 / nl, nz / nl];
