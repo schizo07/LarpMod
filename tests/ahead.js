@@ -50,6 +50,34 @@ function bomb(delay, jitter, keys, seconds) {
   m.sim.limp(f, 2); look(); assert.equal(run.now(.14), null); f.rag = null; f.down = 0; look(); assert.ok(run.now(.16)); f.frozen = 3; look(); assert.equal(run.now(.18), null); f.frozen = 0; f.alive = false; look(); assert.equal(run.now(.2), null); f.alive = true;
   const s = look(); delete s.a; run.snapshot(s, new Map([['a', { id: 'a', fl: 1, frozen: 0 }]])); assert.equal(run.now(.22), null);
 }
+{ // Your punch on a fighter is shown the moment your fist meets them as you see them, and only once: the host's
+  // copy adds nothing but a big hit's number. Shielded, protected and teammate fighters wait for the host.
+  const punch = (trip, other) => {
+    const hs = H.newState('bomb'), ros = new Map(), rand = X.rng(5); H.setMap(hs, 'bbyard'); Object.assign(hs.cfg.bomb, { list: 2, game: X.GAME_KEYS.indexOf('dm') + 1 });
+    for (const id of ['p0', 'p1']) ros.set(id, { pid: id, name: id, cl: 0, p: [0, 0, 0, 0, 0], a: { s: 1, n: 0, l: [] }, bi: [0, 0, 0, 0] });
+    H.tick(hs, ros, .05); H.start(hs, ros); H.tick(hs, ros, .05); hs.rem = 0; H.tick(hs, ros, .05);
+    const run = new X.Runner('bbyard', 'p1'), m = hs._.bomb.m, f = m.sim.man('p1'), g = m.sim.man('p0'); m.sim.boxesOn = false; m.sim.solids = run.sim.solids = [X.solid([0, -.5, 0], [40, .5, 40])];
+    m.sim.spawn(f, [0, 3, 0], 0); m.sim.spawn(g, [0, 2.1, 0], 0); f.safe = g.safe = 0; Object.assign(g, other || {});
+    const up = pipe(trip * 500, 0, rand), down = pipe(trip * 500, 0, rand), counts = [0, 0, 0, 0, 0]; let was = {}, seen = null, host = null;
+    for (let n = 0; n < 2 * 120; n++) {
+      const t = n / 120, i = Object.assign(X.blank(), t >= 1 && t < 1.1 ? { punch: 1 } : {});
+      X.BUTTONS.forEach((k, b) => { if (i[k] && !was[k]) counts[b] = counts[b] + 1 & 7; }); was = i;
+      const a = LM.bomb.pack(i, counts); a.push(run.input(a, t)); up.put(t, a);
+      for (const q of up.take(t)) { LM.bomb.heard(hs, 'p1', q); ros.get('p1').bi = q; }
+      if (n % 2 === 0) { m.step(id => id === 'p1' ? LM.bomb.read(hs._.bomb.feeds.get(id)) : null); if (!host && m.sim.events.some(e => e[1] === 'punch' && X.punchHit(e[5]))) host = t; m.sim.events.length = 0; g.x = 0; g.z = 2.1; g.vx = g.vz = 0; }
+      if (n % 2 === 0) down.put(t, JSON.parse(JSON.stringify(m.pack())));
+      for (const s of down.take(t)) { s.a = { p1: hs._.bomb.feeds.get('p1').applied }; const men = new Map(s.f.map(q => [q[0], { id: q[0], team: q[1], kind: q[2], x: q[4] / 100, y: q[5] / 100, z: q[6] / 100, vx: 0, vz: 0, fl: q[11], hp: q[12], shield: q[16][4] / 10, safe: (q[16][9] || 0) / 10, rag: q[17], frozen: q[16][7] }])); run.snapshot(s, men); run.sees(men); }
+      run.now(t); if (!seen && run.news.some(e => e[0] === 'punch')) seen = t; run.news.length = 0;
+    }
+    return { seen: seen && seen - 1, host: host && host - 1 + trip / 2 };   // the host's copy reaches the page half a trip later
+  };
+  const r = punch(.3);
+  assert.ok(r.seen !== null && r.seen < .12, 'your punch shows as your fist lands: ' + r.seen); assert.ok(r.host > r.seen + .25, 'the host copy comes a round trip later: ' + r.host);
+  console.log(`  Bomb Brawl punch, 300 ms round trip: your hit shows after ${Math.round(r.seen * 1000)} ms instead of ${Math.round(r.host * 1000)} ms`);
+  assert.equal(punch(.3, { shield: 10 }).seen, null, 'a shield waits for the host');
+  const run = new X.Runner('bbyard', 'p1'); run.sees(new Map([['p1', { id: 'p1', team: 'red', fl: 0, hp: 100 }], ['p2', { id: 'p2', team: 'red', fl: 0, hp: 100, x: 0, y: 0, z: 0 }], ['p3', { id: 'p3', team: 'blue', fl: 0, hp: 100, x: 0, y: 0, z: 0 }]]));
+  assert.deepEqual(run.ghosts.map(g => g.id), ['p3'], 'teammates are not punched ahead'); assert.ok(run.ghosts.every(g => g.safe > 0), 'and nobody is grabbed ahead');
+}
 { // a page that slept starts over instead of replaying minutes
   const l = new LM.Ahead(1 / 60); let steps = 0; const o = { ready: true, step() { steps++; }, save: () => ({}), load() { } }; l.send('a', {}, 0); l.advance(0, o); l.advance(.1, o); assert.ok(steps >= 5 && steps <= 6); l.advance(90, o); assert.ok(steps <= 6); assert.equal(l.rewind([1, 1], o), false); assert.equal(l.rewind(null, o), false);
 }

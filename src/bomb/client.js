@@ -56,6 +56,7 @@
   // Changing between that and the host's version is smooth.
   function lead(f, c, now) {
     if (!f || !fore) return f;
+    if (c.s.ph !== 'pre') fore.sees(f.men);   // your fist meets the others where you see them
     const p = c.s.ph === 'pre' ? null : fore.now(now), old = f.men.get(c.id), top = snaps[snaps.length - 1], g = fore.glide;
     if (fore.news.length) { const news = fore.news.splice(0); if (heard >= 0) play(news.map(e => [heard + .5, X.KINDS.indexOf(e[0]), ...e.slice(1), c.id]), c, true); }
     const base = p ? top.men.get(c.id) : old; if (!base) { led = false; drawn = carry = null; return f; }
@@ -219,6 +220,11 @@
       if (!(n > heard) || ![x, y, z, v].every(Number.isFinite)) continue;
       const k = X.KINDS[kind], p = [x, y, z], me = who === c.id;
       if(me && fore && (k==='throw'||k==='power'||k==='grab') && fore.echo(k,v,performance.now()/1000,predicted))continue;
+      // Your own punch on a fighter was already shown when your fist met them. The host's copy only adds the
+      // number for a big hit, which only the host knows.
+      if(me && fore && k==='punch' && X.punchHit(v) && fore.echo('punchHit',0,performance.now()/1000,predicted)){
+        const {took}=X.punchHit(v); if(took>=35)pop(p,'-'+Math.floor(took)+'%','#ff4040'); continue;
+      }
       const escapeSwing=k==='swing' && v===2;
       if(me && led && !predicted && !escapeSwing && X.AHEAD_SOUNDS.has(k))continue;
       const m = shown && shown.men.get(who);
@@ -292,7 +298,7 @@
         impactFlash(p,took);
         burst(p,power>.42?[0xff8126,0xffdf54,0xffffff]:[0xffedd2,0x84634c],Math.min(10,1+Math.floor(took*.025)),2+power*4,.05+.07*power,.24);
         burst(p,[0xe6f6ff,0xffffff],Math.min(30,1+Math.floor(took*.4)),1.3,.035,.45,5);
-        if(took>=35)pop(p,'-'+Math.floor(took)+'%','#ff4040');
+        if(took>=35 && !predicted)pop(p,'-'+Math.floor(took)+'%','#ff4040');
         if(gloves)sound('bb_gloves',p,1,who);
         sound(took>=50?'bb_heavy':took>=10?'bb_punch':'bb_jab',p,1,who);
         continue;
