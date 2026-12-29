@@ -486,16 +486,30 @@
   // playback at the final mixer entry as well as at the individual callers.
   let arenaOnly=false;
   const arenaClip=e=>e.files.every(file=>file.startsWith('audio/arena/'));
+  // The token also invalidates outstanding sample loads on a life change.
+  const fighterVoices=new Map();
+  function stopFighter(id){
+    for(const [key,token] of fighterVoices){
+      if(id!=null && id!==key)continue;
+      token.cancelled=true;
+      fighterVoices.delete(key);
+      for(const v of voices)if(v.fighter===token){
+        const t=ctx.currentTime;
+        try{v.g.gain.setTargetAtTime(0,t,.008);v.src.stop(t+.035);}catch(_){}
+      }
+    }
+  }
   function bombMode(enabled){
     if(arenaOnly===enabled)return;
     arenaOnly=enabled;
-    if(!enabled){fuses(null);curses(null);return;}
+    if(!enabled){stopFighter();fuses(null);curses(null);return;}
     ambience(false);
     for(const v of voices)if(!arenaClip(v.e)){
       try{v.g.gain.setTargetAtTime(0,ctx.currentTime,.008);v.src.stop(ctx.currentTime+.035);}catch(_){}
     }
   }
   function voice(e, vol, opt) {
+    if(opt.fighter?.cancelled)return;
     if(arenaOnly && !arenaClip(e))return;
     // A cue added with define() plays its fallback until its own files have loaded.
     if (e.fallback && !e.bufs.some(Boolean) && M[e.fallback] && M[e.fallback] !== e) {
@@ -526,7 +540,7 @@
     const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || 0;
     const open = vol * rnd(e.volume[0], e.volume[1]), v = open * (blocked ? field.wall : 1), g = gainNode(v, null);
     src.connect(g);
-    const out = bus[e.bus] || bus.sfx, rec = { src, g, v, open, t0: t, end: t + (buf.duration - offset) / rate + .05, e };
+    const out = bus[e.bus] || bus.sfx, rec = { src, g, fighter:opt.fighter, v, open, t0: t, end: t + (buf.duration - offset) / rate + .05, e };
     if (opt.pos) {
       const lpf = ctx.createBiquadFilter(), pn = ctx.createPanner();
       lpf.type = 'lowpass'; lpf.frequency.value = toneHz(e, opt.d, blocked); lpf.Q.value = .5;
@@ -544,7 +558,13 @@
       src.start(t,offset%buf.duration);
       rec.end=t+opt.loop;
       src.stop(rec.end);
-    }else src.start(t, offset);
+    }else {
+      src.start(t, offset);
+      if(opt.fighter && e.id.startsWith('bb_die') && rec.end>t+.55){
+        g.gain.setTargetAtTime(0,t+.47,.018);
+        src.stop(rec.end=t+.55);
+      }
+    }
     stats.plays[e.id] = (stats.plays[e.id] || 0) + 1;
     voices.push(rec);
     return rec;
@@ -615,10 +635,15 @@
     if (!e || !canPlay()) return;
     if (vol === undefined) vol = 1;
     if (!(vol >= .02)) return;
-    if (!e.spatial) { if (!limited(e, key)) try { voice(e, vol, {}); } catch (er) { } return; }
+    let fighter;
+    if(key!=null && /^bb_(fall|attack|die|jump|hurt)\d+$/.test(name)){
+      fighter=fighterVoices.get(key);
+      if(!fighter)fighterVoices.set(key,fighter={});
+    }
+    if (!e.spatial) { if (!limited(e, key)) try { voice(e, vol, {fighter}); } catch (er) { } return; }
     const d = dist(x, y, z);
     if (!(d <= e.maxDistance) || limited(e, key)) return;
-    try { voice(e, vol, { pos: [x, y, z], d }); } catch (er) { }
+    try { voice(e, vol, { pos: [x, y, z], d, fighter }); } catch (er) { }
   }
   // ---------------- taunts: one per player, heard from wherever that player is now ----------------
   const taunting = new Map();
@@ -948,7 +973,7 @@
 
   LM.sfx = {
     define, setFiles,
-    init, play, at, bombMode, fuses, curses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
+    init, play, at, stopFighter, bombMode, fuses, curses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests
     manifest: MANIFEST, rooms: Object.keys(ROOMS),

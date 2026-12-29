@@ -181,7 +181,7 @@
   function sound(name, p, v, source) { const c = E.camera, e = c.matrixWorld.elements, x = clamp((p[0] - (view ? view.at.x : 0)) * .28, -3, 3); SND.at(name, c.position.x + e[0] * x - e[8] * 2.4, c.position.y + e[1] * x - e[9] * 2.4, c.position.z + e[2] * x - e[10] * 2.4, v, source); }
   const BLAST = { normal: [0xffd45a, 0xff8a3c, 0xfff6dc], sticky: [0x9be05a, 0x54b04a, 0xf4ffd8], ice: [0xbdf1ff, 0x6fd0ee, 0xffffff], impact: [0xffd23f, 0xff5a3c, 0xffffff], mine: [0xffb03c, 0xff5a2a, 0xfff0d0], tnt: [0xffd45a, 0xff5a2a, 0xd8432f, 0xffffff], curse: [0xb06cff, 0x6a2fb0, 0xf0dcff] };
   const HEAR = { throw: ['bb_throw', 0.6], punch: ['bb_punch', 1], swing: ['bb_swing', .3], miss: ['bb_miss', .45], land: ['bb_land', .4], thud: ['bb_thud', .8], stick: ['bb_stick', .5], clunk: ['bb_clunk', .35], arm: ['bb_arm', .7], box: ['bb_box', .5], freeze: ['bb_freeze', .9], thaw: ['bb_thaw', .4], shatter: ['bb_shatter', 1], shield: ['bb_shield', .6], shieldBreak: ['bb_shieldBreak', .9], spawn: ['bb_spawn', .5], foe: ['bb_foe', .35], tick: ['bb_tick', .9], curse: ['bb_curse', .7], power: ['bb_power', .8] };
-  const lastVoice=new Map(), screams=new Set();
+  const lastVoice=new Map(), screams=new Set(), deadVoices=new Set();
   function scream(id,hero,pos){
     if(screams.has(id))return;
     screams.add(id);
@@ -190,9 +190,19 @@
   // The event list is bounded. A busy explosion or delayed packet can
   // displace a cry, but the host keeps the flag through the death animation.
   function confirmFalls(frame,c){
-    for(const id of screams)if(!frame.men.get(id)?.falling)screams.delete(id);
+    for(const id of deadVoices)if(!(frame.men.get(id)?.fl & FL.DEAD)){
+      SND.stopFighter?.(id);deadVoices.delete(id);
+    }
+    for(const id of screams)if(!frame.men.get(id)?.falling){
+      SND.stopFighter?.(id);screams.delete(id);
+    }
     for(const [id,f] of frame.men){
-      if(!f.falling || f.ageDead>.65)continue;
+      if(f.fl & FL.DEAD){
+        if(!deadVoices.has(id))SND.stopFighter?.(id);
+        deadVoices.add(id);
+        continue;
+      }
+      if(!f.falling)continue;
       const hero=FOE_HERO[f.kind]??c.s.pl[id]?.fighter??0;
       scream(id,hero,[f.x,f.y,f.z]);
     }
@@ -226,10 +236,19 @@
       }
       const voice=men.get(who)?.hero ?? FOE_HERO[m?.kind] ?? c.s.pl[who]?.fighter ?? 0;
       if(k==='block'){sound('bb_block',p,.9,who);continue;}
-      if(k==='falling'||(k==='die'&&!v)){scream(who,voice,p);continue;}
+      if(k==='die'){
+        SND.stopFighter?.(who);
+        deadVoices.add(who);
+        screams.delete(who);
+        if(!v)continue;
+      }
+      if(k==='falling'){
+        if(m && !(m.fl & FL.DEAD))scream(who,voice,p);
+        continue;
+      }
       const cue=k==='die'?(v?'die':''):k==='jump'?'jump':
         k==='swing'||k==='throw'?'attack':(k==='grabbed'||(k==='hurt'&&v>0))?'hurt':'';
-      if(cue){
+      if(cue && (k==='die' || !(m?.fl & FL.DEAD))){
         const now=performance.now(), key=who+'|'+cue;
         if(escapeSwing || now-(lastVoice.get(key)??-Infinity)>145){
           sound('bb_'+cue+voice,p,me?1:.79,who);
@@ -425,7 +444,7 @@
     close(); if (!style) { style = document.createElement('style'); style.textContent = css; document.head.appendChild(style); }
     key = map; root = new T.Group(); stage = V.stage(X.ARENAS[map]); stage.userData.contacts=contactLayer(stage,X.ARENAS[map]); root.add(stage); E.scene.add(root); viewKey = ''; round = -1; reset();
   }
-  function reset() { screams.clear();lastVoice.clear();resultPlayed=false;announced='';timeCall=0;fore = drawn = carry = null; led = false; SND.fuses?.(); SND.curses?.(); snaps = []; lastBb = null; offset = null; playback=-Infinity; heard = -1; shown = live = null; gap = .05; late = 0; delay = .055; foeNames.clear(); }
+  function reset() { SND.stopFighter?.();deadVoices.clear();screams.clear();lastVoice.clear();resultPlayed=false;announced='';timeCall=0;fore = drawn = carry = null; led = false; SND.fuses?.(); SND.curses?.(); snaps = []; lastBb = null; offset = null; playback=-Infinity; heard = -1; shown = live = null; gap = .05; late = 0; delay = .055; foeNames.clear(); }
   function dropBadge(o){
     root.remove(o);o.material.dispose();
     const meter=o.userData.meter;

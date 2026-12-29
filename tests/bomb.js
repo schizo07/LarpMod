@@ -12,6 +12,17 @@ const tap = (s, f, k) => { f.in[k] = 1; s.step(); f.in[k] = 0; s.step(); };
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} is not within ${e} of ${b}`);
 
 if (!only || only === 'rules') {
+  for(const a of Object.values(X.ARENAS)){
+    const s=new X.Sim(a),f=s.add('drop');
+    assert(Number.isFinite(a.lowerFloor),a.title);
+    s.spawn(f,[25,0,0,0],0);
+    run(s,1.6);
+    assert(!f.alive && f.rag,a.title+' still eliminates falling fighters');
+    assert(f.rag.every(p=>p.y-p.r>=a.lowerFloor-.001),a.title+' lower floor holds body');
+    const hits=said(s,'bodySlam');
+    assert.equal(hits.length,1,a.title+' single lower floor impact');
+    near(hits[0][3],a.lowerFloor,.04,a.title);
+  }
   for(const map of ['bbrink','bbquilt'])for(const vy of [0,10]){
     const s=new X.Sim(X.ARENAS[map]),f=s.add('body');
     s.spawn(f,[0,0,0,0],0);f.vy=vy;s.kill(f,'blast','');

@@ -153,6 +153,11 @@ async function run() {
   assert.equal(made.sources.length,before+2,'simultaneous falls use per-fighter cooldowns');
   for(const e of sfx.manifest.filter(e=>e.id.startsWith('bb_')||e.id==='bomb_fuse'))
     assert(e.files.every(f=>f.startsWith('audio/arena/')),e.id);
+  sfx.stopFighter('a');
+  assert(made.sources[before].stopped,'dying fighter stops screaming');
+  assert(!made.sources[before+1].stopped,'other fighters keep their own voices');
+  sfx.stopFighter();
+  assert(made.sources[before+1].stopped,'round reset stops all remaining voices');
   const b={id:4,x:2,y:1,z:0,fuse:2,type:'normal'};
   sfx.fuses([b]);
   const wick=made.sources.at(-1);

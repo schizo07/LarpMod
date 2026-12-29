@@ -324,7 +324,7 @@
       if(cursedShatter)f.curse=0;
       if (how === 'shatter' || how === 'left') f.rag = null; else this.limp(f, 9);
       f.slammed=false;
-      if(this.arena.enclosed && f.rag){
+      if(f.rag && (this.arena.enclosed || Number.isFinite(this.arena.lowerFloor))){
         // A vertical launch can leave all three masses balanced on the feet.
         // Tip the body without changing its centre-of-mass velocity.
         const [feet,,head]=f.rag;
@@ -811,7 +811,8 @@
         const tuck=DT*(f.in.jump ? 7 : 2.3);
         R[1].vy-=tuck; R[0].vy+=tuck*.5; R[2].vy+=tuck*.5;
       }
-      const body=!f.alive && this.arena.enclosed;
+      const lower=this.arena.lowerFloor;
+      const body=!f.alive && (this.arena.enclosed || Number.isFinite(lower));
       for (const p of R) { p.vy -= P.gravity * DT * (body && p.vy<0 ? 1.35 : 1); p.x += p.vx * DT; p.y += p.vy * DT; p.z += p.vz * DT; p.hit = null; }
       let floorHit=null, floorSpeed=2.5;
       if (f.held) { const h = f.held, k = Math.sin(h.yaw), c = Math.cos(h.yaw); Object.assign(R[1], { x: h.x - k * .28, y: h.y + 1.62, z: h.z - c * .28 }); }
@@ -820,10 +821,15 @@
         link(R[0], R[1], .56 * f.size); link(R[1], R[2], .5 * f.size); link(R[0], R[2], f.frozen ? 1.06*f.size : (f.alive && f.in.jump ? .53 : .64) * f.size, true);
         if (!f.held) for (const p of R) this.push(p, p.r, (c, s) => {
           p.hit = { x: c.x, y: c.y, z: c.z, ice: s.ice };
-          if(this.arena.enclosed && p!==R[0] && !s.wall && c.y>.65 && -p.vy>floorSpeed){
+          if(body && p!==R[0] && !s.wall && c.y>.65 && -p.vy>floorSpeed){
             floorHit=p;floorSpeed=-p.vy;
           }
         });
+        if(body)for(const p of R)if(p.y-p.r<lower){
+          p.y=lower+p.r;
+          p.hit={x:0,y:1,z:0,ice:false};
+          if(-p.vy>floorSpeed){floorHit={x:p.x,y:lower,z:p.z,r:0};floorSpeed=-p.vy;}
+        }
       }
       let slam = 0, jolt = 0;
       R.forEach((p, i) => {
@@ -847,7 +853,7 @@
       // A frozen head knocked hard enough shatters: 10 m/s in the first second, then only 2.5 m/s.
       if (f.alive && f.frozen && !f.held && jolt > (this.t - f.frozeT < 1 ? P.shatterSoon : P.shatterAt)) { this.emit('shatter', f.x, f.y + .8, f.z, 1, f.id); this.kill(f, 'shatter', ''); return; }
       if (f.alive && !f.frozen && !f.held && jolt > P.joltAt) { this.jolt(f, jolt); if (!f.alive || !f.rag) return; }
-      if(!f.alive && this.arena.enclosed){
+      if(body){
         if(floorHit && !f.slammed && this.t-f.deadT<2){
           f.slammed=true;
           this.emit('bodySlam',floorHit.x,floorHit.y-floorHit.r,floorHit.z,clamp(floorSpeed/12,.4,1),f.id);

@@ -323,6 +323,9 @@
     LM.MAPS[k] = () => ({ title: a.title, props: [], bounds: [a.view[0], a.view[1], a.view[4], a.view[5]], spawns: a.free.map(p => p.slice()),
       boxes: a.solids.filter(s => s.straight && !s.hide).map(s => [s.c[0], s.lo[1], s.c[2], s.h[0] * 2, s.h[1] * 2, s.h[2] * 2, s.tint, 2, 'wood']), theme: Object.assign({ phong: 1, floor: 'wood' }, SKY[a.scene]) });
   }
+  // Scenery only. This plane catches bodies, never living fighters or pickups.
+  const lowerFloor={timber:-9.1,yard:-6.6,mist:-10.1,rink:-4.5,quilt:-4.3,frost:-2.1,table:-5.7};
+  for(const a of Object.values(A))a.lowerFloor=lowerFloor[a.scene];
   LM.MAP_MODES.bomb = Object.keys(A);
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
 })(typeof window !== 'undefined' ? window : globalThis);

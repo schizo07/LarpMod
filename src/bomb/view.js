@@ -123,7 +123,7 @@
   };
   function around(g, a, r, own) {
     const L = LAND[a.scene], [x0, x1, , , z0, z1] = a.view, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const base = new T.Mesh(new T.PlaneGeometry(110,110,12,12).rotateX(-Math.PI / 2), new T.MeshPhongMaterial({color:L.floor,map:grain(false),bumpMap:grain(false),bumpScale:.17,shininess:3,specular:0x1d1914})); base.position.set(cx, L.y - (L.sea ? 0 : 1.1), cz); base.receiveShadow = true; own.push(base.material); g.add(base);
+    const base = new T.Mesh(new T.PlaneGeometry(110,110,12,12).rotateX(-Math.PI / 2), new T.MeshPhongMaterial({color:L.floor,map:grain(false),bumpMap:grain(false),bumpScale:.17,shininess:3,specular:0x1d1914})); base.position.set(cx, a.lowerFloor, cz); base.receiveShadow = true; own.push(base.material); g.add(base);
     // rounded boulders: a lumpy ball, squashed and turned
     const geo = new T.IcosahedronGeometry(1, E.mobile ? 1 : 2), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = L.soft ? 1 : 1 + .13 * Math.sin(x * 4.1 + z * 2.3) * Math.cos(y * 3.7 + x); P.setXYZ(i, x * k, y * k, z * k); } geo.computeVertexNormals();
     const spots = []; const n = L.mist || a.scene==='quilt' || a.scene==='rink' ? 0 : E.mobile ? 90 : 170;

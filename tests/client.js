@@ -645,7 +645,8 @@ if(want('bomb')){
   assert(stoodUp && !M.debug().men.get(id).rise && !M.debug().men.get(id).limbs,'recovers to locomotion');
   // Even if all fall events were evicted, a snapshot must restore one
   // scream per player. A subsequent event for that drop must not repeat it.
-  const savedAt=sfx.at, cries=[];
+  const savedAt=sfx.at, cries=[], savedStop=sfx.stopFighter, stops=[];
+  sfx.stopFighter=who=>{if(who===id)stops.push(who);};
   sfx.at=(name,...args)=>{if(name.startsWith('bb_fall'))cries.push(args.at(-1));};
   for(let i=0;i<3;i++){
     const s=JSON.parse(JSON.stringify(host));s.r=g.rd;s.t=host.t+3.43+i*.025;
@@ -665,10 +666,14 @@ if(want('bomb')){
     g.bb=s;
     for(let j=0;j<3;j++){clock.at+=50/3;paint();}
     const actor=M.debug().men.get(id);
+    if(i===23)assert(stops.length,'a death snapshot cuts the falling voice even without a die event');
+    if(i===46)stops.length=0;
     if(i===23)assert(actor.ash.mat.color.r<.02 && actor.g.userData.tilt.visible);
     if(i===46)assert(!actor.g.userData.tilt.visible);
     if(i===53)assert(!actor.ash && actor.g.userData.tilt.visible);
   }
+  assert(stops.length,'respawning clears any remaining death voice');
+  sfx.stopFighter=savedStop;
   const swings=[];
   sfx.at=name=>{if(name==='bb_swing')swings.push(M.debug().shown.men.get(id).punch);};
   for(let i=0;i<10;i++){
