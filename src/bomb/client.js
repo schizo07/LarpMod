@@ -14,6 +14,7 @@
   let snaps = [], lastBb = null, offset = null, gap = .05, late = 0, delay = .055, heard = -1, shown = null, live = null, view = null, viewKey = '', G = null, round = -1, foeNames = new Map(), gameMarks = null;
   const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], tapT = [0, 0, 0, 0, 0];
   let fore = null, led = false, drawn = null, carry = null, way = [0, 0];   // your own runner, ahead of the host
+  let lastN = -1, shownAt = null;   // the input number last sent, and the match time shown when it was made
   const text = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
 
   // ---------- frames ----------
@@ -979,7 +980,13 @@
     // a new direction goes out at once too, not with the next regular update
     const a = M.pack(i, counts), now = performance.now() / 1000;
     if (Math.hypot(a[1] - way[0], a[2] - way[1]) > 25 || (way[0] || way[1]) && !(a[1] || a[2])) { changed = true; way = [a[1], a[2]]; }
-    if (fore) a.push(fore.input(a, now));
+    if (fore) {
+      const n = fore.input(a, now);
+      // With each new input number, the match time the others are drawn at, so the server can check your
+      // punches and grabs against what you saw (lag compensation in sim.js).
+      if (n !== lastN) { lastN = n; shownAt = Number.isFinite(playback) ? Math.round(playback * 1000) : null; }
+      a.push(n); if (shownAt !== null) a.push(shownAt);
+    }
     return { a, changed };
   }
 

@@ -24,7 +24,7 @@ function player(p,mode){
   const actions=a && typeof a.s==='string' && a.s.length<=16 && Number.isSafeInteger(a.n) && Array.isArray(a.l)
     ? {s:a.s,n:a.n,l:a.l.slice(-8).filter(action)}:null;
   return {...extra,pid:p.pid,name:String(typeof p.nm==='string'?p.nm:'Player').slice(0,16),cl:Number.isInteger(p.cl)&&p.cl>=0&&p.cl<10?p.cl:0,
-    bi:classic||mode==='trash'?null:controls(p.bi,mode==='bomb'?5:7),ji:mode==='trash'?controls(p.ji,8):null,jv:typeof p.jv==='string'?p.jv.slice(0,24):'',a:actions};
+    bi:classic||mode==='trash'?null:controls(p.bi,mode==='bomb'?6:7),ji:mode==='trash'?controls(p.ji,8):null,jv:typeof p.jv==='string'?p.jv.slice(0,24):'',a:actions};
 }
 module.exports=function rooms(peers,update,send){
   const matches=new Map();

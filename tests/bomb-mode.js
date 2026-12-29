@@ -7,6 +7,7 @@ const LM = window.LM; let world;
 LM.E = Object.assign({}, LM.E, { loadMap(key) { const def = LM.MAPS[key](); world = { def, props: [], spawns: def.spawns, bounds: def.bounds, col: [] }; }, world: () => world });
 for (const f of ['bomb/sim', 'bomb/arenas', 'bomb/games', 'bomb/bots', 'guesswho', 'modes', 'bomb/mode']) require('../src/' + f + '.js');
 const H = LM.H, X = LM.Bomb, B = LM.bomb;
+const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} is not within ${e} of ${b}`);
 const packed = (i, c) => B.pack(Object.assign(X.blank(), i), c || [0, 0, 0, 0, 0]);
 function game(people, bots, map, cfg) {
   const hs = H.newState('bomb'), ros = new Map(); Object.assign(hs.cfg.bomb, cfg); if (map) H.setMap(hs, map);
@@ -41,6 +42,17 @@ assert.equal(H.MODES.bomb.name, 'Bomb Brawl'); assert.deepEqual(LM.MAP_MODES.bom
   ros.get('p1').bi = packed({ mx: x > 0 ? -1 : 1 }); g.step(); assert.equal(f.x, x, 'nobody moves during the countdown'); g.until(() => hs.ph === 'play', 18); for (let i = 0; i < 10; i++) g.step(); assert.ok(Math.abs(f.x - x) > .5, JSON.stringify([f.x, x, f.in, hs.ph, hs._.bomb.m.age, hs._.bomb.m.sim.man('p1') === f]));
   ros.get('p1').bi = packed({ bomb: 1 }, [0, 0, 1, 0, 0]); g.step(); assert.ok(f.hold && f.hold.type === 'normal'); ros.get('p1').bi = null; for (let i = 0; i < 8; i++) g.step(); assert.ok(Math.hypot(f.vx, f.vz) < .2, 'lets go of the keys');
   const out = H.pub(hs); assert.ok(out.bb.b.some(b => b[9] === 'p1')); assert.ok(out.bb.e.some(e => X.KINDS[e[1]] === 'fuse')); assert.ok(!('_' in out)); assert.ok(out.rem > 100 && out.rem < 200, 'the clock is the game’s ' + out.rem);
+}
+{ // Lag compensation: a page sends the match time it shows with each new input number, and the server works out
+  // how far behind that is, within X.LAG_MOST. Without one (an older page, or a bot) there is none.
+  const g = game(2, 0, 'bbyard', { list: FFA, game: at('dm') }), { hs, ros } = g; g.until(() => hs.ph === 'play', 18); g.step();
+  const sim = hs._.bomb.m.sim, f = sim.man('p1'), t = sim.t;
+  ros.get('p1').bi = [...packed({}), 7, Math.round((t - .15) * 1000)]; g.step();
+  near(f.lag, .15, .02, 'lag is how far the shown frame was behind when the input arrived');
+  ros.get('p1').bi = [...packed({}), 8, Math.round((sim.t - 9) * 1000)]; g.step(); assert.equal(f.lag, X.LAG_MOST, 'capped');
+  ros.get('p1').bi = [...packed({}), 9, Math.round((sim.t + 1) * 1000)]; g.step(); assert.equal(f.lag, 0, 'a time from the future means none');
+  ros.get('p1').bi = [...packed({}), 10]; g.step(); assert.equal(f.lag, 0, 'no time sent, none');
+  assert.equal(sim.man('p0').lag, 0);
 }
 { // Only Keep Away supports FFA on Quilt Bowl.
   const g=game(2,0,'bbyard',{list:FFA,game:at('keep'),rounds:2});
