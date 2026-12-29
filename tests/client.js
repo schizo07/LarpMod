@@ -527,9 +527,9 @@ if(want('bomb')){
   const only=k=>{const q=bi(); return M.BUTTONS.filter(b=>q[b]).join()===k;};
   assert(only(''));
   for(const [key,x,z] of [['KeyW',0,-1],['KeyS',0,1],['KeyA',-1,0],['KeyD',1,0]]){ send(win,'keydown',{code:key}); run(1); assert.deepEqual([bi().mx,bi().mz],[x,z],key); send(win,'keyup',{code:key}); run(1); }
-  send(canvas,'mousedown',{button:0}); run(1); assert(only('punch'),'left click punches'); send(win,'mouseup',{button:0}); run(12); assert(only(''));
+  send(win,'keydown',{code:'KeyF'}); run(1); assert(only('punch'),'F punches'); send(win,'keyup',{code:'KeyF'}); run(12);
   send(canvas,'mousedown',{button:2}); run(1); assert(only('grab'),'right click grabs'); send(win,'mouseup',{button:2}); run(12);
-  send(win,'keydown',{code:'KeyE'}); run(1); assert(only('bomb'),'E is the bomb, not a punch'); send(win,'keyup',{code:'KeyE'}); run(12);
+  send(canvas,'mousedown',{button:0}); run(1); assert(only('bomb'),'left click pulls a bomb'); send(win,'mouseup',{button:0}); run(12); assert(only(''));
   // and it reaches the physics: you are holding a lit bomb a moment later
   assert(M.debug().bombs.size>0,'a bomb came out');
   const timed=[...M.debug().bombs.values()].find(o=>o.userData.wick);
@@ -558,6 +558,22 @@ if(want('bomb')){
     assert(select('#round-keys').hidden,'combat clears the controls card');
     run(12);assert(only(''));
   }
+  // A keyboard/mouse conflict swaps the actions in this mode alone.
+  const dialog=select('#bindings'), bindList=select('#bind-list');
+  dialog.showModal=noop;
+  send(select('#bind-open'),'click');
+  for(const mode of Object.values(H.MODES))assert(select('#bind-mode').innerHTML.includes(mode.name));
+  const chooseSlot=slot=>send(bindList,'click',{target:{closest:()=>({dataset:{slot}})}});
+  chooseSlot('Mouse0');send(dialog,'keydown',{code:'KeyF'});
+  assert.equal(win.LM.bindings.slot('ph','Mouse0'),'Mouse0');
+  send(win,'keydown',{code:'KeyF'});run(1);assert(only('bomb'));send(win,'keyup',{code:'KeyF'});run(12);
+  send(canvas,'mousedown',{button:0});run(1);assert(only('punch'));send(win,'mouseup',{button:0});run(12);
+  chooseSlot('KeyW');send(dialog,'mousedown',{button:1});
+  assert.equal(win.LM.bindings.slot('bomb','KeyW'),undefined);
+  send(canvas,'mousedown',{button:1});run(1);assert.equal(bi().mz,-1);
+  send(win,'mouseup',{button:1});run(1);assert.equal(bi().mz,0);
+  send(select('#bind-reset'),'click');
+  assert.equal(win.LM.bindings.slot('bomb','Mouse0'),'Mouse0');
   // touch
   const real=el=>{const c=new Set(); el.classList={add:k=>c.add(k),remove:k=>c.delete(k),contains:k=>c.has(k),toggle:(k,on)=>{(on===undefined?!c.has(k):on)?c.add(k):c.delete(k);}};};
   const [A,B2,C,D]=['a','b','c','duck'].map(k=>select('#tb-'+k)); [A,B2,C,D].forEach(real);

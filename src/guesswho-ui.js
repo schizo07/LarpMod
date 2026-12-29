@@ -333,7 +333,7 @@
         if (want !== !!m.aim) { m.aim = want; m.aimT = 0; pushAct(['aim', want ? 1 : 0]); SND.play(want ? 'revolver_reload' : 'swap', .55); G.swapT = .3; if (G.host) netStep(true); }
         if (m.aim) m.aimT += dt;
         if (IN.edge.a && !IN.edge.e && playing && !no) {
-          if (!m.aim) toastNo(IN.touch ? 'Tap Aim first' : 'Hold Shift to aim first');
+          if (!m.aim) toastNo(IN.touch ? 'Tap Aim first' : LM.bindings.hint('gw','Hold Shift to aim first'));
           else if (m.aimT < GW.DRAW + .05 || m.cool > 0) SND.play('dryfire', .5);
           else { m.cool = GW.COOL + .05; fire(); }
         }
@@ -370,7 +370,7 @@
       const k = e[1], s = G.st, L = s.mode === 'gw' && GW.layout(), t = L && L.tasks[e[3]];
       if (k === 'go' && s.mode === 'gw') {
         SND.play('go', .66);
-        if (hunter()) say('Find the Hiders', (IN.touch ? 'Aim, then Shoot. ' : 'Hold Shift to aim, click to shoot. ') + 'Three wrong shots and you are fired.');
+        if (hunter()) say('Find the Hiders', (IN.touch ? 'Aim, then Shoot. ' : LM.bindings.hint('gw','Hold Shift to aim, LMB to shoot. ')) + 'Three wrong shots and you are fired.');
         else if (hider()) say(s.gw.v === 'deposit' ? 'Deposit' : 'Refreshed', s.gw.v === 'deposit' ? 'Collect everything on your list and take each to either purple drop' : 'Everyone shares one goal. White jobs score 1, red jobs 4 or 5.');
         return true;
       }
@@ -424,7 +424,7 @@
     function stats(m) {
       const p = mine(), g = p && p.g;
       if (!g) return '';
-      if (p.t === 's') return `<div class="stat">Hunter · Strikes <b>${g.miss}</b> / ${GW.STRIKES}</div><div class="stat">${live(g.jail) ? 'Locked up · ' + Math.ceil(GW.left(g.jail, remLeft())) + ' s' : m.aim ? 'Aiming · rooted' : IN.touch ? 'Tap Aim to draw' : 'Hold Shift to draw'}</div>`;
+      if (p.t === 's') return `<div class="stat">Hunter · Strikes <b>${g.miss}</b> / ${GW.STRIKES}</div><div class="stat">${live(g.jail) ? 'Locked up · ' + Math.ceil(GW.left(g.jail, remLeft())) + ' s' : m.aim ? 'Aiming · rooted' : IN.touch ? 'Tap Aim to draw' : LM.bindings.hint('gw','Hold Shift to draw')}</div>`;
       const t = g.job >= 0 && GW.layout().tasks[g.job], f = t ? Math.min(1, (g.at - remLeft()) / GW.TIME[t.kind]) : 0;
       return `<div class="stat">Hider · Shirt swaps <b>${g.sw}</b>${live(g.rv) ? ' · <span style="color:#ff6b6b">Revealed</span>' : ''}</div><div class="bar"><i style="width:${m.stam * 100}%;background:#3fd0e0"></i></div>` +
         (t ? `<div class="stat">${esc(t.name)}</div><div class="bar"><i style="width:${f * 100}%;background:#ffd23f"></i></div>` : '');

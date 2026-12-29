@@ -13,6 +13,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } },
   };
 
+  const bindings=LM.bindings=LM.createBindings(store,H.MODES);
   // ---------- identity ----------
   const rid = (n, a) => { a = a || 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < n; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
   let pid = null;
@@ -31,8 +32,8 @@
     bomb: {
       blurb: 'Bombs, fists and a long way down. Throw them, punch them or carry your friends off the edge. Fifteen games in three playlists.',
       how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick. Keep moving and you break into a run. The view never turns, so up is always up the screen.',
-        '<b>Bomb:</b> press <kbd>E</kbd> or <b>Bomb</b> to pull one out with the fuse already burning, then press again to throw. It blows three seconds after you took it out, even in your hands.',
-        '<b>Punch:</b> left click or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
+        '<b>Bomb:</b> use left click or <b>Bomb</b> to pull one out with the fuse already burning, then press again to throw. It blows three seconds after you took it out, even in your hands.',
+        '<b>Punch:</b> <kbd>F</kbd> or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
         '<b>Grab:</b> right click or <b>Grab</b> picks up a player, a lit bomb, a flag or a crate of TNT. Do it again to throw. Punch to break free immediately. If the grabber has a shield, mash <kbd>Space</kbd> or <b>Jump</b> to wriggle free.',
         'Explosions set off other bombs. Ice freezes you for five seconds, and one good hit while frozen shatters you.',
         'Boxes give new bombs, boxing gloves, a shield, a med pack and more for 20 seconds. The odd one is cursed: find a med pack before the count runs out.'],
@@ -138,6 +139,26 @@
   const canvas = $('#c');
   E.init(canvas);
 
+  // Remember the slot until release, even across a mode change.
+  const pressed=new Map();
+  function down(code,e) {
+    const k=bindings.slot(G.st?.mode,code);
+    if(!k || pressed.has(code) || e.repeat)return;
+    pressed.set(code,k);
+    if(k==='Mouse0'){pullTrigger();return;}
+    if(k==='Mouse2'){IN.alt=true;press('b');press('alt');return;}
+    if(k==='WheelUp'||k==='WheelDown'){IN.wheel=k==='WheelUp'?-1:1;return;}
+    keyDown(k,e);
+  }
+  function up(code) {
+    const k=pressed.get(code);pressed.delete(code);
+    if(!k)return;
+    if(k==='Mouse0')IN.fire=false;
+    else if(k==='Mouse2')IN.alt=false;
+    else IN.keys[k]=false;
+    if(k==='KeyG')releaseWheel();
+    if(k==='Tab'){G.board=false;renderBoard();}
+  }
   addEventListener('keydown', (e) => {
     if (G.chatOpen) {
       if (e.key === 'Escape' && !e.isComposing) closeChat();
@@ -145,17 +166,21 @@
     }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (G.screen !== 'room') return;
-    const k = e.code;
+    if(e.code==='Escape' && G.tauntMenu){showTaunts(false);return;}
+    if(bindings.slot(G.st?.mode,e.code))e.preventDefault();
+    down(e.code,e);
+  });
+  function keyDown(k,e) {
     if (!IN.keys[k]) {
       if(G.st?.mode==='bomb' && !e.repeat){
-        if(k==='KeyJ')press('bbPunch');
+        if(k==='KeyJ'||k==='KeyF')press('bbPunch');
         if(k==='KeyK')press('bbBomb');
         if(k==='KeyL')press('bbGrab');
       }
       if (k === 'KeyE') { press('a'); press('e'); }
-      if (k === 'KeyF') press('b');
+      if (k === 'KeyF' && G.st?.mode!=='bomb') press('b');
       if (k === 'KeyG' && !e.repeat) showTaunts(!G.tauntMenu);
-      if (k === 'Escape' && G.tauntMenu) showTaunts(false);
+
       if (k === 'KeyR') press('c');
       if (k === 'KeyQ') press('q');
       if (k === 'KeyX') press('x');
@@ -166,12 +191,8 @@
     }
     IN.keys[k] = true;
     if (k === 'Tab' || k === 'Space' || (e.ctrlKey && locked())) e.preventDefault();
-  });
-  addEventListener('keyup', (e) => {
-    IN.keys[e.code] = false;
-    if (e.code === 'KeyG') releaseWheel();
-    if (e.code === 'Tab') { G.board = false; renderBoard(); }
-  });
+  }
+  addEventListener('keyup', e=>up(e.code));
   addEventListener('blur', resetControls);
   // Ctrl is crouch, and a browser closes the tab on Ctrl+W before a page can stop it: ask first while a game is on
   addEventListener('beforeunload', (e) => { if (G.screen === 'room' && inPlay() && !G.solo) { e.preventDefault(); e.returnValue = ''; } });
@@ -181,11 +202,16 @@
     if (G.screen !== 'room' || IN.touch || !inPlay()) return;
     if (!locked()) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (x) { } return; }
     if (G.tauntMenu) { if (e.button === 0) pickTaunt(G.wheel.i); else if (e.button === 2) showTaunts(false); return; }
-    if (e.button === 0) pullTrigger();
-    if (e.button === 2) { IN.alt = true; press('b'); press('alt'); }
+    e.preventDefault();
+    down('Mouse'+e.button,e);
   });
-  addEventListener('mouseup', (e) => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.alt = false; });
-  canvas.addEventListener('wheel', (e) => { if (G.screen === 'room' && inPlay()) IN.wheel = e.deltaY > 0 ? 1 : -1; }, { passive: true });
+  addEventListener('mouseup',e=>up('Mouse'+e.button));
+  canvas.addEventListener('wheel',e=>{
+    if(G.screen!=='room'||!inPlay())return;
+    const code=e.deltaY>0?'WheelDown':'WheelUp';
+    if(['ph','trash','brawl'].includes(G.st.mode)){down(code,e);up(code);}
+    else IN.wheel=e.deltaY>0?1:-1;
+  },{passive:false});
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // Some browsers report one huge jump right after the mouse is grabbed or when the window
   // regains focus. Those jumps are what made the camera snap, so they are ignored.
@@ -214,6 +240,7 @@
     G.slot=i; G.charge=0; LM.snow.stopDrink(); pushAct(['hold',i]); SND.play('swap',.5); renderHud(true);
   }
   function resetControls() {
+    pressed.clear();
     G.charge = 0;
     Object.assign(IN, { keys: {}, edge: {}, fire: false, alt: false, tap: 0, held: 0, run: false, crouch: false,
       jhold: false, actionId: null, joy: null, look: null, lx: 0, ly: 0, jx: 0, jy: 0, wheel: 0, pick: undefined });
@@ -918,7 +945,7 @@
     card.hidden=true;
     if(s.rd!==1 || p.al!==1) return;
     const mode=s.mode, t=p.t, touch=IN.touch, rows=[];
-    const add=(keys,label,button=keys)=>{ if(!touch || button) rows.push([touch?button:keys,label]); };
+    const add=(keys,label,button=keys)=>{ if(!touch || button) rows.push([touch?button:bindings.hint(mode,keys),label]); };
     const launcher=mode==='trash' && t==='boss';
     const hunter=mode==='gw' && t==='s';
     if(launcher){
@@ -934,7 +961,7 @@
     }
     switch(mode){
       case 'bomb':
-        add('LMB / J','Punch / escape / drop','Punch');add('E / K','Pull bomb / throw','Bomb');add('RMB / L','Grab / throw','Grab');break;
+        add('F / J','Punch / escape / drop','Punch');add('LMB / E / K','Pull bomb / throw','Bomb');add('RMB / L','Grab / throw','Grab');break;
       case 'brawl':
         add('LMB / RMB','Hold to reach and grab','Left / Right');
         add('Both + Space','Lift, release to throw','Both + Jump');add('E / F','Headbutt','Head');break;
@@ -960,7 +987,7 @@
     }
     card.innerHTML='<strong>'+esc(H.MODES[mode].name)+' <i>Controls</i></strong>'+
       rows.map(([key,text])=>'<div><kbd>'+esc(key)+'</kbd><span>'+esc(text)+'</span></div>').join('')+
-      (touch?'':'<footer>Tab &middot; Scores &nbsp; T &middot; Chat &nbsp; Esc &middot; Release mouse</footer>');
+      (touch?'':'<footer>'+bindings.key(mode,'Tab')+' &middot; Scores &nbsp; '+bindings.key(mode,'KeyT')+' &middot; Chat &nbsp; Esc &middot; Release mouse</footer>');
     void card.offsetWidth;
     card.hidden=false;
   }
@@ -1487,7 +1514,7 @@
       if (gauge.live!==live) {
         // between checks the generator just charges; a tick warns that the needle is coming
         gauge.live=live; gauge.el.classList.toggle('idle',!live);
-        $('#repairKey').textContent=live?(IN.touch?'Tap Sync':'E / click')+' in green':'Charging';
+        $('#repairKey').textContent=live?(IN.touch?'Tap Sync':bindings.hint('slash','E / LMB'))+' in green':'Charging';
         if (live) SND.play('ui_tick',.7);
       }
       gauge.needle.style.left=Math.max(0,gauge.phase)*100+'%';
@@ -2614,9 +2641,10 @@
     const expanded = $('#last-scores')?.open;
     const least = H.least(s);
     const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? 'Play again · ' : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
+    const helpKeys=text=>IN.touch?text:bindings.hint(mode,text);
     const controls = mode==='bomb' ? (IN.touch
       ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Use Punch to drop what you carry.'
-      : 'Move and face your target with <kbd>WASD</kbd> or the arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. Left click or <kbd>J</kbd> punches. <kbd>E</kbd> or <kbd>K</kbd> pulls a bomb. Right click or <kbd>L</kbd> grabs. Repeat Bomb or Grab to throw.')
+      : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')
       : IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
       <div class="ticket"><div><div class="small" style="color:var(--ink)">${G.solo ? 'Practice room' : 'Room code'}${!G.solo && G.netKind==='server' ? ' · <span id="roomPing">'+(latency??'…')+' ms</span>' : ''}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
@@ -2634,7 +2662,7 @@
         <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}${mode === 'gw' && s.odds && s.odds[p.id] !== undefined ? ' <span class="badge">Hunter ' + s.odds[p.id] + '%</span>' : ''}</div>`).join('')}</div>
         ${results || IN.touch ? '' : startButton}
       </div>
-      <div class="card how"><b>How to play</b><ul>${info.how.map(h => `<li>${h}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${controls}</p></div>`;
+      <div class="card how"><b>How to play</b><ul>${info.how.map(h => `<li>${helpKeys(h)}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${helpKeys(controls)}</p></div>`;
   }
 
   // ---------- HUD ----------
@@ -2790,7 +2818,7 @@
         const z=LM.snow.zone(s,remLeft());
         if (LM.snow.outside(z,m.x,m.z)) hint=z.r>.3?'You are in the storm':'No safe zone left. Outlast them!';
         else if (snowLift(m,s)>=0) hint=IN.touch?'Tap Lift to go up':'Press E to go up';
-        else if (G.slot && !LM.snow.drinks()) hint=(IN.touch?'Tap Drink':'Click to drink')+' · 3 seconds';
+        else if (G.slot && !LM.snow.drinks()) hint=(IN.touch?'Tap Drink':'LMB to drink')+' · 3 seconds';
         else if (me.ball<LM.snow.S.max && !G.charge && !LM.snow.digging() && !(me.rag>0)) {
           const pile=LM.snow.near(s,m);
           if (pile) hint=(IN.touch?'Tap Scoop':'Press E')+' to pack snow · '+Math.floor(pile[4])+' left';
@@ -2804,6 +2832,7 @@
         else if (s.kf) { const kf = s.kf; if (Array.isArray(kf) && kf[0] === 2 && Math.hypot(kf[1] - m.x, kf[3] - m.z) < 6) hint = 'Walk over your knife'; }
       }
     }
+    if(!IN.touch && hint && mode!=='bomb')hint=bindings.hint(mode,hint);
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
     he.classList.toggle('arena-hint',mode==='bomb');
     $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));

@@ -893,8 +893,8 @@
   function control({ IN, dt }) {
     const k = IN.keys, i = X.blank(), t = IN.touch; i.mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + IN.jx; i.mz = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0) + IN.jy; const L = Math.hypot(i.mx, i.mz); if (L > 1) { i.mx /= L; i.mz /= L; }
     const e=IN.edge;
-    const edge=[e.bbPunch || (e.a && !e.e),e.bbGrab || (t?e.c:e.alt),e.bbBomb || e.e || (t && e.b),e.j,0];
-    i.punch = IN.fire || k.KeyJ ? 1 : 0; i.grab = !t && IN.alt || k.KeyL ? 1 : 0; i.bomb = k.KeyE || k.KeyK ? 1 : 0; i.jump = k.Space || IN.jhold ? 1 : 0; i.run = k.ShiftLeft || k.ShiftRight || IN.outer || IN.run ? 1 : 0;
+    const edge=[e.bbPunch || (t && e.a && !e.e),e.bbGrab || (t?e.c:e.alt),e.bbBomb || e.e || (t ? e.b : e.a),e.j,0];
+    i.punch = (t && IN.fire) || k.KeyF || k.KeyJ ? 1 : 0; i.grab = !t && IN.alt || k.KeyL ? 1 : 0; i.bomb = (!t && IN.fire) || k.KeyE || k.KeyK ? 1 : 0; i.jump = k.Space || IN.jhold ? 1 : 0; i.run = k.ShiftLeft || k.ShiftRight || IN.outer || IN.run ? 1 : 0;
     let changed = false;
     M.BUTTONS.forEach((b, n) => { if (edge[n]) tapT[n] = .12; tapT[n] -= dt; const on = i[b] || tapT[n] > 0 ? 1 : 0; i[b] = on; if ((edge[n] && !(held[n] && i[b] && !tapT[n])) || (on && !held[n])) { if (!held[n] || edge[n]) { counts[n] = (counts[n] + 1) & 7; changed = true; } } if (on !== held[n]) changed = true; held[n] = on; });
     // a new direction goes out at once too, not with the next regular update
@@ -956,13 +956,13 @@
     },
     hint(s, id, touch) {
       const m = live && live.men.get(id); if (!m || s.ph !== 'play' || m.fl & FL.DEAD) return ''; if (m.fl & FL.HELD) {
-        const punch=touch?'Tap Punch':'Left click';
+        const punch=touch?'Tap Punch':LM.bindings.key('bomb','KeyF');
         for(const holder of live.men.values())if(holder.hold===id && holder.shield>0)
           return punch+' to damage shield \u00b7 '+Math.ceil(100*holder.shield/X.P.shield)+'%';
         return punch+' to escape';
       }
       const bomb = m.hold && live.bombs.get(m.hold), t = m.hold && live.things.get(m.hold);
-      if (bomb) return bomb.type === 'mine' ? (touch ? 'Tap Bomb to set the mine' : 'E · Set the mine') : (touch ? 'Tap Bomb to throw' : 'E · Throw') + (isFinite(bomb.fuse) && bomb.type !== 'impact' ? ' · ' + Math.max(0, bomb.fuse).toFixed(1) : ''); if (t) return (touch ? 'Tap Grab' : 'Right click') + ' to throw the ' + t.kind; if (m.hold) return (touch ? 'Tap Grab' : 'Right click') + ' to throw them'; return '';
+      if (bomb) return bomb.type === 'mine' ? (touch ? 'Tap Bomb to set the mine' : 'E · Set the mine') : (touch ? 'Tap Bomb to throw' : 'E · Throw') + (isFinite(bomb.fuse) && bomb.type !== 'impact' ? ' · ' + Math.max(0, bomb.fuse).toFixed(1) : ''); if (t) return (touch ? 'Tap Grab' : LM.bindings.key('bomb','Mouse2')) + ' to throw the ' + t.kind; if (m.hold) return (touch ? 'Tap Grab' : LM.bindings.key('bomb','Mouse2')) + ' to throw them'; return '';
     },
     waiting: (s, id) => { const g = stateOf(s); return !!(g.r && g.r[id] > 0); },
     foeName: id => foeNames.get(id) || '',
