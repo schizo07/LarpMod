@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   const LM = root.LM, X = LM.Bomb;
-  const KEPT = ['mv', 'wind', 'rush', 'punchCd', 'jumpT', 'ice', 'air'];   // not in the snapshot
+  const KEPT = ['mv', 'gas', 'spd', 'dx', 'dz', 'pa', 'pad', 'pl', 'pld', 'avs', 'dizzy', 'punchCd', 'jumpT', 'ice', 'air'];   // not in the snapshot
   const EXACT = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'yaw'];
   const SOUNDS = new Set(['jump', 'land', 'swing']);
 

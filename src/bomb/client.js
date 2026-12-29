@@ -796,7 +796,8 @@
       }
       if(carried.has(id)) o.rotation.set(0,0,0);
       else if (!f.stuck && f.type !== 'tnt' && f.type !== 'mine') { o.rotation.z -= f.vx * dt*3.3; o.rotation.x += f.vz * dt*3.3; } if (!lamp) continue;
-      if(f.type==='impact' && (carried.has(id)||f.free<.2)){
+      // (for impact bombs the wire's 'free' is its age: BombSquad's trigger is live 0.2 s after it is made, even in a hand)
+      if(f.type==='impact' && f.free<.2){
         lamp.material=V.lamps.lampOff;
         continue;
       }
