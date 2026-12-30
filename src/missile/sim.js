@@ -98,6 +98,9 @@
   // Height of the ground (not the water) at a point.
   const ground = X.ground = function (x, z) {
     let h = raw(x, z);
+    // Beyond the flight boundary, taper the ramp into distant foothills.
+    const edge = Math.max(Math.abs(x), -z) - LIMIT;
+    if (edge > 0 && h > 0) return h / (1 + (edge / 86) ** 2);
     for (let i = 0; i < BUNKERS.length; i++) {
       const dx = x - BUNKERS[i][0], dz = z - BUNKERS[i][1];
       if (dx * dx + dz * dz > 900) continue;

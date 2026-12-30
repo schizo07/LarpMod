@@ -825,8 +825,8 @@
     const g = new T3.Group(), coat = lam(0x1d3a2c), shirt = lam(0xf2ead8), vest = lam(0x6e1b2e), skin = lam(0xc9cfd6), glove = lam(0xffffff);
     const add = (geo, m, x, y, z, p = g) => { const o = new T3.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; };
     add(new T3.CylinderGeometry(.34, .5, 1.5, 12), coat, 0, .75, 0);
-    add(new T3.BoxGeometry(.32, .7, .05), shirt, 0, 1.1, -.31).rotation.x = -.12;
-    add(new T3.BoxGeometry(.4, .5, .05), vest, 0, 1.0, -.33).rotation.x = -.12;
+    add(new T3.BoxGeometry(.32, .7, .05), shirt, 0, 1.1, -.38).rotation.x = .106;
+    add(new T3.BoxGeometry(.4, .5, .05), vest, 0, 1.0, -.41).rotation.x = .106;
     add(new T3.CylinderGeometry(.08, .1, .3, 8), skin, 0, 1.62, 0);
     const head = new T3.Group(); head.position.set(0, 1.95, 0); g.add(head);
     add(new T3.SphereGeometry(.24, 14, 12), skin, 0, 0, 0, head).scale.set(1, 1.25, 1);
@@ -836,9 +836,18 @@
     const visor = add(new T3.CylinderGeometry(.27, .34, .06, 16, 1, true), new T3.MeshBasicMaterial({ color: 0x3fae6a, transparent: true, opacity: .7, side: T3.DoubleSide }), 0, .2, -.03, head);
     visor.rotation.x = -.25;
     add(new T3.CylinderGeometry(.25, .25, .05, 16), lam(0x1a1a1a), 0, .24, 0, head);
+    // Gold visor band, bow tie and brass waistcoat buttons.
+    const brass = lam(0xe6ad46);
+    add(new T3.CylinderGeometry(.255,.26,.025,20), brass,0,.218,0,head);
+    for (const side of [-1,1]) {
+      add(new T3.ConeGeometry(.072,.13,4), vest,side*.065,1.47,-.39).rotation.z = side*Math.PI/2;
+    }
+    for (let i=0;i<3;i++) add(new T3.SphereGeometry(.023,8,6),brass,0,1.26-i*.13,-.42-i*.014);
     const arms = [-1, 1].map(s => {
       const sh = new T3.Group(); sh.position.set(s * .4, 1.42, 0); g.add(sh);
       add(new T3.CylinderGeometry(.06, .05, .8, 8), coat, 0, -.4, 0, sh);
+      add(new T3.CylinderGeometry(.068,.073,.09,10), shirt,0,-.73,0,sh);
+      add(new T3.CylinderGeometry(.07,.07,.025,10), brass,0,-.68,0,sh);
       add(new T3.SphereGeometry(.08, 8, 6), glove, 0, -.82, 0, sh);
       return sh;
     });
@@ -924,8 +933,8 @@
     const want = tgt ? Math.atan2(-tgt[0], -tgt[1]) : Math.sin(t * .3) * 2.5;
     let dy = want - D.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); D.rotation.y += dy * Math.min(1, dt * 3);
     const pointing = sh.s === 'flip' || sh.s === 'ans' || sh.s === 'pot';
-    u.arms[1].rotation.x = ease(u.arms[1].rotation.x, pointing ? -1.4 : -.1, Math.min(1, dt * 6));
-    u.arms[0].rotation.x = ease(u.arms[0].rotation.x, sh.s === 'shop' ? -.9 : -.05, Math.min(1, dt * 4));
+    u.arms[1].rotation.x = ease(u.arms[1].rotation.x, pointing ? 1.4 : .1, Math.min(1, dt * 6));
+    u.arms[0].rotation.x = ease(u.arms[0].rotation.x, sh.s === 'shop' ? .9 : .05, Math.min(1, dt * 4));
     u.head.rotation.z = Math.sin(t * 1.7) * .06; D.position.y = .25 + Math.sin(t * 2) * .02;
     // the Doom card: rises and spins in the Dealer's hand, then flies to the target and lies face up
     const cd = V.card;
@@ -1001,7 +1010,7 @@
   // ---------- the page overlay: hand, Doom banner, seat tags, shop, bets ----------
   const CSS = `#shuf{position:fixed;inset:0;pointer-events:none;z-index:8;font:600 14px/1.25 var(--f-cond,sans-serif);color:#f7efe0;text-shadow:0 1px 2px #000a}
 #shuf .q-on{pointer-events:auto}
-#shuf .q-doom{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 40px);left:50%;transform:translateX(-50%);min-width:min(92vw,420px);text-align:center;background:#2a0f1ce8;border:2px solid #c99a45;border-radius:14px;padding:8px 14px}
+#shuf .q-doom{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 48px);left:50%;transform:translateX(-50%);min-width:min(92vw,420px);text-align:center;background:#2a0f1ce8;border:2px solid #c99a45;border-radius:14px;padding:8px 14px}
 #shuf .q-doom b{display:block;font-size:22px;letter-spacing:.06em;color:#ffd98a}
 #shuf .q-doom.you{border-color:#ff5a5a;box-shadow:0 0 22px #ff3b3b88}
 #shuf .q-bar{height:5px;background:#0006;border-radius:3px;margin-top:6px;overflow:hidden}#shuf .q-bar i{display:block;height:100%;background:#ffcf5a}
@@ -1012,7 +1021,7 @@
 #shuf .q-card b{font-size:14px}#shuf .q-card small{opacity:.8}#shuf .q-card kbd{align-self:flex-end;background:#3b0f1e;color:#ffd98a;border-radius:4px;padding:0 4px;font-size:11px}
 #shuf .q-card.def{border-color:#3f9a6a}#shuf .q-card.med{border-color:#a04ac9}#shuf .q-card.any{border-color:#4f7cff}#shuf .q-card.pas{border-color:#ffd23f}
 #shuf .q-card.ok{transform:translateY(-10px);box-shadow:0 0 16px #ffd98aaa}#shuf .q-card.no{opacity:.55;cursor:default}
-#shuf .q-me{position:absolute;left:max(12px,env(safe-area-inset-left));top:34%;background:#170a10d8;border:1px solid #c99a4588;border-radius:12px;padding:8px 10px;max-width:28vw}
+#shuf .q-me{position:absolute;left:max(12px,env(safe-area-inset-left));top:42%;background:#170a10d8;border:1px solid #c99a4588;border-radius:12px;padding:8px 10px;max-width:28vw}
 #shuf .q-me .q-charm{display:inline-block;margin:2px 3px 0 0;padding:1px 6px;border-radius:9px;background:#c99a4533;border:1px solid #c99a45;font-size:12px}
 #shuf .q-act{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:end}
 #shuf button.q-btn{font:700 16px var(--f-cond,sans-serif);padding:10px 16px;border-radius:12px;border:2px solid #c99a45;background:#3b0f1e;color:#ffd98a;cursor:pointer}
@@ -1029,6 +1038,14 @@
 #shuf .q-ghost{position:absolute;right:max(12px,env(safe-area-inset-right));top:40%;background:#170a10e0;border:1px solid #8fb7ff;border-radius:12px;padding:8px;display:grid;gap:6px;max-width:240px}
 #shuf .q-combo{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);font:900 54px var(--f-cond,sans-serif);color:#fff2a8;text-shadow:0 0 8px #ff7b00,0 0 18px #ff3d00,0 -6px 26px #ff9f1c;animation:qflame .18s infinite alternate}
 @keyframes qflame{from{transform:translate(-50%,-50%) scale(1) rotate(-2deg)}to{transform:translate(-50%,-52%) scale(1.07) rotate(2deg)}}
+#shuf .q-card.no{opacity:1;background:#d3c5ad;color:#493939}
+#shuf .q-card small{font-size:12px;opacity:1}
+@media(max-width:900px){
+  #shuf .q-hand{max-width:98vw;overflow-x:auto;padding:15px 4px 0;pointer-events:auto}
+  #shuf .q-card{flex:none}
+  #shuf .q-act{bottom:calc(170px + env(safe-area-inset-bottom))}
+}
+@media(max-width:560px){#shuf .q-doom{top:96px;width:94vw}}
 body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
   function makeUI() {
     const root = document.createElement('div'); root.id = 'shuf';
@@ -1239,7 +1256,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     if (!UI) makeUI();
     C = Object.assign(C || {}, c);
     const me = c.id, snd = c.snd;
-    if (k === 'sa') { snd.play('round_start', .7); c.say('Act ' + e[2] + (e[2] === 3 ? ' · The Finale' : ''), BOSS[e[3]] ? BOSS[e[3]].n + ': ' + BOSS[e[3]].d : 'Last one seated wins', 3200); }
+    if (k === 'sa') snd.play('round_start', .7); // Act and rule are in the Doom panel.
     else if (k === 'ss') { snd.play('bb_reward', .7); c.say('Intermission', 'Spend your chips, or keep them for interest (and Heat)', 2600); }
     else if (k === 'sd') { snd.play('bb_final', .8); c.say('Sudden death', 'Every Doom is deadly now, and fast', 2600); }
     else if (k === 'sf') {

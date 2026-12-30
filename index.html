@@ -363,6 +363,14 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 #bind-list button{background:#41374f;border:1px solid #716585;color:#fff5e1;font:700 15px var(--f-cond);padding:8px;min-width:46px;border-radius:7px;cursor:pointer}
 #bind-list button:is(:hover,:focus){background:#66422e;border-color:#ffbf54}
 #bind-reset{margin-top:12px}
+@media(max-width:1150px){
+  #round-keys:is([data-mode=move],[data-mode=hood]){top:48%;transform:none;font-size:12px;padding:7px 10px}
+}
+body:not(.touch) #hint.carry-hint{top:71%}
+#round-keys[data-mode=shuf]{top:55px;transform:none;font-size:12px;padding:6px 10px}
+@media(max-width:900px){
+  #round-keys[data-mode=shuf]{display:none}
+}
 </style>
 </head>
 <body>

@@ -28,6 +28,7 @@
 //                   ['mg', goodId, x, z]   the golden kettle turned up      ['mw', ...mv]   the vans at the bell
 (function () {
   'use strict';
+  const SPAWN_GAP = 3.9; // Keep the 3.3 m shoulder camera in front of the cargo doors.
   const LM = window.LM, E = LM.E, H = LM.H;
 
   // ---------- numbers to tune ----------
@@ -218,7 +219,7 @@
       const sides = def.ffa ? def.vans.slice(0, Math.min(order.length, def.vans.length)).map(v => v[4]) : TEAMS;
       order.forEach((id, i) => {
         const p = hs.pl[id], t = sides[i % sides.length], v = def.vans.find(q => q[4] === t), n = count[t] = (count[t] || 0) + 1, k = n - 1;
-        const x = r2((v[0] + v[1]) / 2 + (def.ffa ? [0, -1, 1][k % 3] : (k % 4) - 1.5) * 1.1), z = r2(v[2] - 1.6 - Math.floor(k / (def.ffa ? 3 : 4)) * 1.2), yaw = 0;
+        const x = r2((v[0] + v[1]) / 2 + (def.ffa ? [0, -1, 1][k % 3] : (k % 4) - 1.5) * 1.1), z = r2(v[2] - SPAWN_GAP - Math.floor(k / (def.ffa ? 3 : 4)) * 1.2), yaw = 0;
         Object.assign(p, { t, hd: 0, ld: 0, rag: 0, cd: 0, dv: 0, sp: [x, z, yaw] });
         if (hs.bots[id]) Object.assign(hs.bots[id], { x, y: 0, z, yaw, vy: 0, m: '', r: 0, kx: 0, kz: 0 });
       });
@@ -515,7 +516,7 @@
     ];
     const goldSpots = [[-6, -9.8], [-8.5, -17.8], [7.5, -6.2], [8, -15.5], [0, -10], [-14.5, -19]];
     const spawns = [];
-    for (const v of vans) for (let i = 0; i < (ffa ? 2 : 6); i++) spawns.push([r2((v[0] + v[1]) / 2 + (i % 3 - 1) * 1.1), r2(v[2] - 1.6 - Math.floor(i / 3) * 1.2)]);
+    for (const v of vans) for (let i = 0; i < (ffa ? 2 : 6); i++) spawns.push([r2((v[0] + v[1]) / 2 + (i % 3 - 1) * 1.1), r2(v[2] - SPAWN_GAP - Math.floor(i / 3) * 1.2)]);
     const lamps = [[-6.2, -8, 2.75], [-6.2, -16, 2.75], [6.2, -8, 2.75], [6.2, -16, 2.75], [0, -12, 2.75]];
     return { title: 'Maple Lane', ffa: !!ffa, boxes, props: [], spawns, lamps, vans, goods, goldSpots, bounds: [-24, 24, -24.2, 18],
       theme: { bg: 0xbfe2f5, sky: [0x4f9be0, 0xdcefff, 0xffe2b8], fog: [0xd8ecf7, 45, 130], hemi: [0xfff8ee, 0x8a9a7a, 1], sun: [0xffeed2, .85, [8, 18, 6]], floor: 'grass' } };

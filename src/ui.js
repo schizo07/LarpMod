@@ -1048,6 +1048,7 @@
     card.hidden=true;
     if(s.rd!==1 || p.al!==1) return;
     const mode=s.mode, t=p.t, touch=IN.touch, rows=[];
+    card.dataset.mode=mode;
     const add=(keys,label,button=keys)=>{ if(!touch || button) rows.push([touch?button:bindings.hint(mode,keys),label]); };
     const launcher=mode==='trash' && t==='boss';
     const hunter=mode==='gw' && t==='s';
@@ -1088,6 +1089,8 @@
       case 'gw':
         if(hunter){add('Hold Shift','Aim','Aim');add('LMB','Fire','Shoot');}
         else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
+      case 'move':
+        add('E','Pick up / help / put down','Pick up'); add('LMB','Shove / throw','Throw'); break;
       case 'hood': add('LMB / E','Shove / blow / throw','Shove'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
       case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
@@ -1105,7 +1108,7 @@
     const s = G.st;
     if (s.mode === 'ph') say(t === 'h' ? 'You are a Hunter' : 'You are a Prop', t === 'h' ? 'Wait while the props hide' : 'Look at something and tap Disguise, then hide');
     else if (s.mode === 'bomb') say(...LM.bomb.intro(s), 4500);
-    else if (s.mode === 'missile') say(...LM.missile.intro(s, pid), 4500);
+    else if (s.mode === 'missile') return; // the build panel introduces the round
     else if (s.mode === 'slash') {
       const name=meP()?.power, who=H.slashCast[t]?.[meP()?.who];
       say(who?'You are '+who.name:t==='k'?'You are the Slasher':'You are a Survivor',H.slashPowers[name]?name+' - '+H.slashPowers[name].info:'Find the generators');
@@ -1116,7 +1119,7 @@
     else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], IN.touch ? 'Hold an arm button and drag fast to swing. Keep still on someone to grab' : 'Hold a mouse button to stretch that arm, then flick the mouse to swing');
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode==='move') say(...LM.move.role(t, IN.touch));
-    else if (s.mode==='shuf') say(...LM.shuffle.role(IN.touch));
+    else if (s.mode==='shuf') return; // the Dealer already announces the act
     else if (s.mode === 'trash') say(...LM.jenga.role(t, IN.touch));
     else if (s.mode === 'hood') say(...LM.hood.role(t, IN.touch));
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
@@ -1921,7 +1924,7 @@
       if (s.mode === 'mur') { tagText = CODE_NAMES[(pl.cn | 0) % CODE_NAMES.length]; tagCol = hex(COLORS[(pl.cn | 0) % 10]); }
       const showTag = !isProp && !(s.mode === 'gw' && !gwc.tag(pl)) && !(night && ((me && me.t === 's' && pl.t === 'k') || Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 8)) && !(s.mode === 'mur' && Math.hypot(v.cur.x - G.me.x, v.cur.z - G.me.z) > 14);
       if (!v.tag || v.tagName !== tagText + tagCol) { if (v.tag) { v.root.remove(v.tag); E.disposeLabel(v.tag); } v.tag = E.label(tagText, tagCol); v.tagName = tagText + tagCol; v.root.add(v.tag); }
-      v.tag.visible = showTag && !fp && !v.gone;
+      v.tag.visible = s.mode !== 'shuf' && showTag && !fp && !v.gone;
       v.tag.position.set(0, pl.t === 'k' || v.charKind[0] === 'k' ? 2.35 : 2.15, 0);
       // flashlight beam
       const beam = night && pl.t === 's' && e.fl && !v.gone;
@@ -2997,6 +3000,7 @@
     }
     if(!IN.touch && hint && mode!=='bomb')hint=bindings.hint(mode,hint);
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
+    he.classList.toggle('carry-hint',mode==='move' || mode==='hood');
     he.classList.toggle('arena-hint',mode==='bomb');
     $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.crane(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind

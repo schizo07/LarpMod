@@ -10,9 +10,9 @@
   const counts = [0, 0, 0], held = [0, 0, 0]; let last = null, sent = null, sentAt = 0, prop = 0;
   let own = null, led = false, drawn = null;
   const style = `#hood-banner{position:fixed;left:50%;top:15%;transform:translateX(-50%) skewX(-6deg);z-index:7;min-width:min(520px,90vw);max-width:94vw;padding:10px 22px 12px;color:#fffdf5;text-align:center;pointer-events:none;box-shadow:0 6px 0 #0006;transition:opacity .25s,transform .25s}
-#hood-banner.hide{opacity:0;transform:translateX(-50%) skewX(-6deg) translateY(-14px)}#hood-banner b{display:block;font:800 clamp(28px,5.4vw,54px)/1 var(--f-cond);text-transform:uppercase;letter-spacing:.02em;text-shadow:0 3px 0 #0005}
+#hood-banner.hide{opacity:0;transform:translateX(-50%) skewX(-6deg) translateY(-14px)}#hood-banner b{display:block;font:800 clamp(28px,5.4vw,54px)/1 var(--f-cond);text-transform:uppercase;letter-spacing:.02em;text-shadow:none}
 #hood-banner span{display:block;margin-top:5px;font:600 clamp(14px,2.2vw,19px)/1.2 var(--f-body)}.hood-ev{display:inline-block;margin:2px 4px 0 0;padding:1px 7px;font:700 13px/1.5 var(--f-cond);text-transform:uppercase;color:#fff;border-radius:2px}
-body.touch #hood-banner{top:11%}`;
+body.touch #hood-banner{top:max(11%,98px)}`;
 
   // ---------- snapshots ----------
   const mapOf = list => new Map(list.map(k => [k[0], k]));
@@ -211,12 +211,16 @@ body.touch #hood-banner{top:11%}`;
 
   // ---------- banners ----------
   // Every event gets its name across the screen once, in its own colour. Ones that start together wait their turn.
+  // Choose dark lettering on bright event colours, including the gold crown.
+  function lettering(hex) {
+    const [r,g,b] = hex.slice(1).match(/../g).map(v => (parseInt(v,16)/255) ** 2.2);
+    return .2126*r + .7152*g + .0722*b > .18 ? '#141923' : '#fff';
+  }
   function banners(f, c) {
     for (const d of f.ev) {
       const id = d[0] + '@' + d[1];
       if (said.has(id) || f.t - d[1] > 4) { said.add(id); continue; }
       said.add(id); queue.push(d);
-      const D = N.EVENTS[d[0]]; if (D) c.feed(D.n + ': ' + line(d, c));
       LM.sfx.play(d[0] === 'evict' ? 'bb_horn' : 'bb_warn', .7);
     }
     const now = performance.now();
@@ -225,7 +229,7 @@ body.touch #hood-banner{top:11%}`;
     const d = queue.shift(); if (!d) return;
     if (!banner) { banner = document.createElement('div'); banner.id = 'hood-banner'; banner.setAttribute('role', 'status'); banner.setAttribute('aria-live', 'polite'); document.body.appendChild(banner); }
     const D = N.EVENTS[d[0]];
-    banner.style.background = D.c; banner.innerHTML = `<b></b><span></span>`; banner.firstChild.textContent = D.n; banner.lastChild.textContent = line(d, c);
+    banner.style.background = D.c; banner.style.color = lettering(D.c); banner.innerHTML = `<b></b><span></span>`; banner.firstChild.textContent = D.n; banner.lastChild.textContent = line(d, c);
     banner.classList.remove('hide'); showing = now + (queue.length ? 2200 : 3200);
   }
   // The sentence under an event's name, with people's names filled in.
@@ -469,7 +473,7 @@ body.touch #hood-banner{top:11%}`;
     stats(me, id, touch) {
       if (!shown || !L) return '';
       const esc = v => String(v).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
-      const chips = evList().map(d => { const D = N.EVENTS[d[0]], s = d[0] === 'evict' ? '' : ' ' + Math.max(0, Math.ceil(d[2] - shown.t)) + 's'; return `<span class="hood-ev" style="background:${D.c}">${esc(D.n + (d[0] === 'hoa' ? ': ' + (N.RULES[d[3]] || '') : '') + s)}</span>`; }).join('');
+      const chips = evList().map(d => { const D = N.EVENTS[d[0]], s = d[0] === 'evict' ? '' : ' ' + Math.max(0, Math.ceil(d[2] - shown.t)) + 's'; return `<span class="hood-ev" style="background:${D.c};color:${lettering(D.c)}">${esc(D.n + (d[0] === 'hoa' ? ': ' + (N.RULES[d[3]] || '') : '') + s)}</span>`; }).join('');
       const C = shown.crane;
       if (C && C[0] === id) { const d = N.PROPS[N.CRANE[prop]]; return `<div class="stat"><b>Demolition permit</b> · ${C[1]} shot${C[1] === 1 ? '' : 's'} left</div><div class="stat">${esc(d.n)} · ${C[2] > 0 ? 'Loading ' + C[2].toFixed(1) + ' s' : C[1] ? 'Ready' : 'Done'}</div><div class="stat" style="font-size:13px">${touch ? 'Next changes prop' : 'F, Q or scroll changes prop'}</div>` + chips; }
       const m = shown.men.get(id); if (!m) return chips;
@@ -483,7 +487,6 @@ body.touch #hood-banner{top:11%}`;
       if (C && C[0] === id) return C[1] ? 'Aim at a house and click to fire' : '';
       if (!m || m[4] & F.ISLE) return '';
       if (m[4] & F.PARCEL) return 'It’s ticking! Click to throw it away';
-      const hoa = evList().find(d => d[0] === 'hoa'); if (hoa) return 'HOA: ' + (N.RULES[hoa[3]] || '');
       if (evList().some(d => d[0] === 'blower')) return 'Hold click to blow people away';
       if (m[4] & F.TIED) return 'You are tied to somebody. Pull together, or drag them off';
       if (m[4] & F.CROWN) return 'You are on the crowned lawn: points, and a mighty shove';

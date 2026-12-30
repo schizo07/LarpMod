@@ -8,7 +8,7 @@
   const clamp = X.clamp, wrap = X.wrap, hyp = Math.hypot;
   const text = c => '#' + ((c >>> 0) & 0xffffff).toString(16).padStart(6, '0');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, q => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[q]);
-  const css = `#mm-build{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:7;width:min(600px,96vw);max-height:calc(100vh - 150px);overflow:auto;background:rgba(18,24,30,.9);color:#f4efe2;border:2px solid #f4efe2;border-radius:10px;padding:10px 12px;font:600 14px/1.25 var(--f-body,system-ui);pointer-events:auto}
+  const css = `#mm-build{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:7;width:min(600px,96vw);max-height:calc(100vh - 150px);overflow:auto;background:#12181e;color:#f4efe2;border:2px solid #f4efe2;border-radius:10px;padding:10px 12px;font:600 14px/1.25 var(--f-body,system-ui);pointer-events:auto}
 #mm-build h3{margin:0 0 6px;font:700 20px/1 var(--f-cond,system-ui);letter-spacing:.02em}
 #mm-build .mm-row{display:grid;grid-template-columns:78px 1fr;gap:6px;align-items:center;margin:5px 0}
 #mm-build .mm-row>b{font:700 13px var(--f-cond,system-ui);text-transform:uppercase;opacity:.8}
@@ -31,6 +31,8 @@
 #mm-nose{position:fixed;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #7ed957;border-radius:50%;z-index:4;pointer-events:none}
 #mm-map{position:fixed;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 46px);width:132px;height:132px;z-index:3;border:2px solid rgba(244,239,226,.85);border-radius:6px;pointer-events:none;background:#2f78a6}
 body.touch #mm-map{width:104px;height:104px;top:calc(max(8px,env(safe-area-inset-top)) + 80px)}
+body.mm-on:not(.touch) #hint{top:auto;bottom:12px;left:calc(50% + 110px);max-width:calc(100vw - 300px)}
+@media(max-width:560px){#mm-build:not(.mm-small){top:96px;max-height:calc(100vh - 108px)}}
 body.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 186px)}
 body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
 .mm-bar{height:7px;background:rgba(0,0,0,.45);border-radius:4px;overflow:hidden;margin:2px 0 5px;width:180px;max-width:42vw}.mm-bar>i{display:block;height:100%}`;
@@ -106,7 +108,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     if (document.body && document.body.classList) document.body.classList.add('mm-on');
     reset();
   }
-  function reset() { snaps = []; lastMm = null; offset = null; playback = -Infinity; shown = null; pending = []; heard = -1; gap = .05; late = 0; delay = .06; fore = null; drawnMe = null; man = false; flying = false; watchId = ''; readyPre = false; panelKey = ''; gunAim = flyAim = null; camPos = null; }
+  function reset() { gunRound = -1; snaps = []; lastMm = null; offset = null; playback = -Infinity; shown = null; pending = []; heard = -1; gap = .05; late = 0; delay = .06; fore = null; drawnMe = null; man = false; flying = false; watchId = ''; readyPre = false; panelKey = ''; gunAim = flyAim = null; camPos = null; }
   function dropMissile(o) { root.remove(o.g); V.dispose(o.g); if (o.glow) { root.remove(o.glow); o.glow.material.dispose(); } if (o.trail) { ghosts.push({ o: o.trail, t: 0 }); } }
   function clear() {
     for (const o of bunkers.values()) { root.remove(o.g); V.dispose(o.g); if (o.label) { root.remove(o.label); E.disposeLabel(o.label); } } bunkers.clear();
@@ -467,8 +469,14 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     const i = X.blankInput();
     // digits change parts between flights, and the defence while building
     for (let d = 1; d <= 6; d++) { const on = !!k['Digit' + d]; if (on && !digits[d]) { if (d <= 5) setPart(d - 1, (parts[d - 1] + 1) % X.PARTS[X.SLOT_KEYS[d - 1]].length); else if (s.ph === 'pre') { def = (def + 1) % X.DEFS.length; store.set('lm-missile-def', def); panelKey = ''; } } digits[d] = on; }
-    // a new round: the gun starts where the host turned it, facing the middle of the bay
-    if (me && gunRound !== s.rd) { gunRound = s.rd; gunAim = { yaw: me.ty, pitch: me.tp }; m.yaw = me.ty; m.pitch = me.tp; }
+    // The first input packet can overwrite the host turret angle before the
+    // local player appears. Aim from the assigned pad toward the bay instead.
+    if (me && gunRound !== s.rd) {
+      gunRound = s.rd;
+      const [x, , z] = X.bunkerAt(me.slot);
+      m.yaw = Math.atan2(x, z); m.pitch = .35;
+      gunAim = { yaw: m.yaw, pitch: m.pitch };
+    }
     const flak = me && X.DEFS[me.def] && X.DEFS[me.def].key === 'flak';
     // switching between the missile and the gun
     const swap = flying && flak && (e.q || (t && e.j));

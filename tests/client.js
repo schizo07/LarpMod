@@ -383,6 +383,8 @@ if(want('missile')) {
   // the bots stay home and never shoot, so nothing here is luck
   for(const p of G.hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:2,parts:X.DEFAULT.slice(),way:[],k:0};p.scd=1e9;}
   assert.equal(G.st.ph,'pre');
+  const pad = G.hs._.missile.m.pl.get(test.pid);
+  assert(Math.cos(G.me.yaw - Math.atan2(pad.x,pad.z)) > .99,'start facing the bay');
   assert(d().panel && !d().panel.hidden && d().panel.innerHTML.includes('Build your missile'),'the build panel is up');
   assert.equal(d().bunkers.size,Object.keys(G.hs.pl).length,'every bunker is drawn');
   { // the terrain, rocks, trees and bunkers are real geometry, and the ground mesh follows the height the host collides with

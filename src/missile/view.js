@@ -13,9 +13,9 @@
   // Fine cells over the range, wider ones out to the horizon.
   function axis() {
     const a = [];
-    for (let v = -560; v < -250; v += 22) a.push(v);
+    for (let v = -560; v < -250; v += 10) a.push(v);
     for (let v = -250; v <= 250; v += 3) a.push(v);
-    for (let v = 272; v <= 560; v += 22) a.push(v);
+    for (let v = 250; v <= 560; v += 10) a.push(v);
     return a;
   }
   const C = { sand: new T.Color(0xd8c38c), wet: new T.Color(0x9c8f68), grass: new T.Color(0x6f9a4a), dry: new T.Color(0x9aa45a), rock: new T.Color(0x8a7f72), dark: new T.Color(0x6d645a), snow: new T.Color(0xeef1f2), dust: new T.Color(0xb89c6c) };
