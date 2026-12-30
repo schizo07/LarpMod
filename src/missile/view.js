@@ -77,11 +77,18 @@
       if (X.BUNKERS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 26)) continue;
       spots.push([x, h, z, .8 + rng() * .7]);
     }
-    const top = new T.InstancedMesh(keep(new T.ConeGeometry(2.4, 7, 7)), keep(lambert(0x3f6b34)), spots.length);
+    const top = new T.InstancedMesh(keep(new T.ConeGeometry(2.4, 4.5, 8)), keep(lambert(0xffffff)), spots.length * 3);
     const stem = new T.InstancedMesh(keep(new T.CylinderGeometry(.35, .45, 2.4, 5)), keep(lambert(0x6a4b32)), spots.length);
     const m = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3();
+    const up = new T.Vector3(0,1,0);
     spots.forEach(([x, y, z, k], i) => {
-      s.set(k, k, k); p.set(x, y + 5.5 * k, z); m.compose(p, q, s); top.setMatrixAt(i, m);
+      for (let tier=0;tier<3;tier++) {
+        const scale=k*(1-tier*.167), ix=i*3+tier;
+        s.set(scale, scale, scale); p.set(x,y+(3.68+1.67*tier)*k,z);
+        q.setFromAxisAngle(up,i*1.71+tier*.4); m.compose(p,q,s); top.setMatrixAt(ix,m);
+        top.setColorAt(ix,new T.Color([0x174139,0x24604d,0x51805a][tier]).multiplyScalar(.78+.21*k));
+      }
+      s.set(k,k,k);
       p.set(x, y + 1 * k, z); m.compose(p, q, s); stem.setMatrixAt(i, m);
     });
     const g = new T.Group(); g.add(top, stem); g.userData.count = spots.length;
@@ -104,6 +111,24 @@
     part(B.half * 2 + .3, .9, B.half * 2 + .3, 0, B.tall - 2.6, 0, paint);      // the band in your colour
     part(4.2, .3, 3.2, -2.6, B.tall - .2 + .05, 2.4, dark);                        // the silo hatch
     part(6, .6, 1.2, 0, .9, B.half + .5, dark);                                     // the firing slit's sill
+    // Reinforced corner plates, inset observation slots and amber running lights.
+    const steel = lambert(0x384656), ivory = lambert(0xe7dcc4), ink = lambert(0x171f30), amber = lambert(0xffad31);
+    for (const side of [-1,1]) {
+      for(const end of [-1,1]){
+        part(1.12,5.8,1.12,side*6,2.15,end*6,steel);
+        part(1.18,.54,1.18,side*6,4.69,end*6,ivory);
+        part(1.02,.24,1.02,side*6,5.11,end*6,amber);
+      }
+      for(const height of [2.1,3.2]) {
+        const h=height===2.1?.34:.86, mat=height===2.1?steel:ink;
+        part(8,h,.17,0,height,side*6.55,mat); part(.17,h,8,side*6.55,height,0,mat);
+      }
+      for(const offset of [-3,0,3]){
+        part(.26,1,.25,offset,3.2,side*6.61,steel);
+        part(.25,1,.26,side*6.61,3.2,offset,steel);
+      }
+      part(4.18,.09,.14,-2.6,7.04,2.4+side*1.4,amber);
+    }
     // a flag
     part(.18, 7, .18, B.half - .6, B.tall + 2.4, -B.half + .6, dark);
     part(2.4, 1.4, .1, B.half - .6 + 1.3, B.tall + 5.1, -B.half + .6, paint);
@@ -118,6 +143,37 @@
       add(tilt, 2, 1.6, 2, 0, .2, 0, concrete); add(tilt, .3, .3, 2.8, 0, .2, -2.2, dark);
       const dish = new T.Mesh((new T.CylinderGeometry(.9, .2, .35, 10)), paint); dish.rotation.x = Math.PI / 2 - .4; dish.position.set(0, 1.6, .5); tilt.add(dish);
     } else { add(tilt, 2.6, .5, 2.2, 0, -.2, 0, dark); for (const s of [-.6, .6]) for (const h of [.3, .85]) add(tilt, .45, .45, 2.4, s, h, -.3, paint); }
+    if(kind==='auto'){
+      add(tilt,1.8,.22,.13,0,.65,-1.035,ink);
+      add(tilt,.93,.097,.148,0,.65,-1.04,amber);
+      add(tilt,.43,.43,.62,0,.2,-3.38,steel);
+      add(tilt,.44,.44,.105,0,.2,-3.48,paint);
+      add(tilt,.27,.27,.05,0,.2,-3.704,ink);
+    } else if(kind!=='flak'){
+      for(const side of [-1,1])for(const height of [.3,.85]){
+        const px=side*.6;
+        add(tilt,.505,.505,.28,px,height,-1.416,steel);
+        add(tilt,.38,.38,.063,px,height,-1.57,ink);
+        add(tilt,.19,.19,.087,px,height,-1.59,amber);
+        add(tilt,.47,.47,.195,px,height,.562,ivory);
+      }
+    }
+    for(const side of [-1,1]){
+      part(1.38,.21,.13,B.half-.6+1.3,B.tall+5.1,-B.half+.6,ivory).rotation.z=side*.43;
+      add(turn,.32,1.42,2.46,side*1.37,.64,0,steel);
+      add(turn,.34,.25,2.5,side*1.37,1.12,0,amber);
+      if(kind==='flak'){
+        const px=side*.45;
+        add(tilt,.43,.45,1.78,px,.15,-1.74,steel);
+        add(tilt,.47,.49,.28,px,.15,-2.5,paint);
+        add(tilt,.31,.32,1.25,px,.15,-3.2,ink);
+        add(tilt,.41,.41,.63,px,.15,-4.02,steel);
+        add(tilt,.42,.42,.11,px,.15,-4.17,amber);
+        add(tilt,.27,.27,.035,px,.15,-4.35,ink);
+        for(let j=0;j<4;j++)add(tilt,.24,.024,.09,px,.38,-1.32-j*.24,ink);
+      }
+    }
+    LM.Art.bakeParts(g); LM.Art.bakeParts(turn); LM.Art.bakeParts(tilt);
     g.position.set(x, y, z);
     g.userData = { turn, tilt, kind, slot };
     return g;
@@ -138,16 +194,42 @@
     if (x === 3) cyl(r * 1.2, r * 1.2, L * .4, .1, white);
     if (x === 1) { const p = cyl(r * .45, r * .45, L * .5, .3, dark); p.position.y = -r - .2; }
     if (x === 0) for (const s of [-1, 1]) { const p = new T.Mesh((new T.BoxGeometry(.18, .3, .6)), red); p.position.set(s * (r + .08), 0, .6); body.add(p); }
-    const span = seeker ? .4 : [.55, .8, 1.15][f], fin = (new T.BoxGeometry(.06, span, .9));
-    for (let k = 0; k < 4; k++) {
-      const p = new T.Mesh(fin, seeker ? red : dark), ang = k * Math.PI / 2 + Math.PI / 4;
-      p.position.set(Math.cos(ang) * (r + span / 2), Math.sin(ang) * (r + span / 2), L / 2 - .5); p.rotation.z = ang - Math.PI / 2; body.add(p);
+    const span = seeker ? .4 : [.55,.8,1.15][f];
+    // Sweep the leading edge and taper the chord, with a raised inset on
+    // each side. These stay in local space until the whole body is batched.
+    function blade(from,to,width,inset) {
+      const shape = new T.BoxGeometry(width,1,1), pos = shape.attributes.position;
+      for(let j=0;j<pos.count;j++) {
+        const t = pos.getY(j)>0 ? to : from;
+        const front = -1.24 + t*.81, rear = -.09 + t*.26;
+        pos.setY(j, r*.91 + span*t);
+        pos.setZ(j, L/2 + (pos.getZ(j)>0 ? rear-inset : front+inset));
+      }
+      shape.computeVertexNormals();
+      return shape;
     }
+    const fin=blade(0,1,.076,0), panel=blade(.105,.92,.093,.093), tip=blade(.84,1,.116,.008);
     if (!seeker && f > 0) for (const s of [-1, 1]) { const p = new T.Mesh((new T.BoxGeometry(span * .8, .05, .5)), dark); p.position.set(s * (r + span * .4), 0, -L / 2 + .9); body.add(p); }
+    // The chase camera sees the tail first. Give each fin a bright end cap
+    // and let the heat shield frame a luminous combustion chamber.
+    const stripe = lambert(0xffb22e), graphite = lambert(0x162434);
+    for(let i=0;i<4;i++){
+      const ang=i*Math.PI/2+Math.PI/4;
+      for (const [geo,mat] of [[fin,graphite],[panel,seeker ? red : paint],[tip,stripe]]) {
+        const wing = new T.Mesh(geo,mat); wing.rotation.z=ang-Math.PI/2; body.add(wing);
+      }
+    }
+    cyl(r*1.06,r*1.06,.15,-L*.4,stripe);
+    cyl(r*1.12,r*1.06,.23,L/2-.05,graphite);
+    cyl(r*.87,r*.95,.15,L/2+.105,white);
+    cyl(r*.78,r*.66,.29,L/2+.28,graphite);
+    cyl(r*.73,r*.74,.055,L/2+.42,stripe);
+    const core = cyl(r*.56,r*.56,.04,L/2+.46,new T.MeshBasicMaterial({color:0xfff2ad}));
+    LM.Art.bakeParts(body);
     // the flame: a cone of light behind the nozzle
     const flame = new T.Mesh((new T.ConeGeometry(r * .9, 2.6, 10, 1, true)), (new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: .9, blending: T.AdditiveBlending, depthWrite: false })));
-    flame.rotation.x = -Math.PI / 2; flame.position.z = L / 2 + 1.3; body.add(flame);
-    g.userData = { flame, L };
+    flame.rotation.x = Math.PI / 2; flame.position.z = L / 2 + 1.76; body.add(flame);
+    g.userData = { flame, core, L };
     g.rotation.order = 'YXZ';
     return g;
   };

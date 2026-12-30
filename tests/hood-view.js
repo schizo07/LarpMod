@@ -65,7 +65,7 @@ const start=(W,k,extra)=>{ const D=N.EVENTS[k], e=Object.assign({k,t0:W.sim.t,t1
     heard.length=0;
     const tw=start(W,'tornado'), hoa=start(W,'hoa'), king=start(W,'king'), feud=start(W,'feud'); step(3);
     d=X.debug(); assert(d.banner && !d.banner.classList.contains('hide'),'a banner'); assert(d.fx.twister.visible,'the twister'); assert(d.fx.drone.visible,'the drone'); assert(d.fx.crown.visible,'the crown');
-    assert(d.fx.rope.visible || !W.sim.rope,'the rope'); assert(heard.includes('bb_warn'),'the banner is heard');
+    assert(d.fx.rope.visible || !W.sim.rope,'the rope'); assert(heard.includes('wn_notice'),'the banner is heard');
     test.renderHud(true); assert(select('#stats').innerHTML.includes('hood-ev'),'events listed');
     for(let i=0;i<12;i++){ step(1); finite(X.debug().root); }
     for(const e of [tw,hoa,king,feud]) e.t1=W.sim.t; step(3); d=X.debug(); assert(!d.fx.twister.visible && !d.fx.drone.visible && !d.fx.crown.visible && !d.fx.rope.visible,'effects go away');
@@ -77,7 +77,7 @@ const start=(W,k,extra)=>{ const D=N.EVENTS[k], e=Object.assign({k,t0:W.sim.t,t1
     const pm=start(W,'permit'); if(W.crane.id!==me){ X.EV.permit.stop(W,pm); W.crane=null; const mm=W.sim.men.get(me), q=W.sim.feet(mm); W.sim.dropMan(mm); W.crane={id:me,shots:3,cool:0,prop:0,yaw:0,pitch:-.45,back:q}; pm.a=me; }
     step(3); assert(X.crane(G.st,me),'on the crane'); near3(E.camera.position.toArray(),L.crane.eye,.3,'camera in the cab');
     assert(X.debug().fx.ring.visible,'the aiming mark'); test.renderHud(true); assert(select('#stats').innerHTML.includes('Demolition permit'));
-    G.me.pitch=-.5; G.me.yaw=0; W.crane.cool=0; IN.fire=true; IN.edge.a=true; step(1); IN.fire=false; step(2); assert.equal(W.crane.shots,2,'one shot'); assert(heard.includes('trap_push'),'launch heard');
+    G.me.pitch=-.5; G.me.yaw=0; W.crane.cool=0; IN.fire=true; IN.edge.a=true; step(1); IN.fire=false; step(2); assert.equal(W.crane.shots,2,'one shot'); assert(heard.includes('wn_crane'),'launch heard');
     pm.t1=W.sim.t; step(3); assert(!X.crane(G.st,me)); assert(W.sim.men.has(me),'back down');
     // a guest sees the same street from the snapshots alone
     const wire=[]; for(let i=0;i<6;i++){ step(1); wire.push(JSON.parse(JSON.stringify(H.pub(G.hs)))); }

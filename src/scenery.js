@@ -242,6 +242,24 @@
     }
   }
   Art.Batch = Batch;
+  // Bake rigid coloured pieces together locally, leaving animated pivots intact.
+  Art.bakeParts = function(group) {
+    const batch = new Batch('paint', false), pieces = [];
+    for(const child of group.children) {
+      if (!child.isMesh || !(child.material.isMeshLambertMaterial || child.material.isMeshPhongMaterial) || child.material.map ||
+          child.material.transparent || child.name || child.children.length) continue;
+      child.updateMatrix();
+      batch.add(child.geometry, child.matrix, child.material.color);
+      pieces.push(child);
+    }
+    if(pieces.length < 2) return;
+    for(const o of pieces) group.remove(o);
+    const mesh = new T.Mesh(batch.geometry(),E.ink(new T.MeshLambertMaterial({vertexColors:true})));
+    mesh.castShadow = pieces.some(o=>o.castShadow);
+    mesh.receiveShadow = pieces.some(o=>o.receiveShadow);
+    group.add(mesh);
+    return mesh;
+  };
 
   // Four columns of instrument faces, posters, painted numbers and store
   // fascias. Each distinct design occupies one slot, irrespective of uses.

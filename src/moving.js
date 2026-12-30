@@ -537,6 +537,62 @@
     LM.Art.treeRing(k, 38, 30);
     k.roof(0, 3.5, -12, 23.2, 17.2, 2.6, 0x8a3f35, 'wood', 0, cream);
     k.box(-6.5, 5.2, -15, .9, 2.2, .9, 0xa85a44, 'brick');
+    // Mouldings frame the existing openings without covering the jump routes.
+    const spruce = 0x23645f, sun = 0xffb838;
+    for (const side of [-1,1]) {
+      k.box(side*5.98,.19,-3.865,9.85,.36,.08,oak,'wood');
+      k.box(side*10.89,1.59,-3.842,.24,3.18,.14,cream,'wood');
+      k.box(side*1.088,1.19,-3.84,.16,2.38,.15,spruce,'wood');
+      k.box(side*1.32,2.02,-3.78,.21,.37,.21,ink,'works');
+      k.box(side*1.32,2.04,-3.665,.155,.24,.04,0xffcd79,'lit');
+      const x=7*side;
+      for (const edge of [-1,1]) {
+        k.box(x+edge*.98,1.56,-3.843,.145,1.48,.145,cream,'wood');
+        k.box(x+edge*1.32,1.56,-3.842,.48,1.38,.11,spruce,'wood');
+        for(let j=0;j<7;j++)k.box(x+edge*1.32,1.045+j*.17,-3.769,.416,.098,.055,0x428078,'wood',-.24);
+      }
+      k.box(x,.925,-3.765,2.25,.105,.29,cream,'wood');
+      k.box(x,2.225,-3.812,2.23,.16,.19,cream,'wood');
+    }
+    k.box(0,2.45,-3.815,2.4,.19,.18,spruce,'wood');
+    k.box(0,2.68,-3.56,3.12,.135,.88,0x953c31,'wood',.16);
+    k.box(0,2.58,-3.12,3.17,.14,.09,cream,'wood');
+    k.box(0,.026,-3.44,1.6,.016,.72,0x975839,'carpet');
+    k.box(0,3.09,-3.84,22.14,.21,.18,spruce,'wood');
+    k.box(-6.5,6.3,-15,1.16,.19,1.16,ink,'works');
+    // Panel trucks share the physics fleet layout, including individual FFA stripes.
+    for (const [left,right,,,team] of k.def.vans) {
+      const cx=(left+right)/2, cab=team==='red'?0xbb4131:team==='blue'?0x28518a:0x465669;
+      k.at(cx,0,0,0,()=>{
+        k.box(0,3.19,6.35,3.67,.31,.16,ink,'works');
+        k.sign(0,3.19,6.256,2.64,.26,'LIFT  /  HAUL',ink,sun,Math.PI);
+        k.box(0,.31,6.375,3.26,.15,.055,sun,'paint');
+        for(let i=-5;i<=5;i++)k.box(i*.294,.31,6.337,.128,.15,.026,ink,'paint',0,0,-.45);
+        for(let i=0;i<6;i++)k.box(0,.407,6.85+i*.96,3.15,.012,.044,ink,'works');
+        k.box(0,1.73,12.59,2.68,1.86,.048,ink,'works');
+        k.sign(0,1.74,12.553,2.5,.61,'LOAD HERE',ink,cream,Math.PI);
+        k.box(0,2.64,14.16,3.15,.139,2.65,cream,'paint');
+        k.box(0,.63,15.46,3.13,.25,.19,ink,'works');
+        for(let j=0;j<4;j++)k.box(0,.87+j*.13,15.426,1.6,.067,.068,ink,'works');
+        for(const side of [-1,1]){
+          k.box(side*1.695,1.79,6.35,.215,2.84,.124,ink,'works');
+          for(const y of [.65,.92,2.79])k.box(side*1.695,y,6.27,.146,.18,.05,y>2?sun:0xff4132,'lit');
+          k.box(side*1.81,2.97,9.58,.09,.12,6.2,cream,'paint');
+          k.box(side*1.81,.73,9.58,.09,.18,6.2,ink,'works');
+          k.box(side*1.515,1.982,14.38,.065,.83,1.7,0x203347,'paint');
+          k.box(side*1.56,1.91,14.38,.034,.5,1.42,0x52768b,'paint');
+          k.box(side*1.57,1.29,13.67,.085,.08,.34,ink,'works');
+          k.box(side*1.16,1.08,15.44,.45,.35,.125,0xffdc8d,'lit');
+          k.box(side*1.16,1.34,15.428,.45,.098,.093,sun,'lit');
+          k.sign(side*1.812,1.92,9.5,3.91,.946,'LIFT  /  HAUL',cab,cream,side*Math.PI/2,false);
+          for(const z of [7.6,11.4,14.4]){
+            const axle=(a,b,r,c)=>k.pipe([side*a,.46,z],[side*b,.46,z],r,c,'works',16);
+            axle(1.43,1.84,.473,ink); axle(1.84,1.87,.306,0x81909b);
+            axle(1.87,1.89,.211,0x33394a); axle(1.89,1.92,.114,cream);
+          }
+        }
+      });
+    }
     // the neighbours: one house each side, and three across the road
     for (const [x, z, ry, wall, roof] of [[-34, -12, Math.PI / 2, 0xd9c7a6, 0x5a4a6a], [34, -12, -Math.PI / 2, 0xbfd1c5, 0x6a3d3a], [-18, 30, Math.PI, 0xe6d3b8, 0x4d5d6e], [0, 31, Math.PI, 0xd4b9a4, 0x7a4b3b], [18, 30, Math.PI, 0xc9d3dc, 0x5e4636]]) {
       k.at(x, 0, z, ry, () => {
@@ -587,6 +643,7 @@
   }
   function hideAll() {
     for (const g of V.meshes.values()) E.scene.remove(g);
+    V.delivered = undefined;
     V.meshes.clear(); V.ring.visible = false; for (const l of V.labels) { l.sp.visible = false; l.text = ''; }
     for (const p of V.pops) { E.scene.remove(p.o); E.disposeLabel(p.o); }
     V.pops.length = 0;
@@ -649,6 +706,10 @@
     if (!V) build();
     const W = E.world();
     if (V.round !== s.rd + W.name) { V.round = s.rd + W.name; hideAll(); }
+    // Announce only a confirmed delivery. A late join or new round starts silently.
+    const delivered = s.pl[c.id]?.dv || 0;
+    if (delivered > V.delivered && s.ph === 'play') LM.sfx.play('md_till', .75);
+    V.delivered = delivered;
     const ids = new Set(), t = performance.now() / 1000, pick = c.alive ? near(s, c.m, c.id) : null;
     for (const q of s.goods || []) {
       const g = full(q);
@@ -697,11 +758,11 @@
     if (s.ph !== 'play' || me.rag > 0) return;
     const mine = held(s, c.id);
     if ((IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd <= 0) {
-      if (mine) { c.pushAct(['drop']); c.snd.play('swap', .6); m.useCd = .25; }
+      if (mine) { c.pushAct(['drop']); c.snd.play('md_set', .75); m.useCd = .25; }
       else {
         const g = near(s, m, c.id);
         if (!g) c.toastNo('Walk up to something and press E');
-        else { c.pushAct(['grab', g[0]]); c.snd.play('pick', .7); m.useCd = .25; }
+        else { c.pushAct(['grab', g[0]]); c.snd.play('md_lift', .8); m.useCd = .25; }
       }
       if (c.host) c.netStep(true);
     } else if ((IN.edge.a || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
@@ -734,11 +795,12 @@
       pop(loss | 0, x, y, z);
       const bad = g && (fragility(g) === 'fragile' || loss >= priceOf(g) * .15);
       if (bad && E.fx) E.fx('poof', [x, y + .3, z]);
-      c.snd.at(bad ? 'bb_shatter' : 'impact_wood', x, y + .4, z, bad ? .75 : .85, 'md' + id);
+      c.snd.at(bad ? 'md_break' : 'impact_wood', x, y + .4, z, bad ? .75 : .85, 'md' + id);
       return true;
     }
-    if (k === 'mg') { c.say('The golden kettle!', 'Worth $' + S.gold.value.toLocaleString('en-US') + '. It is somewhere in the house. Careful, it is fragile', 3500); c.snd.play('ui_confirm', .8); return true; }
+    if (k === 'mg') { c.say('The golden kettle!', 'Worth $' + S.gold.value.toLocaleString('en-US') + '. It is somewhere in the house. Careful, it is fragile', 3500); c.snd.play('md_till', .8); return true; }
     if (k === 'mw') {
+      c.snd.play('md_till', .75);
       if (isFfa(s)) c.feed(ranks(s).slice(0, 3).map(r => who(s, r, c.id) + ' ' + money(r.dollars)).join(' · '));
       else c.feed('Red van $' + (e[2] | 0).toLocaleString('en-US') + ' · Blue van $' + (e[3] | 0).toLocaleString('en-US'));
       return true;

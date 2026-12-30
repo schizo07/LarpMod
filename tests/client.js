@@ -393,7 +393,14 @@ if(want('missile')) {
     let meshes=0; d().root.traverse(o=>{ if(!o.geometry) return; meshes++; for(const at of Object.values(o.geometry.attributes)) assert(at.array.every(Number.isFinite),'finite '+o.name); });
     const ground=d().root.getObjectByName('Missile ground'), P=ground.geometry.attributes.position;
     for(let i=0;i<P.count;i+=997) assert(Math.abs(P.getY(i)-X.ground(P.getX(i),P.getZ(i)))<1e-4);
-    assert(meshes>60,'meshes '+meshes);
+    // Static plates are batched. Check the actual hulls and moving gun pivots.
+    assert(meshes >= 3*d().bunkers.size,'missing bunker parts');
+    for(const {g} of d().bunkers.values()){
+      const hull=g.children.find(o=>o.isMesh);
+      assert.equal(hull.material.customProgramCacheKey(),'lm-figures','inked metal');
+      assert(hull.geometry.attributes.position.count >= 24*20,'reinforced shell');
+      assert(g.userData.tilt.children.some(o=>o.isMesh),'turret moves separately');
+    }
   }
   const was=d().parts[0]; tap('Digit1'); assert.equal(d().parts[0],(was+1)%3,'1 changes the frame');
   const me=G.hs._.missile.m.pl.get(test.pid); step(2);  assert.deepEqual(me.parts,d().parts,'the host has the loadout');

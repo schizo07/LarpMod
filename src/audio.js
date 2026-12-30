@@ -21,6 +21,23 @@
     return 'audio/' + pack + '/' + file + '.ogg';
   }
   const ROWS = [
+    ['md_lift', 'arena', 'md_lift', 0.5, .035, 0, 40, 90, 'sfx'],
+    ['md_set', 'arena', 'md_set', 0.54, .035, 0, 40, 95, 'sfx'],
+    ['md_break', 'arena', 'md_break', 0.53, .035, 1, 33, 90, 'sfx'],
+    ['md_till', 'arena', 'md_till', 0.42, .035, 0, 40, 320, 'sfx'],
+    ['sh_deal', 'arena', 'sh_deal', 0.55, .035, 0, 40, 190, 'sfx'],
+    ['sh_turn', 'arena', 'sh_turn', 0.56, .035, 0, 40, 110, 'sfx'],
+    ['sh_play', 'arena', 'sh_play', 0.52, .035, 0, 40, 60, 'sfx'],
+    ['sh_chips', 'arena', 'sh_chips', 0.46, .035, 0, 40, 160, 'sfx'],
+    ['wn_split', 'arena', 'wn_split', 0.39, .035, 1, 38, 125, 'sfx'],
+    ['wn_fall', 'arena', 'wn_fall', 0.44, .035, 1, 46, 300, 'sfx'],
+    ['wn_crane', 'arena', 'wn_crane', 0.54, .035, 1, 55, 100, 'sfx'],
+    ['wn_notice', 'arena', 'wn_notice', 0.46, .035, 0, 40, 350, 'sfx'],
+    ['mm_ignite', 'arena', 'mm_ignite', 0.54, .035, 1, 175, 140, 'sfx'],
+    ['mm_flak', 'arena', 'mm_flak', 0.5, .035, 1, 115, 80, 'sfx'],
+    ['mm_lock', 'arena', 'mm_lock', 0.43, .035, 0, 40, 550, 'sfx'],
+    ['mm_blast', 'arena', 'mm_blast', 0.58, .035, 1, 230, 140, 'sfx'],
+    ['mm_boost', 'arena', 'mm_boost', 0.43, .035, 1, 80, 100, 'sfx'],
     ['shot', 'ctx', 'shot1 shot2 shot3', 0.46, 0.025, 1, 90, 25, 'sfx'],
     ['smg', 'ctx', 'smg1 smg2 smg3', 0.28, 0.027, 1, 80, 25, 'sfx'],
     ['shotgun', 'ctx', 'shotgun1 shotgun2 shotgun3', 0.26, 0.018, 1, 90, 40, 'sfx'],
@@ -776,7 +793,7 @@
 
   // Environmental sounds use natural pauses between individual clips.
   const places = {
-    house:'garden', school:'garden', maple:'garden', manor:'pines', camp:'pines', farm:'pines',
+    house:'garden', school:'garden', maple:'garden', mapleffa:'garden', mmbay:'wharf', hmaple:'garden', hcrater:'draft', hfrost:'draft', manor:'pines', camp:'pines', farm:'pines',
     shift:'boiler', abbey:'draft', timber:'pines', jclassic:'draft', jmoon:'draft', jvolcano:'boiler', jwinter:'draft', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
     depot:'boiler', lava:'boiler', gondola:'draft', grinder:'boiler', ring:'draft', kiln:'boiler', observatory:'draft', mall:'boiler', office:'street', plaza:'street'
   };

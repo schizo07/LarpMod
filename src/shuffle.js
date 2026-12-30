@@ -820,39 +820,92 @@
     const part = (w, h, d, x, y, z, m) => { const o = new T3.Mesh(new T3.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
     part(.52, .08, .5, 0, .46, 0, cloth);
     for (const [x, z] of [[.22, .21], [-.22, .21], [.22, -.21], [-.22, -.21]]) part(.05, .46, .05, x, .23, z, wood);
-    part(.52, .85, .07, 0, .92, -.24, cloth); part(.58, .07, .09, 0, 1.36, -.24, wood);
+    const brass=lam(0xd79842), piping=lam(0x30172a);
+    part(.52,.85,.07,0,.92,-.24,cloth);
+    part(.58,.07,.11,0,1.36,-.24,wood);
+    part(.55,.026,.52,0,.409,0,piping);
+    for(const side of [-1,1]){
+      part(.055,.93,.09,side*.262,.942,-.24,wood);
+      part(.063,.057,.101,side*.262,1.385,-.24,brass);
+      for(const z of [-.21,.21])part(.058,.063,.058,side*.22,.058,z,brass);
+    }
+    for(let i=-1;i<=1;i++)part(.038,.038,.018,i*.135,1.21,-.198,brass).rotation.z=Math.PI/4;
+    LM.Art.bakeParts(g);
     return g;
   }
+  // Mortimer is a clockwork owl. Keep his head and shoulders on the original
+  // animation pivots. The mask, hat and tailcoat use separate ink silhouettes.
   function dealer() {
-    const g = new T3.Group(), coat = lam(0x1d3a2c), shirt = lam(0xf2ead8), vest = lam(0x6e1b2e), skin = lam(0xc9cfd6), glove = lam(0xffffff);
-    const add = (geo, m, x, y, z, p = g) => { const o = new T3.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; };
-    add(new T3.CylinderGeometry(.34, .5, 1.5, 12), coat, 0, .75, 0);
-    add(new T3.BoxGeometry(.32, .7, .05), shirt, 0, 1.1, -.38).rotation.x = .106;
-    add(new T3.BoxGeometry(.4, .5, .05), vest, 0, 1.0, -.41).rotation.x = .106;
-    add(new T3.CylinderGeometry(.08, .1, .3, 8), skin, 0, 1.62, 0);
-    const head = new T3.Group(); head.position.set(0, 1.95, 0); g.add(head);
-    add(new T3.SphereGeometry(.24, 14, 12), skin, 0, 0, 0, head).scale.set(1, 1.25, 1);
-    const eyes = new T3.MeshBasicMaterial({ color: 0xffb347 });
-    for (const s of [-1, 1]) add(new T3.SphereGeometry(.045, 8, 6), eyes, s * .09, .05, -.21, head);
-    add(new T3.BoxGeometry(.2, .03, .03), lam(0x2a1a1a), 0, -.1, -.23, head);
-    const visor = add(new T3.CylinderGeometry(.27, .34, .06, 16, 1, true), new T3.MeshBasicMaterial({ color: 0x3fae6a, transparent: true, opacity: .7, side: T3.DoubleSide }), 0, .2, -.03, head);
-    visor.rotation.x = -.25;
-    add(new T3.CylinderGeometry(.25, .25, .05, 16), lam(0x1a1a1a), 0, .24, 0, head);
-    // Gold visor band, bow tie and brass waistcoat buttons.
-    const brass = lam(0xe6ad46);
-    add(new T3.CylinderGeometry(.255,.26,.025,20), brass,0,.218,0,head);
+    const g = new T3.Group(), head = new T3.Group();
+    const enamel = color => new T3.MeshLambertMaterial({ color });
+    const ink = enamel(0x161528), coat = enamel(0x205754), teal = enamel(0x389185);
+    const plum = enamel(0x952443), red = enamel(0xe24348), gold = enamel(0xf4b648);
+    const bone = enamel(0xffe7bc), eye = new T3.MeshBasicMaterial({color:0xffb22e});
+    const shine = new T3.MeshBasicMaterial({color:0xfff6d2});
+    const add = (parent,geo,mat,x,y,z) => {
+      const o = new T3.Mesh(geo,mat); o.position.set(x,y,z); parent.add(o); return o;
+    };
+    const orb = (parent,mat,x,y,z,w,h,d) => {
+      const o = add(parent,new T3.SphereGeometry(1,16,10),mat,x,y,z); o.scale.set(w,h,d); return o;
+    };
+    const cap = (parent,mat,y,rt,rb,h) => add(parent,new T3.CylinderGeometry(rt,rb,h,16),mat,0,y,0);
+    const tile = (parent,mat,x,y,z,w,h,d,angle=0) => {
+      const o = add(parent,new T3.BoxGeometry(w,h,d),mat,x,y,z); o.rotation.z = angle; return o;
+    };
+    cap(g,ink,.84,.39,.46,1.24);
+    cap(g,coat,.91,.405,.48,1.04);
+    cap(g,ink,.69,.47,.48,.15);
+    cap(g,gold,.73,.473,.475,.025);
+    cap(g,bone,1.48,.18,.25,.23);
+    orb(g,plum,0,1.09,-.39,.245,.4,.09);
     for (const side of [-1,1]) {
-      add(new T3.ConeGeometry(.072,.13,4), vest,side*.065,1.47,-.39).rotation.z = side*Math.PI/2;
+      tile(g,ink,side*.215,1.21,-.395,.16,.56,.065,-side*.47);
+      tile(g,teal,side*.215,1.215,-.434,.125,.54,.025,-side*.47);
+      tile(g,gold,side*.17,1.2,-.457,.014,.52,.015,-side*.47);
+      orb(g,red,side*.105,1.46,-.41,.125,.085,.09).rotation.z=side*.38;
     }
-    for (let i=0;i<3;i++) add(new T3.SphereGeometry(.023,8,6),brass,0,1.26-i*.13,-.42-i*.014);
-    const arms = [-1, 1].map(s => {
-      const sh = new T3.Group(); sh.position.set(s * .4, 1.42, 0); g.add(sh);
-      add(new T3.CylinderGeometry(.06, .05, .8, 8), coat, 0, -.4, 0, sh);
-      add(new T3.CylinderGeometry(.068,.073,.09,10), shirt,0,-.73,0,sh);
-      add(new T3.CylinderGeometry(.07,.07,.025,10), brass,0,-.68,0,sh);
-      add(new T3.SphereGeometry(.08, 8, 6), glove, 0, -.82, 0, sh);
+    for(let i=0;i<3;i++)orb(g,gold,0,1.25-i*.154,-.48,.032,.032,.025);
+    tile(g,gold,0,1.46,-.505,.095,.095,.035,Math.PI/4);
+    head.position.set(0,1.94,0); g.add(head);
+    orb(head,ink,0,0,0,.372,.36,.315);
+    orb(head,coat,0,.005,.015,.36,.35,.318);
+    for(const side of [-1,1]){
+      const x=side*.151;
+      add(head,new T3.ConeGeometry(.112,.29,5),ink,side*.298,.237,0).rotation.z=-side*.53;
+      orb(head,bone,x,-.028,-.199,.193,.239,.123).rotation.z=-side*.26;
+      orb(head,ink,x,.017,-.295,.162,.163,.066);
+      orb(head,gold,x,.017,-.319,.143,.142,.064);
+      orb(head,ink,x,.017,-.346,.125,.123,.057);
+      orb(head,eye,x,.011,-.391,.086,.088,.021);
+      orb(head,ink,x,.005,-.41,.039,.06,.012);
+      orb(head,shine,x-.022,.045,-.422,.023,.024,.01);
+      tile(head,ink,side*.161,.136,-.364,.305,.054,.052,side*.29);
+      for(let i=0;i<3;i++)tile(head,teal,side*(.247-i*.047),-.142-i*.023,-.29,.023,.058,.021,-side*.55);
+    }
+    add(head,new T3.ConeGeometry(.095,.19,4),gold,0,-.118,-.358).rotation.x=Math.PI;
+    cap(head,ink,.284,.405,.425,.053);
+    cap(head,gold,.301,.413,.415,.012);
+    cap(head,ink,.422,.282,.237,.244);
+    cap(head,plum,.36,.258,.246,.082);
+    cap(head,gold,.402,.259,.259,.012);
+    tile(head,bone,.185,.476,-.16,.14,.208,.018,-.29).rotation.y=-.54;
+    tile(head,red,.19,.487,-.177,.06,.06,.014,.785).rotation.y=-.54;
+    const arms = [-1,1].map(side=>{
+      const sh = new T3.Group(); sh.position.set(side*.436,1.36,0); g.add(sh);
+      orb(sh,ink,0,0,0,.163,.174,.182);
+      orb(sh,coat,0,.025,0,.164,.159,.177);
+      cap(sh,gold,-.064,.156,.15,.035);
+      cap(sh,coat,-.292,.125,.092,.42);
+      cap(sh,ink,-.485,.105,.12,.12);
+      cap(sh,plum,-.556,.12,.128,.1);
+      cap(sh,gold,-.604,.13,.13,.025);
+      cap(sh,bone,-.649,.11,.125,.067);
+      orb(sh,bone,0,-.754,0,.113,.119,.106);
+      orb(sh,bone,-side*.092,-.729,-.059,.052,.088,.05);
+      for(let i=-1;i<=1;i++)orb(sh,bone,i*.058,-.823,-.049,.044,.072,.06);
       return sh;
     });
+    for (const group of [g,head,...arms]) LM.Art.bakeParts(group);
     g.userData = { head, arms };
     return g;
   }
@@ -864,6 +917,19 @@
     const top = new T3.Mesh(new T3.RingGeometry(S.holeR, S.tableR - .08, 48, 1), felt); top.rotation.x = -Math.PI / 2; top.position.y = .825; root.add(top);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, leg = new T3.Mesh(new T3.CylinderGeometry(.06, .09, .7, 8), wood); leg.position.set(Math.sin(a) * (S.tableR - .4), .35, Math.cos(a) * (S.tableR - .4)); root.add(leg); }
     const stand = new T3.Mesh(new T3.CylinderGeometry(.6, .7, .25, 20), lam(0x2a1a14)); stand.position.y = .125; root.add(stand);
+    // Inlaid betting lines, padded rail and brass lozenges around the felt.
+    const brass = lam(0xe4a747), rail = lam(0x581c31);
+    for (const [r,w,mat] of [[.959,.025,brass],[1.72,.008,brass],[2.34,.012,brass],[2.485,.071,rail],[2.558,.012,brass]]) {
+      const trim = new T3.Mesh(new T3.TorusGeometry(r,w,6,64),mat);
+      trim.rotation.x = Math.PI/2; trim.position.y=.834; root.add(trim);
+    }
+    const inlay = new T3.BoxGeometry(.09,.006,.09);
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12, diamond=new T3.Mesh(inlay,brass);
+      diamond.position.set(Math.sin(a)*1.59,.831,Math.cos(a)*1.59);
+      diamond.rotation.y=a+Math.PI/4; root.add(diamond);
+    }
+    LM.Art.bakeParts(root);
     const d = dealer(); d.position.y = .25; root.add(d);
     const card = new T3.Mesh(new T3.BoxGeometry(.5, .7, .012), [lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), new T3.MeshBasicMaterial({ map: face('') }), new T3.MeshBasicMaterial({ map: face('') })]);
     card.name = 'Doom card';
@@ -872,12 +938,42 @@
     card.visible = false; root.add(card);
     const cake = new T3.Group();
     for (const [r, h, y, c] of [[.22, .14, .07, 0xf7d7e2], [.16, .12, .2, 0xffffff], [.03, .16, .34, 0xf2e6c0]]) { const o = new T3.Mesh(new T3.CylinderGeometry(r, r, h, 14), lam(c)); o.position.y = y; cake.add(o); }
+    for (let i=0;i<9;i++) {
+      const a=i*Math.PI*2/9;
+      const berry=new T3.Mesh(new T3.SphereGeometry(.031,8,5),rail);
+      berry.position.set(.189*Math.cos(a),.154,.189*Math.sin(a));cake.add(berry);
+    }
+    LM.Art.bakeParts(cake);
     const spark = new T3.Mesh(new T3.SphereGeometry(.05, 8, 6), new T3.MeshBasicMaterial({ color: 0xffe066 })); spark.position.y = .45; cake.add(spark);
     cake.visible = false; root.add(cake);
     const drop = new T3.Group(); // the chandelier or piano that falls
-    const piano = new T3.Mesh(new T3.BoxGeometry(1.3, .9, .7), lam(0x111111)); drop.add(piano);
+    const piano = new T3.Group(), ebony = lam(0x261727), keys = lam(0xffedca);
+    const slab = (w,h,d,x,y,z,mat) => {
+      const m = new T3.Mesh(new T3.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); piano.add(m);
+    };
+    slab(1.24,.78,.47,0,.04,0,ebony);
+    slab(1.34,.09,.58,0,.46,0,wood);
+    slab(1.29,.025,.59,0,.405,0,brass);
+    slab(1.12,.27,.06,0,.197,.25,wood);
+    slab(1.29,.085,.38,0,-.075,.34,ebony);
+    for(let i=0;i<14;i++){
+      slab(.078,.055,.228,(i-6.5)*.082,0,.37,keys);
+      if(i%7!==2 && i%7!==6)slab(.045,.049,.145,(i-6)*.082,.046,.329,ebony);
+    }
+    for(const side of [-1,1])slab(.085,.39,.09,side*.56,-.295,.429,wood);
+    LM.Art.bakeParts(piano); drop.add(piano);
     const lamp = new T3.Group(); lamp.add(new T3.Mesh(new T3.TorusGeometry(.45, .05, 6, 18), lam(0xc99a45))); lamp.children[0].rotation.x = Math.PI / 2;
-    for (let i = 0; i < 6; i++) { const b = new T3.Mesh(new T3.SphereGeometry(.07, 6, 5), new T3.MeshBasicMaterial({ color: 0xffd27a })); b.position.set(Math.sin(i) * .45, .08, Math.cos(i) * .45); lamp.add(b); }
+    for (let i = 0; i < 6; i++) { const b = new T3.Mesh(new T3.SphereGeometry(.07, 6, 5), new T3.MeshBasicMaterial({ color: 0xffd27a })); b.position.set(Math.sin(i*Math.PI/3) * .45, .08, Math.cos(i*Math.PI/3) * .45); lamp.add(b); }
+    const chain = new T3.Mesh(new T3.CylinderGeometry(.018,.018,.87,8),brass);
+    chain.position.y=.585; lamp.add(chain);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      const stem=new T3.Mesh(new T3.BoxGeometry(.037,.039,.48),brass);
+      stem.position.set(Math.sin(a)*.22,.02,Math.cos(a)*.22); stem.rotation.y=a; lamp.add(stem);
+      const gem=new T3.Mesh(new T3.OctahedronGeometry(.076),lam(0xffe3aa));
+      gem.scale.y=2; gem.position.set(Math.sin(a)*.45,-.126,Math.cos(a)*.45);lamp.add(gem);
+    }
+    LM.Art.bakeParts(lamp);
     drop.add(lamp); drop.visible = false; root.add(drop);
     E.scene.add(root);
     V = { root, dealer: d, card, cake, spark, drop, piano, lamp, chairs: [], n: -1, fallers: [], slow: 0, flip: 0, roll: 0, seen: '', focus: new T3.Vector3(0, 1.2, 0), look: new T3.Vector3(0, 1.2, 0) };
@@ -970,6 +1066,7 @@
     if (d && sh.s === 'ans' && DOOMS[d.k].k === 'duck' && tgt && rem <= d.cue) {
       V.drop.visible = true; V.piano.visible = d.k === 'piano'; V.lamp.visible = d.k === 'chand';
       const k = clamp((d.cue - rem) / Math.max(.2, d.rx), 0, 1);
+      V.drop.rotation.y = Math.atan2(tgt[0],tgt[1]);
       V.drop.position.set(tgt[0], 4 - 3.1 * k * k, tgt[1]);
     } else if (!(sh.s === 'show' && V.drop.visible && V.dropT > 0)) V.drop.visible = false;
     V.dropT = Math.max(0, (V.dropT || 0) - c.dt);
@@ -1253,7 +1350,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
   const QUIPS = ['Let us see who the cards like tonight.', 'Nothing personal. Merely probable.', 'Shuffle, shuffle, little Doom.',
     'Do keep your hands where I can count them.', 'Rich tonight, are we?', 'The house adores a full purse.', 'One more card, and then another.',
     'Ah. A familiar face.', 'Sit up straight. It helps the aim.', 'I never cheat. I simply never lose.'];
-  const SOUND = { side: 'dash', tray: 'bb_shield', pay: 'bb_reward', duck: 'dash', lucky: 'bb_shine', nine: 'bb_power', prank: 'snow_splat', chairs: 'swap', interval: 'bb_reward' };
+  const SOUND = { side: 'dash', tray: 'bb_shield', pay: 'sh_chips', duck: 'dash', lucky: 'bb_shine', nine: 'bb_power', prank: 'snow_splat', chairs: 'sh_deal', interval: 'sh_chips' };
   // events from the host; true when this mode handled it
   function event(e, c) {
     const k = e[1], s = c.s;
@@ -1262,17 +1359,17 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     if (!UI) makeUI();
     C = Object.assign(C || {}, c);
     const me = c.id, snd = c.snd;
-    if (k === 'sa') snd.play('round_start', .7); // Act and rule are in the Doom panel.
-    else if (k === 'ss') { snd.play('bb_reward', .7); c.say('Intermission', 'Spend your chips, or keep them for interest (and Heat)', 2600); }
+    if (k === 'sa') snd.play('sh_deal', .85); // Act and rule are in the Doom panel.
+    else if (k === 'ss') { snd.play('sh_chips', .7); c.say('Intermission', 'Spend your chips, or keep them for interest (and Heat)', 2600); }
     else if (k === 'sd') { snd.play('bb_final', .8); c.say('Sudden death', 'Every Doom is deadly now, and fast', 2600); }
     else if (k === 'sf') {
       // every flip of an act sounds a little higher than the one before
-      snd.play('swap', .8, 0, 1 + Math.min(.6, (s.sh && s.sh.n || 0) * .05));
+      snd.play('sh_turn', .8, 0, 1 + Math.min(.6, (s.sh && s.sh.n || 0) * .05));
       if (e[4] === me) { c.shake(.15); snd.play('heart', .9); }
     } else if (k === 'sp') {
       const card = CARDS[e[3]], by = e[2] === me ? 'You' : c.name(e[2]);
       const chain = s.sh && s.sh.d ? s.sh.d.ch : 0;
-      snd.play(e[3] === 'hush' ? 'bb_curse' : e[3] === 'pick' ? 'pick' : 'swap', .7, 0, 1 + chain * .12);
+      snd.play(e[3] === 'hush' ? 'bb_curse' : e[3] === 'pick' ? 'sh_chips' : 'sh_play', .7, 0, 1 + chain * .12);
       c.feed(by + ' played ' + (card ? card.n : 'a card') + (e[4] && (e[3] === 'swap' || e[3] === 'glass' || e[3] === 'point' || e[3] === 'pick' || e[3] === 'hush') ? ' on ' + (e[4] === me ? 'you' : c.name(e[4])) : ''));
       if (e[4] === me && (e[3] === 'swap' || e[3] === 'glass' || e[3] === 'point')) { c.shake(.2); snd.play('heart', .9); }
     } else if (k === 'sr') {

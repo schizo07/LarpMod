@@ -84,6 +84,11 @@ async function run() {
   }
   const used = id => sfx.manifest.find(e => e.id === id);
   for(const e of sfx.manifest) assert(e.files.every(f=>/^audio\/(ctx|arena|taunts)\//.test(f)), e.id);
+  for (const cue of ['md_lift','md_set','md_break','md_till','sh_deal','sh_turn','sh_play','sh_chips',
+    'wn_split','wn_fall','wn_crane','wn_notice','mm_ignite','mm_flak','mm_lock','mm_blast','mm_boost']) {
+    assert(sfx.has(cue), 'missing minigame cue '+cue);
+    assert(used(cue).files.includes('audio/arena/'+cue+'.ogg'));
+  }
   assert(!sfx.has('fallscream') && !sfx.has('killpump'));
   // cue names written in the game exist
   for (const file of ['ui.js', 'ragdoll.js'])

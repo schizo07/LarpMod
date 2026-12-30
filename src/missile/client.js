@@ -149,16 +149,16 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       if (k === 'fire') {
         const [, , t, n, own, auto, x, y, z, vx, vy, vz] = e, o = new T.Mesh(tracerGeo, auto ? autoMat : tracerMat);
         o.position.set(x, y, z); o.lookAt(x + vx, y + vy, z + vz); root.add(o); tracers.push({ o, n, x, y, z, vx, vy, vz, t0: t / 1000, life: auto ? X.W.auto.life : X.W.flak.life });
-        if (own === me) SND.play(auto ? 'smg' : 'shot', auto ? .18 : .3); else SND.at(auto ? 'smg' : 'shot', x, y, z, .55, 'mmf' + own);
+        if (own === me) SND.play(auto ? 'smg' : 'mm_flak', auto ? .18 : .3); else SND.at(auto ? 'smg' : 'mm_flak', x, y, z, .55, 'mmf' + own);
       } else if (k === 'burst') {
         const [, , , n, x, y, z, hit] = e, j = tracers.findIndex(q => q.n === n);
         if (j >= 0) { root.remove(tracers[j].o); tracers.splice(j, 1); }
         puff(x, y, z, hit ? 0xffb25a : 0x3d3a38, hit ? 7 : 5, hit ? .5 : .9, !!hit);
-        if (hit) SND.at('bb_blast', x, y, z, .5, 'mmb');
+        if (hit) SND.at('mm_blast', x, y, z, .5, 'mmb');
       } else if (k === 'boom') {
         const [, , , id, x, y, z, how, by] = e;
         boom(x, y, z, how === 'bunker', how === 'water');
-        if (how !== 'lost' && how !== 'range') SND.at(how === 'water' ? 'snow_splat' : 'boom', x, y, z, how === 'bunker' ? 1 : .8, 'mmx' + id);
+        if (how !== 'lost' && how !== 'range') SND.at(how === 'water' ? 'snow_splat' : 'mm_blast', x, y, z, how === 'bunker' ? 1 : .8, 'mmx' + id);
         if (id === me) {
           G.shake = Math.max(G.shake || 0, .4);
           const why = { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', shot: 'Shot down', fuel: 'Out of fuel', det: 'Detonated', range: 'Left the range' }[how];
@@ -166,29 +166,29 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         } else if (how === 'shot' && by === me) { c.feed('You shot down ' + c.name(id) + '’s missile'); c.mark(false); }
       } else if (k === 'hit') {
         const [, , , vic, dmg, by] = e, b = bunkers.get(vic);
-        if (vic === me) { G.shake = Math.max(G.shake || 0, .9); SND.play('bb_blast', .8); if (by && by !== me) c.feed(c.name(by) + ' hit your bunker for ' + dmg); }
+        if (vic === me) { G.shake = Math.max(G.shake || 0, .9); SND.play('mm_blast', .8); if (by && by !== me) c.feed(c.name(by) + ' hit your bunker for ' + dmg); }
         if (by === me && vic !== me) { c.mark(false); c.feed('+' + dmg + ' on ' + c.name(vic) + '’s bunker'); }
         if (b) b.flash = .4;
       } else if (k === 'down') {
         const [, , , vic] = e, b = bunkers.get(vic);
-        if (b) { boom(b.g.position.x, b.g.position.y + 5, b.g.position.z, true); SND.at('blast', b.g.position.x, b.g.position.y + 4, b.g.position.z, 1, 'mmd'); }
+        if (b) { boom(b.g.position.x, b.g.position.y + 5, b.g.position.z, true); SND.at('mm_blast', b.g.position.x, b.g.position.y + 4, b.g.position.z, 1, 'mmd'); }
       } else if (k === 'struck') {
         const [, , , id] = e;
         if (id === me) { G.shake = Math.max(G.shake || 0, .25); SND.play('impact_metal', .5); }
       } else if (k === 'seeker') {
         const [, , , , own, tgt] = e, b = bunkers.get(own);
-        if (b) SND.at('bb_throw', b.g.position.x, b.g.position.y + 10, b.g.position.z, .7, 'mms' + own);
-        if (tgt === me) { c.say('Heat-seeker locked on!', X.DEFS && fore && fore.flares > 0 ? 'Drop a flare' : 'Turn hard', 1400); SND.play('bb_warn', .8); }
+        if (b) SND.at('mm_ignite', b.g.position.x, b.g.position.y + 10, b.g.position.z, .7, 'mms' + own);
+        if (tgt === me) { c.say('Heat-seeker locked on!', X.DEFS && fore && fore.flares > 0 ? 'Drop a flare' : 'Turn hard', 1400); SND.play('mm_lock', .8); }
       } else if (k === 'pop') {
-        const [, , , , x, y, z, hit] = e; boom(x, y, z, false); SND.at('bb_blast', x, y, z, hit ? .8 : .5, 'mmp');
+        const [, , , , x, y, z, hit] = e; boom(x, y, z, false); SND.at('mm_blast', x, y, z, hit ? .8 : .5, 'mmp');
       } else if (k === 'flare') {
         const [, , , id] = e, m = shown && shown.m.get(id); if (m) SND.at('bb_light', m.x, m.y, m.z, .6, 'mml' + id);
       } else if (k === 'boost') {
-        const [, , , id] = e, m = shown && shown.m.get(id); if (m) SND.at('bb_fast', m.x, m.y, m.z, .8, 'mmo' + id);
+        const [, , , id] = e, m = shown && shown.m.get(id); if (m) SND.at('mm_boost', m.x, m.y, m.z, .8, 'mmo' + id);
       } else if (k === 'launch') {
         const [, , , id] = e, b = bunkers.get(id);
-        if (b) SND.at('bb_throw', b.g.position.x, b.g.position.y + 9, b.g.position.z, id === me ? .9 : .7, 'mml' + id);
-        if (id === me) { man = false; SND.play('bb_fast', .5); }
+        if (b && id !== me) SND.at('mm_ignite', b.g.position.x, b.g.position.y + 9, b.g.position.z, .65, 'mml' + id);
+        if (id === me) { man = false; SND.play('mm_ignite', .86); }
       }
       void near;
     }
@@ -259,7 +259,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       if (!o || o.code !== code) { if (o) dropMissile(o); o = { g: V.missile(m.parts, cl), code, trail: V.trail(cl, 70), glow: V.glow(cl), tt: 0 }; o.glow.material.depthTest = true; root.add(o.g, o.trail, o.glow); missiles.set(id, o); }
       o.g.position.set(m.x, m.y, m.z); o.g.rotation.set(m.pitch, m.yaw, m.roll * .9);
       const fl = o.g.userData.flame, burn = m.fuel > 0;
-      fl.visible = burn; if (burn) { const k = (m.boostT > 0 ? 1.8 : 1) * (.85 + Math.random() * .3); fl.scale.set(1, k, 1); }
+      o.g.userData.core.visible = fl.visible = burn; if (burn) { const k = (m.boostT > 0 ? 1.8 : 1) * (.85 + Math.random() * .3); fl.scale.set(1, k, 1); fl.position.z = o.g.userData.L / 2 + .46 + 1.3 * k; }
       o.tt -= dt; if (o.tt <= 0) { o.tt = .05; V.pushTrail(o.trail, m.x, m.y, m.z); }
       const d = hyp(m.x - cam.x, m.y - cam.y, m.z - cam.z);
       o.glow.position.set(m.x, m.y, m.z); o.glow.visible = id !== c.id || man || !flying; o.glow.scale.setScalar(Math.max(1.2, d * .018));
@@ -337,7 +337,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     }
     const lock = mine && f.s && [...f.s.values()].some(q => q.tgt === c.id);
     if (lock) { warn('Heat-seeker on you', mine.flares > 0 ? (c.touch ? 'Tap Flare' : 'F · Flare') : 'Turn hard'); lockBeep -= c.dt; if (lockBeep <= 0) { lockBeep = .45; SND.play('beep', .35); } }
-    else if (inc && inc.d < 220) { warn('Incoming', 'from the ' + inc.from + ' · ' + Math.round(inc.d) + ' m' + (mine && !man && X.DEFS[me.def].key === 'flak' ? (c.touch ? ' · Tap Gun' : ' · Q · Man the gun') : '')); if (performance.now() - warned > 2500) { warned = performance.now(); SND.play('bb_warn', .5); } }
+    else if (inc && inc.d < 220) { warn('Incoming', 'from the ' + inc.from + ' · ' + Math.round(inc.d) + ' m' + (mine && !man && X.DEFS[me.def].key === 'flak' ? (c.touch ? ' · Tap Gun' : ' · Q · Man the gun') : '')); if (performance.now() - warned > 2500) { warned = performance.now(); SND.play('mm_lock', .5); } }
     else warn('');
   }
 

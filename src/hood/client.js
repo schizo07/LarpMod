@@ -75,17 +75,76 @@ body.touch #hood-banner{top:max(11%,98px)}`;
   const keep = new Set(), geo = g => { keep.add(g); return g; };
   function part(g, geom, color, x, y, z, tex) { const m = new T.Mesh(geo(geom), tex ? E.texMat(color, tex) : E.mat(color)); m.position.set(x || 0, y || 0, z || 0); m.castShadow = m.receiveShadow = true; g.add(m); return m; }
   const MODELS = {
-    parcel(g) { part(g, new T.BoxGeometry(.9, .7, .9), 0xc9995c, 0, 0, 0, 'wood'); part(g, new T.BoxGeometry(.92, .72, .16), 0xe9e0c8); part(g, new T.BoxGeometry(.16, .72, .92), 0xe9e0c8); const l = part(g, new T.SphereGeometry(.1, 8, 6), 0xff3b2f, .3, .38, -.3); l.name = 'light'; },
-    sofa(g) { part(g, new T.BoxGeometry(2.4, .6, 1), 0x4f7fb0, 0, -.25, 0); part(g, new T.BoxGeometry(2.4, .7, .28), 0x44709c, 0, .3, .36); for (const s of [-1, 1]) part(g, new T.BoxGeometry(.25, .45, 1), 0x3d6590, s * 1.12, .1, 0); for (const s of [-1, 1]) part(g, new T.BoxGeometry(1.05, .14, .7), 0x6a9ac9, s * .55, .1, -.08); },
+    parcel(g) {
+      const slab=(w,h,d,x,y,z,c)=>part(g,new T.BoxGeometry(w,h,d),c,x,y,z);
+      part(g,new T.BoxGeometry(.9,.7,.9),0xc9995c,0,0,0,'wood');
+      for(const side of [-1,1]){
+        slab(.115,.72,.914,side*.277,0,0,0x342837);
+        slab(.064,.73,.92,side*.277,0,0,0xf7c64d);
+        slab(.914,.087,.051,0,.173,side*.439,0xf4daab);
+        slab(.34,.16,.024,0,-.036,side*.456,0xfdf2d6);
+        for(let i=-2;i<=2;i++)slab(.02,.112,.029,i*.048,-.036,side*.458,0x302532);
+      }
+      slab(.41,.092,.29,0,.397,0,0x242b3e);
+      slab(.22,.018,.112,-.059,.448,0,0x761f25);
+      part(g,new T.SphereGeometry(.067,8,6),0xff3b2f,.13,.45,0).name='light';
+    },
+    sofa(g) {
+      const pad=(x,y,z,w,h,d,c)=>part(g,new T.BoxGeometry(w,h,d),c,x,y,z);
+      pad(0,-.315,0,2.35,.29,.95,0x243855);
+      pad(0,-.205,0,2.39,.067,.987,0x80b6cb);
+      for(const side of [-1,1]){
+        pad(side*1.096,.036,0,.237,.514,.995,0x38658a);
+        pad(side*1.096,.3,0,.265,.066,1.018,0x659db7);
+        pad(side*.492,-.045,-.11,.962,.21,.74,0x7daac8);
+        pad(side*.492,.321,.33,.964,.649,.286,0x427fa6).rotation.x=.13;
+        for(const z of [-.365,.365])pad(side*.98,-.5,z,.129,.175,.115,0x543528);
+        for(const dx of [-.19,.19])pad(side*.492+dx,.33,.179,.048,.048,.026,0xd6dee0);
+      }
+      pad(-.69,.264,-.043,.47,.42,.183,0xf8b531).rotation.z=.34;
+    },
     flamingo(g) { part(g, new T.SphereGeometry(.3, 12, 8), 0xff6fa8, 0, .2, 0).scale.set(1, .8, 1.5); part(g, new T.CylinderGeometry(.04, .04, .7, 6), 0xff6fa8, 0, .6, -.3); part(g, new T.SphereGeometry(.12, 10, 8), 0xff6fa8, 0, .95, -.32); part(g, new T.ConeGeometry(.05, .2, 6), 0x222222, 0, .9, -.48).rotation.x = -pi / 2; part(g, new T.CylinderGeometry(.025, .025, .7, 5), 0x333333, 0, -.35, 0); },
     bin(g) { part(g, new T.BoxGeometry(.8, 1.15, .9), 0x3a7d44, 0, -.02, 0); part(g, new T.BoxGeometry(.86, .1, .96), 0x2c6236, 0, .6, 0); for (const s of [-1, 1]) part(g, new T.CylinderGeometry(.14, .14, .1, 10), 0x15161c, s * .34, -.55, .42).rotation.z = pi / 2; },
     crown(g) { part(g, new T.CylinderGeometry(.42, .38, .3, 10, 1, true), 0xffc534, 0, 0, 0, 'metal'); for (let i = 0; i < 5; i++) { const a = i / 5 * pi * 2; part(g, new T.ConeGeometry(.1, .32, 5), 0xffc534, Math.cos(a) * .38, .3, Math.sin(a) * .38); part(g, new T.SphereGeometry(.05, 6, 4), [0xe8473c, 0x3f8de0, 0x4fbf52][i % 3], Math.cos(a) * .4, .05, Math.sin(a) * .4); } },
-    blower(g) { part(g, new T.BoxGeometry(.32, .3, .5), 0xe8b52a, 0, 0, .1); part(g, new T.CylinderGeometry(.07, .1, .9, 8), 0x2b2e3a, 0, -.05, -.5).rotation.x = pi / 2; part(g, new T.BoxGeometry(.06, .2, .2), 0x2b2e3a, 0, .2, .15); },
-    drone(g) { part(g, new T.BoxGeometry(.9, .3, .9), 0x2bb3a3, 0, 0, 0, 'metal'); part(g, new T.BoxGeometry(.5, .2, .1), 0x12182b, 0, -.05, -.47); for (const [x, z] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) { part(g, new T.CylinderGeometry(.04, .04, .2, 5), 0x2b2e3a, x, .15, z); part(g, new T.CylinderGeometry(.38, .38, .03, 12), 0xd9e6f2, x, .26, z).name = 'rotor'; } part(g, new T.SphereGeometry(.09, 8, 6), 0xff3b2f, 0, -.2, -.45).name = 'light'; },
+    blower(g) {
+      for(const side of [-1,1]){
+        for(let i=0;i<4;i++)part(g,new T.BoxGeometry(.021,.12,.027),0x202738,side*.162,0,.023+i*.059);
+        part(g,new T.CylinderGeometry(.143,.143,.053,12),0x293242,side*.16,0,.256).rotation.z=pi/2;
+      }
+      part(g,new T.CylinderGeometry(.091,.086,.077,10),0xfbb93c,0,-.05,-.89).rotation.x=pi/2;
+      part(g, new T.BoxGeometry(.32, .3, .5), 0xe8b52a, 0, 0, .1); part(g, new T.CylinderGeometry(.07, .1, .9, 8), 0x2b2e3a, 0, -.05, -.5).rotation.x = pi / 2; part(g, new T.BoxGeometry(.06, .2, .2), 0x2b2e3a, 0, .2, .15); },
+    drone(g) {
+      const ink=0x192236, paint=0xffb72d;
+      const block=(w,h,d,x,y,z,c)=>part(g,new T.BoxGeometry(w,h,d),c,x,y,z);
+      block(.85,.26,.79,0,0,0,ink);
+      block(.91,.142,.84,0,.095,0,paint);
+      block(.59,.135,.51,0,.199,.02,0xdbe0d0);
+      for(const x of [-.64,.64])for(const z of [-.64,.64]){
+        block(.12,.113,.83,x*.62,.059,z*.62,ink).rotation.y=Math.sign(x*z)*pi/4;
+        part(g,new T.CylinderGeometry(.115,.095,.209,8),paint,x,.15,z);
+        const rotor=block(.77,.041,.075,x,.29,z,0xddebf2); rotor.name='rotor';
+        part(g,new T.TorusGeometry(.415,.027,5,18),ink,x,.272,z).rotation.x=pi/2;
+      }
+      for(const side of [-1,1]){
+        block(.083,.23,.092,side*.31,-.22,0,ink);
+        block(.117,.052,.65,side*.31,-.34,0,paint);
+      }
+      part(g,new T.CylinderGeometry(.19,.15,.17,12),ink,0,-.077,-.424).rotation.x=pi/2;
+      part(g,new T.SphereGeometry(.116,10,8),0x46ccf1,0,-.077,-.51);
+      part(g,new T.SphereGeometry(.072,8,6),0xff3b2f,0,.32,0).name='light';
+    },
     speaker(g) { part(g, new T.BoxGeometry(.7, .9, .55), 0x22242e, 0, 0, 0); part(g, new T.CylinderGeometry(.25, .25, .05, 14), 0x5b5f70, 0, .05, -.28).rotation.x = pi / 2; part(g, new T.CylinderGeometry(.09, .09, .06, 10), 0xe04fb5, 0, .05, -.31).rotation.x = pi / 2; },
   };
   const made = {};
-  const model = id => { if (!made[id]) { made[id] = new T.Group(); MODELS[id](made[id]); } return made[id].clone(); };
+  function model(id) {
+    if (!made[id]) {
+      const g = made[id] = new T.Group();
+      MODELS[id](g);
+      const batch = LM.Art.bakeParts(g);
+      if (batch) { keep.add(batch.geometry); keep.add(batch.material); }
+    }
+    return made[id].clone();
+  }
   const propModel = type => type < J.PROPS.length ? J.model(type) : model(N.PROPS[type].id);
   function crane(look) {
     const g = new T.Group(), C = L.crane, steel = 0xffb21e, dark = 0x2b2e3a;
@@ -97,6 +156,23 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     part(g, new T.BoxGeometry(1.2, 1.2, 2), dark, 0, C.y + 1.6, 4.2);
     part(g, new T.CylinderGeometry(.04, .04, 8, 4), dark, 0, C.y - 2.4, -12);
     part(g, new T.BoxGeometry(2.2, .5, .4), steel, 0, C.y - .6, -2.1);
+    // Trussed jib, cab safety cage and hoist drums.
+    const plate = (w,h,d,x,y,z,c,rx=0) => {
+      const o=part(g,new T.BoxGeometry(w,h,d),c,x,C.y+y,z,'metal');o.rotation.x=rx;return o;
+    };
+    for(const side of [-1,1]){
+      plate(.14,.15,15.8,side*.55,2.36,-5.5,dark);
+      for(let i=0;i<12;i++)plate(.1,.1,1.58,side*.55,1.86,1.6-i*1.29,steel,i%2?.68:-.68);
+      plate(.12,1.27,2.24,side*1.705,.06,.59,0x355571);
+      plate(.14,1.45,.13,side*1.724,.05,.65,dark);
+      plate(.14,.94,.13,side*1.724,.26,-.46,dark);
+      plate(.2,.23,.2,side*1.44,.91,-.83,0xffecac);
+      part(g,new T.CylinderGeometry(.49,.49,.19,12),dark,side*.45,C.y+1.7,-12).rotation.z=pi/2;
+    }
+    for(const x of [-1.32,0,1.32])plate(.098,1.42,.124,x,.1,-.99,dark);
+    plate(3.73,.18,3.35,0,.972,.55,dark);
+    plate(3.46,.35,.18,0,-.94,-.964,dark);
+    for(let i=-3;i<=3;i++)plate(.192,.354,.05,i*.419,-.94,-1.075,steel).rotation.z=-.44;
     g.position.set(C.x, 0, C.z);
     return g;
   }
@@ -110,6 +186,42 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     reset();
   }
   // Builds the plots, houses and the rest once the layout is known.
+  // Trim is part of each destructible piece, so it travels with debris.
+  // Build one indexed mesh per shape, reused by the existing instanced renderer.
+  function timber(kind, e) {
+    const b = new LM.Art.Batch('wood',false), block = new T.BoxGeometry(), m = new T.Matrix4();
+    const [x,y,z] = e, shadow = 0x494353, edge = 0x282735, light = 0xfff4d3;
+    const box = (w,h,d,px,py,pz,tint) => b.add(block,m.makeScale(w,h,d).setPosition(px,py,pz),tint);
+    box(2*x+.02,2*y,2*z+.02,0,0,0,0xffffff);
+    if(kind===5){
+      box(2*x+.15,.12,2*z+.15,0,y-.05,0,edge);
+      box(2*x-.09,.02,2*z-.09,0,y+.018,0,0x17181e);
+      for(const h of [-.32,-.06,.2])box(2*x+.032,.025,2*z+.032,0,h,0,shadow);
+    } else if(kind===4){
+      for(let i=-3;i<=3;i++)box(2*x,.045,.048,0,y+.018,i*.323,light);
+      for(const s of [-1,1]){
+        box(.065,.34,z*2+.03,s*(x+.029),0,0,edge);
+        box(2*x,.174,.049,0,-.046,s*(z+.03),shadow);
+        box(2*x,.049,.058,0,.073,s*(z+.03),light);
+      }
+    } else {
+      for(const s of [-1,1]){
+        box(2*x,.046,.035,0,y-.024,s*(z+.019),shadow);
+        box(2*x,.026,.04,0,y-.058,s*(z+.019),light);
+        box(2*x,.022,.025,0,-.026,s*(z+.017),0x88828a);
+        for(const end of [-1,1]){
+          const px=end*(x-.133);
+          box(.145,2*y-.035,.04,px,0,s*(z+.037),shadow);
+          box(.087,2*y-.04,.04,px,0,s*(z+.044),0x827975);
+          for(const h of [-.219,.219])box(.058,.058,.035,px,h,s*(z+.073),light);
+        }
+        box(.052,2*y-.018,2*z-.07,s*(x+.028),0,0,0xc69b71);
+        box(.056,.38,2*z-.22,s*(x+.033),0,0,0x886647);
+      }
+    }
+    block.dispose();
+    return geo(b.geometry());
+  }
   function furnish(s) {
     if (!L || fx) return;
     const look = N.LOOK[key];
@@ -121,6 +233,16 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       part(g, new T.BoxGeometry(1.4, .03, Math.abs(edge - front)), look.path, P.home[0] - P.x, top + .015, (front + edge) / 2, 'concrete');
       const post = part(g, new T.BoxGeometry(.12, 1.1, .12), 0x4b4038, 2.4, top + .55, edge - P.face * .7, 'wood'); post.name = 'post';
       const box = part(g, new T.BoxGeometry(.4, .32, .55), 0x2b2e3a, 2.4, top + 1.2, edge - P.face * .7, 'metal'); box.name = 'mailbox';
+      // Letter flap, raised flag and caps on the posts.
+      const mz=edge-P.face*.7;
+      part(g,new T.BoxGeometry(.436,.076,.59),0xe6d5b0,2.4,top+1.37,mz);
+      part(g,new T.BoxGeometry(.27,.055,.034),0xf5c243,2.4,top+1.24,mz+P.face*.28);
+      part(g,new T.BoxGeometry(.047,.44,.058),0xc94037,2.62,top+1.41,mz);
+      part(g,new T.BoxGeometry(.05,.15,.21),0xee4935,2.62,top+1.56,mz+P.face*.08);
+      for(const side of [-1,1])for(let j=0;j<4;j++){
+        const pz=front+(edge-front)*(j+.5)/4;
+        part(g,new T.BoxGeometry(.082,.045,Math.abs(edge-front)/4-.042),0xe2d6bc,side*.758,top+.017,pz,'stone');
+      }
       const frame = new T.Group(); frame.name = 'frame';
       for (const [w, d, x, z] of [[S.P, .25, 0, S.P / 2 - .13], [S.P, .25, 0, -S.P / 2 + .13], [.25, S.P, S.P / 2 - .13, 0], [.25, S.P, -S.P / 2 + .13, 0]]) { const m = new T.Mesh(geo(new T.BoxGeometry(w, .05, d)), new T.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: .85 })); m.position.set(x, top + .03, z); frame.add(m); }
       frame.visible = false; g.add(frame);
@@ -130,10 +252,10 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       plots.push({ g, frame, tag, owner, top });
     }
     // houses: one instanced mesh per kind of block, whole and half, coloured per house
-    const wood = new T.MeshLambertMaterial({ color: 0xffffff, map: E.surfaceTexture ? E.surfaceTexture('wood') : null });
+    const wood = E.ink(geo(new T.MeshLambertMaterial({ vertexColors: true, map: E.surfaceTexture('wood') })));
     for (let k = 0; k < KINDS * 2; k++) {
       const st = (k % KINDS) << 2 | (k >= KINDS ? N.HALF : 0), e = N.ext(st), cap = 12 * 8 * (k >= KINDS ? 2 : 1) + 8;
-      const m = new T.InstancedMesh(geo(new T.BoxGeometry(e[0] * 2 + .02, e[1] * 2, e[2] * 2 + .02)), wood, cap);
+      const m = new T.InstancedMesh(timber(k % KINDS,e), wood, cap);
       for (let i = 0; i < cap; i++) { m.setMatrixAt(i, _m.makeScale(0, 0, 0)); m.setColorAt(i, _c.set(0xffffff)); }   // colours exist before the first draw, so the shader has them
       m.castShadow = m.receiveShadow = true; m.count = 0; m.frustumCulled = false; root.add(m); inst.push(m);
     }
@@ -153,7 +275,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
   function dropMan(id) { const v = men.get(id); if (!v) return; root.remove(v.g); E.disposeLabel(v.tag); men.delete(id); }
   function unfurnish() {
     for (const p of plots) { E.disposeLabel(p.tag); root.remove(p.g); } plots = [];
-    for (const m of inst) root.remove(m); inst = [];
+    for (const m of inst) { root.remove(m); m.dispose(); } inst = [];
     for (const [, g] of shots) root.remove(g); shots.clear();
     if (fx) { for (const o of [fx.crane, fx.drone, fx.crown, fx.twister, fx.rope, fx.beam, fx.ring, fx.speaker, ...fx.rings.map(r => r.m)]) root.remove(o); if (fx.chips) { root.remove(fx.chips.mesh); fx.chips.mesh.material.dispose(); } fx = null; }
   }
@@ -186,7 +308,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
   function wave(p, color, size) { if (!fx) return; const r = fx.rings.reduce((a, b) => a.t < b.t ? a : b); r.t = performance.now() / 1000; r.p = p; r.size = size; r.m.material.color.setHex(color); }
 
   // ---------- sounds ----------
-  const SOUND = { wood: [['impact_wood', 1], ['thud', .8]], crack: [['trap_crush', .8], ['impact_wood', 1]], break: [['trap_crush', 1], ['blast', .35]], launch: [['trap_push', 1], ['swing', .8]], bonk: [['impact_flesh', .8], ['shove', 1]], metal: [['impact_metal', 1], ['gate', .45]], quack: [['bounce', 1]], rumble: [['blast', .6], ['gate', .6]],
+  const SOUND = { wood: [['impact_wood', 1], ['thud', .8]], crack: [['wn_split', .92]], break: [['wn_fall', 1]], launch: [['wn_crane', 1]], bonk: [['impact_flesh', .8], ['shove', 1]], metal: [['impact_metal', 1], ['gate', .45]], quack: [['bounce', 1]], rumble: [['blast', .6], ['gate', .6]],
     shove: [['shove', 1], ['swing', .5]], zap: [['gen_fault', 1], ['bb_light', .7]], boom: [['boom', 1], ['bb_blast', .8]], thump: [['bb_thud', 1], ['thud', .9]], wind: [['bb_steam', .9], ['smoke', .6]], creak: [['gate', .8], ['trap_crush', .3]], blow: [['bb_steam', .45]], pick: [['pick', .9]] };
   function playCues(list) {
     if (!Array.isArray(list)) return;
@@ -199,7 +321,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       if (k === 98) { burst([x, y, z], [0xc9995c, 0xff7a2e, 0x2b2e3a], 30, 9, .4); E.fx('poof', [x, y + .5, z]); wave([x, y + .1, z], 0xffa040, 6.5); shake([x, y, z], 1); continue; }
       if (k === 97) { E.fx('poof', [x, y + .8, z]); continue; }
       const name = N.CUES[k]; if (!name || !SOUND[name]) continue;
-      for (const [cue, vol] of SOUND[name]) LM.sfx.at(cue, x, y, z, vol * v, 'h' + name + n);
+      for (const [cue, vol] of SOUND[name]) LM.sfx.at(cue, x, y, z, vol * v, 'h' + name);
       if (name === 'crack') burst([x, y, z], wood, 8, 3.5, .3);
       else if (name === 'thump') wave([x, y + .1, z], 0xe04fb5, 9);
       else if ((name === 'metal' || name === 'wood') && v > .6) { E.fx('poof', [x, y, z]); shake([x, y, z], .4 * v); }
@@ -221,7 +343,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       const id = d[0] + '@' + d[1];
       if (said.has(id) || f.t - d[1] > 4) { said.add(id); continue; }
       said.add(id); queue.push(d);
-      LM.sfx.play(d[0] === 'evict' ? 'bb_horn' : 'bb_warn', .7);
+      LM.sfx.play(d[0] === 'evict' ? 'bb_horn' : 'wn_notice', .7);
     }
     const now = performance.now();
     if (showing && now < showing) return;
