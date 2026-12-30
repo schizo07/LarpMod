@@ -2,6 +2,29 @@
 // Moving Day rules: teams and vans, picking up and putting down, heavy things for two, throwing, shoving,
 // the golden kettle, scoring, a new host taking over and bots that load their van.
 const assert = require('assert').strict;
+if (process.argv[2]==='paths') {
+  // The real collision world, as the server worker builds it: a walker can get from the back of every van to every
+  // thing in the house and garden, and to every place the golden kettle can appear.
+  global.window={performance,THREE:require('three')};
+  for (const f of ['maps','maps2','maps3','core','prophunt','guesswho','modes','snow','moving']) require('../src/'+f+'.js');
+  const {E}=window.LM;
+  for (const key of ['maple','mapleffa']) {
+    E.physicsMap(key);
+    const def=E.world().def; let n=0;
+    for (const v of def.vans) {
+      const sx=(v[0]+v[1])/2, sz=(v[2]+v[3])/2;
+      for (const [type,x,z] of [...def.goods,...def.goldSpots.map(([x,z])=>['gold',x,z])]) {
+        const P=E.path(sx,sz,x,z,.4,0), end=P && P[P.length-1];
+        assert.ok(end && Math.hypot(end[0]-x,end[1]-z)<1.6,key+': '+type+' at '+x+','+z+' out of reach from van '+v[4]);
+        n++;
+      }
+      const back=E.path(sx,v[2]-3,sx,sz,0,.4), end=back && back[back.length-1];
+      assert.ok(end && Math.hypot(end[0]-sx,end[1]-sz)<.6 && end[2]>.3,key+': cannot climb into van '+v[4]);
+    }
+    console.log(key+': '+n+' paths from the vans OK');
+  }
+  return;
+}
 global.window = {THREE:{Raycaster:class {}, MeshLambertMaterial:class {}, MeshBasicMaterial:class {}}};
 require('../src/maps.js'); require('../src/maps2.js'); require('../src/core.js');
 const LM = window.LM;
@@ -13,20 +36,29 @@ LM.E = { propInfo:LM.E.propInfo, loadMap(key) { const def=LM.MAPS[key](); world=
 require('../src/guesswho.js'); require('../src/modes.js'); require('../src/moving.js');
 const H = LM.H, M = LM.move, S = M.S;
 
-function game(n, bots=0) {
+function game(n, bots=0, ffa=0) {
   const hs=H.newState('move'); const ros=new Map();
-  for (let i=0;i<n;i++) ros.set('p'+i,{name:'P'+i,cl:i,p:[0,0,0,0,0],a:{s:1,n:0,l:[]}});
+  for (let i=0;i<n;i++) ros.set('p'+i,{name:'P'+i,cl:i%10,p:[0,0,0,0,0],a:{s:1,n:0,l:[]}});
   for (let i=0;i<bots;i++) H.addBot(hs);
+  hs.cfg.move.ffa=ffa;
   H.start(hs,ros);
   const step=(dt=.05)=>H.tick(hs,ros,dt);
   const act=(id,...a)=>{ const q=ros.get(id).a; q.l=[[++q.n,...a]]; step(.01); };
   step(.01);
   return {hs,ros,step,act};
 }
-function playing(n, bots) { const g=game(n, bots); g.hs.rem=0; g.step(.01); assert.equal(g.hs.ph,'play'); return g; }
+function playing(n, bots, ffa) { const g=game(n, bots, ffa); g.hs.rem=0; g.step(.01); assert.equal(g.hs.ph,'play'); return g; }
 const put=(g,id,x,z,yaw=0)=>{ g.ros.get(id).p=[x,0,z,yaw,0]; };
-const good=(g,type)=>g.hs.goods.find(q=>M.KINDS[q[1]][0]===type && !q[6]);
+// a resting thing of this kind (a few are missing each round, so another one stands in for it if need be)
+const good=(g,type)=>{
+  const k=M.KINDS.findIndex(q=>q[0]===type), free=g.hs.goods.filter(q=>!q[6] && !q[8] && !q[12] && !M.vanOf(q));
+  const q=free.find(q=>q[1]===k);
+  if (q) return q;
+  const o=free.find(q=>!!M.KINDS[q[1]][2]===!!M.KINDS[k][2] && q[13]===M.priceOf(q));
+  o[1]=k; o[13]=M.KINDS[k][1]; return o;
+};
 const van=(team)=>world.def.vans.find(v=>v[4]===team);
+const events=(hs,k)=>hs.ev.filter(e=>e[1]===k);
 const inside=(team)=>{ const v=van(team); return [(v[0]+v[1])/2,(v[2]+v[3])/2]; };
 
 // two even teams, each by its own van, and a furnished house
@@ -134,4 +166,131 @@ const inside=(team)=>{ const v=van(team); return [(v[0]+v[1])/2,(v[2]+v[3])/2]; 
   assert.ok(helped,'bots help each other with heavy things');
   assert.ok(shoves.size>0,'bots shove rivals who carry something');
 }
+
+// ---------- fragile loot ----------
+// a throw from the middle of an empty lawn: returns the good once it has landed
+function fling(g, id, thing, pitch=.2) {
+  const {hs,act,step}=g; put(g,id,0,0,0); thing[2]=0; thing[4]=-.6; thing[3]=0;
+  act(id,'grab',thing[0]); assert.equal(hs.pl[id].hd,thing[0]); act(id,'toss',0,pitch);
+  for (let i=0;i<60 && thing[8];i++) step();
+  assert.equal(thing[8],0,'it landed'); return thing;
+}
+{ const g=playing(2), {hs,act,step}=g; put(g,'p1',40,40);
+  // a gentle put-down costs nothing
+  const lamp=good(g,'lamp'); put(g,'p0',lamp[2]+.6,lamp[4]); act('p0','grab',lamp[0]); step(); act('p0','drop');
+  assert.equal(M.valueOf(lamp),60); assert.equal(events(hs,'md').length,0,'no damage for a put-down');
+  // a hard landing does, more for fragile things than for sturdy ones
+  const tv=fling(g,'p0',good(g,'tv')), bin=fling(g,'p0',good(g,'bin')), chair=fling(g,'p0',good(g,'chair'));
+  const lost=q=>1-M.valueOf(q)/M.priceOf(q);
+  assert.equal(M.fragility(tv),'fragile'); assert.equal(M.fragility(bin),'sturdy'); assert.equal(M.fragility(chair),'normal');
+  assert.ok(lost(tv)>lost(chair) && lost(chair)>lost(bin) && lost(bin)>0,'fragile loses most: '+[lost(tv),lost(chair),lost(bin)]);
+  const e=events(hs,'md').find(q=>q[2]===tv[0]); assert.ok(e,'pages are told'); assert.equal(e[3],250-M.valueOf(tv));
+  assert.ok(Math.abs(e[4]-tv[2])<.2 && Math.abs(e[6]-tv[4])<.2,'where it landed');
+  // a softer throw breaks less
+  const [a,b]=hs.goods.filter(q=>M.KINDS[q[1]][0]==='lamp'); fling(g,'p0',a,-.6); fling(g,'p0',b,.4);
+  assert.ok(M.valueOf(a)>M.valueOf(b),'speed matters: '+M.valueOf(a)+' '+M.valueOf(b));
+  // it never drops below a fifth of its price
+  for (let i=0;i<6;i++) fling(g,'p0',tv);
+  assert.equal(M.valueOf(tv),Math.round(250*S.fragile.floor)); }
+// knocked out of your hands, it hits the floor; with a helper, nothing falls
+{ const g=playing(4), {hs,act,step}=g, ids=Object.keys(hs.pl);
+  const me=ids[0], mate=ids.find(id=>id!==me && hs.pl[id].t===hs.pl[me].t), foe=ids.find(id=>hs.pl[id].t!==hs.pl[me].t), foeMate=ids.find(id=>id!==foe && hs.pl[id].t===hs.pl[foe].t);
+  const globe=good(g,'globe'); put(g,foe,globe[2]+.6,globe[4]); act(foe,'grab',globe[0]);
+  put(g,me,globe[2]+.6,globe[4]+1.2,0); put(g,mate,30,30); put(g,foeMate,-30,30); act(me,'shove',0);
+  assert.equal(hs.pl[foe].hd,0); assert.ok(M.valueOf(globe)<150,'the globe broke a little: '+M.valueOf(globe));
+  assert.ok(events(hs,'md').some(e=>e[2]===globe[0]));
+  const sofa=good(g,'sofa'), [sx,sz]=[sofa[2],sofa[4]]; put(g,foe,sx,sz+1.2,0); step(.6); act(foe,'grab',sofa[0]); put(g,foeMate,sx,sz-.8); act(foeMate,'grab',sofa[0]);
+  assert.equal(sofa[7],foeMate); hs.pl[me].cd=0; put(g,me,sx,sz+2.4,0); act(me,'shove',0); assert.ok(hs.pl[foe].rag>0,'shoved');
+  assert.equal(sofa[6],foeMate,'the helper took it'); assert.equal(M.valueOf(sofa),500,'so it never fell'); }
+// a throw hurts when it hits a wall or a person, and a fall from height hurts
+{ const g=playing(2), {hs,act,step}=g; put(g,'p1',40,40);
+  world.col.push({minx:-3,maxx:3,miny:0,maxy:3,minz:-3.2,maxz:-3});
+  const mug=good(g,'mug'); put(g,'p0',0,0,0); mug[2]=0; mug[4]=-.6; act('p0','grab',mug[0]); act('p0','toss',0,0);
+  let hit; for (let i=0;i<40 && !hit;i++) { step(.02); hit=events(hs,'md').find(e=>e[2]===mug[0]); }
+  world.col.length=0;
+  assert.ok(hit && hit[6]>-3.1,'it cracked against the wall'); assert.ok(M.valueOf(mug)<20);
+  const radio=good(g,'radio'); put(g,'p0',0,0,0); put(g,'p1',0,-2.2); radio[2]=0; radio[4]=-.6; act('p0','grab',radio[0]); act('p0','toss',0,0);
+  let bump; for (let i=0;i<20 && !bump;i++) { step(.02); bump=hs.ev.find(e=>e[1]==='sv' && e[3]==='p1'); }
+  assert.ok(bump); assert.ok(events(hs,'md').some(e=>e[2]===radio[0]),'hitting someone dents it too');
+  const plant=good(g,'plant'); put(g,'p0',plant[2]+.6,plant[4]); act('p0','grab',plant[0]);
+  put(g,'p0',0,0,0); g.ros.get('p0').p[1]=3; step(); act('p0','drop'); g.ros.get('p0').p[1]=0;
+  assert.ok(M.valueOf(plant)<40,'dropped off a roof: '+M.valueOf(plant)); }
+// vans count what things are worth now, and a new host keeps every dent
+{ const g=playing(2), {hs,act,step,ros}=g, red=Object.keys(hs.pl).find(id=>hs.pl[id].t==='red'), blue=Object.keys(hs.pl).find(id=>id!==red);
+  put(g,blue,40,40);
+  const tv=fling(g,red,good(g,'tv')), worth=M.valueOf(tv); assert.ok(worth<250);
+  const [rx,rz]=inside('red'); put(g,red,tv[2]+.6,tv[4]); act(red,'grab',tv[0]); put(g,red,rx,rz+1.2,0); step(); act(red,'drop'); step();
+  assert.equal(hs.mv[0],worth,'the van counts the damaged price'); assert.equal(hs.pl[red].dv,worth);
+  const lamp=good(g,'lamp'); lamp[13]=33; put(g,blue,lamp[2]+.6,lamp[4]); act(blue,'grab',lamp[0]);
+  const out=H.pub(hs), short=out.goods.find(q=>q[0]===tv[0]), carried=out.goods.find(q=>q[0]===lamp[0]), fine=out.goods.find(q=>q[0]!==tv[0] && q[0]!==lamp[0] && q.length<13);
+  assert.equal(short.length,7); assert.equal(short[6],worth,'a damaged resting thing carries its value');
+  assert.equal(carried[13],33); assert.equal(fine.length,6,'undamaged things stay short');
+  const copy=H.fix(JSON.parse(JSON.stringify(out))); H.tick(copy,ros,.05);
+  assert.equal(M.valueOf(copy.goods.find(q=>q[0]===tv[0])),worth); assert.equal(M.valueOf(copy.goods.find(q=>q[0]===lamp[0])),33);
+  assert.equal(copy.mv[0],worth,'the new host counts the same van');
+  copy.rem=0; H.tick(copy,ros,.01); assert.equal(copy.win,'red'); }
+
+// ---------- free for all ----------
+{ const {hs}=game(8,0,1), sides=new Set();
+  assert.equal(world.name,'mapleffa'); assert.equal(world.def.vans.length,10); assert.ok(world.def.ffa);
+  for (const id in hs.pl) { const p=hs.pl[id], v=van(p.t); sides.add(p.t); assert.ok(v,'a van of your own'); assert.ok(Math.abs(p.sp[0]-(v[0]+v[1])/2)<1.2 && p.sp[1]<v[2],'spawns behind it'); }
+  assert.equal(sides.size,8,'one van each');
+  assert.deepEqual([...sides].sort(),world.def.vans.slice(0,8).map(v=>v[4]).sort(),'the vans nearest the house');
+  assert.equal(hs.mv.length,10);
+  // ten vans in a row along the kerb, apart from each other, inside the edge and clear of the house and garden
+  const vs=world.def.vans; for (const v of vs) { assert.ok(v[0]>-23 && v[1]<23 && v[2]>5 && v[3]<18); for (const q of vs) if (q!==v) assert.ok(q[1]<v[0] || q[0]>v[1],'vans do not overlap'); }
+  assert.ok(vs.every((v,i)=>i<2 || Math.abs(v[0]+v[1])>=Math.abs(vs[i-2][0]+vs[i-2][1])),'listed centre out');
+  assert.equal(LM.MAPS.maple().vans.length,2,'Teams keeps its two vans'); }
+// more players than vans: two share one, and count as a team
+{ const {hs}=game(12,0,1), n={}; for (const id in hs.pl) n[hs.pl[id].t]=(n[hs.pl[id].t]||0)+1;
+  assert.equal(Object.keys(n).length,10); assert.equal(Object.values(n).filter(k=>k===2).length,2); }
+{ const g=playing(3,0,1), {hs,act,step}=g, [a,b,c]=['p0','p1','p2'];
+  assert.ok(hs.pl[a].t!==hs.pl[b].t);
+  // nobody helps anybody
+  const piano=good(g,'piano'); put(g,a,piano[2],piano[4]+1,Math.PI); act(a,'grab',piano[0]); put(g,b,piano[2],piano[4]-.9); act(b,'grab',piano[0]);
+  assert.equal(piano[7],'','no helping in free for all'); assert.equal(hs.pl[a].ld,2);
+  // shoves hit anyone
+  const tv=good(g,'tv'); put(g,b,tv[2]+.6,tv[4]); act(b,'grab',tv[0]); put(g,c,tv[2]+.6,tv[4]+1.2,0); act(c,'shove',0);
+  assert.equal(hs.pl[b].hd,0,'anyone can be shoved');
+  // the most money wins, the rest is scored as in Teams
+  act(a,'drop'); step(.7);
+  const [ax,az]=inside(hs.pl[a].t); put(g,a,piano[2],piano[4]+1,Math.PI); act(a,'grab',piano[0]); put(g,a,ax,az+1.6,0); step(); act(a,'drop');
+  const lamp=good(g,'lamp'), [bx,bz]=inside(hs.pl[b].t); put(g,b,lamp[2]+.6,lamp[4]); act(b,'grab',lamp[0]); put(g,b,bx,bz+1.2,0); step(); act(b,'drop');
+  hs.rem=0; step();
+  assert.equal(hs.win,hs.pl[a].t); assert.equal(hs.pl[a].sc,S.points.win+4.5); assert.equal(hs.pl[b].sc,.3); assert.equal(hs.pl[c].sc||0,0);
+  const mw=events(hs,'mw')[0]; assert.equal(mw.length,12); assert.equal(mw.slice(2).reduce((x,y)=>x+y,0),960); }
+{ const g=playing(3,0,1), {hs,step}=g; hs.rem=0; step(); assert.equal(hs.win,'draw','nobody loaded anything'); }
+
+// bots: they lob sturdy things into their van from the kerb, never fragile ones
+{ const g=playing(0,2), {hs}=g, id=Object.keys(hs.bots)[0], b=hs.bots[id], v=van(hs.pl[id].t);
+  for (const [type,thrown] of [['bin',true],['tv',false]]) {
+    const q=good(g,type), cx=(v[0]+v[1])/2; Object.assign(b,{x:cx,z:v[2]-2.5,y:0,yaw:0}); hs.goods.forEach(o=>{ if (o[6]===id) { o[6]=''; } });
+    q[6]=id; hs.pl[id].hd=q[0]; hs.pl[id].ld=1; hs._.ai[id]={};
+    H.tick(hs,g.ros,.05);
+    assert.equal(!!q[8],thrown,type+(thrown?' is lobbed':' is carried'));
+    if (thrown) { for (let i=0;i<60 && q[8];i++) H.tick(hs,g.ros,.02); assert.equal(M.vanOf(q),hs.pl[id].t,'into the van'); }
+  } }
+// bot rounds in both settings: vans fill, rivals get shoved, nothing fragile is thrown
+for (const ffa of [0,1]) {
+  const g=playing(0,8,ffa), {hs,step}=g, shoves=new Set(), filled=new Set(); let helped=false, lobbed=0;
+  for (let i=0;i<20*200;i++) {
+    step();
+    for (const e of hs.ev) if (e[1]==='sv') shoves.add(e[0]);
+    hs.mv.forEach((v,k)=>{ if (v>0) filled.add(k); });
+    helped ||= hs.goods.some(q=>q[7]);
+    for (const q of hs.goods) if (q[8]) { assert.notEqual(M.fragility(q),'fragile','bots never throw fragile things'); lobbed++; }
+    if (hs.ph!=='play') break;
+  }
+  assert.equal(hs.ph,'end','the bell rang');
+  assert.ok(filled.size>=(ffa?6:2),(ffa?'most':'both')+' vans had something in them: '+[...filled]);
+  assert.ok(ffa ? hs.win===hs.pl[Object.keys(hs.pl).find(id=>hs.pl[id].t===hs.win)]?.t || hs.win==='draw' : ['red','blue','draw'].includes(hs.win),'a winner: '+hs.win);
+  assert.equal(helped,!ffa,ffa?'nobody helps in free for all':'bots help each other with heavy things');
+  assert.ok(shoves.size>0,'bots shove rivals who carry something');
+  if (ffa) assert.equal(Object.keys(hs.pl).length,new Set(Object.values(hs.pl).map(p=>p.t)).size);
+}
+
+// ---------- the real map: from every van a walker reaches every thing ----------
+{ const r=require('child_process').spawnSync(process.execPath,[__filename,'paths'],{encoding:'utf8'});
+  if (r.status!==0) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); assert.fail('paths'); }
+  process.stdout.write(r.stdout); }
 console.log('moving ok');

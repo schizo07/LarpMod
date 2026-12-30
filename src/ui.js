@@ -6,6 +6,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clean = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '').trim().slice(0, 16);
   const COLORS = [0xff5a36, 0x3fd0e0, 0xffd23f, 0x7ed957, 0xb07cff, 0xff7eb6, 0xf4f4f4, 0x4f7cff, 0xff9f1c, 0x2ec4b6];
+  LM.COLORS = COLORS; // Moving Day's free for all labels each van in its owner's colour
   const hex = (c) => '#' + c.toString(16).padStart(6, '0');
   const fin = (v) => typeof v === 'number' && isFinite(v);
   const store = {
@@ -53,14 +54,16 @@
         'Bystanders win if the murderer dies or time runs out. Code names change every round.'],
     },
     move: {
-      blurb: 'Red van against Blue van, one furnished house between them. Carry off the most valuable stuff before the bell.',
-      how: ['Walk up to something and press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out.',
+      blurb: 'Red van against Blue van (or a van each), one furnished house between them. Carry off the most valuable stuff before the bell.',
+      how: ['Walk up to something and press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
         '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
-        '<b>Light things</b> can be thrown: click (or <b>Throw</b>). Throw them out of windows, straight into your van, or at someone from the other team to knock them over.',
+        '<b>Light things</b> can be thrown: click (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
+        '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and nothing drops below a fifth of its price.',
         '<b>Shove:</b> click with empty hands to push a rival over. They drop whatever they are carrying.',
         'Nothing is safe in a van. Anyone can walk in and take it back out.',
         'Halfway through, a golden kettle worth $1,500 turns up somewhere in the house.',
-        '<b>Points:</b> 5 for every player on the winning team, plus 1 for every $200 you loaded that is still in your van at the end.'],
+        '<b>Free for all</b> (a lobby setting): everyone has their own van on a street lined with them, nobody can help you carry, and you can shove anyone. The player with the most money wins.',
+        '<b>Points:</b> 5 for every player on the winning team (or the winner), plus 1 for every $200 you loaded that is still in your van at the end.'],
     },
     dodge: {
       blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
@@ -1688,6 +1691,7 @@
   }
   function charLook(e, pl, s) {
     const md = s.mode, sk = e.id.charCodeAt(1) || 0;
+    if (md==='move' && pl.t && pl.t!=='red' && pl.t!=='blue') return { key:'mv'+e.cl, color:COLORS[e.cl] || 0xffffff, opts:{ skin:sk, hat:COLORS[e.cl] || 0xffffff } }; // free for all
     if (md==='dodge' || (md==='move' && pl.t)) {
       const color=pl.t==='red'?0xff4039:0x229aff;
       return {key:pl.t,color,opts:{skin:sk,hat:color}};
@@ -2691,7 +2695,7 @@
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
-    else if (mode==='move') sets = `<label class="field">Rounds ${sel('rounds',[[2,'2'],[3,'3'],[5,'5']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[120,'2 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
+    else if (mode==='move') sets = `<label class="field">Play ${sel('ffa',[[0,'Teams'],[1,'Free for all']],cfg.ffa|0)}</label><label class="field">Rounds ${sel('rounds',[[2,'2'],[3,'3'],[5,'5']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[120,'2 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode === 'dr') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Head start ${sel('blind', [[5, '5 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s']], cfg.blind)}</label>`;
     const maps = H.mapsFor(mode, s), pick = s.mp || s.map;
@@ -2752,7 +2756,7 @@
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
     }
     if (mode==='snow') top+=LM.snow.top(s,remLeft());
-    if (mode==='move') top+=LM.move.top(s);
+    if (mode==='move') top+=LM.move.top(s, pid);
     if (mode === 'brawl') top += LM.brawl.top(s, remLeft());
     if (mode === 'trash') top += LM.jenga.top(s);
     if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
