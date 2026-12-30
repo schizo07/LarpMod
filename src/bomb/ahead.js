@@ -66,6 +66,7 @@
       const { sim, s, a } = this;
       // Temporary IDs are negative so simultaneous host spawns cannot collide.
       const busy=new Set(s.f.filter(q=>q[0]!==this.id && q[15]).map(q=>q[15]));
+      sim.mod=s.g?.mod||0;
       sim.restore({t:s.t,q:[0,[],-1000],f:[a],b:s.b,o:s.o,p:s.p||[]});
       this.handled.clear();
       for(const [i,b] of sim.bombs.entries()){

@@ -416,6 +416,15 @@ if(want('bomb')){
   // Controls. Up the screen is always -Z.
   const think=X.Brain.prototype.think; X.Brain.prototype.think=()=>X.blank(); // nobody interrupts
   const wall=win.performance; win.performance={now:()=>t}; // the match runs on these frames, however slow this computer is
+  for(const [list,k] of [[0,'practice'],[1,'parcel']]){
+    begin('bbyard',list,k);test.renderHud(true);
+    assert.equal(M.debug().shown.g.k,k);
+    if(k==='parcel')assert.equal(M.debug().things.size,1);
+    else {
+      assert.equal(M.debug().men.size,4,'one trainee and three targets');
+      assert(!G.hs._.bomb.m.players.some(p=>p.bot));
+    }
+  }
   begin('bbyard',2,'dm'); test.renderHud(true);
   assert.equal(X.art.portraits.length,X.FIGHTERS.length);
   X.FIGHTERS.forEach(([name,color],hero)=>{
@@ -472,6 +481,20 @@ if(want('bomb')){
     f.typeT=X.P.timed/2;run(2);
     assert(initial>0 && meter.geometry.drawRange.count<=initial*.51);
     f.triple=f.typeT=0; f.type='normal'; run(2);
+    {
+      const start=f.yaw,rig=actor.g.userData.tilt;
+      const facing=()=>2*Math.atan2(rig.quaternion.y,rig.quaternion.w);
+      f.yaw=start+Math.PI;
+      run(1);
+      const first=Math.abs(X.angle(start,facing()));
+      assert(first>.01 && first<.4,'a reversal starts smoothly');
+      assert(Math.abs(X.angle(start+Math.PI,f.yaw))<.01,'animation leaves physics heading alone');
+      run(17);
+      assert(Math.abs(X.angle(facing(),f.yaw))<.02,'turn settles');
+      f.yaw-=2*Math.PI-.06;run(1);
+      assert(Math.abs(X.angle(facing(),f.yaw))<.08,'wrap follows the short arc');
+      f.yaw=start;run(18);
+    }
     const other=sim.men.find(p=>p!==f);
     sim.emit('punch',f.x,f.y+1,f.z,.85,f.id);
     sim.emit('hurt',other.x,other.y+1,other.z,15,other.id);
@@ -715,6 +738,36 @@ if(want('bomb')){
       ['bb_attack'+M.debug().men.get(test.pid).hero,test.pid],['bb_punch',test.pid]]);
   }
   sfx.at=savedAt;
+  // A close duel zooms in. A split or a motion preference restores the base frame.
+  {
+    const saved=G.reduce;G.reduce=false;
+    const f=M.debug().shown, original=[f.men,f.bombs,f.g];
+    f.g={k:'dm'};f.bombs=new Map();
+    f.men=new Map([[-1,{x:-1,y:0,z:0,vx:0,vy:0,vz:0}],[1,{x:1,y:0,z:0,vx:0,vy:0,vz:0}]]);
+    const camera=()=>M.camera({G,s:g,id,dt:1/60},[0,0,0]);
+    for(let i=0;i<140;i++)camera();
+    assert(M.debug().focus.k>.1);
+    const close=M.debug().focus.k;
+    f.bombs.set(17,{x:-10,z:6,y:1,vx:-15,vz:1});camera();
+    assert(M.debug().focus.k>0 && M.debug().focus.k<close,'a predicted threat eases the camera back');
+    f.men.get(1).x=22;camera();assert.equal(M.debug().focus.k,0);
+    G.reduce=true;camera();assert.equal(M.debug().focus,null);
+    [f.men,f.bombs,f.g]=original;G.reduce=saved;
+  }
+  // A recorded finish rewinds only the displayed scene, and reduced motion skips it.
+  for(const reduced of [false,true]){
+    const saved=G.reduce;G.reduce=reduced;
+    g.rd++;g.ph='play';
+    for(let i=0;i<45;i++){
+      g.bb=JSON.parse(JSON.stringify(host));g.bb.r=g.rd;g.bb.t=i*.05;
+      g.bb.f[0][4]=i*10;clock.at+=50;paint();
+    }
+    g.ph='end';g.win='b:red';paint();clock.at+=500;paint();
+    assert.equal(M.debug().replaying,!reduced);
+    if(!reduced)assert(M.debug().shown.t<M.debug().live.t);
+    clock.at+=3600;paint();assert(!M.debug().replaying);
+    G.reduce=saved;
+  }
   const savedPlay=sfx.play, results=[];
   sfx.play=name=>results.push(name);
   for(const side of ['red','blue','']){

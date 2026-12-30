@@ -167,6 +167,11 @@ async function run() {
   assert.equal(wick,made.sources.at(-1));
   assert.deepEqual(made.panners.at(-1).at,[4,1,0]);
   sfx.fuses(null); assert.ok(wick.stopped);
+  const group=Array.from({length:6},(_,i)=>({...b,id:20+i,x:i,range:i,fuse:2.9}));
+  group[5].mine=true;group[4].fuse=.1;
+  sfx.fuses(group);
+  assert.deepEqual(made.panners.slice(-4).map(p=>p.at[0]),[5,4,0,1]);
+  sfx.fuses(null);
   const curse={id:'a',x:0,y:1,z:1,left:5,duration:5};
   sfx.curses([curse]);
   const ticking=made.sources.at(-1);
@@ -176,10 +181,15 @@ async function run() {
   curse.left=.1;sfx.curses([curse]);
   assert(ticking.stopped);assert.equal(made.sources.at(-1).started[1],4.9);
   sfx.curses([]);assert(made.sources.at(-1).stopped,'healing stops the curse');
+  sfx.at('bb_land',2,0,0,1,'left','cloth');
+  const soft=made.sources.at(-1).playbackRate.value;
+  sfx.at('bb_land',2,0,0,1,'right','ice');
+  assert(soft<.9 && made.sources.at(-1).playbackRate.value>1.2);
   sfx.bombMode(false);
   clock.t+=1;
+  const prior=made.sources.length;
   sfx.play('hitmarker');
-  assert.equal(made.sources.length,before+6,'other modes retain CTX');
+  assert.equal(made.sources.length,prior+1,'other modes retain CTX');
   await machineLoops();
   console.log('audio ok');
 }

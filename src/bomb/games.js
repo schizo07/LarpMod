@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const LM = root.LM = root.LM || {}, X = LM.Bomb, DT = X.DT;
+  X.MODS=['Classic','High jumps','Rubber bombs','Heavy punches'];
   const LISTS = X.LISTS = [['coop', 'Co-op'], ['teams', 'Teams'], ['ffa', 'Free-for-all']];
   const VS = ['teams', 'ffa'], len = (m, v) => Math.max(1, Math.round(v * [.6, 1, 1.6][m.len]));
   const flat = (a, b) => Math.hypot(a.x - b[0], a.z - b[1]), feet = f => f.rag ? f.rag[1].y - .5 : f.y;
@@ -234,6 +235,60 @@
       },
       kill(m, f) { if (f.team === 'foe') m.add('us', FOES[f.kind].cost); },
     },
+    parcel: {
+      name:'Parcel Panic', lists:['teams'], respawn:2, time:150,
+      aim:m=>'Carry to the enemy pad \u00b7 pass for extra time \u00b7 first to '+m.g.goal,
+      init(m){
+        m.g.goal=len(m,3);
+        m.sim.addThing('parcel',0,0,.9);
+        this.resetParcel(m);
+      },
+      resetParcel(m){
+        m.sim.sendHome(m.sim.things[0]);
+        Object.assign(m.g,{fuse:0,carrier:'',owner:'',passes:0});
+      },
+      lost(m){this.resetParcel(m);},
+      step(m){
+        const g=m.g,o=m.sim.things[0],f=o.held;
+        if(f){
+          if(!g.fuse)g.fuse=8;
+          if(g.carrier && g.carrier!==f.id && g.owner===f.team && g.passes<3){
+            g.fuse=Math.min(10,g.fuse+2);g.passes++;
+            m.say('handoff',f.team,f.id);
+          }
+          g.carrier=f.id;g.owner=f.team;
+          if(on(f,m.arena.flags[other(f.team)][0],1.25)){
+            m.score(f,1);m.say('delivery',f.team,f.id);this.resetParcel(m);return;
+          }
+        }
+        if(g.fuse>0 && (g.fuse-=DT)<=0){
+          const {x,y,z}=o;
+          this.resetParcel(m);
+          m.sim.blast(x,y,z,'normal','');
+        }
+      },
+      think(m,f){
+        const o=m.sim.things[0];
+        if(o.held===f)return {at:m.arena.flags[other(f.team)][0],rush:1};
+        return {at:[o.x,o.z,o.y-.4],take:o.held?null:o,foe:o.held?.team!==f.team?o.held:null};
+      }
+    },
+    practice: {
+      name:'Stunt Practice',lists:['coop'],respawn:1,time:120,
+      aim:()=> 'Try a running punch, a bomb and a body throw on the targets',
+      init(m){m.g.goal=0;m.g.drills=0;this.targets(m);},
+      targets(m){
+        for(const [i,p] of [[-4,4.5,0],[4,4.5,0],[0,0,.9]].entries()){
+          const id='dummy'+i;
+          if(m.sim.man(id))continue;
+          const f=m.sim.add(id,{team:'foe',cl:8});
+          m.sim.spawn(f,p,0);
+        }
+      },
+      step(m){this.targets(m);},
+      kill(m,f){if(f.team==='foe')m.g.s.us++;},
+      timeUp(m){m.end('us');}
+    },
   };
   const clamp = X.clamp;
   // One runner plays the puck from behind it, the others mark somebody or wait in front of the net.
@@ -256,6 +311,18 @@
       this.players = players.map((p, i) => ({ id: p.id, cl: p.cl, bot: !!p.bot, team: p.team || (this.list === 'ffa' ? '' : this.list === 'coop' ? 'us' : i % 2 ? 'blue' : 'red') }));
       this.g = { k: game, l: this.list, len: this.len, t: this.game.time * (this.game.noTime ? 1 : [.7, 1, 1.5][this.len]), s: {}, goal: 0, r: {}, lv: {}, q: [], en: 0, o: [] };
       const S = this.sim = new X.Sim(this.arena, { seed: o.seed }); S.killY = this.arena.killY; if (this.list === 'coop') S.friendly = .15; S.onKill = (f, by, how) => this.killed(f, by, how); S.onLost = t => this.game.lost ? this.game.lost(this, t) : S.sendHome(t);
+      // Retain only round records, so reconnects and a new host see the same highlights.
+      S.onRecord=(kind,id,value)=>{
+        if((this.result && kind!=='hit') || !this.players.some(p=>p.id===id))return;
+        const g=this.g;
+        if(game==='practice' && !this.sim.man(id)?.ai)g.drills|=({hit:1,blast:2,toss:4})[kind]||0;
+        if(kind==='blast')return;
+        if(kind==='drop'||kind==='survive'||kind==='own'){
+          const totals=g.totals||(g.totals={}),row=totals[id]||(totals[id]={});
+          value=row[kind]=(row[kind]||0)+value;
+        }
+        if(value>(g[kind]?.[1]||0))g[kind]=[id,Math.round(value*10)/10];
+      };
       if (o.from) {
         S.setTnt([]); S.tnt = (this.arena.tnt || []).map(p => ({ p, t: 0 })); S.restore(o.from); this.g = JSON.parse(JSON.stringify(o.from.g)); this.age = this.g.age || 0; for (const f of S.men) if (!this.players.some(p => p.id === f.id) && f.team !== 'foe') f.gone = true;
         for (const f of S.men.filter(q => q.gone)) S.remove(f.id);
@@ -267,16 +334,22 @@
         this.game.init(this);
         this.players.forEach((p, i) => S.spawn(S.man(p.id), this.arena.grid && game === 'race' ? [...this.arena.grid[i % 8], -Math.PI / 2] : this.spot(S.man(p.id), true, i), 0));
       }
+      this.g.mod??=X.MODS[o.mod]?o.mod:0;S.mod=this.g.mod;
       if (this.game.thing) for (const o2 of S.things) this.game.thing(this, o2);
     }
     size() { return Math.max(1, this.players.length); }
     slot(f) { const mates = this.sim.men.filter(q => q.ai && q.team === f.team); return mates.indexOf(f); }
     side(team) { return team === 'us' ? 'red' : team === 'foe' ? 'blue' : team; }
     foes() { return this.sim.men.filter(f => f.team === 'foe'); }
-    say(k, team, id) { this.news.push([k, team || '', id || '']); }
+    say(k, team, id) {
+      if(['delivery','goal','touchdown','fieldgoal','capture','touch'].includes(k))
+        this.g.scored=[k,team,id,this.age];
+      this.news.push([k, team || '', id || '']); }
     add(key, n) { this.g.s[key] = Math.max(0, (this.g.s[key] || 0) + n); if (this.g.goal && this.g.s[key] >= this.g.goal - 1e-6 && !['race', 'onslaught', 'runaround', 'ninja', 'last', 'conquest', 'elim', 'meteor'].includes(this.key)) this.end(key); }
     score(f, n) { this.add(f.team || f.id, n); }
-    end(key) { if (!this.result) this.result = { key }; }
+    end(key) {
+      if(!this.result){this.result={key};this.g.finished=this.age;}
+    }
     // A start point: your side of the arena in teams, else the one farthest from everybody.
     spot(f, first, i) {
       const at = this.game.at && !first && this.game.at(this, f); if (at) return at;
@@ -291,6 +364,8 @@
       this.news.push(['k', f.id, k && k !== f ? by : '', how, Math.round(f.x * 100) / 100, Math.round(f.y * 100) / 100, Math.round(f.z * 100) / 100]);
       if (f.team === 'foe') f.goneAt = this.age + 2.5;
       if (this.result) return;
+      if(k && k!==f && f.team && k.team===f.team)this.sim.onRecord?.('own',k.id,1);
+      if(k && k!==f && !k.kind && (!f.team || k.team!==f.team))this.g.lastKO=[by,f.id,how,this.age];
       if (f.team !== 'foe' && !this.g.o.includes(f.id) && (!this.game.respawn || this.g.lv[f.id] === 1)) this.g.o.push(f.id);
       if (this.game.kill) this.game.kill(this, f, k);
       if (f.team !== 'foe' && this.game.respawn) this.g.r[f.id] = this.game.respawn;
@@ -319,10 +394,18 @@
         if (f.ai) { if (!this.brains.has(f.id)) this.brains.set(f.id, new X.Brain(this, f)); f.in = this.brains.get(f.id).think(); } else f.in = (inputs && inputs(f.id)) || X.blank();
         if (f.kind && FOES[f.kind]) { const d = FOES[f.kind]; f.speed = d.speed; f.power = d.power; f.size = d.size || 1; f.base = d.type || 'normal'; }   // also after a change of host
       }
+      if(this.result)S.onRecord=null;
       S.step(); this.age += DT; g.age = this.age;
       for (const f of S.men) if (f.kind && !f.alive && !f.goneAt) f.goneAt = this.age + 2.5;   // inherited from another host
       for (const f of S.men.filter(q => q.goneAt && this.age > q.goneAt)) { S.remove(f.id); this.brains.delete(f.id); }
       if (this.result) return;
+      for(const f of S.men){
+        if(!f.alive || f.held || f.og || !f.rag){f.launch=null;continue;}
+        const p=f.rag[1];
+        if(!f.launch)f.launch=[p.x,p.z];
+        const distance=Math.hypot(p.x-f.launch[0],p.z-f.launch[1]);
+        if(distance>1)S.onRecord('flight',f.id,distance);
+      }
       for (const id in g.r) {
         const f = S.man(id); if (!f) { delete g.r[id]; continue; }
         if (g.lv[id] === 0) { delete g.r[id]; continue; }

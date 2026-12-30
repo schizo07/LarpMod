@@ -2,7 +2,17 @@
 // Arena blocks are drawn from the same list the physics uses, cut into chunky pieces, so what you see is what you hit.
 (function () {
   'use strict';
-  const LM = window.LM, E = LM.E, X = LM.Bomb, T = window.THREE, Clay = LM.Brawl.Clay;
+  const LM = window.LM, E = LM.E, X = LM.Bomb, T = window.THREE, BaseClay = LM.Brawl.Clay;
+  // Small sculpted pieces occupy only a few pixels in the match camera.
+  class Clay extends BaseClay {
+    ball(r,color,x,y,z,sx,sy,sz){
+      const fine=r>=.3;
+      return this.add(new T.SphereGeometry(r,fine?14:9,fine?10:6),color,x,y,z,0,0,0,sx,sy,sz);
+    }
+    tube(a,b,h,color,x,y,z,rx,ry,rz){
+      return this.add(new T.CylinderGeometry(a,b,h,Math.max(a,b)<.2?9:13),color,x,y,z,rx,ry,rz);
+    }
+  }
   const V = X.View = {};
   const TEAM = V.TEAM = { red: 0xf0604d, blue: 0x4f9bf0, us: 0x6fd08c, foe: 0xffa23a, '': 0xfff1cf };
   const col = new T.Color(), tone = (c, k) => { col.set(c); col.r = Math.min(1, col.r * k); col.g = Math.min(1, col.g * k); col.b = Math.min(1, col.b * k); return [col.r, col.g, col.b]; };
@@ -28,7 +38,7 @@
       const ridge=54*Math.sqrt(2.6+Math.cos(u*2)+Math.sin(v*3)+.3*Math.sin(u-v))+bend;
       const detail=wood ? -22*Math.max(0,Math.cos(phase*4+.8*Math.sin(8*u)))**14*patch
         : patch*patch*(10*Math.sin(ridge)-7*Math.cos(2*ridge)-8);
-      const l=Math.floor((wood?214:231)+bend*(wood?16:8)+line*(wood?16:6)+r()*9-crease*(wood?4:17)+detail);
+      const l=Math.floor((wood?214:231)+bend*(wood?9:8)+line*(wood?8:6)+r()*9-crease*(wood?4:17)+detail);
       bytes[idx]=Math.min(255,l+4);bytes[idx+1]=Math.min(255,l);
       bytes[idx+2]=Math.min(255,l-(wood?12:2));bytes[idx+3]=255;
     }
@@ -169,7 +179,7 @@
     constructor() { this.sets = {}; }
     add(kind, color, c, h, ax, r) {
       const batch=k=>this.sets[k] || (this.sets[k]={p:[],n:[],u:[],c:[]});
-      const b = Math.min(kind==="wood"?.045:.18, h[0] * .3, h[1] * .3, h[2] * .3), rgb = tone(color, 1), lit = tone(color, 1.22), ou = r() * 3, ov = r() * 3;
+      const b = Math.min(kind==="wood"?.045:.18, h[0] * .3, h[1] * .3, h[2] * .3), rgb = tone(color, 1), lit = tone(color, 1.09+.075*Math.sin(c[0]*3+c[2])), ou = r() * 3, ov = r() * 3;
       const at = (x, y, z) => [c[0] + ax[0][0] * x + ax[1][0] * y + ax[2][0] * z, c[1] + ax[0][1] * x + ax[1][1] * y + ax[2][1] * z, c[2] + ax[0][2] * x + ax[1][2] * y + ax[2][2] * z], dir = (x, y, z) => { const L = Math.hypot(x, y, z); x /= L; y /= L; z /= L; return [ax[0][0] * x + ax[1][0] * y + ax[2][0] * z, ax[0][1] * x + ax[1][1] * y + ax[2][1] * z, ax[0][2] * x + ax[1][2] * y + ax[2][2] * z]; };
       // Wind each face after transforming it, including mirrored ramp bases.
       const [u,v,w]=ax,hand=u[0]*(v[1]*w[2]-v[2]*w[1])+u[1]*(v[2]*w[0]-v[0]*w[2])+u[2]*(v[0]*w[1]-v[1]*w[0]);
@@ -189,11 +199,11 @@
           S.n.push(...(b>.025?dir(...normal):N)); const along=h[1]>Math.max(h[0],h[2])?1:h[0]>=h[2]?0:2;
           const across=uv[0]===along?uv[1]:uv[0];
           if(end) S.u.push(.42+v[uv[0]]*.43/h[uv[0]],.22+v[uv[1]]*.39/h[uv[1]]);
-          else if(kind==='wood' && uv.includes(along)) S.u.push(v[along]*.16+ou,v[across]*.29+ov);
+          else if(kind==='wood' && uv.includes(along)) S.u.push(v[along]*(.12+.024*ov)+ou,v[across]*(.18+.045*ou)+ov);
           else S.u.push(v[uv[0]]*.39+ou,v[uv[1]]*.39+ov);
           // Keep the pale deck grain below clipping under the overhead light.
           const exposure=kind==='wood' ? 1-.37*Math.max(0,N[1]) : 1;
-          const shade=exposure*(.65+.35*(v[1]/h[1]+1)*.5)*Math.max(.36,1+Math.min(0,point[1])*.14);
+          const shade=exposure*(.89+.11*Math.min(1,Math.abs(v[1]/h[1])))*(.65+.35*(v[1]/h[1]+1)*.5)*Math.max(.36,1+Math.min(0,point[1])*.14);
           S.c.push(k[0]*shade,k[1]*shade,k[2]*shade); }
       };
       const [X1, Y1, Z1] = h, a = X1 - b, d = Y1 - b, e = Z1 - b;
@@ -243,7 +253,7 @@
   const LAND = {
     timber: { rock: [], floor: 0x887463, y: -8, mist: 0xe9d3bb },
     yard: { rock: [0x9a7450, 0xb89468, 0x7a8a48, 0xc7a676, 0x8f9c56], floor: 0x9a7a4c, y: -5.5 },
-    mist: { rock: [0x677747, 0x828452, 0x4b552c, 0x778349], floor: 0x877537, y: -9, mist: 0xffdc67 },
+    mist: { rock: [0x677747, 0x828452, 0x4b552c, 0x778349], floor: 0x28404d, y: -9, mist: 0x8fd4cc },
     rink: { rock: [0x7a6c8c, 0x8e7c98, 0x655a7a], floor: 0x46405a, y: -3.4 },
     quilt: { rock: [0xc78aa0, 0x8f7fc0, 0xe0b48c, 0x7fa6b8], floor: 0x513222, y: -3.2, soft: 1 },
     frost: { rock: [0xc6dbe6, 0xdcebf2, 0xa9c8d8], floor: 0x103854, y: -2.1, sea: 1 },
@@ -253,7 +263,7 @@
     const L = LAND[a.scene], [x0, x1, , , z0, z1] = a.view, W = x1 - x0, D = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const base = new T.Mesh(new T.PlaneGeometry(110,110,12,12).rotateX(-Math.PI / 2), shaded(new T.MeshPhongMaterial({color:L.floor,map:grain(false),bumpMap:grain(false),bumpScale:.17,shininess:3,specular:0x1d1914}))); base.position.set(cx, a.lowerFloor, cz); base.receiveShadow = true; base.onBeforeRender = V.quality; own.push(base.material); g.add(base);
     // rounded boulders: a lumpy ball, squashed and turned
-    const geo = new T.IcosahedronGeometry(1, E.mobile ? 1 : 2), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = L.soft ? 1 : 1 + .13 * Math.sin(x * 4.1 + z * 2.3) * Math.cos(y * 3.7 + x); P.setXYZ(i, x * k, y * k, z * k); } geo.computeVertexNormals();
+    const geo = new T.IcosahedronGeometry(1, 1), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = L.soft ? 1 : 1 + .13 * Math.sin(x * 4.1 + z * 2.3) * Math.cos(y * 3.7 + x); P.setXYZ(i, x * k, y * k, z * k); } geo.computeVertexNormals();
     const spots = []; const n = L.mist || a.scene==='quilt' || a.scene==='rink' ? 0 : E.mobile ? 90 : 170;
     for (let i = 0; i < n * 3 && spots.length < n; i++) {
       const t = r() * 6.283, k = .15 + Math.sqrt(r()) * 1.35, x = cx + Math.cos(t) * W * .72 * k, z = cz + Math.sin(t) * D * .95 * k - 1.5, s = .7 + r() * 1.7;
@@ -269,7 +279,9 @@
     if (L.mist) {   // glowing banks of mist between the islets
       const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'), gr = q.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(.5, 'rgba(255,255,255,.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = gr; q.fillRect(0, 0, 64, 64);
       const map = new T.CanvasTexture(c), mat = new T.MeshBasicMaterial({ map, color: L.mist, transparent: true, opacity: .27, depthWrite: false, fog: false }); own.push(map, mat); const plane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-      for (let i = 0; i < 26; i++) { const p = new T.Mesh(plane, mat), s = 7 + r() * 9; p.scale.set(s * 1.6, 1, s); p.position.set(cx + (r() - .5) * W * 1.7, -5.3 + r() * 1.2, cz + (r() - .5) * D * 1.6); p.userData = { x: p.position.x, k: r() * 6, v: .2 + r() * .3 }; g.add(p); drift.push(p); }
+      const banks=g.userData.banks=new T.InstancedMesh(plane,mat,26);
+      banks.frustumCulled=false;g.add(banks);
+      for (let i = 0; i < 26; i++) { const p = new T.Object3D(), s = 7 + r() * 9; p.scale.set(s * 1.6, 1, s); p.position.set(cx + (r() - .5) * W * 1.7, -5.3 + r() * 1.2, cz + (r() - .5) * D * 1.6); p.userData = { x: p.position.x, k: r() * 6, v: .2 + r() * .3 }; p.updateMatrix(); banks.setMatrixAt(i,p.matrix); drift.push(p); }
     }
     return drift;
   }
@@ -377,6 +389,7 @@
         const x=(i%13-6)*3.1+r(),z=-11.5-r()*5-(i>=13?4:0);
         const h=4.7+r()*5.3,w=.76+r()*.95;
         board(x,-9+h/2,z,w,h,w,tone2(0x927961,.62+r()*.55));
+        if(i%2===0)board(x,-9+h-.51,z,w+.1,.19,w+.1,0x423542);
         if(i%3===0)board(x,-8.6+h,z,3.35,.8,1.81,0xc2a383);
       }
       for(const side of [-1,1])for(let i=0;i<6;i++){
@@ -388,8 +401,8 @@
       // Tapered islands with compressed seams of green clay.
       for(const side of [-1,1]){
         for(let j=0;j<10;j++){
-          const w=4.28-j*.27;
-          lump(side*6.55,-2.62-j*.62,1.1,w,1.1,w*1.19,tone2(0x58622b,1-j*.073));
+          const w=4.28-j*.27+.15*Math.sin(j*2+side);
+          lump(side*6.55,-2.62-j*.62,1.1,w,1.1,w*1.19,tone2(0x385044,1-j*.073));
         }
         for(let j=0;j<3;j++) for(let i=0;i<11;i++){
           const x=side*(2.82+i*.71);
@@ -407,6 +420,11 @@
         lump(x,-6.62+r()*.23,z,1+r()*2.3,.24+r()*.22,.65+r()*1.66,
           [0x745236,0x946d48,0xa88663,0x593c29][i%4]);
       }
+    }
+    // A second, cool ridge below the far edge leaves the playable silhouette intact.
+    if(!stadium)for(let i=-10;i<=10;i++){
+      const h=2.5+1.45*Math.sin(i*1.83)+.42*Math.cos(i*4);
+      lump(i*2.9,-6.5,-16-Math.cos(i)*2,3.5,h,3.6,snow?0x8398b1:a.scene==='mist'?0x396977:0x493847);
     }
     if(snow || a.scene==='yard'){
       // A bank of soft, irregular stones and hand-pinched trees.
@@ -432,6 +450,7 @@
         }
       }
     }
+    const crowdStart=lumps.length;
     // Miniatures beyond the back rail. Keep the near edge clear at the playing angle.
     const lights=[];
     if(stadium){
@@ -486,7 +505,7 @@
     }
     function batch(parts,cone){
       if(!parts.length)return;
-      const geo=new T.SphereGeometry(1,12,9), p=geo.attributes.position;
+      const geo=new T.SphereGeometry(1,9,6), p=geo.attributes.position;
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
         const k=(cone?(.83-y*.59):1)*(1+.089*Math.sin(x*6+z*4)*Math.cos(5*y+x));
@@ -500,6 +519,20 @@
         obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(0,r()*.36,(r()-.5)*.18);
         obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);mesh.setColorAt(i,col.set(c));
       });
+      if(stadium && !cone){
+        const original=mesh.instanceMatrix.array.slice();
+        let active=false;
+        g.userData.cheer=(now,energy)=>{
+          if(!active&&!energy)return;
+          active=energy>0;
+          const data=mesh.instanceMatrix.array;
+          for(let i=crowdStart;i<parts.length;i++){
+            const j=16*i+13;
+            data[j]=original[j]+Math.min(1,energy*2)*.46*Math.abs(Math.sin(now*8+original[j-1]*.36));
+          }
+          mesh.instanceMatrix.needsUpdate=true;
+        };
+      }
       mesh.receiveShadow=true;g.add(mesh);
     }
     batch(lumps,false);batch(tips,true);
@@ -538,6 +571,79 @@
     veil.frustumCulled=false;veil.renderOrder=999;g.add(veil);
   }
 
+  // Tiny mechanical and wind-driven details outside the collision deck.
+  function scenery(g,a,own){
+    const moves=[],r=X.rng(a.key.charCodeAt(2)*41+a.key.length);
+    function prop(clay,x,y,z,animate){
+      const mat=new T.MeshPhongMaterial({vertexColors:true,shininess:12});
+      own.push(mat);
+      const mesh=clay.mesh(mat);mesh.position.set(x,y,z);g.add(mesh);
+      moves.push((t,k)=>animate(mesh,t,k));return mesh;
+    }
+    if(a.key==='bbswitch'){
+      const train=new Clay();
+      for(let i=0;i<3;i++){
+        const x=i*2.65;
+        train.box(2.4,1.25,1,i===0?0xc34123:0x226c74,x,0,0).box(2.52,.18,1.16,0x432838,x,.7,0);
+        for(const side of [-1,1])train.box(.6,.56,.1,0xffdd79,x+side*.52,.1,.53).ball(.32,0x372938,x+.76*side,-.61,.4);
+      }
+      train.tube(.26,.18,.75,0x382c40,-.7,1,0);
+      prop(train,0,1,-10,(o,t,k)=>{o.position.x=21-t*3%48;o.rotation.z=k*.035;});
+      prop(new Clay().box(44,.25,1.5,0x624538,0,0,0),0,0,-10,()=>{});
+    }else if(a.key==='bbcross'||a.key==='bbtrestle'){
+      const crane=new Clay().box(.36,7,.4,0xca7a30,0,-3,0).box(5,.36,.5,0xf9b743,1,0,0);
+      for(let i=0;i<6;i++)crane.box(.13,1,.18,0x93542d,i*.75-1,-.5,0,0,0,i%2?.82:-.82);
+      prop(crane,-8,3,-10,()=>{});
+      prop(new Clay().tube(.04,.04,2,0x30232c,0,-1,0).box(1.3,1.1,1,0x884d2b,0,-2.45,0)
+        .box(.18,1.14,1.04,0xfed166,0,-2.45,0),-5,3,-10,(o,t,k)=>o.rotation.z=.12*Math.sin(t)+k*.3);
+    }else if(a.key==='bbtable'||a.key==='bbsundae'||a.key==='bbloop'||a.key==='bbisles'){
+      for(let i=0;i<5;i++){
+        const x=(i-2)*4,clay=new Clay();
+        if(a.key==='bbtable')clay.tube(.71,.46,1.13,0xffecce,0,0,0).ring(.36,.105,0xffecce,.72,0,0).tube(.63,.63,.06,0x64301d,0,.57,0);
+        if(a.key==='bbsundae')clay.ball(.62,0xd12543,0,0,0).tube(.05,.07,.88,0x4d7935,.17,.82,0,0,0,-.38);
+        if(a.key==='bbisles')clay.ball(.46,0xff9a31,0,0,0,1,1.36,1).tube(.3,.3,.14,0x522630,0,.57,0).tube(.3,.3,.14,0x522630,0,-.57,0);
+        if(a.key==='bbloop')clay.box(.1,2,.1,0x543322,0,-1,0).box(1.5,.86,.18,0xe35e21,0,0,0)
+          .box(.52,.14,.21,0xffedaa,.05,.14,0,0,0,-.55).box(.52,.14,.21,0xffedaa,.05,-.14,0,0,0,.55);
+        const y=a.key==='bbloop'?1.4:-.4;
+        prop(clay,x,y,-9.5,(o,t,k)=>{
+          o.rotation.z=.055*Math.sin(t+i)+.32*k*Math.cos(i+t*21);
+          if(a.key==='bbisles')o.position.y=y+.54*Math.sin(t+i);
+          if(a.key==='bbsundae')o.position.y=y+Math.abs(Math.sin(t*3+i))*(.28+k);
+        });
+      }
+    }else if(a.key==='bbfort'||a.key==='bbyard'){
+      for(let i=0;i<4;i++){
+        const b=new Clay();
+        for(let j=0;j<7;j++)b.ball(.17,a.key==='bbfort'?0x995331:j%2?0xd9ac37:0x7eac41,r()*5,2+r()*3,0,.74,a.key==='bbfort'?1.6:.33,1);
+        prop(b,-11+i*5,0,-9.5,(o,t,k)=>{o.position.y=-((t*.64+i*2)%7);o.rotation.z=.13*Math.sin(t+i)+k*.18;});
+      }
+    }
+    // Fragile clay ornaments hang behind the far lip, clear of the playable surface.
+    const ornaments=[];
+    if(!['rink','quilt'].includes(a.scene)){
+      for(const x of [-6,0,6]){
+        const z=a.view[4]-.34;
+        const ornament=prop(new Clay().ball(.26,0xf4b338,0,0,0,1,.92,1)
+          .tube(.14,.14,.12,0x6e4023,0,.25,0).ball(.066,0xfff0b4,.1,.09,.2),
+          x,1.55,z,(o,t,k)=>o.rotation.z=.13*Math.sin(t*2+x)+k*.35);
+        ornaments.push(ornament);
+      }
+    }
+    g.userData.breakNear=(p,burst)=>{
+      for(const o of ornaments){
+        const {x,y,z}=o.position;
+        if(!o.visible||Math.hypot(x-p[0],y-p[1],z-p[2])>3.6)continue;
+        o.visible=false;
+        burst([x,y,z],[0xffda62,0xcd6e21,0xffedb5],9,3,.11,.65,2);
+      }
+    };
+    g.userData.restoreProps=()=>{for(const o of ornaments)o.visible=true;};
+    g.userData.react=(t,roar,shock,reduce)=>{
+      g.userData.cheer?.(t,roar);
+      for(const move of moves)move(reduce?0:t,shock);
+    };
+  }
+
   V.stage = function (a) {
     const g = new T.Group(), own = g.userData.own = [], r = X.rng(a.key.length * 977 + a.key.charCodeAt(2) * 31 + a.key.charCodeAt(3)), B = new Blocks();
     own.push(V.bake(a, LM.MAPS[a.key]?.().theme?.sun?.[2] || [-9, 22, 12]));
@@ -545,6 +651,7 @@
     const more = (SCENE[a.key] || (() => { }))(g, a, painter(g, own));
     for (const b of [B, more]) if (b) for (const m of b.meshes(own)) g.add(m);
     if (a.goals) for (const [x1, x2, z1, z2, t] of a.goals) g.add(V.net(x1, x2, z1, z2, TEAM[t], own));
+    scenery(g,a,own);
     // Broad softbox over the centre, with a cooler grazing light from behind.
     const cold=a.scene==='rink'||a.scene==='frost';
     const pool=new T.PointLight(cold?0xd5e4ff:0xffe4ac,.85,24,1.7);
@@ -666,7 +773,10 @@
   V.box = k => { const m = shared('box' + k, () => new T.Mesh(softCube(), new T.MeshPhongMaterial({map:icon(k),shininess:18,emissive:k==="tnt"?0:0x222222}))), n = new T.Mesh(m.geometry, m.material); n.castShadow = true; return n; };
   V.thing = function (kind, team) {
     const g = new T.Group();
-    if (kind === 'puck') g.add(copy('puck', () => knead(new Clay().tube(.4, .4, .2, 0x1f1b26, 0, 0, 0).tube(.34,.34,.03,0x4a4456,0,.1,0).ring(.266,.02,0xe6bc67,0,.12,0,Math.PI/2).tube(.1,.1,.025,0xfff3db,0,.119,0).mesh(putty),.004)));
+    if(kind==='parcel')g.add(copy('parcel',()=>new Clay().box(.56,.52,.56,0xe55329,0,0,0)
+      .box(.12,.54,.58,0xffdc49,0,0,0).box(.58,.54,.12,0xffdc49,0,0,0)
+      .ball(.105,0xffec85,0,.31,0).mesh(putty)));
+    else if (kind === 'puck') g.add(copy('puck', () => knead(new Clay().tube(.4, .4, .2, 0x1f1b26, 0, 0, 0).tube(.34,.34,.03,0x4a4456,0,.1,0).ring(.266,.02,0xe6bc67,0,.12,0,Math.PI/2).tube(.1,.1,.025,0xfff3db,0,.119,0).mesh(putty),.004)));
     else if (kind === 'ball') g.add(copy('ball', () => { const c = new Clay(); c.ball(.36, 0x883c20, 0, 0, 0, 1.35, .86, .86).box(.36, .03, .05, 0xfff3df, 0, .31, 0); for (const x of [-.16,-.08,0,.08,.16]) c.box(.03, .035, .15, 0xfff3df, x, .315, 0); for (const x of [-.3, .3]) c.ring(.245, .02, 0xfff3df, x, 0, 0, 0, Math.PI / 2, 0); return knead(c.mesh(putty),.012); }));
     else {
       g.add(copy('pole', () => new Clay().tube(.045, .045, 1.7, 0xf0d3a0, 0, .55, 0).ball(.102,0xffc952,0,1.43,0).tube(.08,.08,.14,0x654128,0,1.31,0).tube(.24, .3, .1, 0x7d4f34, 0, -.33, 0).mesh())); const geo = shared('cloth', () => { const q = new T.PlaneGeometry(.95, .6, 6, 1), p = q.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .475; p.setXYZ(i, u, p.getY(i) * (1 - u * .25), Math.sin(u * 9) * .112 * (u + .2)); } q.computeVertexNormals(); return q; });
@@ -712,12 +822,16 @@
     (shader.uniforms ||= {}).bbFinish=SHADE.bbFinish;
     shader.fragmentShader='uniform float bbFinish;\n'+shader.fragmentShader.replace('#include <envmap_fragment>',`
       #include <envmap_fragment>
+      // Cooler hard glints on silver trim, broad diffuse shading on fabric.
+      float silver=smoothstep(.38,.68,diffuseColor.b)*smoothstep(.01,.095,diffuseColor.b-diffuseColor.r);
+      outgoingLight+=silver*vec3(.23,.32,.41)*pow(max(0.,dot(normal,normalize(vec3(-.45,.6,.7)))),12.);
       float bbTurn = 1.0 - abs(dot(normalize(vNormal),normalize(vViewPosition)));
       outgoingLight *= 1.0 - bbFinish*.62*smoothstep(.74,.95,bbTurn);
       float grazing = 1.0 - clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);
       float edge = grazing*grazing*(0.55+0.45*normal.y);
       vec3 bounce = mix(vec3(0.47,0.61,0.89),vec3(1.0,0.72,0.43),normal.x*.5+.5);
-      outgoingLight += edge * bounce * (.08+.38*diffuseColor.rgb);
+      outgoingLight += edge * bounce * (.06+.31*diffuseColor.rgb);
+      outgoingLight = mix(outgoingLight,vec3(.048,.029,.069),(.78-.31*bbFinish)*smoothstep(.52,.91,grazing));
       // Compress hot spots without flattening the actor's injury or spawn glow.
       vec3 hot = max(outgoingLight - totalEmissiveRadiance - .65, vec3(0.0));
       outgoingLight += hot/(1.0+2.4*hot)-hot;
@@ -855,9 +969,18 @@
       for(const side of sides)b.ball(.114,0xe7dfd4,side*.113,0,0,1,hero===1?.83:1,.68)
         .ball(.077,ink,side*.109,-.007,-.063,1,1,.6)
         .ball(.019,0xffffff,side*.113-.02,.022,-.104)
-        .box(.181,.046,.054,hero===4?cream:hair,side*.125,.091,-.067,0,0,.24*side);
+        ;
       return b;
     });
+    const mouth=joint(head,'mouth',0,-.036,hero===2?-.486:hero===7?-.404:-.32);
+    sculpt(mouth,'smile'+hero,b=>b.ball(.066,hero===3?0x73f5ed:0x421c26,0,0,0,1.21,.36,.39));
+    const brows=joint(head,'brows',0,.3,-.374);
+    if(hero!==0 && hero!==3)sculpt(brows,'brow'+hero,b=>{
+      for(const s of sides)b.box(.151,.038,.042,hero===4?cream:ink,s*.125,0,0,0,0,.18*s);
+      return b;
+    });
+    const flap=joint(chest,'flap',.17,.19,.28);
+    sculpt(flap,'ribbon'+color,b=>b.box(.155,.305,.044,color,0,-.126,.037).box(.158,.047,.052,cream,0,-.212,.037));
     const ears=joint(head,'ears',0,.37,.04);
     if(hero>=5)sculpt(ears,'crest'+hero,b=>{
       if(hero===5){
@@ -887,12 +1010,12 @@
       const knee=joint(thigh,'knee'+k,0,-.36,0);
       sculpt(arm,'sleeve'+hero+color,b=>b.ball(.146,suit,0,-.123,0,1,1.68,1).tube(.153,.15,.107,color,0,-.106,0));
       sculpt(elbow,'paw'+side+hero,b=>b.ball(.106,dark,0,-.092,0,1,1.8,1)
-        .tube(.139,.151,.094,cream,0,-.192,0).ball(.149,skin,0,-.318,0)
-        .ball(.075,skin,-side*.116,-.27,-.088));
+        .tube(.139,.151,.094,cream,0,-.192,0).ball(.177,skin,0,-.318,0)
+        .ball(.086,skin,-side*.137,-.27,-.097));
       sculpt(thigh,'pants'+hero,b=>b.ball(.153,suit,0,-.149,0,1,1.75,1));
       sculpt(knee,'boots'+hero+color,b=>b.tube(.123,.134,.29,suit,0,-.121,0)
         .tube(.142,.134,.058,cream,0,-.113,0)
-        .ball(.174,dark,0,-.285,-.068,1,.78,1.48).ball(.152,color,0,-.27,-.127,1,.72,1.32));
+        .ball(.198,dark,0,-.282,-.079,1,.72,1.5).ball(.179,color,0,-.26,-.138,1,.72,1.34));
     }
     return c;
   }

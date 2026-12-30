@@ -30,11 +30,11 @@
         'Teams swap every round. Props win if anyone is still hiding when time runs out.'],
     },
     bomb: {
-      blurb: 'Bombs, fists and a long way down. Throw them, punch them or carry your friends off the edge. Fifteen games in three playlists.',
-      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick. Keep moving and you break into a run. The view never turns, so up is always up the screen.',
-        '<b>Bomb:</b> use left click or <b>Bomb</b> to pull one out with the fuse already burning, then press again to throw. It blows three seconds after you took it out, even in your hands.',
-        '<b>Punch:</b> <kbd>F</kbd> or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
-        '<b>Grab:</b> right click or <b>Grab</b> picks up a player, a lit bomb, a flag or a crate of TNT. Do it again to throw. Punch to break free immediately. If the grabber has a shield, mash <kbd>Space</kbd> or <b>Jump</b> to wriggle free.',
+      blurb: 'Bombs, fists and a long way down. Throw them, punch them or carry your friends off the edge. Sixteen games and Stunt Practice across three playlists.',
+      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick. Hold <kbd>Shift</kbd> or push the stick to its outer edge to sprint. On the rink you skate instead. The view never turns, so up is always up the screen.',
+        '<b>Bomb:</b> use left click, <kbd>E</kbd>, <kbd>K</kbd> or <b>Bomb</b> to pull one out with the fuse already burning, then press again to throw. It blows three seconds after you took it out, even in your hands.',
+        '<b>Punch:</b> <kbd>F</kbd>, <kbd>J</kbd> or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
+        '<b>Grab:</b> right click, <kbd>L</kbd> or <b>Grab</b> picks up a player, a lit bomb, a flag or a crate of TNT. Do it again to throw. Punch to break free immediately. If the grabber has a shield, mash <kbd>Space</kbd> or <b>Jump</b> to wriggle free.',
         'Explosions set off other bombs. Ice freezes you for five seconds, and one good hit while frozen shatters you.',
         'Boxes give new bombs, boxing gloves, a shield, a med pack and more for 20 seconds. The odd one is cursed: find a med pack before the count runs out.'],
     },
@@ -1055,6 +1055,7 @@
       case 'snow': add('E','Scoop / lift','Scoop');add('Hold LMB','Charge and release','Throw');
         add('RMB / F','Cancel throw','Cancel');add('1','Equip drink','Drink slot');add('LMB','Drink when held','Drink');break;
     }
+    card.classList.toggle('bomb-keys',mode==='bomb');
     card.innerHTML='<strong>'+esc(H.MODES[mode].name)+' <i>Controls</i></strong>'+
       rows.map(([key,text])=>'<div><kbd>'+esc(key)+'</kbd><span>'+esc(text)+'</span></div>').join('')+
       (touch?'':'<footer>'+bindings.key(mode,'Tab')+' &middot; Scores &nbsp; '+bindings.key(mode,'KeyT')+' &middot; Chat &nbsp; Esc &middot; Release mouse</footer>');
@@ -1085,7 +1086,7 @@
     const follow = last ? 'Final scores coming up' : next ? 'Next map · ' + (LM.MAP_TITLES[next] || next) : 'Next round soon';
     let title = '', good = false;
     if (s.mode === 'ph') { title = w === 'h' ? 'Hunters win' : 'Props win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 'p' && mine.t === 'p')); }
-    else if (s.mode === 'bomb') { const [head, line] = LM.bomb.result(w, s, pid); return say(head, line + ' · ' + follow, 6500); }
+    else if (s.mode === 'bomb') { const [head, line] = LM.bomb.result(w, s, pid); return say(head, line + ' · ' + follow, G.reduce?4500:2800); }
     else if (s.mode === 'mur') {
       const mid = Object.keys(s.pl).find(id => s.pl[id].t === 'm');
       title = (w === 'i' ? 'Bystanders win' : 'The murderer wins');
@@ -2244,7 +2245,7 @@
       return;
     }
     if (s.mode === 'bomb') {
-      LM.bomb.camera(brawlCtx(dt), [shakeX, shakeY, shakeR]);
+      LM.bomb.camera({...brawlCtx(dt),wheel:IN.wheel,next:IN.edge.a,prev:IN.edge.b||IN.edge.alt}, [shakeX, shakeY, shakeR]);
       IN.wheel = 0; G.camSnap = true;
       return;
     }
@@ -2672,7 +2673,7 @@
     if (mode === 'ph') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [8, '8'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Hiding time ${sel('blind', [[20, '20 s'], [30, '30 s'], [45, '45 s']], cfg.blind)}</label><label class="field">Auto taunt ${sel('auto', [[1, 'On'], [0, 'Off']], cfg.auto)}</label>`;
     else if (mode === 'bomb') {
       const lists = LM.Bomb.LISTS, keys = LM.Bomb.GAME_KEYS, list = lists[cfg.list | 0] || lists[1];
-      sets = `<label class="field">Playlist ${sel('list', lists.map((l, i) => [i, l[1]]), cfg.list)}</label><label class="field">Game ${sel('game', [[0, 'A different one each round'], ...LM.Bomb.gamesFor(list[0]).map(k => [keys.indexOf(k) + 1, LM.Bomb.GAMES[k].name])], cfg.game)}</label><label class="field">Rounds ${sel('rounds', [[1, '1'], [3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Game length ${sel('len', [[0, 'Short'], [1, 'Normal'], [2, 'Long']], cfg.len)}</label>`;
+      sets = `<label class="field">Playlist ${sel('list', lists.map((l, i) => [i, l[1]]), cfg.list)}</label><label class="field">Game ${sel('game', [[0, 'A different one each round'], ...LM.Bomb.gamesFor(list[0]).map(k => [keys.indexOf(k) + 1, LM.Bomb.GAMES[k].name])], cfg.game)}</label><label class="field">Modifier ${sel('mod',LM.Bomb.MODS.map((v,i)=>[i,v]),cfg.mod)}</label><label class="field">Rounds ${sel('rounds', [[1, '1'], [3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Game length ${sel('len', [[0, 'Short'], [1, 'Normal'], [2, 'Long']], cfg.len)}</label>`;
     }
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[300, '5 min'], [420, '7 min'], [540, '9 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
@@ -2691,10 +2692,10 @@
     const results = s.results && Array.isArray(s.results.rows) ? s.results : null;
     const expanded = $('#last-scores')?.open;
     const least = H.least(s);
-    const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? 'Play again · ' : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
+    const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? (mode==='bomb'?'Instant rematch · ':'Play again · ') : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const helpKeys=text=>IN.touch?text:bindings.hint(mode,text);
     const controls = mode==='bomb' ? (IN.touch
-      ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Use Punch to drop what you carry.'
+      ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Push to the outer edge to sprint. Punch to release what you carry.'
       : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')
       : IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
@@ -2757,11 +2758,24 @@
     if (mode === 'bomb') top += LM.bomb.top(s, pid);
     if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? ((s.exits || []).some(g => g.open) ? 'Exit open' : 'Exits powered') : 'Generators ' + f + '/' + s.need}</span>`; }
     if (mode === 'ph') { let p = 0, h = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'p') p++; else if (q.t === 'h') h++; } } top += `<span>${h} hunters · ${p} props</span>`; }
+    $('#top').classList.toggle('bomb-hud',mode==='bomb');
+    $('#msg').classList.toggle('bomb-message',mode==='bomb');
+    $('#msg').classList.toggle('bomb-result',mode==='bomb'&&s.ph==='end');
     $('#top').classList.toggle('trash',mode === 'trash');
     const ping=G.net?.ping?.();
     if (!G.solo && G.netKind==='server') top+=`<span style="color:${ping>=180?'#ff8870':ping>=95?'#ffcd65':'#acd8c6'}">${ping??'…'} ms</span>`;
-    $('#top').innerHTML = top;
-    $('#feed').innerHTML = G.feed.filter(f => t - f.at < 6500).map(f => `<div>${esc(f.t)}</div>`).join('');
+    const bar=$('#top');
+    if(bar._markup!==top){
+      const previous=bar._scores;
+      bar.innerHTML=bar._markup=top;
+      bar._scores=mode==='bomb'?Array.from(bar.querySelectorAll?.('.bb-s')||[],(chip,i)=>{
+        if(!G.reduce && previous?.[i]!==chip.textContent)
+          chip.animate?.([{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:220});
+        return chip.textContent;
+      }):null;
+    }
+    $('#feed').classList.toggle('bomb-feed',mode==='bomb');
+    $('#feed').innerHTML = mode==='bomb' && s.ph==='end'?'':G.feed.filter(f => t - f.at < 6500).map(f => `<div>${esc(f.t)}</div>`).join('');
     const msg = $('#msg');
     if (G.msg && t < G.msgUntil) msg.innerHTML = `<div class="big">${esc(G.msg.big)}</div><div class="sub">${esc(G.msg.sub || '')}</div>`;
     else msg.innerHTML = '';
@@ -2980,10 +2994,21 @@
     el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 class="logo" style="font-size:26px">Scores</h2><button class="btn alt" data-a="board">Close</button></div>
       ${scoreTable(rows, s.mode, roleOf)}</div>`;
   }
-  function finalScores({ mode, rows }, expanded) {
+  function finalScores({ mode, rows, awards }, expanded) {
     const top = rows.length ? points(rows[0].sc) : 0, champs = rows.filter(r => points(r.sc) === top).map(r => r.id === pid ? 'You' : clean(r.nm) || 'Player');
     const champ = rows.length ? `<p style="margin:6px 0 0;font-weight:800">${champs.length > 2 ? 'A tie at the top' : esc(champs.join(' and ')) + (champs.length > 1 || champs[0] === 'You' ? ' win' : ' wins')} with ${top} ${top === 1 ? 'point' : 'points'}</p>` : '';
-    return `<div class="card">${champ}
+    let show='';
+    if(mode==='bomb'&&rows.length){
+      const name=p=>esc(p.id===pid?'You':clean(p.nm)||'Player');
+      const podium=rows.slice(0,3).map((p,i)=>`<div style="--place:${i}"><b>${1+rows.findIndex(r=>r.sc===p.sc)}</b> ${name(p)}<strong>${points(p.sc)} pts</strong></div>`).join('');
+      const labels={mvp:'MVP',flight:'Human Cannonball',drop:'Butterfingers',survive:'Unbreakable',own:'Friendly Fireworks',hero:'Last Second Hero',hit:'Heavy Hitter',toss:'Longest Throw'};
+      const badges=Object.entries(awards||{}).map(([k,[id,value]])=>{
+        const p=rows.find(r=>r.id===id);
+        return p&&labels[k]?`<span><b>${labels[k]}</b> · ${name(p)}${k==='hero'||k==='mvp'?'':' · '+points(value)}</span>`:'';
+      }).join('');
+      show=`<div class="bb-podium">${podium}</div><div class="bb-awards">${badges}</div>`;
+    }
+    return `<div class="card">${champ}${show}
       <details id="last-scores" ${expanded ? 'open' : ''}>
         <summary>Final scores · ${esc(H.MODES[mode]?.name || 'Last game')}</summary>
         ${scoreTable(rows, mode)}
@@ -3033,7 +3058,7 @@
       ${IN.touch ? '<label class="field">Joystick sprint<select data-a="autoRun"><option value="1" '+(G.autoRun?'selected':'')+'>Push past ring</option><option value="0" '+(!G.autoRun?'selected':'')+'>Button only</option></select></label>' : ''}
       <label class="field">Graphics <select data-a="gfx"><option value="high" ${E.high ? 'selected' : ''}>Best (shadows)</option><option value="low" ${E.high ? '' : 'selected'}>Faster</option></select></label>
       <div class="field" style="color:var(--acc)">Sound</div>
-      ${[['master', 'Master'], ['sfx', 'Effects'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
+      ${[['master', 'Master'], ['sfx', 'Effects'], ['music','Arena music'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
       <button class="btn alt" data-a="mute">${LM.sfx.isMuted() ? 'Turn sound on' : 'Turn sound off'}</button>
       ${IN.touch ? '<button class="btn alt" data-a="full">Full screen</button>' : ''}
       ${G.host || G.authority===pid ? '<button class="btn alt" data-a="tolobby">End the game, back to the room</button>' : ''}

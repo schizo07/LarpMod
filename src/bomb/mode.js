@@ -12,7 +12,7 @@
   const LM = window.LM, H = LM.H, X = LM.Bomb;
   const { ev, end, shuffle } = H.kit;
   const BUTTONS = X.BUTTONS, MAX = X.MAX = 8, PRE = 4, SHOW = 7;
-  const KINDS = X.KINDS = ['hurt', 'blast', 'fuse', 'throw', 'grab', 'miss', 'empty', 'swing', 'punch', 'jump', 'land', 'thud', 'stick', 'clunk', 'arm', 'box', 'power', 'curse', 'tick', 'shield', 'shieldBreak', 'freeze', 'thaw', 'shatter', 'die', 'spawn', 'foe', 'leak', 'falling', 'grabbed', 'bodySlam', 'block'];
+  const KINDS = X.KINDS = ['hurt', 'blast', 'fuse', 'throw', 'grab', 'miss', 'empty', 'swing', 'punch', 'jump', 'land', 'thud', 'stick', 'clunk', 'arm', 'box', 'power', 'curse', 'tick', 'shield', 'shieldBreak', 'freeze', 'thaw', 'shatter', 'die', 'spawn', 'foe', 'leak', 'falling', 'grabbed', 'bodySlam', 'block','bump'];
   const GAME_KEYS = X.GAME_KEYS = Object.keys(X.GAMES);
   const r2 = v => Math.round(v * 100) / 100;
 
@@ -49,7 +49,7 @@
     const old = hs.bb && hs.bb.r === hs.rd && hs.bb.g && hs.bb.g.k === hs.bk[0] ? hs.bb : null;
     const men = Object.keys(hs.pl).filter(id => ['red', 'blue', 'us', 'f'].includes(hs.pl[id].t)).map(id => ({ id, cl: hs.pl[id].cl | 0, bot: !!hs.bots[id], team: hs.pl[id].t === 'f' ? '' : hs.pl[id].t, i: hs.pl[id].i | 0 })).sort((a, b) => a.i - b.i);
     if (!men.length) return null;
-    const m = new X.Match(hs.map, hs.bk[0], men, { list: hs.bk[1], len: hs.bk[2], seed: Math.floor(Math.random() * 1e9), from: old });
+    const m = new X.Match(hs.map, hs.bk[0], men, { list: hs.bk[1], len: hs.bk[2], seed: Math.floor(Math.random() * 1e9), from: old,mod:hs.cfg.bomb.mod|0 });
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [] };
     if (old) m.sim.n = (old.e || []).reduce((n, e) => Math.max(n, e[0] | 0), 0) + 50;
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
@@ -68,9 +68,14 @@
     if (hs.ph !== 'pre') m.step(id => { const q = W.feeds.get(id); return q ? read(q) : null; });
     // Sim.step owns the falling flag, ragdoll and voice event together.
     for (const e of m.news.splice(0)) {
-      if (e[0] !== 'k') { ev(hs, ['bn', ...e]); continue; }
+      if (e[0] !== 'k') {
+        const scorer=hs.pl[e[2]];
+        if(scorer && hs.ph==='play' && ['delivery','goal','touchdown','fieldgoal','capture','touch'].includes(e[0]))
+          scorer.objectives=(scorer.objectives||0)+1;
+        ev(hs, ['bn', ...e]); continue;
+      }
       const [, vic, by, how, x, y, z] = e, k = by && hs.pl[by];
-      if (k) k.kos = (k.kos || 0) + 1;
+      if (k && hs.ph==='play') k.kos = (k.kos || 0) + 1;
       if (!hs.pl[vic]) continue;   // an enemy: the page sees that in the snapshot
       const f = by && !k ? m.sim.man(by) : null;
       ev(hs, ['k', vic, by, x, y, z, how, f ? f.kind : '']);
@@ -102,6 +107,11 @@
     const key = m.result.key, list = hs.bk[1];
     if (list === 'ffa') { if (key) m.standing().slice(0, 4).forEach((id, i) => { if (hs.pl[id]) hs.pl[id].sc = (hs.pl[id].sc || 0) + [5, 3, 2, 1][i]; }); }
     else for (const p of m.players) if (hs.pl[p.id] && p.team === key) hs.pl[p.id].sc = (hs.pl[p.id].sc || 0) + 3;
+    const awards=hs.bbAwards||(hs.bbAwards={});
+    for(const [stat,record] of Object.entries({hit:m.g.hit,toss:m.g.toss,flight:m.g.flight,drop:m.g.drop,survive:m.g.survive,own:m.g.own})){
+      if(record && record[1]>(awards[stat]?.[1]||0))awards[stat]=record;
+    }
+    if(m.g.scored && m.g.scored[1]===key && m.g.scored[2] && m.g.t<=10 && m.age-m.g.scored[3]<=10)awards.hero=[m.g.scored[2],1];
     end(hs, 'b:' + (key || (list === 'coop' ? 'lost' : ''))); hs.rem = SHOW;
   }
 
@@ -112,20 +122,22 @@
       const c=hs.cfg.bomb,last=hs.bk?.[0],queue=hs.rotation;
       if(!last || gameOf(c))return;
       // Save single-game arenas for a round where they won't force a repeat.
-      const i=queue.findIndex(map=>X.gamesFor(listOf(c),map).some(k=>k!==last));
+      const i=queue.findIndex(map=>X.gamesFor(listOf(c),map).some(k=>k!==last && k!=='practice'));
       if(i>0)[queue[0],queue[i]]=[queue[i],queue[0]];
     },
     least: hs => least(hs.cfg.bomb),
     pre: hs => hs.rd===1 ? 15 : PRE, play: () => 999,
     assign(hs, ids) {
       const c = hs.cfg.bomb, list = listOf(c), last = Array.isArray(hs.bk) ? hs.bk[0] : '';
-      let pool = X.gamesFor(list, hs.map); const want = gameOf(c);
+      const want = gameOf(c);
+      let pool = X.gamesFor(list, hs.map).filter(k=>k!=='practice'||want===k);
       if (want && pool.includes(want)) pool = [want]; else if (pool.length > 1) pool = pool.filter(k => k !== last);
       hs.bk = [pool[Math.floor(Math.random() * pool.length)], list, Math.max(0, Math.min(2, c.len | 0))];
       delete hs.bb; hs._.bomb = null;
       // eight fight; with more, the ones who sat out longest go first
-      const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = line.slice(0, MAX), pairs = list === 'teams' ? sides(hs, men) : shuffle(men).map(id => [id, list === 'coop' ? 'us' : 'f']);
-      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.fighter=ids.indexOf(id)%X.FIGHTERS.length; p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      if(hs.rd===1)hs.bbAwards={};
+      const line = ids.filter(id=>hs.bk[0]!=='practice'||!hs.bots[id]).sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = line.slice(0, MAX), pairs = list === 'teams' ? sides(hs, men) : shuffle(men).map(id => [id, list === 'coop' ? 'us' : 'f']);
+      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.fighter=ids.indexOf(id)%X.FIGHTERS.length; p.kos = 0; p.objectives=0; p.pn = 0; } p.sp = [0, 0, 0]; }
       pairs.forEach(([id, t], i) => { const p = hs.pl[id]; p.t = t; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
       build(hs);
     },
@@ -151,13 +163,13 @@
       delete out.bb;
       const W = hs._ && hs._.bomb;
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
-      const s = W.m.pack(); s.r = hs.rd; s.e = W.fx.map(e => e.slice(0, 7));
+      const s = W.m.pack(); s.r = hs.rd; s.e = W.fx.map(e => [...e.slice(0,7),Math.round(e[7]*1000)]);
       if (s.g.q.length > 40) s.g.q.length = 40;
       s.a = {}; for (const [id, q] of W.feeds) if (q.applied) s.a[id] = q.applied;
       out.bb = s;
     },
   };
-  H.addMode('bomb', { name: 'Bomb Brawl', map: 'bbyard', min: 1 }, { list: 1, game: 0, len: 1, rounds: 5 }, RULES);
+  H.addMode('bomb', { name: 'Bomb Brawl', map: 'bbyard', min: 1 }, { list: 1, game: 0, len: 1, rounds: 5, mod:0 }, RULES);
 
   LM.bomb = { pump, feed, read, blankFeed, pack, listOf, gameOf, least, BUTTONS,
     // the host's own keys go straight in, and so do other players' the moment their update arrives

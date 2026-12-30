@@ -1818,8 +1818,18 @@
       if (hs.ph === 'end' && hs.rd < mode.rounds(hs)) startRound(hs, ros);
       else {
         // Keep the standings independent of later joins, departures and mode changes.
-        hs.results = { mode: hs.mode, rows: Object.entries(hs.pl).map(([id, p]) =>
+        hs.results = { mode: hs.mode, ...(hs.mode==='bomb'?{awards:hs.bbAwards||{}}:{}), rows: Object.entries(hs.pl).map(([id, p]) =>
           ({ id, nm: p.nm, cl: p.cl, sc: Math.round((p.sc || 0) * 10) / 10 })).sort((a, b) => b.sc - a.sc) };
+        if(hs.mode==='bomb'){
+          const {rows,awards}=hs.results;
+          // Break team score ties by objective plays, then knockouts. Leave exact ties shared.
+          const leaders=rows.filter(p=>p.sc===rows[0].sc);
+          const compare=(a,b)=>(hs.pl[b.id].objectives||0)-(hs.pl[a.id].objectives||0)
+            || (hs.pl[b.id].kos||0)-(hs.pl[a.id].kos||0);
+          leaders.sort(compare);
+          if(leaders.length===1 || (leaders.length>1 && compare(leaders[0],leaders[1])))
+            awards.mvp=[leaders[0].id,1];
+        }
         H.toLobby(hs);
       }
     }

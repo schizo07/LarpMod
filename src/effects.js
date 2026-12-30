@@ -30,7 +30,10 @@
       for(let k=2;k<=32;k*=2) f+=(noise(7+x*k,11+y*k)-.5)*Math.pow(2/k,.72);
       const a=Math.atan2(y,x);
       let alpha=0, tone=255;
-      if(type==='vapor') {
+      if(type==='fireball'){
+        alpha=(.83-r+.14*f)*8;
+        tone=208+f*72-y*39;
+      }else if(type==='vapor') {
         alpha=(.78-r+f*.52)*2.1;
         tone=196+f*115-y*42;
       } else if(type==='jet') {
@@ -241,13 +244,13 @@
     }
     trail(a,b);
   }
-  function blast(a,arenaType) {
+  function blast(a,arenaType,light=false) {
     const pos=new V(...a), ground=pos.clone().addScaledVector(up,-.982);
     if(arenaType==='ice'){
-      flash(pos,9,5,true);
-      fragments(pos,up,E.mobile?12:24,15,0xa5edff,true);
+      flash(pos,light?4:9,light?2:5,true);
+      fragments(pos,up,light?5:E.mobile?12:24,15,0xa5edff,true);
       // A low frost front spreads first. The fine crystals hang in the air.
-      const n=E.mobile?7:13;
+      const n=light?4:E.mobile?7:13;
       for(let i=0;i<n;i++){
         const angle=i*6.283/n;
         const v=new V(Math.cos(angle)*8,.6,Math.sin(angle)*8);
@@ -259,27 +262,31 @@
       }
       return;
     }
-    flash(pos,10,6);
+    flash(pos,light?4:10,light?2:6);
     const floor=E.groundBelow(pos.x,pos.z,pos.y);
     if(Math.abs(floor-ground.y)<.55) {
       ground.y=floor+.012;
       mark(ground,up,5.4,11);
     }
-    fragments(pos,up,E.mobile?15:29,16,0xffad3f,true);
-    for(let i=0;i<(arenaType && E.mobile?8:12);i++) {
+    fragments(pos,up,light?6:E.mobile?15:29,16,0xffad3f,true);
+    if(arenaType){
+      const core=spawn('fireball',pos,new V(0,1.8,0),light?2.15:3.65,.31,0xffd660,.94);
+      core.flame=true;
+    }
+    for(let i=0;i<(light?4:arenaType?(E.mobile?6:9):12);i++) {
       const angle=i*2.4;
       const radial=new V(Math.cos(angle),0,Math.sin(angle));
       const dust=spawn('vapor',ground,radial.clone().multiplyScalar(10),2.6,1.02,0xbdae96,.48);
       dust.v.y=.58; dust.drag=1.84;
       const v=radial.multiplyScalar(rand(2,8)); v.y=rand(.6,6);
-      const fire=spawn('vapor',pos,v,rand(2.1,4.1),rand(.38,.82),0xffcc57,.99);
+      const fire=spawn(arenaType?'fireball':'vapor',pos,v,rand(2.1,4.1),arenaType?rand(.29,.51):rand(.38,.82),0xffcc57,.99);
       fire.drag=rand(2.7,5); fire.flame=true;
       if(i%2===0) {
         const core=spawn('vapor',pos,v,rand(1.6,2.75),rand(.26,.47),0xffcb67,.98,true);
         core.drag=3.8;
       }
       const smoke=arenaType
-        ? spawn('vapor',pos,v,rand(2.2,3.6),rand(.82,1.48),0x564842,.66)
+        ? spawn('vapor',pos,v,rand(2.2,3.6),rand(.34,.67),0x564842,light?.15:.34)
         : spawn('vapor',pos,v,rand(3.4,5),rand(1.45,2.8),0x494440,.88);
       smoke.delay=rand(.06,.24); smoke.drag=2.75; smoke.gravity=-1.52;
     }
@@ -321,12 +328,12 @@
       o.position.addScaledVector(v,step);
       v.multiplyScalar(Math.exp(-p.drag*step)); v.y-=p.gravity*step;
       m.opacity=p.opacity*(1-k);
-      if(p.type==='vapor') {
+      if(p.type==='vapor'||p.type==='fireball') {
         m.rotation+=step*p.spin;
         o.scale.setScalar(p.size*(.33+Math.sqrt(k)));
         if(p.flame) {
           m.color.setRGB(1-k*k,.97*(1-k)**2,.35*(1-k)**3);
-          m.opacity=Math.min(1,(1-k)*2);
+          m.opacity=Math.min(p.opacity,(1-k)*2);
         }
       } else if(p.type==='splat') {
         o.scale.setScalar(p.size*(.6+.4*Math.min(1,p.t*4)));

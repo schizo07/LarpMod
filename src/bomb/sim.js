@@ -206,6 +206,7 @@
       const h = f.hold; if (!h) return null;
       f.hold = null;
       h.held = null;
+      if(h.bomb && !kick && !h.gone)this.onRecord?.('drop',f.id,1);
       if (h.bomb) h.free = 0;   // however it got loose, an impact bomb has to arm again
       if (h.in) { f.freed = h.id; f.freedT = this.t; }
       if (h.type === 'mine') h.armed = 1.5;
@@ -268,6 +269,7 @@
         if (dmg >= 10 || o.tell || o.how === 'punch')
           this.emit('hurt', f.x, this.height(f) + .9, f.z, Math.max(1,Math.round(dmg)), f.id);
       }
+      if(dmg>0 && f.alive && f.hp>0)this.onRecord?.('survive',f.id,dmg);
       if (o.kick) f.kickT = this.t;
       // A frozen body shatters from a hit over 20%, or one that would kill.
       if (f.frozen > 0 && (dmg > 20 || f.hp <= 0)) { this.emit('shatter', f.x, f.y + .8, f.z, 1, f.id); this.kill(f, 'shatter', o.by); return dmg; }
@@ -387,7 +389,17 @@
       if (how !== 'bomb' && f.in.bomb) { power *= -.2; back = -1; }
       const m = person ? HEFT.man : HEFT[h.type] || HEFT.normal, k = .05 / m * U, kb = .05 / P.mass * U;
       const push = [fx * power, Math.abs(fy * power), fz * power];
+      if(person){
+        h.flight={by:f.id,x:f.x,z:f.z,until:this.t+1.2};
+        this.onRecord?.('toss',f.id,0);
+      }
       this.letGo(f, [f.vx + push[0] * k, f.vy + push[1] * k, f.vz + push[2] * k]);
+      if(person && h.rag && !h.frozen){
+        // Equal opposing impulses tumble the body without adding launch speed.
+        const [feet,,head]=h.rag;
+        const spin=clamp(Math.hypot(push[0],push[2])*.044,.3,1.7);
+        head.vx-=s*spin;feet.vx+=s*spin;head.vz-=c*spin;feet.vz+=c*spin;
+      }
       f.vx += back * push[0] * kb; f.vz += back * push[2] * kb; f.vy += (back < -.5 ? 1 : back) * push[1] * kb;
       h.x = f.x - s * .5; h.z = f.z - c * .5;
       if (h.bomb) { h.free = 0; } else { this.blame(h, f.id); h.bowled = null; h.down = Math.max(h.down, .9); }
@@ -431,6 +443,7 @@
           dmg += s.mag * k * m * w; each.push(e); for (let j = 0; j < 3; j++) v[j] += e[j] * m / P.mass;
         }
         if (dmg <= 0) continue;
+        if(f.team==='foe' && type!=='curse')this.onRecord?.('blast',by,1);
         this.hurt(f, P.hpScale * dmg, { by, vx: v[0], vy: v[1], vz: v[2], each, at: y, how: type === 'curse' ? 'curse' : 'blast',
           freeze: s.freeze, ko: this.ko(dmg), kick: 1 });
       }
@@ -478,7 +491,7 @@
           if (v < 0) {
             hard = Math.max(hard, -v);
             // Ballistica's soft contact (5000 stiffness, 10 damping) gives a bomb about a sixth of its speed back.
-            const e = ball ? .17 : .05, j = -(1 + (v < -.5 ? e : 0)) * v; b.vx += n.x * j; b.vy += n.y * j; b.vz += n.z * j;
+            const e = ball ? (this.mod===2?.64:.17) : .05, j = -(1 + (v < -.5 ? e : 0)) * v; b.vx += n.x * j; b.vy += n.y * j; b.vz += n.z * j;
           }
           if (n.y > .5) floor = s;
           if (b.type === 'sticky') { if (!b.stuck) this.emit('stick', b.x, b.y, b.z, clamp(-v / 8, .2, 1)); b.stuck = true; b.vx = b.vy = b.vz = 0; }
@@ -684,7 +697,7 @@
       }
       f.running = f.gas > .2 && L > .02;
       // A skater's ball spins at one speed set by the stick, with no gearing or slopes; ice grip sets the push.
-      const gear = Math.min(1, f.spd / P.gearUp), top = (skate ? P.skate : walkK * P.walk + gear * f.gas * P.runAdd) * f.speed;
+      const gear = Math.min(1, f.spd / P.gearUp), top = (skate ? P.skate : walkK * P.walk + gear * f.gas * P.runAdd) * f.speed * (load?.type==='tnt'?.81:1);
       const a = (f.frozen ? 5 : !f.og ? P.airAccel : f.ice ? (skate ? P.skateGrip : P.iceAccel) : P.accel) * DT;
       const dx = f.dx * top - f.vx, dz = f.dz * top - f.vz, dl = Math.hypot(dx, dz), k = dl > a ? a / dl : 1;
       f.vx += dx * k; f.vz += dz * k;
@@ -706,7 +719,7 @@
         if (hit('jump')) f.jumpT = P.jumpFor;   // the roller spring pushes for 7 steps, and only against something
         if (f.jumpT > 0 && f.og) {
           const lift = !load ? 1 : load.in ? LIFT.man : load.type === 'tnt' ? LIFT.tnt : load.type === 'mine' ? LIFT.mine : load.bomb ? LIFT.bomb : LIFT.thing;
-          f.vy = P.jump * lift; f.og = false; f.jumpT = 0; this.emit('jump', f.x, f.y, f.z, 1, f.id);
+          f.vy = P.jump * lift * (this.mod===1?1.26:1); f.og = false; f.jumpT = 0; this.emit('jump', f.x, f.y, f.z, 1, f.id);
         }
         // Every button throws what you carry.
         if (hit('punch')) { if (f.hold) this.release(f, 'punch'); else if (f.punchCd <= 0) { f.punchT = P.punchFor; f.punchCd = f.gloves > 0 ? P.gloveCd : P.punchCd; f.hits = new Set(); f.recoiled = false; this.emit('swing', f.x, f.y + 1, f.z, 1, f.id); } }
@@ -756,9 +769,10 @@
         if (g === f || !g.alive || f.hits.has(g.id) || g.held === f || this.gap(this.seen(f, g), { x, y, z }) > reach) continue;
         if (g.id === f.freed && this.t - f.freedT < .36) continue;   // only just let go of them
         f.hits.add(g.id);
-        const dmg = 5 * total, v = push(P.mass, 1), B = this.bodies(this.seen(f, g));
+        const dmg = (this.mod===3?6.75:5) * total, v = push(P.mass, 1), B = this.bodies(this.seen(f, g));
         const part = Math.hypot(B[2][0] - x, B[2][1] - y, B[2][2] - z) < Math.hypot(B[1][0] - x, B[1][1] - y, B[1][2] - z) ? 2 : 1;
         const took = this.hurt(g, P.hpScale * dmg * f.power, { by: f.id, vx: v[0], vy: v[1], vz: v[2], how: 'punch', at: y, ko: this.ko(dmg), part, kick: 1 });
+        if(took>0)this.onRecord?.('hit',f.id,took);
         this.emit('punch', x, y, z, X.punchValue(took, f.gloves > 0), f.id);
         recoil();
       }
@@ -880,6 +894,25 @@
       this.kill(f,'curse','');
       this.blast(f.x,y,f.z,'curse',f.id);
     }
+    // Resolve the fastest closing contact once per pair. A glancing hit turns
+    // the two bodies without stacking three impulses or adding more damage.
+    tumbleContact(a,b) {
+      let left,right,nx,ny,nz,speed=0;
+      for(const p of a.rag)for(const q of b.rag){
+        const x=q.x-p.x,y=q.y-p.y,z=q.z-p.z,r=p.r+q.r,d2=x*x+y*y+z*z;
+        if(d2>=r*r || d2<1e-8)continue;
+        const d=Math.sqrt(d2),v=((p.vx-q.vx)*x+(p.vy-q.vy)*y+(p.vz-q.vz)*z)/d;
+        if(v>speed){speed=v;left=p;right=q;nx=x/d;ny=y/d;nz=z/d;}
+      }
+      if(!left)return;
+      const impulse=speed*.58;
+      left.vx-=nx*impulse;left.vy-=ny*impulse;left.vz-=nz*impulse;
+      right.vx+=nx*impulse;right.vy+=ny*impulse;right.vz+=nz*impulse;
+      if(speed>4.2 && !(a.contactUntil>this.t || b.contactUntil>this.t)){
+        a.contactUntil=b.contactUntil=this.t+.15;
+        this.emit('bump',(left.x+right.x)/2,(left.y+right.y)/2,(left.z+right.z)/2,Math.min(1,speed/10),a.id);
+      }
+    }
     apart() {
       const M = this.men;
       for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
@@ -896,10 +929,36 @@
             continue;
           }
         }
-        if(a.held || b.held || a.rag || b.rag || Math.abs(a.y - b.y) > 1.3) continue;
+        if(a.held || b.held)continue;
+        const exposed=!(a.safe>0 || b.safe>0 || this.hockey);
+        if(a.rag || b.rag){
+          if(exposed && a.rag && b.rag && !(a.frozen>0 || b.frozen>0))this.tumbleContact(a,b);
+          continue;
+        }
+        if(Math.abs(a.y-b.y)>1.3)continue;
         const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), r = .31 * (a.size + b.size); if (d >= r || d < 1e-4) continue;
+        const upper=a.y>b.y?a:b, lower=upper===a?b:a;
+        const stomp=upper.y-lower.y>.87 && upper.vy-lower.vy < -4.6 && !upper.og;
+        if(stomp && exposed){
+          upper.vy=2.7;lower.down=Math.max(lower.down,.2);
+          this.limp(lower,.21);
+          this.emit('bump',lower.x,lower.y+1,lower.z,1,lower.id);
+          this.emit('bump',upper.x,upper.y,upper.z,.55,upper.id);
+          continue;
+        }
         const nx = dx / d, nz = dz / d, e = (r - d) * .5; a.x -= nx * e; a.z -= nz * e; b.x += nx * e; b.z += nz * e;
-        const v = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (v < 0) { a.vx += nx * v * .5; a.vz += nz * v * .5; b.vx -= nx * v * .5; b.vz -= nz * v * .5; }
+        const v = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if(v<0){
+          const slam=v < -4 && exposed;
+          const j=v*(slam?.62:.5);
+          a.vx+=nx*j;a.vz+=nz*j;b.vx-=nx*j;b.vz-=nz*j;
+          if(slam){
+            const air=!a.og&&!b.og;
+            for(const f of [a,b]){
+              this.emit('bump',f.x,f.y+.85,f.z,Math.min(1,-v/10),f.id);
+              if(air && v < -7)this.limp(f,.27);
+            }
+          }
+        }
       }
     }
     // A body in flight is a projectile: whoever it runs into goes down with it.
@@ -933,6 +992,11 @@
           head.vx+=2;feet.vx-=2;head.vz-=1.6;feet.vz+=1.6;
         }
         this.stepMan(f); Object.assign(f.was, f.in);
+      }
+      for(const f of this.men)if(f.flight){
+        const a=f.flight;
+        if(!f.alive || f.held || this.t>a.until || !f.rag)f.flight=null;
+        else this.onRecord?.('toss',a.by,Math.hypot(f.x-a.x,f.z-a.z));
       }
       this.apart(); this.bowl(); this.carry(); this.stepBombs(); this.stepThings(); this.stepBoxes();
       this.remember();

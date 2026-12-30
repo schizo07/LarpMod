@@ -364,6 +364,54 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 #bind-list button:is(:hover,:focus){background:#66422e;border-color:#ffbf54}
 #bind-reset{margin-top:12px}
 </style>
+<style>
+@media(max-width:1100px),(max-height:550px){
+ #round-keys.bomb-keys{display:none}
+ #hint.arena-hint{max-width:58vw;font-size:13px}
+ #msg.bomb-message:not(.bomb-result){top:15%;padding:4px 0}
+ #msg.bomb-message .sub{font-size:14px}
+}
+@media(max-width:660px){
+ #msg.bomb-message:not(.bomb-result){top:28%}
+ #hint.arena-hint{bottom:12%;max-width:58vw}
+}
+@keyframes bb-rise{from{transform:translateY(9px);opacity:0}to{transform:none;opacity:1}}
+.bb-podium,.bb-awards{display:flex;gap:7px;align-items:end;margin:12px 0}
+.bb-podium>div{flex:1;min-width:0;text-align:center;border-radius:8px 8px 0 0;background:#304158;padding:9px 3px;overflow-wrap:anywhere;border-top:3px solid #b3d1eb}
+.bb-podium>div:first-child{order:1;background:#644427;border-color:#ffd058;padding-top:24px}
+.bb-podium>div:nth-child(3){order:2;border-color:#cd876a;background:#473133}
+.bb-podium strong{display:block;color:#ffe599;font-size:20px}
+.bb-awards{flex-wrap:wrap;font-size:13px}.bb-awards span{background:#1a212d;border-radius:6px;padding:6px 9px;color:#fff}.bb-awards b{color:#ffdb85}
+@media(prefers-reduced-motion:no-preference){
+ .bb-podium>div{animation:bb-rise .35s calc(var(--place)*90ms) both}
+ #hero-pick .mascot img{transition:transform .2s}
+ #hero-pick .mascot{animation:bb-rise .32s both}
+ #hero-pick .mascot:nth-child(even){animation-delay:.08s}
+}
+#top.bomb-hud{max-width:calc(100% - 340px);justify-content:center;flex-wrap:wrap;row-gap:3px}
+#top.bomb-hud>span{flex:none;letter-spacing:.035em}
+#top.bomb-hud .bb-objective{color:#ffe499}
+#msg.bomb-result{top:12%;padding:5px;background:linear-gradient(90deg,transparent,#121722dc,transparent)}
+#msg.bomb-result .big{font-size:clamp(19px,3.8vh,34px)}
+#msg.bomb-result .sub{font-size:14px;margin:2px auto}
+@media(max-width:1100px){
+ #top.bomb-hud{left:162px;right:10px;max-width:none;transform:none;width:fit-content;margin:auto;font-size:13px}
+ #top.bomb-hud>span{padding-inline:7px}
+ #top.bomb-hud>span:first-child{display:none}
+ #top.bomb-hud .tm{font-size:18px}
+}
+@media(max-width:790px){
+ #top.bomb-hud>span:nth-child(2){display:none}
+ #top.bomb-hud>span{padding-inline:5px;font-size:12px}
+}
+@media(max-width:660px){
+ #top.bomb-hud{left:6px;right:6px;top:calc(max(8px,env(safe-area-inset-top)) + 49px);padding:2px}
+ #top.bomb-hud>span{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:center}
+ #top.bomb-hud .tm{padding-block:1px;font-size:16px}
+ #feed.bomb-feed{top:120px}
+ #msg.bomb-result{top:17%}
+}
+</style>
 </head>
 <body>
 <div id="reconnecting" role="status" hidden>Connection lost. Reconnecting…</div>
@@ -450,7 +498,7 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="src/maps.js"></script>
 <script src="src/maps2.js"></script>
 <script src="src/maps3.js"></script>
-<script src="src/audio.js?bank=d254cca79b"></script>
+<script src="src/audio.js?bank=02229a33f2"></script>
 <script src="src/net.js"></script>
 <script src="src/core.js"></script>
 <script src="src/wardrobe.js"></script>

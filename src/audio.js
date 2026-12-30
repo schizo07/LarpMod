@@ -33,6 +33,12 @@
     ['pump', 'ctx', 'pump1', 0.21, 0.018, 1, 20, 300, 'sfx'],
     ['reload', 'ctx', 'reload1', 0.28, 0.02, 1, 20, 300, 'sfx'],
     ['revolver_reload', 'ctx', 'revolver_reload1', 0.17, 0.02, 1, 20, 300, 'sfx'],
+    ['bb_music','arena','brassRun',.4,0,0,55,0,'music'],
+    ['bb_wind','arena','swish2',.38,.1,1,55,620,'sfx'],
+    ['bb_laugh','arena','standsLaugh',.35,.03,0,55,5000,'sfx'],
+    ['bb_gasp','arena','gasp ooh',.38,.02,0,55,4400,'sfx'],
+    ['bb_drum','arena','drumRoll',.25,0,0,55,3000,'ui'],
+    ...['parcel','practice','champ','sudden','throw','ko'].map(k=>['bb_call_'+k,'arena','call_'+k,.48,0,0,55,3500,'ui']),
     ['bomb_fuse', 'arena', 'fuse01', .29, 0, 1, 55, 0, 'sfx'],
     ['win', 'arena', 'yeah', 0.47, 0, 0, 55, 150, 'ui'],
     ['lose', 'arena', 'aww', 0.47, 0, 0, 55, 150, 'ui'],
@@ -250,8 +256,8 @@
   const M = {};
   MANIFEST.forEach(e => { M[e.id] = e; Object.defineProperties(e, { bufs: { value: [], writable: true }, last: { value: -1, writable: true } }); });
 
-  const BUSES = ['master', 'sfx', 'ui', 'ambience', 'taunts'];
-  const defaults = { master: .85, sfx: 1, ui: .8, ambience: .8, taunts: .9 };
+  const BUSES = ['master', 'sfx', 'ui', 'ambience', 'taunts','music'];
+  const defaults = { master: .85, music:.55, sfx: 1, ui: .8, ambience: .8, taunts: .9 };
   const VOL = {...defaults};
   try { const v = JSON.parse(localStorage.getItem('lm-vol') || '{}'); for (const k of BUSES) if (typeof v[k] === 'number') VOL[k] = clamp(v[k], 0, 1); } catch (e) { }
   let muted = false;
@@ -314,6 +320,8 @@
     const roll = ctx.createBiquadFilter(); roll.type = 'lowpass'; roll.frequency.value = 12500; roll.Q.value = .5;
     bus.sfx.connect(pre); pre.connect(ws); ws.connect(post); post.connect(roll); roll.connect(master);
     revIn = gainNode(1, null); roll.connect(revIn);
+    bus.music=gainNode(VOL.music,master);
+    arenaFilter=roll;
     bus.ui = gainNode(VOL.ui, master);
     bus.ambience = gainNode(VOL.ambience, master);
     bus.taunts = gainNode(VOL.taunts, master);
@@ -484,7 +492,35 @@
   }
   // Shared UI and delayed effects can fire after a mode switch. Restrict
   // playback at the final mixer entry as well as at the individual callers.
-  let arenaOnly=false;
+  let arenaOnly=false,arenaFilter,scoreLoop;
+  function arenaMix(level,urgent=false){
+    if(!ctx)return;
+    const t=ctx.currentTime;
+    if(!level || !arenaOnly){
+      if(scoreLoop){
+        scoreLoop.g.gain.setTargetAtTime(0,t,.08);
+        scoreLoop.src.stop(t+.36);scoreLoop=null;
+      }
+      return;
+    }
+    if(!scoreLoop){
+      const buffer=M.bb_music.bufs[0];if(!buffer || !canPlay())return;
+      const src=ctx.createBufferSource(),g=gainNode(0,bus.music);
+      src.buffer=buffer;src.loop=true;src.connect(g);src.start(t);
+      scoreLoop={src,g};
+    }
+    const rate=urgent?1.075:1;
+    if(scoreLoop.level!==level || scoreLoop.rate!==rate){
+      scoreLoop.level=level;scoreLoop.rate=rate;
+      scoreLoop.g.gain.setTargetAtTime(level,t,.22);
+      scoreLoop.src.playbackRate.setTargetAtTime(rate,t,.33);
+    }
+  }
+  function deafen(){
+    if(!arenaOnly||!arenaFilter)return;
+    const t=ctx.currentTime,f=arenaFilter.frequency;
+    f.cancelScheduledValues(t);f.setTargetAtTime(1500,t,.013);f.setTargetAtTime(12500,t+.105,.115);
+  }
   const arenaClip=e=>e.files.every(file=>file.startsWith('audio/arena/'));
   // The token also invalidates outstanding sample loads on a life change.
   const fighterVoices=new Map();
@@ -502,7 +538,7 @@
   function bombMode(enabled){
     if(arenaOnly===enabled)return;
     arenaOnly=enabled;
-    if(!enabled){stopFighter();fuses(null);curses(null);return;}
+    if(!enabled){arenaMix(0);stopFighter();fuses(null);curses(null);return;}
     ambience(false);
     for(const v of voices)if(!arenaClip(v.e)){
       try{v.g.gain.setTargetAtTime(0,ctx.currentTime,.008);v.src.stop(ctx.currentTime+.035);}catch(_){}
@@ -535,7 +571,7 @@
     reap(t);
     while (voices.length >= MAX_VOICES) steal(t);
     const src = ctx.createBufferSource(); src.buffer = buf;
-    const rate = rnd(e.pitch[0], e.pitch[1]);
+    const rate = rnd(e.pitch[0], e.pitch[1])*(opt.step?.rate||1);
     src.playbackRate.value = rate;
     const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || 0;
     const open = vol * rnd(e.volume[0], e.volume[1]), v = open * (blocked ? field.wall : 1), g = gainNode(v, null);
@@ -543,7 +579,7 @@
     const out = bus[e.bus] || bus.sfx, rec = { src, g, fighter:opt.fighter, v, open, t0: t, end: t + (buf.duration - offset) / rate + .05, e };
     if (opt.pos) {
       const lpf = ctx.createBiquadFilter(), pn = ctx.createPanner();
-      lpf.type = 'lowpass'; lpf.frequency.value = toneHz(e, opt.d, blocked); lpf.Q.value = .5;
+      lpf.type = 'lowpass'; lpf.frequency.value = Math.min(opt.step?.hz||22000,toneHz(e, opt.d, blocked)); lpf.Q.value = .5;
       pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = field.ref; pn.rolloffFactor = field.rolloff; pn.maxDistance = e.maxDistance;
       setPos(pn, opt.pos[0], opt.pos[1], opt.pos[2]);
       g.connect(lpf); lpf.connect(pn); pn.connect(out);
@@ -610,7 +646,9 @@
       const d=dist(b.x,b.y,b.z);
       if(d<e.maxDistance) active.push({b,d});
     }
-    active.sort((a,b)=>a.d-b.d); active.length=Math.min(active.length,4);
+    // Projected sound positions sit near the lens. Rank by gameplay distance instead.
+    const rank=({b,d})=>b.mine?-100:(b.range??d)+b.fuse*2-(burning.has(b.id)?.65:0);
+    active.sort((a,b)=>rank(a)-rank(b)); active.length=Math.min(active.length,4);
     for(const [id,v] of burning) if(!active.some(a=>a.b.id===id) || !voices.includes(v)){
       burning.delete(id);
       try{v.g.gain.setTargetAtTime(0,ctx.currentTime,.01);v.src.stop(ctx.currentTime+.05);}catch(_){}
@@ -630,7 +668,13 @@
     if (!(vol >= .02) || limited(e, 'global')) return;
     try { voice(e, vol, { pan: pan || 0 }); } catch (er) { }
   }
-  function at(name, x, y, z, vol, key) {
+  // Keep footsteps in the arena bank. Use the same sole impact with a
+  // slower, muffled response on cloth and a short, bright tap on ice.
+  const steps={
+    wood:{rate:.93,hz:5700},tile:{rate:1.15,hz:9600},grass:{rate:.91,hz:2700},
+    cloth:{rate:.82,hz:1500},ice:{rate:1.29,hz:14000},snow:{rate:1.07,hz:3200}
+  };
+  function at(name, x, y, z, vol, key, surface) {
     const e = M[name];
     if (!e || !canPlay()) return;
     if (vol === undefined) vol = 1;
@@ -643,7 +687,7 @@
     if (!e.spatial) { if (!limited(e, key)) try { voice(e, vol, {fighter}); } catch (er) { } return; }
     const d = dist(x, y, z);
     if (!(d <= e.maxDistance) || limited(e, key)) return;
-    try { voice(e, vol, { pos: [x, y, z], d, fighter }); } catch (er) { }
+    try { voice(e, vol, { pos: [x, y, z], d, fighter, step:name==='bb_land'?steps[surface]:null }); } catch (er) { }
   }
   // ---------------- taunts: one per player, heard from wherever that player is now ----------------
   const taunting = new Map();
@@ -973,7 +1017,7 @@
 
   LM.sfx = {
     define, setFiles,
-    init, play, at, stopFighter, bombMode, fuses, curses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
+    init, play, at, stopFighter, bombMode, arenaMix, deafen, fuses, curses, taunt, followTaunts, machines, listener, room, ambience, setMuted, isMuted: () => muted, setVol, getVol, resetSound,
     TAUNT_NAMES, taunts: TAUNT_NAMES.length, has: name => !!M[name],
     // extras for tools and tests
     manifest: MANIFEST, rooms: Object.keys(ROOMS),

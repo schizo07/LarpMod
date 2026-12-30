@@ -56,7 +56,7 @@ async function until(predicate,label){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,jv:map,bi:null,ji:null,a:{s:'1',n:0,l:[]},
-        h:p===a?{v:1,ph:'lobby',mode,mp:map,bots:{},cfg:{bomb:{list:2,game:1,len:1,rounds:1}}}:null});
+        h:p===a?{v:1,ph:'lobby',mode,mp:map,bots:{},cfg:{bomb:{list:2,game:1,len:1,rounds:1,mod:1}}}:null});
     }
     await until(()=>a.net.peers().some(q=>q.presence.pid===b.pid),'joined');
     a.net.physicsCommand('start');
@@ -67,7 +67,10 @@ async function until(predicate,label){
       await p.net.presence({h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
     }
     await until(()=>both.every(p=>p.frames.at(-1)?.h.ph==='play'),'warmup ends');
-    if(mode==='bomb')assert.equal(a.frames.at(-1).h.pl[a.pid].fighter,6);
+    if(mode==='bomb'){
+      assert.equal(a.frames.at(-1).h.pl[a.pid].fighter,6);
+      for(const p of both)assert.equal(p.frames.at(-1).h.bb.g.mod,1);
+    }
     for(const [i,p] of both.entries()){
       const n=42+i;
       await p.net.presence(mode==='trash'?{ji:[0,1,0,0,0,0,0,n]}:{bi:mode==='bomb'?[0,100,0,0,n]:[0,100,0,0,0,0,n]});

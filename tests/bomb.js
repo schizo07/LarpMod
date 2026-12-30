@@ -12,6 +12,31 @@ const tap = (s, f, k) => { f.in[k] = 1; s.step(); f.in[k] = 0; s.step(); };
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} is not within ${e} of ${b}`);
 
 if (!only || only === 'rules') {
+  {
+    const s=world({},[0,0],[.48,0]),[a,b]=s.men;
+    s.limp(a,.8);s.limp(b,.8);
+    const p=a.rag[1],q=b.rag[1];
+    p.vx=6;q.vx=-4;
+    a.safe=.1;s.apart();assert.equal(p.vx,6);
+    a.safe=0;s.apart();
+    assert(p.vx<q.vx && Math.abs(p.vx+q.vx-2)<1e-6,'tumbles exchange momentum');
+    s.apart();assert.equal(said(s,'bump').length,1);
+  }
+  {
+    const jump=mod=>{
+      const s=world({},[0,0]);s.mod=mod;
+      tap(s,s.men[0],'jump');return s.men[0].vy;
+    };
+    assert(jump(1)>jump(0)*1.2);
+    const s=world({},[0,0],[.4,0]),[a,b]=s.men;
+    a.safe=b.safe=-.001; // expired spawn timers
+    a.vx=5;b.vx=-5;a.og=b.og=true;
+    s.apart();
+    assert(a.vx<0 && b.vx>0 && said(s,'bump').length===2);
+    Object.assign(a,{x:0,y:1,og:false,vy:-6});b.x=.3;
+    s.apart();
+    assert(a.vy>0 && b.rag,'landing on a rival bounces and topples them');
+  }
   for(const a of Object.values(X.ARENAS)){
     const s=new X.Sim(a),f=s.add('drop');
     assert(Number.isFinite(a.lowerFloor),a.title);
@@ -103,12 +128,12 @@ if (!only || only === 'rules') {
     f.in.mz = 0; f.in.run = 0; run(s, 1); assert.ok(sp() < .1, 'stops');
   }
   for(const load of [{in:{}},{type:'tnt'},{kind:'puck'},{kind:'flag'},{kind:'ball'},{type:'normal'},{type:'mine'}]){
-    // Nobody runs while carrying anything, but a carried load doesn't slow a walk.
+    // Nobody runs while carrying anything, TNT also weighs down a walk.
     const s=world({},[0,0]),f=s.men[0];
     f.in.mx=1;f.in.run=1;
     const advance=n=>{for(let i=0;i<n;i++)s.stepMan(f);};
     s.take(f,load);advance(120);
-    near(f.vx,X.P.walk,.01,'held speed');
+    near(f.vx,X.P.walk*(load.type==='tnt'?.81:1),.01,'held speed');
     s.letGo(f);advance(180);
     assert.ok(f.vx>X.P.walk*1.5,'free to run');
   }
@@ -398,7 +423,30 @@ if (!only || only === 'rules') {
     { const m = match('bbswitch', 'runaround', 'coop', 1); m.go(2.2); assert.equal(m.g.w, 1); m.go(.5); const e = m.foes()[0], P = m.arena.path; e.leg = P.length - 1; Object.assign(e, { x: P[5][0], z: P[5][1], y: 0, rag: null }); m.step(); assert.ok(m.g.gate < 12, 'one through the gate'); }
     { const m = match('bbtable', 'onslaught', 'coop', 2); m.go(3); m.sim.kill(m.sim.man('p1'), 'blast', ''); m.go(.1); assert.ok(!m.result); m.g.q.length = 0; for (const f of m.foes()) m.sim.kill(f, 'blast', 'p0'); m.go(4.3); assert.ok(m.sim.man('p1').alive, 'a cleared wave brings everyone back'); assert.equal(m.g.w, 2); }
   }
-  assert.equal(Object.keys(X.GAMES).length, 15); for (const k in X.GAMES) for (const l of X.GAMES[k].lists) assert.ok(X.arenasFor(l, k).length, k + ' ' + l + ' has an arena');
+  {
+    const players=['a','b','c'].map(id=>({id}));
+    const m=new X.Match('bbyard','parcel',players,{list:'teams',seed:2});
+    const [a,b,c]=m.sim.men,o=m.sim.things[0];
+    m.sim.take(a,o);m.game.step(m);m.g.fuse=4;
+    m.sim.letGo(a);m.sim.take(c,o);m.game.step(m);
+    near(m.g.fuse,6-X.DT,.001,'friendly handoff');
+    const saved=new X.Match('bbyard','parcel',players,{list:'teams',from:{...m.sim.pack(),g:m.g}});
+    assert.equal(saved.sim.things[0].held.id,'c');assert.equal(saved.g.passes,1);
+    [c.x,c.z,c.y]=m.arena.flags.blue[0];m.game.step(m);
+    assert.equal(m.g.s.red,1);assert.equal(o.held,null);assert.deepEqual(m.g.scored.slice(0,3),['delivery','red','c']);
+    m.sim.take(b,o);m.g.fuse=.001;m.game.step(m);
+    assert.equal(m.g.fuse,0);assert.equal(said(m.sim,'blast').length,1);
+    m.g.s.red=m.g.goal-1;m.sim.take(c,o);[c.x,c.z,c.y]=m.arena.flags.blue[0];
+    m.game.step(m);
+    assert.equal(m.result.key,'red');assert.equal(m.g.scored[3],m.g.finished);
+    const t=new X.Match('bbyard','practice',[players[0]],{list:'coop'});
+    assert.equal(t.foes().length,3);
+    t.sim.kill(t.foes()[0],'punch','a');runPractice(t);
+    function runPractice(t){for(let i=0;i<180;i++)t.step();}
+    assert.equal(t.foes().filter(f=>f.alive).length,3);
+    assert.equal(t.g.s.us,1);
+  }
+  assert.equal(Object.keys(X.GAMES).length, 17); for (const k in X.GAMES) for (const l of X.GAMES[k].lists) assert.ok(X.arenasFor(l, k).length, k + ' ' + l + ' has an arena');
   { // A huge hit carries through a shield; an ordinary one is soaked whole.
     const s = world({}, [0, 0], [5, 0]), [a, b] = s.men;
     s.apply(a, 'shield'); s.hurt(a, 100, { vx: 10 }); assert.equal(a.hp, 100); assert.equal(a.shield, 0); near(a.vx, 0, .01, 'a shield soaks the push too');
@@ -476,4 +524,4 @@ for (const a of only === 'rules' ? [] : only ? [only] : Object.keys(X.ARENAS)) {
     assert.ok(m.result, `${a} ${list} ${game} never ends: ${JSON.stringify(m.g)}`); assert.ok(m.sim.men.length < 60);
   }
 }
-console.log('bomb: physics, six bombs, nine powerups, fifteen games and bot matches on ' + (only === 'rules' ? 'no arena' : only || 'every arena'));
+console.log('bomb: physics, six bombs, nine powerups, seventeen games and bot matches on ' + (only === 'rules' ? 'no arena' : only || 'every arena'));

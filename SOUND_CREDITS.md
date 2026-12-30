@@ -136,6 +136,8 @@ The project owner supplied these clips in `taunt_audios`. They came without lice
 
 ## Arena
 
+Bomb Brawl uses an original instrumental loop (brassRun), crowd laughter (standsLaugh), and six call_ announcer clips generated with OpenAI Sound. The gasp, ooh and drumRoll cues come from the supplied Interface Sounds folder.
+
 The owner supplied more_audio_assets. See audio/arena for source filenames and contributor lists. Confirm distribution rights before release.
 
 ## SoundBible
