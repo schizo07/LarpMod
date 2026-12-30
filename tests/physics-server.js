@@ -28,7 +28,7 @@ async function until(predicate,label){
   const port=Number((await once(child.stdout,'data'))[0].toString().trim());
   const a=await page(port,'aaaaaaaaaa'), b=await page(port,'bbbbbbbbbb');
   const both=[a,b];
-  for(const mode of ['ph','slash','mur','dr','dodge','snow','gw']){
+  for(const mode of ['ph','slash','mur','dr','dodge','snow','move','shuf','gw']){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,walk:null,view:null,a:{s:'1',n:0,l:[]},
@@ -40,6 +40,7 @@ async function until(predicate,label){
     const first=a.frames[0].h;
     for(const p of both){
       assert(first.motion[p.pid],mode+' missing spawn');
+      if(mode==='shuf')assert.equal(first.motion[p.pid].si,1,'seated before the first input');
       await p.net.presence({h:null,p:[900,900,900,0,0],view:[1,0],walk:[[first.rd,1,.016,1,0,0],[first.rd,2,.016,1,0,0]]});
     }
     await until(()=>both.every(p=>both.every(q=>p.frames.at(-1)?.h.motion?.[q.pid]?.ack===2)),'ack '+mode);
@@ -52,11 +53,11 @@ async function until(predicate,label){
     await until(()=>both.every(p=>p.frames.at(-1).h.ph==='lobby'),'back to lobby '+mode);
     console.log(mode,'server movement OK');
   }
-  for(const [mode,map] of [['bomb','bbyard'],['trash','jclassic'],['brawl','ring']]){
+  for(const [mode,map] of [['bomb','bbyard'],['trash','jclassic'],['hood','hmaple'],['brawl','ring'],['missile','mmbay']]){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,jv:map,bi:null,ji:null,a:{s:'1',n:0,l:[]},
-        h:p===a?{v:1,ph:'lobby',mode,mp:map,bots:{},cfg:{bomb:{list:2,game:1,len:1,rounds:1,mod:1}}}:null});
+        h:p===a?{v:1,ph:'lobby',mode,mp:map,bots:{},cfg:{bomb:{list:2,game:1,len:1,rounds:1,mod:1},missile:{rounds:1,time:150}}}:null});
     }
     await until(()=>a.net.peers().some(q=>q.presence.pid===b.pid),'joined');
     a.net.physicsCommand('start');
@@ -64,7 +65,8 @@ async function until(predicate,label){
     assert.equal(a.frames[0].h.map,map);
     assert.deepEqual(JSON.stringify(a.frames[0]),JSON.stringify(b.frames[0]));
     for(const p of both){
-      await p.net.presence({h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
+      // Missile Mania's build phase ends when everyone presses Ready
+      await p.net.presence(mode==='missile'?{h:null,bi:[64,0,0,0,0,300,0,1,0]}:{h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
     }
     await until(()=>both.every(p=>p.frames.at(-1)?.h.ph==='play'),'warmup ends');
     if(mode==='bomb'){
@@ -73,13 +75,18 @@ async function until(predicate,label){
     }
     for(const [i,p] of both.entries()){
       const n=42+i;
-      await p.net.presence(mode==='trash'?{ji:[0,1,0,0,0,0,0,n]}:{bi:mode==='bomb'?[0,100,0,0,n]:[0,100,0,0,0,0,n]});
+      await p.net.presence(mode==='trash'||mode==='hood'?{ji:[0,1,0,0,0,0,0,n]}:{bi:mode==='bomb'?[0,100,0,0,n]:mode==='missile'?[0,0,0,1,0,300,0,n]:[0,100,0,0,0,0,n]});
     }
     await until(()=>both.every(p=>{
-      const {bb,wb,jw}=p.frames.at(-1).h,ack=bb?.a||wb?.[5]||jw?.[5];
+      const {bb,wb,jw,hw,mm}=p.frames.at(-1).h,ack=bb?.a||wb?.[5]||jw?.[5]||hw?.[6]||mm?.a;
       return both.every((q,i)=>ack?.[q.pid]?.[0]===42+i);
     }),'both inputs acknowledged in '+mode);
     b.net.physicsCommand('stop');await pause(100);assert.equal(b.frames.at(-1).h.ph,'play');
+    if(mode==='missile'){
+      // the press counter launched both missiles, and the snapshot shows them flying
+      await until(()=>a.frames.at(-1).h.mm?.m?.length===2,'both missiles launched');
+      assert(JSON.stringify(a.frames.at(-1).h.mm).length<4000);
+    }
     if(mode==='bomb'){
       // Every physics step goes out: about 60 snapshots a second, each one step newer than the last.
       const from=a.frames.length,t0=performance.now();await pause(1000);

@@ -462,7 +462,7 @@
   // A single cut-paper panorama outside the play space. The camera carries
   // it with the sky so even the rooftop and spectator cameras see a horizon.
   function horizon(g, th, name) {
-    if (LM.MAP_MODES.dr.includes(name)) return;
+    if (LM.MAP_MODES.dr.includes(name) || name === 'mmbay') return; // Gannet Bay has a 3D horizon.
     const city = ['office','mall','school','roof','plaza','depot','yard','ship'].includes(name);
     const c = document.createElement('canvas');
     c.width = 2048; c.height = 256;

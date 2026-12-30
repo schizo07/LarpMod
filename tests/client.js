@@ -59,7 +59,7 @@ assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
 const pinned=[]; select('#hud').appendChild=el=>pinned.push(el); // markers are made once and reused
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','shuf','brawl','missile'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep();
   if(mode==='brawl' && process.argv[4]) H.setMap(G.hs,process.argv[4]);
@@ -100,6 +100,73 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].f
     snow.clear();
     assert.equal(world.solid.length,targets-2);
     for(const g of lifts)assert(!g.parent&&!world.solid.includes(g.userData.deck));
+  }
+  if(mode==='shuf'){
+    // seated at the table: the camera sits in your chair, your hand shows, keys play cards, Space ducks
+    const X=win.LM.shuffle, hs=G.hs, me=()=>hs.pl[test.pid].sq, step=(n=4)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
+    const key=(k,n=3)=>{IN.keys[k]=true;step(1);IN.keys[k]=false;step(n);};
+    assert(me(),'a seat at the table'); step();
+    const [sx,sz]=X.seat(me().st,hs.sh.ns);
+    assert.equal(G.me.sit,1); assert(Math.hypot(E.camera.position.x-sx,E.camera.position.z-sz)<.6,'the camera sits in your chair');
+    assert(Object.values(G.st.bots).every(b=>b[8]===1),'bots sit down');
+    assert(E.scene.getObjectByName('Shuffle table').visible);
+    me().h=['side','peek']; step();
+    assert(select('.q-hand').innerHTML.includes('Sidestep'),'your hand is drawn');
+    hs.sh.b=''; for(const id of Object.keys(hs.bots)) hs.pl[id].sq.h=['tray']; step(1);
+    assert(select('.q-tags').innerHTML.includes('1 card'),'seat tags count cards'); assert(!select('.q-tags').innerHTML.includes('Silver Tray'),'other hands stay hidden');
+    hs.sh.b='open'; step(1); assert(select('.q-tags').innerHTML.includes('Silver Tray'),'Cards on the Table shows every hand'); hs.sh.b='';
+    X._flip(hs,'door',test.pid); step(1);
+    const card=E.scene.getObjectByName('Doom card');
+    assert.equal(hs.sh.s,'flip');
+    assert.equal(card.material[4].map,card.material[5].map,'both sides hidden while spinning');
+    hs.rem=0; step(2);
+    assert.notEqual(card.material[4].map,card.material[5].map,'face revealed on landing');
+    step(12);
+    assert(card.getWorldDirection(new THREE.Vector3()).y > .95,'printed side faces up at every seat');
+    assert.equal(hs.sh.s,'ans'); assert(select('.q-doom').innerHTML.includes('Trapdoor'));
+    assert(select('.q-act').innerHTML.includes('Pay the Dealer'));
+    key('Digit1'); assert.equal(hs.sh.r.o,'side','1 plays the first card');
+    X._flip(hs,'chand',test.pid); hs.rem=0; step(1); hs.rem=hs.sh.d.cue-.2; step(1);
+    assert(select('.q-doom').innerHTML.includes('DUCK'),'the drop shows');
+    key('Space',1); assert.equal(hs.sh.r.o,'duck','Space ducks');
+    // a bot goes out: its stand-in falls with the chair
+    const bot=Object.keys(hs.bots)[0]; hs.pl[bot].sq.h=[]; hs.pl[bot].sq.m=[];
+    X._flip(hs,'door',bot); hs.rem=0; step(1); hs.rem=0; step(3);
+    assert.equal(hs.pl[bot].al,0); assert(E.scene.getObjectByName('Shuffle table').children.some(o=>o.isGroup&&o.userData.waist||o.userData.body),'the faller is drawn');
+    // the shop
+    hs.sh.n=hs.sh.na=1; for(let i=0;i<200&&hs.sh.s!=='shop';i++){hs.rem=Math.min(hs.rem,.01);step(1);}
+    if(hs.pl[test.pid].al===1){ assert.equal(hs.sh.s,'shop'); assert(select('.q-shop').innerHTML.includes('cabinet')); key('KeyR'); assert.equal(me().rd,1,'R readies'); }
+    test.renderHud(true); test.renderLobby(true);
+  }
+  if(mode==='move'){
+    // walk up to a light thing, pick it up with E, carry it, throw it with a click
+    const {move}=win.LM, me=()=>G.hs.pl[test.pid];
+    const g=G.hs.goods.find(q=>!move.heavy(move.full(q)) && !q[6]);
+    Object.assign(G.me,{x:g[2]+.7,z:g[4],y:g[3],vy:0,yaw:Math.PI/2,pitch:0});
+    assert(move.near(G.st,G.me,test.pid),'E would pick it up');
+    IN.edge.e=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
+    test.renderHud(true); assert(/Click to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
+    IN.edge.a=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,0,'a click threw it');
+    const sprites=()=>E.scene.children.filter(o=>o.isSprite && o.visible).length;
+    for(let i=0;i<30;i++){test.netStep();test.frame(t+=50);}
+    assert(sprites()>=2,'both vans show what they hold');
+    // the host says it was damaged: the loss floats up and the price tag shows it
+    const hg=G.hs.goods.find(q=>q[0]===g[0]), price=move.priceOf(hg);
+    Object.assign(hg,{3:0,8:0,9:0,10:0,11:0,13:price-40}); H.kit.ev(G.hs,['md',hg[0],40,hg[2],0,hg[4]]);
+    const before=sprites(); for(let i=0;i<2;i++){test.netStep();test.frame(t+=50);}
+    assert(sprites()>before,'a -$40 floats up');
+    Object.assign(G.me,{x:hg[2]+.7,z:hg[4],y:0,yaw:Math.PI/2}); test.renderHud(true);
+    assert(/\(was \$/.test(select('#hint').textContent),'the tag shows the damage: '+select('#hint').textContent);
+    // free for all: a van of your own, the HUD talks about it, and you wear your own colour
+    test.leave(); test.enterRoom('SOLO',true,'move',true); test.netStep(); G.hs.cfg.move.ffa=1;
+    H.start(G.hs,G.ros); test.netStep(); test.frame(t+=50); G.hs.rem=0;
+    for(let i=0;i<5;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(E.world().name,'mapleffa'); const side=me().t; assert(/^v\d$/.test(side),'a van of your own: '+side);
+    test.renderHud(true); assert(/Your van/.test(select('#top').innerHTML),'the top line: '+select('#top').innerHTML);
+    assert.equal(test.charLook({id:'aa',cl:2},{t:side},{mode:'move'}).color,0xffd23f,'your own colour');
+    assert(sprites()>=Object.keys(G.st.pl).length,'every van in use shows its owner');
   }
   console.log(mode,E.world().name,'frame OK');
   test.leave();
@@ -305,6 +372,101 @@ if(want('dodge')) {
   }
   IN.touch=false; document.body.classList.contains=()=>false; sfx.play=play;
   console.log('Dodgeball pickup and throw controls OK');
+}
+
+// ---------- Missile Mania: build, launch, steer, the gun, the HUD and touch ----------
+if(want('missile')) {
+  const send=(el,k,e={})=>{for(const f of el.on[k]||[]) f({preventDefault:noop,stopPropagation:noop,changedTouches:[],...e});};
+  const step=(n=1)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
+  const tap=code=>{send(win,'keydown',{code,key:code}); step(); send(win,'keyup',{code,key:code}); step();};
+  const {missile:mc,Missile:X}=win.LM, d=()=>mc.debug();
+  const {play,at}=sfx; sfx.play=sfx.at=noop;
+  test.enterRoom('SOLO',true,'missile',true); test.netStep(); H.start(G.hs,G.ros); step(2);
+  // the bots stay home and never shoot, so nothing here is luck
+  for(const p of G.hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:2,parts:X.DEFAULT.slice(),way:[],k:0};p.scd=1e9;}
+  assert.equal(G.st.ph,'pre');
+  const pad = G.hs._.missile.m.pl.get(test.pid);
+  assert(Math.cos(G.me.yaw - Math.atan2(pad.x,pad.z)) > .99,'start facing the bay');
+  assert(d().panel && !d().panel.hidden && d().panel.innerHTML.includes('Build your missile'),'the build panel is up');
+  assert.equal(d().bunkers.size,Object.keys(G.hs.pl).length,'every bunker is drawn');
+  { // the terrain, rocks, trees and bunkers are real geometry, and the ground mesh follows the height the host collides with
+    let meshes=0; d().root.traverse(o=>{ if(!o.geometry) return; meshes++; for(const at of Object.values(o.geometry.attributes)) assert(at.array.every(Number.isFinite),'finite '+o.name); });
+    const ground=d().root.getObjectByName('Missile ground'), P=ground.geometry.attributes.position;
+    for(let i=0;i<P.count;i+=997) assert(Math.abs(P.getY(i)-X.ground(P.getX(i),P.getZ(i)))<1e-4);
+    // Static plates are batched. Check the actual hulls and moving gun pivots.
+    assert(meshes >= 3*d().bunkers.size,'missing bunker parts');
+    for(const {g} of d().bunkers.values()){
+      const hull=g.children.find(o=>o.isMesh);
+      assert.equal(hull.material.customProgramCacheKey(),'lm-figures','inked metal');
+      assert(hull.geometry.attributes.position.count >= 24*20,'reinforced shell');
+      assert(g.userData.tilt.children.some(o=>o.isMesh),'turret moves separately');
+    }
+  }
+  const was=d().parts[0]; tap('Digit1'); assert.equal(d().parts[0],(was+1)%3,'1 changes the frame');
+  const me=G.hs._.missile.m.pl.get(test.pid); step(2);  assert.deepEqual(me.parts,d().parts,'the host has the loadout');
+  // a click on a part works too
+  const b={dataset:{s:'2',v:'2'},closest:()=>b}; d().panel.contains=()=>true; send(d().panel,'click',{target:b}); assert.equal(d().parts[2],2);
+  tap('Space'); step(3); assert.equal(G.hs.ph,'play','ready ends the build');
+  for(const p of G.hs._.missile.m.pl.values()) if(p.bot) p.scd=1e9;
+  assert(d().panel.hidden || d().panel.classList, 'the panel shrinks');
+  test.renderHud(true); assert.match(select('#hint').textContent,/Launch/); assert.match(select('#stats').innerHTML,/Missile ready/);
+  assert(d().mini && !d().mini.hidden,'the map in the corner');
+  // launch: the camera rides behind the missile
+  tap('Space'); step(4);
+  const m=G.hs._.missile.m.missiles.get(test.pid); assert(m,'launched'); assert(d().flying);
+  const cam=E.camera.position; assert(Math.hypot(cam.x-m.x,cam.y-m.y,cam.z-m.z)<25,'missile camera');
+  test.renderHud(true); assert.match(select('#stats').innerHTML,/Fuel/); assert.match(select('#hint').textContent,/steer/);
+  assert(d().missiles.has(test.pid) && d().missiles.get(test.pid).g.visible!==false);
+  // D turns right (the yaw goes down), W climbs
+  let y=m.yaw; send(win,'keydown',{code:'KeyD',key:'KeyD'}); step(6); send(win,'keyup',{code:'KeyD',key:'KeyD'}); assert(m.yaw<y-.2,'turns right '+(y-m.yaw));
+  y=m.pitch; send(win,'keydown',{code:'KeyW',key:'KeyW'}); step(4); send(win,'keyup',{code:'KeyW',key:'KeyW'}); step(); assert(m.pitch>y,'climbs');
+  // Q: to the flak gun and back; the missile holds its course meanwhile
+  tap('KeyQ'); assert(d().man,'at the gun'); assert.equal(me.man,1);
+  const [bx,by,bz]=X.bunkerAt(me.slot); assert(Math.hypot(cam.x-bx,cam.z-bz)<8 && cam.y>by+8,'gun camera');
+  const yy=m.yaw; send(win,'keydown',{code:'KeyD',key:'KeyD'}); step(4); send(win,'keyup',{code:'KeyD',key:'KeyD'}); assert.equal(m.yaw,yy,'no steering from the gun');
+  const shots=G.hs._.missile.m.n; IN.fire=true; step(1); assert(G.hs._.missile.m.n>shots,'the gun fires'); assert(d().tracers.length>0,'tracers drawn'); IN.fire=false; step();
+  tap('KeyQ'); assert(!d().man);
+  // E blows it up; the next one is ready after the cooldown
+  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'cool');
+  assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Rebuilding/);
+  assert(!d().panel.hidden && d().panel.classList,'between flights the parts are there to change');
+  step(70); assert.equal(me.state,'ready');
+  // phones: the right buttons for each moment
+  IN.touch=true; document.body.classList.contains=()=>true; test.renderHud(true);
+  assert.equal(select('#tb-a').textContent,'Fire'); assert.equal(select('#tb-j').textContent,'Launch');
+  IN.edge.j=true; test.frame(t+=50); step(2);   // the stub page has no jump button to touch
+  assert(G.hs._.missile.m.missiles.has(test.pid),'tap Launch'); test.renderHud(true);
+  assert.equal(select('#tb-c').textContent,'Detonate'); assert.equal(select('#tb-j').textContent,'Gun');
+  IN.touch=false; document.body.classList.contains=()=>false;
+  // your bunker goes: you watch
+  G.hs._.missile.m.hurtBunker(me,9999,Object.keys(G.hs.bots)[0]); step(4);
+  assert.equal(G.hs.pl[test.pid].al,0); test.renderHud(true); assert.match(select('#spec').innerHTML,/Your bunker is gone/);
+  test.leave(); assert(!d().root,'everything is taken down'); assert.equal(E.camera.far,400);
+  sfx.play=play; sfx.at=at;
+  // A guest's page: snapshots from a host elsewhere are played back a moment late, and the guest's own missile
+  // is flown ahead from the newest one with the stick held now.
+  {
+    const hs=H.newState('missile'), ros=new Map(), me='guestaaaaa'; ros.set(me,{pid:me,name:'Guest',cl:3,p:[0,0,0,0,0],a:{s:1,n:0,l:[]},bi:null});
+    H.tick(hs,ros,.05); H.addBot(hs); H.start(hs,ros);
+    for(const p of hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:1,parts:X.DEFAULT.slice(),way:[],k:0};}
+    const ctx=()=>({G,s:JSON.parse(JSON.stringify(H.pub(hs))),id:me,dt:.05,host:false,hs:null,rem:hs.rem,inPlay:true,touch:false,color:c=>0x405060+c,name:id=>id,say:noop,toast:noop,feed:noop,mark:noop,wheel:0});
+    const tick=()=>{H.tick(hs,ros,.05);mc.pump(hs,.05);const c=ctx();mc.frame(c);mc.camera(c,[0,0,0]);};
+    const keys=(edge,k={})=>({keys:k,edge,fire:false,jx:0,jy:0,touch:false});
+    const aim={yaw:0,pitch:.3}, drive=(edge,k)=>{const q=mc.control({IN:keys(edge||{},k),dt:.05,m:aim,s:ctx().s,id:me});ros.get(me).bi=q.a;tick();};
+    hs.rem=0; for(let i=0;i<4;i++) drive();
+    assert.equal(hs.ph,'play'); assert(d().snaps>0 && d().shown,'playing back snapshots');
+    drive({j:true}); drive(); drive();
+    const host=hs._.missile.m.missiles.get(me); assert(host,'launched from the guest page');
+    for(let i=0;i<4;i++) drive();
+    assert(d().fore,'own missile flown ahead');
+    let drawn=d().shown.m.get(me); assert(Math.hypot(host.x-drawn.x,host.y-drawn.y,host.z-drawn.z)<12,'close to the host');
+    // the guest's own key turns the drawn missile before the host has it
+    const before=drawn.yaw; drive({},{KeyD:true}); drawn=d().shown.m.get(me); assert(drawn.yaw<before,'turns at once');
+    assert(d().missiles.has(me) && d().bunkers.size===2);
+    mc.close(); assert(!d().root);
+  }
+  console.log('Missile Mania guest playback and prediction OK');
+  console.log('Missile Mania build panel, launch, steering, gun, HUD and touch OK');
 }
 
 // ---------- Prop Hunt controls ----------

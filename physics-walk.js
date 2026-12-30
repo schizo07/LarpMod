@@ -2,7 +2,7 @@
 // Client frames are replayed once, in order, against the worker's collision
 // world. A small time allowance absorbs packet jitter without accepting speed
 // or position from a client. Both room owner and guests use this path.
-module.exports=function walking({E,H,GW,snow,PROPS},s,ros){
+module.exports=function walking({E,H,GW,snow,move,PROPS},s,ros){
   const bodies=new Map(), mode=s.mode;
   let round=-1,event=0;
   function spawn(id,p){
@@ -27,8 +27,8 @@ module.exports=function walking({E,H,GW,snow,PROPS},s,ros){
       [m.x,m.y,m.z]=H.vaultAt(v.from,v.to,k,p.t==='k');
       m.vy=m.hvx=m.hvz=0;m.og=true;
       if(k===1){m.y=v.from[1];m.vault=null;}
-    }else if(mode==='snow' && p.rag>0){
-      const drag=Math.exp(-dt*1.2);
+    }else if((mode==='snow' || mode==='move') && p.rag>0){
+      const drag=Math.exp(-dt*(mode==='move'?move.S.slide:1.2));
       m.hvx*=drag;m.hvz*=drag;
       E.move(m,m.hvx,m.hvz,dt,rad,hgt);
     }else{
@@ -46,6 +46,9 @@ module.exports=function walking({E,H,GW,snow,PROPS},s,ros){
     for(const [id,r] of ros){
       const p=s.pl[id];
       if(!p?.sp)continue;
+      // A card player has no walking frames. Derive the pose from the
+      // assigned seat even when the client has sent no movement since joining.
+      if(mode==='shuf')r.si=p.al===1 && p.sq ? 1 : 0;
       const m=bodies.get(id)||spawn(id,p);
       m.m=r.m=p.t==='p' && mode==='ph'?(Object.hasOwn(PROPS,r.m)?r.m:'smallbox'):'';
       m.r=r.r||0;
@@ -75,7 +78,7 @@ module.exports=function walking({E,H,GW,snow,PROPS},s,ros){
       if(kind==='tp' && m)Object.assign(m,{x:a,z:b,y:c,yaw:d,hvx:0,hvz:0,vy:0,vault:null});
       if(kind==='vault' && m)m.vault={from:[m.x,m.y,m.z],to:H.vaultEnd(E.world().def,a,b,m.x,m.z),t:0,time:H.vaultFor(s.pl[id])};
       if(kind==='drop' && bodies.has(b))bodies.get(b).vault=null;
-      if(kind==='sb' && down && bodies.has(a))Object.assign(bodies.get(a),{hvx:vx,hvz:vz,vy:4});
+      if((kind==='sb' || kind==='sv') && down && bodies.has(a))Object.assign(bodies.get(a),{hvx:vx,hvz:vz,vy:4});
     }
   }
   function snapshot(){

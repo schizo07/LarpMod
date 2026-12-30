@@ -165,6 +165,19 @@
       k.mesh(sphere,-.116,1.81,.141,.043,.044,.039,red);
       k.blade(-.121,1.801,.141,.099,.156,1.1,.733,green,.226);
     },
+    smallbox(k) {
+      // Gummed tape, label and up arrows stay inside the existing pickup hull.
+      for(const s of sides){
+        k.box(0,.17,s*.201,.079,.338,.004,0xddb880,'wood');
+        k.box(s*.145,.185,s*.204,.126,.101,.004,bone);
+        for(let j=0;j<4;j++)k.box(s*(.103+j*.017),.188,s*.207,.008,.058,.002,ink);
+        for(const x of [-.15,-.09]){
+          k.box(x*s,.18,s*.203,.012,.062,.003,ink);
+          for(const d of sides)k.box(x*s+d*.01,.202,s*.203,.011,.037,.003,ink,'paint',0,0,d*.61);
+        }
+      }
+      k.box(0,.356,0,.082,.009,.404,0xe0bd8b,'wood');
+    },
     chair(k) {
       for(const a of sides) {
         k.box(0,.202,.19*a,.36,.034,.037,oak);

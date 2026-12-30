@@ -170,3 +170,18 @@ The following sources and their edits are credited under [Creative Commons Attri
 | [Footsteps On Cement](https://soundbible.com/2057-Footsteps-On-Cement.html) | Tim Fryer (public domain) | Landing |
 | [Sunny Day](https://soundbible.com/1661-Sunny-Day.html) | stephan (public domain) | Garden |
 | [Wind](https://soundbible.com/1810-Wind.html) | Mark DiAngelo | Draft and boiler room |
+
+## Minigame sound effects
+
+These 17 mono effects were cut, layered, pitched, filtered and level matched from the project owner's two sound collections. The complete source paths and mix settings are in `tools/minigame-audio.py`. No music was added.
+
+| Mode | CTX AUDIO (1) | more_audio_assets |
+| --- | --- | --- |
+| Moving Day | Wood_Norm_Impact2, Explosion Short Glass Debris, coin2short | trashRummage, boxDrop, shatter, cashRegister2 |
+| Death by Shuffle | Paper1, Paper2 | click01, boxDrop, bellHigh |
+| Worst Neighbours Ever | Wood_Crit_Impact1, Wood_Norm_Impact2, Metal Clunk 2 | woodDebrisFall, swip, bellHigh, bellLow |
+| Missile Mania | Explosion Deep Flare, rpgincoming | hiss, activateBeep, explosion03, metalHit, swip |
+
+The Gameplay and Interface credit files list these Freesound contributors for the collections as a whole. They do not identify the contributor or licence for each recording.
+
+anamorphosis, chipfor, jascha, Leady, m_O_m, PhreaKsAccount, sandyrb, stickman, zimbot, benboncan, guitarguy1985, joedeshon, LG, mich3d, Pogotron, shakaharu, thanvannispen, cdrk, HubOfTheUniverseProd, Jovica, loofa, Percy Duke, Rock Savage, sirplus, virotic.

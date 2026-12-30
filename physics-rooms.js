@@ -1,14 +1,14 @@
 ﻿'use strict';
 const {Worker}=require('node:worker_threads');
 const path=require('node:path');
-const modes=['bomb','brawl','trash','ph','slash','gw','mur','dr','snow','dodge'];
+const modes=['bomb','brawl','trash','hood','missile','ph','slash','gw','mur','dr','snow','dodge','move','shuf'];
 const valid=p=>p.lm===1 && typeof p.pid==='string' && /^[a-z0-9]{10}$/.test(p.pid);
 const controls=(a,n)=>Array.isArray(a) && a.length>=n-1 && a.length<=n &&
   a.every(v=>Number.isFinite(v)&&Math.abs(v)<1e9)?a:null;
 
 // The worker accepts inputs only. Never hydrate a world from a browser snapshot.
 function player(p,mode){
-  const a=p.a, classic=modes.indexOf(mode)>=3;
+  const a=p.a, classic=modes.indexOf(mode)>=5;
   const scalar=v=>typeof v==='string'?v.length<=48:Number.isFinite(v)&&Math.abs(v)<1e9;
   const arg=v=>scalar(v)||v===null||Array.isArray(v)&&v.length<=8&&v.every(scalar);
   const action=t=>Array.isArray(t)&&Number.isSafeInteger(t[0])&&typeof t[1]==='string'&&t.length<=12&&
@@ -24,7 +24,7 @@ function player(p,mode){
   const actions=a && typeof a.s==='string' && a.s.length<=16 && Number.isSafeInteger(a.n) && Array.isArray(a.l)
     ? {s:a.s,n:a.n,l:a.l.slice(-8).filter(action)}:null;
   return {...extra,pid:p.pid,name:String(typeof p.nm==='string'?p.nm:'Player').slice(0,16),cl:Number.isInteger(p.cl)&&p.cl>=0&&p.cl<10?p.cl:0,
-    bi:classic||mode==='trash'?null:controls(p.bi,mode==='bomb'?6:7),ji:mode==='trash'?controls(p.ji,8):null,jv:typeof p.jv==='string'?p.jv.slice(0,24):'',a:actions};
+    bi:classic||mode==='trash'||mode==='hood'?null:controls(p.bi,mode==='bomb'?6:mode==='missile'?9:7),ji:mode==='trash'||mode==='hood'?controls(p.ji,8):null,jv:typeof p.jv==='string'?p.jv.slice(0,24):'',a:actions};
 }
 module.exports=function rooms(peers,update,send){
   const matches=new Map();

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/net.js && node tests/physics-server.js && node tests/lag.js && node tests/ahead.js && node tests/guesswho.js && node tests/gwmaps.js && node tests/moderation.js && node tests/deathrun.js && node tests/party.js && node tests/dodgeball.js && node tests/prophunt.js && node tests/slasher.js && node tests/audio.js && node tests/snow.js && node tests/brawl.js && node tests/brawl-mode.js && node tests/bomb.js && node tests/bomb-mode.js && node tests/jenga.js"
+    "test": "node tests/net.js && node tests/physics-server.js && node tests/lag.js && node tests/ahead.js && node tests/guesswho.js && node tests/gwmaps.js && node tests/moderation.js && node tests/deathrun.js && node tests/party.js && node tests/dodgeball.js && node tests/prophunt.js && node tests/slasher.js && node tests/audio.js && node tests/snow.js && node tests/moving.js && node tests/shuffle.js && node tests/brawl.js && node tests/brawl-mode.js && node tests/bomb.js && node tests/bomb-mode.js && node tests/missile.js && node tests/jenga.js && node tests/hood.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

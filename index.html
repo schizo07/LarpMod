@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>LarpMod</title>
 <link rel="icon" href="data:,">
-<meta name="claude:search" content="LarpMod is a 3D multiplayer party game site with ten game modes including Wobble Royale, Snowball Fight, Dodgeball, Prop Hunt, Murder, Chaos Jenga, Slasher, Guess Who, Bomb Brawl and Deathrun. Friends join a room with a four-letter code and play on phones or computers, with bots for practice.">
+<meta name="claude:search" content="LarpMod is a 3D multiplayer party game site with ten game modes including Wobble Royale, Snowball Fight, Dodgeball, Prop Hunt, Murder, Worst Neighbours Ever, Slasher, Guess Who, Bomb Brawl and Deathrun. Friends join a room with a four-letter code and play on phones or computers, with bots for practice.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -363,6 +363,14 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 #bind-list button{background:#41374f;border:1px solid #716585;color:#fff5e1;font:700 15px var(--f-cond);padding:8px;min-width:46px;border-radius:7px;cursor:pointer}
 #bind-list button:is(:hover,:focus){background:#66422e;border-color:#ffbf54}
 #bind-reset{margin-top:12px}
+@media(max-width:1150px){
+  #round-keys:is([data-mode=move],[data-mode=hood]){top:48%;transform:none;font-size:12px;padding:7px 10px}
+}
+body:not(.touch) #hint.carry-hint{top:71%}
+#round-keys[data-mode=shuf]{top:55px;transform:none;font-size:12px;padding:6px 10px}
+@media(max-width:900px){
+  #round-keys[data-mode=shuf]{display:none}
+}
 </style>
 <style>
 @media(max-width:1100px),(max-height:550px){
@@ -498,7 +506,7 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="src/maps.js"></script>
 <script src="src/maps2.js"></script>
 <script src="src/maps3.js"></script>
-<script src="src/audio.js?bank=02229a33f2"></script>
+<script src="src/audio.js?bank=173ca8f632"></script>
 <script src="src/net.js"></script>
 <script src="src/core.js"></script>
 <script src="src/wardrobe.js"></script>
@@ -543,6 +551,8 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="src/guesswho-ui.js"></script>
 <script src="src/modes.js"></script>
 <script src="src/snow.js"></script>
+<script src="src/moving.js"></script>
+<script src="src/shuffle.js"></script>
 <script src="src/brawl/sim.js"></script>
 <script src="src/brawl/BrawlAssetManifest.js"></script>
 <script src="src/brawl/arenas.js"></script>
@@ -563,12 +573,21 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 <script src="src/bomb/view.js"></script>
 <script src="src/bomb/ahead.js"></script>
 <script src="src/bomb/client.js"></script>
+<script src="src/missile/sim.js"></script>
+<script src="src/missile/bots.js"></script>
+<script src="src/missile/mode.js"></script>
+<script src="src/missile/view.js"></script>
+<script src="src/missile/client.js"></script>
 <script src="src/jenga/sim.js"></script>
 <script src="src/jenga/maps.js"></script>
 <script src="src/jenga/props.js"></script>
 <script src="src/jenga/mode.js"></script>
 <script src="src/jenga/ahead.js"></script>
 <script src="src/jenga/client.js"></script>
+<script src="src/hood/sim.js"></script>
+<script src="src/hood/maps.js"></script>
+<script src="src/hood/mode.js"></script>
+<script src="src/hood/client.js"></script>
 <script src="src/keybinds.js"></script>
 <script src="src/ui.js"></script>
 </body>
