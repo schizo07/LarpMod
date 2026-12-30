@@ -40,6 +40,7 @@ async function until(predicate,label){
     const first=a.frames[0].h;
     for(const p of both){
       assert(first.motion[p.pid],mode+' missing spawn');
+      if(mode==='shuf')assert.equal(first.motion[p.pid].si,1,'seated before the first input');
       await p.net.presence({h:null,p:[900,900,900,0,0],view:[1,0],walk:[[first.rd,1,.016,1,0,0],[first.rd,2,.016,1,0,0]]});
     }
     await until(()=>both.every(p=>both.every(q=>p.frames.at(-1)?.h.motion?.[q.pid]?.ack===2)),'ack '+mode);

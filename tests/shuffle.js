@@ -49,6 +49,11 @@ function playing(n) {
 const hand = (g, id, ...cards) => { g.q(id).h = cards; };
 const find = (g, id, k) => g.q(id).h.indexOf(k);
 
+// The sightline between two players must clear the Dealer in the middle.
+{ const [x,z] = X.seat(0,2), [u,v] = X.seat(1,2);
+  assert(Math.hypot(x+u,z+v)/2 > S.holeR);
+}
+
 // dealing: seats around the table, facing the middle; a starting hand with a defence; chips
 { const g = table(6), { hs } = g;
   const seats = Object.values(hs.pl).map(p => p.sq.st).sort();

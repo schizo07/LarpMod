@@ -118,7 +118,9 @@
   const limit = q => S.hand + (has(q, 'sleeve') ? 2 : 0);
   // where seat i of n is: [x, z, yaw facing the middle]
   function seat(i, n) {
-    const a = (i / Math.max(1, n)) * Math.PI * 2 + Math.PI;
+    // At a two-player table the Dealer would hide a directly opposite seat.
+    const places = n === 2 ? 3 : Math.max(1, n);
+    const a = (i / places) * Math.PI * 2 + Math.PI;
     const x = Math.sin(a) * S.seatR, z = Math.cos(a) * S.seatR;
     return [x, z, Math.atan2(x, z)];
   }
@@ -865,6 +867,8 @@
     const d = dealer(); d.position.y = .25; root.add(d);
     const card = new T3.Mesh(new T3.BoxGeometry(.5, .7, .012), [lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), new T3.MeshBasicMaterial({ map: face('') }), new T3.MeshBasicMaterial({ map: face('') })]);
     card.name = 'Doom card';
+    // Turn around the table's vertical axis before tilting the printed side up.
+    card.rotation.order = 'YXZ';
     card.visible = false; root.add(card);
     const cake = new T3.Group();
     for (const [r, h, y, c] of [[.22, .14, .07, 0xf7d7e2], [.16, .12, .2, 0xffffff], [.03, .16, .34, 0xf2e6c0]]) { const o = new T3.Mesh(new T3.CylinderGeometry(r, r, h, 14), lam(c)); o.position.y = y; cake.add(o); }
@@ -950,7 +954,9 @@
         const to = tgt ? new T3.Vector3(tgt[0] * .62, .86, tgt[1] * .62) : new T3.Vector3(0, 2.6, 0);
         cd.position.lerp(to, Math.min(1, dt * 8));
         cd.rotation.x = ease(cd.rotation.x, tgt ? -Math.PI / 2 : 0, Math.min(1, dt * 8)); cd.rotation.z = 0;
-        cd.rotation.y = ease(cd.rotation.y, tgt ? Math.atan2(-tgt[0], -tgt[1]) + Math.PI : D.rotation.y, Math.min(1, dt * 8));
+        const yaw = tgt ? Math.atan2(tgt[0], tgt[1]) : D.rotation.y;
+        const turn = yaw - cd.rotation.y;
+        cd.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8);
         if (sh.s === 'show') cd.scale.setScalar(Math.max(.01, ease(cd.scale.x, 0, Math.min(1, dt * 2))));
         else cd.scale.setScalar(1);
       }

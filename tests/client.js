@@ -121,6 +121,8 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     assert.equal(card.material[4].map,card.material[5].map,'both sides hidden while spinning');
     hs.rem=0; step(2);
     assert.notEqual(card.material[4].map,card.material[5].map,'face revealed on landing');
+    step(12);
+    assert(card.getWorldDirection(new THREE.Vector3()).y > .95,'printed side faces up at every seat');
     assert.equal(hs.sh.s,'ans'); assert(select('.q-doom').innerHTML.includes('Trapdoor'));
     assert(select('.q-act').innerHTML.includes('Pay the Dealer'));
     key('Digit1'); assert.equal(hs.sh.r.o,'side','1 plays the first card');

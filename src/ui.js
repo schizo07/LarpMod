@@ -708,7 +708,8 @@
       G.specId = ''; clearPrints();
       G.slot = 0;
       if (s.mode === 'brawl') m.pitch = -.24;
-      if (me.t) roleBanner(me.t);
+      // A returning spectator can still have a team from before disconnecting.
+      if (me.t && me.al === 1) roleBanner(me.t);
       if(!['bomb','slash','missile'].includes(s.mode) || s.ph!=='pre') firstRoundKeys(s,me);
       applyNight();
       renderBoard();

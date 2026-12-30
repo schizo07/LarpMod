@@ -46,6 +46,9 @@ module.exports=function walking({E,H,GW,snow,move,PROPS},s,ros){
     for(const [id,r] of ros){
       const p=s.pl[id];
       if(!p?.sp)continue;
+      // A card player has no walking frames. Derive the pose from the
+      // assigned seat even when the client has sent no movement since joining.
+      if(mode==='shuf')r.si=p.al===1 && p.sq ? 1 : 0;
       const m=bodies.get(id)||spawn(id,p);
       m.m=r.m=p.t==='p' && mode==='ph'?(Object.hasOwn(PROPS,r.m)?r.m:'smallbox'):'';
       m.r=r.r||0;
