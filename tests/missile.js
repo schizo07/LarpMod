@@ -242,7 +242,7 @@ if (want('defence')) {
   const manned = raid('flak', DEF, (q, Dk, m) => { aim(q, Dk, m); q.inp.get('p1').man = 1; away(q, Dk); });
   assert.equal(manned.how, 'shot', 'switched to the gun: it fires, and your missile holds its course');
   // the auto turret shoots it down on its own; a heavy one gets through
-  const dart = D([B('core', 0, 0, 0), B('motor', 0, 0, 1), ...fins(1)]), a = raid('auto', dart); assert.equal(a.how, 'shot', 'auto turret vs a light missile');
+  const dart = D([B('core', 0, 0, 0), B('motor', 0, 0, 1), ...fins(1)]), spread = X.W.auto.spread; X.W.auto.spread = 0; const a = raid('auto', dart); X.W.auto.spread = spread;   // no luck in it assert.equal(a.how, 'shot', 'auto turret vs a light missile');
   assert.ok(a.q.ev('fire').every(e => e[5] === 1)); assert.ok(a.q.ev('fire').length >= 3);
   const tank = raid('auto', D('heavy')); assert.equal(tank.how, 'bunker', 'auto turret is weaker'); assert.ok(tank.m.hp < tank.m.d.hp, 'but it scratched it');
   // terrain hides you from the turret

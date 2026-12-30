@@ -360,7 +360,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     const s = c.s, me = f && f.p.get(c.id), alive = me && me.state !== 3, mine = f && f.m.get(c.id);
     const gun = alive && (!mine || man);
     if (!reticle) { reticle = document.createElement('div'); reticle.id = 'mm-reticle'; document.body.appendChild(reticle); nose = document.createElement('div'); nose.id = 'mm-nose'; document.body.appendChild(nose); }
-    const show = !!(f && alive && c.inPlay && s.ph === 'play' && !G.menu);
+    const show = !!(f && alive && c.inPlay && (s.ph === 'play' || practice) && !G.menu);
     reticle.hidden = !show || (gun && me && X.DEFS[me.def].key !== 'flak');
     reticle.className = gun ? 'gun' : '';
     nose.hidden = true; leadMark.visible = false;
@@ -461,6 +461,9 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     if (!ring) { ring = new T.Mesh(new T.TorusGeometry(7, .45, 8, 32), new T.MeshBasicMaterial({ color: 0xffd23f })); root.add(ring); }
     ring.position.set(...practice.ring); ring.lookAt(bx, practice.ring[1], bz);
     flyAim = null; Ed.close(); SND.play('mm_ignite', .86);
+    // the mouse steers it, so grab it again (the button press allows that)
+    const cv = !c.touch && document.querySelector && document.querySelector('#c');
+    if (cv && cv.requestPointerLock) try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (x) { }
     c.say('Test flight', c.touch ? 'Steer with the stick or a drag' : 'Steer with the mouse or WASD · Shift boost · C brake', 1800);
   }
   function stepPractice(c) {

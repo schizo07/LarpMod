@@ -68,9 +68,21 @@
     // point the nose so the velocity, not the nose, goes where we want: aim past the slip
     const vy = Math.atan2(-m.vx, -m.vz), vp = Math.atan2(m.vy, hyp(m.vx, m.vz));
     i.steer = 1; i.fy = wrap(yawT + clamp(wrap(m.yaw - vy), -.5, .5) * .9); i.fp = clamp(pitchT + clamp(m.pitch - vp, -.5, .5) * .9, -1.3, 1.3);
+    // ground coming up along the way we are really going: climb early enough to clear it
+    const hv = hyp(m.vx, m.vz) || 1, hx = m.vx / hv, hz = m.vz / hv, reach = clamp(m.v / 70, .6, 1.5);
+    let need = -2;
+    if (!final) for (const s of [15, 30, 50, 75]) { const k = s * reach, x = m.x + hx * k, z = m.z + hz * k; need = Math.max(need, Math.atan2(X.floor(x, z) + 6 - m.y, k)); }
+    if (need > vp) i.fp = Math.max(i.fp, clamp(need + (m.pitch - vp) + .15, -1.3, 1.3));
     // about to fly into something: pull up
     const L = m.v || 1, f = [m.vx / L, m.vy / L, m.vz / L];
     for (const s of [10, 22, 36]) { const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s; if (y < X.floor(x, z) + 3.5 && !(final && hyp(x - T.x, z - T.z) < 14)) { i.fp = Math.max(i.fp, .85); break; } }
+    // a rock stack in the way: over it; the bridge over the canyon: over the deck or well under it
+    for (const s of [12, 25, 40, 58, 80, 100]) {
+      const x = m.x + hx * s * reach, z = m.z + hz * s * reach, y = m.y + f[1] * s, Bq = X.BRIDGE;
+      if (X.inBox(Bq, x, Bq[1], z, 6)) { const want = m.y > Bq[1] + 2 ? Bq[1] + Bq[4] + 8 : Bq[1] - 12, a = Math.atan2(want - m.y, s * reach); i.fp = clamp(a + (m.pitch - vp), -1, 1); break; }
+      const box = s < 60 && X.BOXES.find(q => q !== Bq && X.inBox(q, x, y, z, 3));
+      if (box) { i.fp = Math.max(i.fp, .9); break; }
+    }
     // a seeker is close: flare
     b.fcd = (b.fcd || 0) - dt;
     if (m.flares > 0 && b.fcd <= 0 && g.seekers.some(s => s.tgt === m.id && !s.flare && hyp(s.x - m.x, s.y - m.y, s.z - m.z) < 55)) { i.flare = 1; b.fcd = .8; }

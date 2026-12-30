@@ -282,8 +282,11 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
   // extra: { rem (seconds left), pre (build phase), def, defs, ready, test, touch }
   Ed.frame = function (extra) {
     if (!st || !st.panel) return;
-    const code = X.encode(st.blocks), key = [code, st.pick, st.sym, st.remove, st.rot, st.note, Ed.saves().length, JSON.stringify(extra)].join('|');
-    if (key === st.panelKey) return; st.panelKey = key;
+    // the clock ticks in place, so the panel is only redrawn when something on it changes
+    const rem = extra && extra.rem !== undefined ? Math.max(0, Math.ceil(extra.rem)) + 's' : '';
+    const code = X.encode(st.blocks), key = [code, st.pick, st.sym, st.remove, st.rot, st.note, Ed.saves().length, !!rem, JSON.stringify(Object.assign({}, extra, { rem: 0 }))].join('|');
+    if (key === st.panelKey) { if (st.remEl && st.remEl.textContent !== rem) st.remEl.textContent = rem; return; }
+    st.panelKey = key;
     const chk = X.check(st.blocks, st.opts.budget), d = st.design, r = st.raw, E2 = extra || {}, touch = E2.touch;
     const pal = X.BLOCKS.filter(b => b.key !== 'core').map(b => `<button data-k="${b.i}" class="${st.pick === b.i && !st.remove ? 'on' : ''}" title="${esc(b.info)}">${esc(b.name)}<small>${b.cost} cr</small></button>`).join('');
     const K = X.BLOCKS[st.pick];
@@ -297,7 +300,7 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     const defs = E2.defs ? `<h4>Bunker defence</h4><div class="mm-row">${E2.defs.map((q, i) => `<button data-d="${i}" class="${E2.def === i ? 'on' : ''}" title="${esc(q.info)}">${esc(q.name)}</button>`).join('')}</div>` : '';
     const k = s => touch ? '' : `<span class="mm-key">${s}</span>`;
     const inp = st.panel.querySelector && st.panel.querySelector('input'), typed = inp && inp.value, focus = inp && document.activeElement === inp;
-    st.panel.innerHTML = `<h3>Workshop${E2.rem !== undefined ? ' · ' + Math.max(0, Math.ceil(E2.rem)) + 's' : ''}</h3>
+    st.panel.innerHTML = `<h3>Workshop <span class="mm-rem">${rem}</span></h3>
       <div class="mm-info">${esc(st.remove ? 'Tap a block to take it off' : K.name + ': ' + K.info)}</div>
       <div class="mm-pal">${pal}</div>
       <h4>Tools</h4><div class="mm-row"><button data-act="rot">Rotate${k('R')}</button><button data-act="sym">Mirror: ${SYM[st.sym]}${k('M')}</button><button data-act="undo">Undo${k('Z')}</button>
@@ -309,6 +312,7 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
       <h4>Designs</h4><div class="mm-row">${presets}</div><div class="mm-row" style="margin-top:4px">${saves}</div>
       <input maxlength="24" placeholder="Name this design"><button data-act="save" ${chk.ok ? '' : 'disabled'}>Save</button>
       ${E2.ready !== undefined ? `<button class="mm-go ${E2.ready ? 'on' : ''}" data-act="ready">${E2.ready ? 'Ready! Waiting for the others' : 'Ready'}${k('Space')}</button>` : ''}`;
+    st.remEl = st.panel.querySelector && st.panel.querySelector('.mm-rem');
     const again = st.panel.querySelector && st.panel.querySelector('input');
     if (again && typed) { again.value = typed; if (focus && again.focus) again.focus(); }
   };
