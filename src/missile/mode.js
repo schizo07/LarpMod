@@ -1,0 +1,150 @@
+// Missile Mania: rounds, inputs and the match the host runs for everyone.
+//
+// The host steps the match 60 times a second. Players send only their controls (`bi` in their presence):
+//   bi   [buttons, turn ×100, pitch ×100, press counters, gun yaw ×1000, gun pitch ×1000, loadout, input number, match time shown (ms)]
+//        buttons: launch, boost, flare, detonate, fire, at the gun, ready. Counters (3 bits each) for the first four,
+//        so a quick tap between two updates still lands. loadout = X.code(parts) + 324 × defence.
+//   hs.mm  snapshot: X.pack() plus r (round), e (recent events) and a ({ id: [input number, steps run with it] }).
+//          A new host rebuilds the match from it.
+// Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
+(function () {
+  'use strict';
+  const LM = window.LM, H = LM.H, X = LM.Missile;
+  const { ev, end, shuffle } = H.kit;
+  const MAX = X.MAX = 8, SHOW = 7;
+  const BUTTONS = X.BUTTONS = ['launch', 'boost', 'flare', 'det', 'fire', 'man', 'ready'], EDGES = 4;
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'boost', 'end'];
+
+  // ---------- player input ----------
+  const blankFeed = () => ({ cur: X.blankInput(), seen: null, pend: [0, 0, 0, 0], was: [0, 0, 0, 0], lag: 0 });
+  function pack(i, counts, loadout) {
+    return [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(X.clamp(i.turn, -1, 1) * 100), Math.round(X.clamp(i.pitch, -1, 1) * 100),
+      counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0), Math.round(X.wrap(i.ay) * 1000), Math.round(X.clamp(i.ap, -1.6, 1.6) * 1000), loadout | 0];
+  }
+  const loadout = (parts, def) => X.code(parts) + 324 * (def | 0);
+  function feed(q, a) {
+    if (!Array.isArray(a) || a.length < 7 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
+    if (a.length > 7 && a[7] !== q.seq) { q.seq = a[7]; q.age = 0; q.view = a.length > 8 ? a[8] / 1000 : null; q.fresh = true; }
+    const c = q.cur, bits = a[0] | 0;
+    BUTTONS.forEach((k, b) => { c[k] = bits >> b & 1; });
+    c.turn = X.clamp(a[1] / 100, -1, 1); c.pitch = X.clamp(a[2] / 100, -1, 1);
+    c.ay = X.wrap(a[4] / 1000); c.ap = X.clamp(a[5] / 1000, -1.6, 1.6);
+    const code = Math.max(0, Math.floor(a[6])) % (324 * X.DEFS.length);
+    c.parts = X.parts(code % 324); c.def = Math.floor(code / 324);
+    const n = a[3] | 0;
+    if (q.seen !== null) for (let b = 0; b < EDGES; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
+    q.seen = n;
+  }
+  // a pending press is let go first if the button still looks held, so two presses are two steps apart
+  function read(q) {
+    const i = Object.assign({}, q.cur);
+    if (q.seq !== undefined) q.applied = [q.seq, ++q.age];
+    for (let b = 0; b < EDGES; b++) { const k = BUTTONS[b]; if (q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } else i[k] = 0; q.was[b] = i[k] ? 1 : 0; }
+    return i;
+  }
+  const rest = q => { const keep = q.cur; q.cur = Object.assign(X.blankInput(), { parts: keep.parts, def: keep.def, ay: keep.ay, ap: keep.ap }); q.pend.fill(0); };
+
+  // ---------- the host's match ----------
+  function build(hs) {
+    const old = hs.mm && hs.mm.r === hs.rd ? hs.mm : null;
+    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0 })).sort((a, b) => a.i - b.i);
+    if (!men.length) return null;
+    const m = new X.Game(men, { time: hs.cfg.missile.time, hp: men.length > 4 ? 200 : 240, from: old });
+    const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [] };
+    if (old) W.fx = (old.e || []).map(e => e.slice());
+    for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
+    for (const id in hs.pl) if (hs.pl[id].t === 'f' && hs.pl[id].al !== 1) m.leave(id);
+    m.events.length = 0;
+    return (hs._.missile = W);
+  }
+  const world = hs => { const W = hs._ && hs._.missile; return W && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
+  const r1 = v => Math.round(v * 10) / 10;
+  function step(hs, W) {
+    const m = W.m;
+    for (const [id, q] of W.feeds) {
+      if (q.fresh) { q.fresh = false; q.lag = q.view === null ? 0 : X.clamp(m.t - q.view, 0, .35); }
+      const p = m.pl.get(id); if (p) p.lag = Math.round((q.lag || 0) / X.DT);
+    }
+    if (hs.ph === 'play' && !m.on) m.start();
+    m.step(id => { const q = W.feeds.get(id); return q ? read(q) : X.blankInput(); });
+    for (const e of m.events) {
+      const k = KINDS.indexOf(e[1]); if (k < 0) continue;
+      W.fx.push([e[0], k, Math.round(e[2] * 1000), ...e.slice(3)]);
+      if (e[1] === 'down') { const [, , , vic, by, how] = e; if (hs.pl[vic]) ev(hs, ['k', vic, by, 0, 0, 0, how]); }
+    }
+    m.events.length = 0;
+    const now = Math.round(m.t * 1000);
+    while (W.fx.length && (now - W.fx[0][2] > 400 || W.fx.length > 40)) W.fx.shift();
+    for (const id of m.outs) if (hs.pl[id]) hs.pl[id].al = 0;
+  }
+  function advance(hs, dt, most) {
+    const W = world(hs); if (!W) return null;
+    W.acc = Math.min(most || .3, W.acc + dt);
+    while (W.acc >= X.DT - .002) { W.acc -= X.DT; step(hs, W); }
+    return W;
+  }
+  // The host's screen drives the match at the display's pace. When that page is hidden, the game loop takes over (see bots).
+  function pump(hs, dt) {
+    if (!hs || hs.mode !== 'missile' || !['pre', 'play', 'end'].includes(hs.ph)) return null;
+    const now = performance.now(), old = hs._ && hs._.missile, W = advance(hs, old && old.at ? Math.min(.25, (now - old.at) / 1000) : dt, .12);
+    if (W) W.frameAt = W.at = now;
+    return W;
+  }
+  function finish(hs, m) {
+    const order = m.standing();
+    order.slice(0, 4).forEach((id, i) => { if (hs.pl[id]) hs.pl[id].sc = (hs.pl[id].sc || 0) + [5, 3, 2, 1][i]; });
+    for (const p of m.pl.values()) if (hs.pl[p.id]) { hs.pl[p.id].sc = (hs.pl[p.id].sc || 0) + p.kills; hs.pl[p.id].kos = (hs.pl[p.id].kos || 0) + p.kills; }
+    end(hs, 'm:' + (m.result.winner || '')); hs.rem = SHOW;
+  }
+
+  const RULES = {
+    rounds: hs => hs.cfg.missile.rounds,
+    maps: () => LM.MAP_MODES.missile,
+    least: () => 2,
+    pre: hs => hs.rd === 1 ? 30 : 15, play: () => 999,
+    assign(hs, ids) {
+      delete hs.mm; hs._.missile = null;
+      // eight bunkers; with more people, the ones who sat out longest play first
+      const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = shuffle(line.slice(0, MAX));
+      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      men.forEach((id, i) => { const p = hs.pl[id]; p.t = 'f'; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
+      build(hs);
+    },
+    act() { },
+    tick(hs, ros) {
+      const W = world(hs); if (!W) return;
+      for (const [id, q] of W.feeds) { const r = ros.get(id); if (r && r.me) continue; if (r && r.bi) feed(q, r.bi); else rest(q); }
+      for (const p of W.m.pl.values()) if (!p.out && (!hs.pl[p.id] || hs.pl[p.id].al !== 1)) W.m.leave(p.id);
+      // everyone has pressed Ready: no need to wait for the build clock
+      if (hs.ph === 'pre') {
+        const humans = [...W.feeds.keys()].filter(id => ros.has(id) && hs.pl[id] && hs.pl[id].al === 1);
+        if (humans.length && humans.every(id => W.feeds.get(id).cur.ready)) hs.rem = Math.min(hs.rem, 0);
+      }
+    },
+    check(hs) {
+      const W = world(hs); if (!W) return;
+      const m = W.m;
+      hs.rem = Math.max(0, m.left);
+      if (m.result) finish(hs, m);
+    },
+    bots(hs, ros, dt) {
+      const W = world(hs);
+      if (W && performance.now() - W.frameAt > 150) { advance(hs, dt); W.at = performance.now(); }
+    },
+    pub(hs, out) {
+      delete out.mm;
+      const W = hs._ && hs._.missile;
+      if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
+      const s = X.pack(W.m); s.r = hs.rd; s.e = W.fx.map(e => e.map(v => typeof v === 'number' && !Number.isInteger(v) ? r1(v) : v));
+      if (W.m.result) s.w = W.m.result.winner;
+      s.a = {}; for (const [id, q] of W.feeds) if (q.applied) s.a[id] = q.applied;
+      out.mm = s;
+    },
+  };
+  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 3, time: 240 }, RULES);
+
+  LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, restFeed: rest, blankFeed, pack, loadout, KINDS,
+    // the host's own keys go straight in, and so do other players' the moment their update arrives
+    own(hs, id, a) { const W = hs && hs._ && hs._.missile, q = W && W.feeds.get(id); if (q) feed(q, a); },
+    heard(hs, id, a) { this.own(hs, id, a); } });
+})();
