@@ -4,7 +4,7 @@
 const {parentPort,workerData}=require('node:worker_threads');
 const {mode,config,map,bots,players}=workerData;
 async function start(){
-  const classic=!['bomb','brawl','trash','hood'].includes(mode);
+  const classic=!['bomb','brawl','trash','hood','missile'].includes(mode);
   const R=['brawl','trash','hood'].includes(mode)?require('@dimforge/rapier3d-compat'):null;
   if(R)await R.init();
   global.window={performance,RAPIER:R,THREE:classic?require("three"):{Raycaster:class{},MeshLambertMaterial:class{},MeshBasicMaterial:class{}}};
@@ -35,7 +35,8 @@ async function start(){
     bomb:['bomb/sim','bomb/arenas','bomb/games','bomb/bots'],
     brawl:['brawl/sim','brawl/BrawlAssetManifest','brawl/arenas','brawl/bots'],
     trash:['brawl/sim','jenga/sim','jenga/maps'],
-    hood:['brawl/sim','jenga/sim','hood/sim','hood/maps']
+    hood:['brawl/sim','jenga/sim','hood/sim','hood/maps'],
+    missile:['missile/sim','missile/bots']
   };
   const name=mode==='trash'?'jenga':mode;
   for(const file of [...(classic?['prophunt','guesswho','modes','snow','moving','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);

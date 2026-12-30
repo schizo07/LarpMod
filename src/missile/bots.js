@@ -1,0 +1,113 @@
+// Missile Mania bots: pick a rival, a route and a missile that can fly it, steer it in low over the ground,
+// and man the flak gun between flights. They make the same inputs a player does.
+(function (root) {
+  'use strict';
+  const X = root.LM.Missile, clamp = X.clamp, wrap = X.wrap, hyp = Math.hypot;
+  // [body, engine, fins, armour, extra]
+  const PRESETS = [
+    [0, 0, 2, 0, 1],   // a dart: quick, twitchy, fragile
+    [1, 1, 1, 1, 0],   // standard with flares
+    [2, 1, 1, 2, 2],   // armoured bruiser with a big warhead
+    [1, 2, 1, 1, 3],   // long range
+    [0, 1, 2, 1, 0],   // nimble with flares
+  ];
+  X.PRESETS = PRESETS;
+  // How hard a straight leg is: its length plus a penalty for climbing over high ground.
+  function leg(a, b) {
+    const L = hyp(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 15)); let top = 0;
+    for (let k = 1; k < n; k++) { const t = k / n; top = Math.max(top, X.floor(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)); }
+    return { L, top };
+  }
+  // Candidate routes from a bunker to a rival: straight, through one waypoint, or through the canyon.
+  function routes(from, to) {
+    const W = X.WAYS, out = [[]];
+    for (const k in W) if (k !== 'cnw' && k !== 'cse') out.push([W[k]]);
+    const a = hyp(W.cnw[0] - from[0], W.cnw[1] - from[1]), b = hyp(W.cse[0] - from[0], W.cse[1] - from[1]);
+    out.push(a < b ? [W.cnw, W.cse] : [W.cse, W.cnw]);
+    return out.map(way => {
+      const pts = [from, ...way, to]; let L = 0, top = 0;
+      for (let i = 1; i < pts.length; i++) { const l = leg(pts[i - 1], pts[i]); L += l.L; top = Math.max(top, l.top); }
+      return { way, L: L + 60, score: L + Math.max(0, top - 22) * 4 };
+    });
+  }
+  X.routes = routes;
+  function choose(g, p, b) {
+    const rivals = g.alive().filter(q => q.id !== p.id);
+    if (!rivals.length) return false;
+    // whoever hit us last, sometimes; otherwise the weakest or the nearest
+    const near = rivals.slice().sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z));
+    const weak = rivals.slice().sort((a, c) => a.hp - c.hp);
+    const last = p.last && rivals.find(q => q.id === p.last);
+    const r = Math.random(), T = last && r < .35 ? last : r < .65 ? weak[0] : near[Math.floor(Math.random() * Math.min(2, near.length))];
+    const opts = routes([p.x, p.z], [T.x, T.z]).map(o => Object.assign(o, { score: o.score + Math.random() * 70 })).sort((a, c) => a.score - c.score);
+    const best = opts[0];
+    // a missile that can get there
+    const fits = PRESETS.filter(k => X.stats(k).range * .92 > best.L);
+    b.parts = (fits.length ? fits : [PRESETS[3]])[Math.floor(Math.random() * (fits.length || 1))].slice();
+    b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9;
+    return true;
+  }
+  function fly(g, p, m, b, i, dt) {
+    let T = g.pl.get(b.tgt);
+    if (!T || T.out) { const rivals = g.alive().filter(q => q.id !== p.id); T = rivals.sort((a, c) => hyp(a.x - m.x, a.z - m.z) - hyp(c.x - m.x, c.z - m.z))[0]; if (!T) return; b.tgt = T.id; b.way = []; b.k = 0; }
+    const way = b.way || [];
+    while (b.k < way.length && hyp(way[b.k][0] - m.x, way[b.k][1] - m.z) < 32) b.k++;
+    const dT = hyp(T.x - m.x, T.z - m.z), final = b.k >= way.length && dT < 130 && X.sight(m.x, m.y, m.z, T.x, T.y + 4, T.z);
+    let yawT, pitchT;
+    if (final) {
+      const dy = T.y + 3.5 - m.y;
+      yawT = Math.atan2(-(T.x - m.x), -(T.z - m.z)); pitchT = clamp(Math.atan2(dy, dT), -1.1, .9);
+      if (!m.boosted && dT < 110) i.boost = 1;
+      const d3 = hyp(T.x - m.x, T.y + 3 - m.y, T.z - m.z);
+      if (d3 < 12 && d3 > b.lastD + .05) i.det = 1;
+      b.lastD = d3;
+    } else {
+      const wp = b.k < way.length ? way[b.k] : [T.x, T.z];
+      yawT = Math.atan2(-(wp[0] - m.x), -(wp[1] - m.z));
+      const hx = -Math.sin(m.yaw), hz = -Math.cos(m.yaw), L = hyp(wp[0] - m.x, wp[1] - m.z) || 1, wx = (wp[0] - m.x) / L, wz = (wp[1] - m.z) / L;
+      let top = X.floor(m.x, m.z);
+      for (const s of [12, 25, 38]) top = Math.max(top, X.floor(m.x + hx * s, m.z + hz * s));
+      for (const s of [50, 70, 95]) { const k = Math.min(s, L); top = Math.max(top, X.floor(m.x + wx * k, m.z + wz * k)); }
+      // drop down towards the target near the end, so the final dive starts low
+      const want = top + (dT < 170 ? 9 : 13);
+      pitchT = clamp(Math.atan2(want - m.y, 30 + m.v * .5), -.55, .8);
+    }
+    i.turn = clamp(-wrap(yawT - m.yaw) * 2.4, -1, 1);
+    i.pitch = clamp((pitchT - m.pitch) * 3, -1, 1);
+    // about to fly into something: pull up
+    const f = X.forward(m.yaw, m.pitch);
+    for (const s of [8, 18, 30]) { const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s; if (y < X.floor(x, z) + 3 && !(final && hyp(x - T.x, z - T.z) < 14)) { i.pitch = 1; break; } }
+    // a seeker is close: flare
+    b.fcd = (b.fcd || 0) - dt;
+    if (m.flares > 0 && b.fcd <= 0 && g.seekers.some(s => s.tgt === m.id && !s.flare && hyp(s.x - m.x, s.y - m.y, s.z - m.z) < 55)) { i.flare = 1; b.fcd = .8; }
+  }
+  // Manning the flak gun: lead the nearest incoming missile, with a wandering error and a moment to react.
+  function gun(g, p, b, i, dt) {
+    b.look = (b.look || 0) - dt;
+    let m = b.aim && g.missiles.get(b.aim);
+    if (b.look <= 0 || !m) { b.look = .25; const q = g.spot(p, 230); if (q && q.id !== b.aim) b.react = .35 + Math.random() * .3; b.aim = q ? q.id : ''; m = q; }
+    if (!m) { i.ay = p.ty; i.ap = p.tp; return null; }
+    b.ex = clamp((b.ex || 0) + (Math.random() - .5) * dt * .5, -.05, .05); b.ep = clamp((b.ep || 0) + (Math.random() - .5) * dt * .5, -.04, .04);
+    const [ay, ap] = X.lead(p, m, X.W.flak.speed);
+    i.ay = ay + b.ex; i.ap = ap + b.ep;
+    b.react -= dt;
+    if (b.react <= 0 && hyp(m.x - p.x, m.z - p.z) < 210) i.fire = 1;
+    return m;
+  }
+  X.Brain = {
+    think(g, p, dt) {
+      const b = p.brain || (p.brain = { wait: .8 + Math.random() * 2.2, def: Math.floor(Math.random() * X.DEFS.length), parts: PRESETS[1].slice(), way: [], k: 0 });
+      const i = X.blankInput(); i.def = b.def; i.parts = b.parts; i.ready = 1; i.ay = p.ty; i.ap = p.tp;
+      if (!g.on) return i;
+      const m = g.missiles.get(p.id), flak = X.DEFS[p.def].key === 'flak';
+      const busy = flak && p.state !== 'fly' ? gun(g, p, b, i, dt) : null;
+      if (p.state === 'ready') {
+        b.wait -= dt;
+        // hold the launch while something is coming in and we have the gun
+        if (b.wait <= 0 && !(busy && hyp(busy.x - p.x, busy.z - p.z) < 170) && choose(g, p, b)) { i.parts = b.parts; i.launch = 1; b.wait = .5 + Math.random() * 1.5; }
+      }
+      if (m) fly(g, p, m, b, i, dt);
+      return i;
+    },
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

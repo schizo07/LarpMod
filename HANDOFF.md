@@ -1,6 +1,6 @@
 # LarpMod handoff
 
-LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has ten games and 51 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
+LarpMod is a browser 3D multiplayer party game in the style of Garry's Mod gamemodes. It has eleven games and 52 maps in rotation, runs on phones and computers, and is plain JavaScript with no build step. [Audio credits](SOUND_CREDITS.md) list the CTX effects, supplied taunts and retained voice clips. No Garry's Mod or Valve assets are included.
 
 The home screen orbits a random map. Each mode rotates through its full map pool during a match.
 
@@ -34,6 +34,7 @@ The home screen orbits a random map. Each mode rotates through its full map pool
 | `src/bomb/` | Bomb Brawl. See its own section below. Test with `node tests/bomb.js` (add `rules` or an arena key for one part) and `node tests/bomb-mode.js`. |
 | `src/jenga/` | Chaos Jenga (mode key `trash`). See its own section below. Test with `node tests/jenga.js` and `node tests/jenga-view.js`. |
 | `src/hood/` | Worst Neighbours Ever (mode key `hood`), built on Chaos Jenga's physics. See its own section below. Test with `node tests/hood.js` and `node tests/hood-view.js`. |
+| `src/missile/` | Missile Mania (mode key `missile`). See its own section below. Test with `node tests/missile.js` (add `parts`, `flight`, `hits`, `defence`, `mode`, `host`, `bots` or `size` for one part) and `node tests/client.js three missile`. |
 | `src/ui.js` | The client: input, camera, HUD, menus, chat, event handling and the main loop. |
 | `audio/ctx/`, `audio/taunts/` | Effects, ambience and taunts in use. |
 | audio/arena/ | Supplied arena recordings, including countdown and result cues. |
@@ -72,6 +73,7 @@ The settings for each mode are in `CFG` at the top of `modes.js`.
 | Wobble Royale | `brawl` | Third person, free for all, on arenas that fall apart (`LM.MAP_MODES.brawl`). The host runs the physics for everyone. Falling off or going through the grinder puts you out. The last one standing wins the round, and the first to 2, 3 or 5 round wins takes the match (`cfg.rounds`). `cfg.time` is how long the arena lasts: 60, 90 or 120 s, then 10 s of sudden death before a draw. |
 | Worst Neighbours Ever | `hood` | 2 to 12 players, a log house each on a floating island. Events every 15 s at first, every 7 s later, overlapping; in the last minute the plots drop away one by one. Fall off and you are out; last one standing wins. Rounds 3, 5 or 8; time 2, 3 or 4 min. See its own section below. |
 | Chaos Jenga | `trash` | Hidden from the menu (not in `MODE_INFO`); code and tests still run. 2 to 24 players; more than that watch and rotate in. One Attacker moves a launcher (sideways and up) and fires eleven props at a block tower; everyone else survives on top of it. Falling puts you out at once. Survivors win when the clock runs out or as soon as one of them reaches the escape hole under the tower. Rounds 4, 6 or 10; time 60, 90, 120 or 180 s. The Attacker changes every round and the room votes for each map. See its own section below. |
+| Missile Mania | `missile` | 2 to 8 bunkers on Gannet Bay; more players sit out and rotate in. A build phase (30 s, then 15 s) to pick one part per slot and a bunker defence, then everyone launches missiles they steer themselves. Hits do damage by warhead and speed. The flak gun is manned, the auto turret and heat-seekers work alone; flares beat heat-seekers. Last bunker standing wins, or the most damage dealt at the end of the clock. See its own section below. |
 | Guess Who | `gw` | Hunter chance increases after each Hider round. Hiders get an eight-second head start and four minutes to score points in Refreshed or turn in assignments at either of two purple drops in Deposit. Each mistake blinds the Hunter for ten seconds until the third gets them fired. White task reports arrive after six seconds, sabotage after two. The rules and client are in `src/guesswho.js` and `src/guesswho-ui.js`. |
 
 The host selects the first map or leaves it random. Rooms with at most five players prioritize smaller maps after the host’s selection. The host shuffles the compatible pool and publishes the remaining order in `rotation`. Each round consumes one map. Refills avoid immediate repeats, and the round results show the upcoming map.
@@ -188,6 +190,26 @@ It replaced Chaos Jenga in the menu. Chaos Jenga is only hidden: its entry left 
 - **Guests** walk their own neighbour ahead of the host with Chaos Jenga's `Climber`, in a small world of plots.
 - **Tests:** `node tests/hood.js` (`physics`, `events`, `rules`, `bots` or `cost` for one part) and `node tests/hood-view.js path/to/three.js` (or a map key). Both need Rapier and skip without it.
 - **Gaps:** no art pass yet beyond the plots, houses and event props. Bots don't use the shove on purpose near edges, and they leave the crane's prop choice to chance.
+
+## Missile Mania (`src/missile/`)
+
+Players sit in bunkers far apart on one outdoor map, build a missile from parts and fly it into the others' bunkers. The host simulates everything; clients send only controls (`bi`) and play snapshots back slightly late, like Bomb Brawl. No Rapier: a missile is one body with an arcade flight model.
+
+| File | What it does |
+| --- | --- |
+| `sim.js` | `LM.Missile`: parts (`X.PARTS`, `X.stats`), defences (`X.DEFS`), weapon tuning (`X.W`), the Gannet Bay heightfield (`X.ground`, a pure function every page draws and the host collides with), rock stacks and the canyon bridge (`X.BOXES`, turned boxes), the flight model (`X.fly`), and `X.Game`, which runs one round: bunkers, missiles, flak and auto turret shells, interceptors, flares, damage, elimination, the winner, packing and restoring snapshots. Also registers `LM.MAPS.mmbay`. |
+| `bots.js` | `X.Brain`: picks a rival, scores routes (straight, through one waypoint in `X.WAYS`, or the canyon) by length and climbing, chooses a preset missile with the range for it, flies low over the ground, dives at the bunker, flares heat-seekers and mans the flak gun with a wandering aim. |
+| `mode.js` | Rules for `modes.js`, input packing (`LM.missile.pack`/`feed`/`read`), the host's fixed 60 Hz loop and `hs.mm`. Formats are at the top. |
+| `view.js` | Terrain mesh (3 m cells over the range, coarser to the horizon), water, rocks, trees, bunkers with their turret per defence, missiles built from their parts, glows and trails. |
+| `client.js` | Playback, your own missile flown ahead of the host (`ahead`), the missile, gun and watching cameras, controls, the build panel, the corner map, incoming and lock warnings, the flak lead marker, sounds and HUD text. |
+
+- **Parts:** frame (hull, mass, drag), motor (thrust and burn time), fins (turn rate, drag), plating (hull, weight) and an extra: 3 flares, a 2.2 s booster, a 1.6× warhead or 1.5× fuel. Top speed is `sqrt(thrust / drag)`, and drag grows with mass, so armour makes a missile slower and turn wider. A missile coasts and drops after its fuel and blows up 5 s later.
+- **Damage:** `36 × frame × warhead × (0.65 + 0.35 × speed / 60)`, capped at 1.4× speed. A near miss within 12 m of a bunker does up to 60% of that. A bunker whose own missile is in the air takes 25% more. Bunkers have 240 health, 200 with four or five bunkers and 160 with six or more (`X.bunkerHp`), so bigger games still end inside the clock. Self-hits count but give no credit.
+- **Defences:** flak (manned, 5 shots a second, proximity fuse 7 m, 11 damage) fires only while you are at the gun: not flying, or switched to it with Q, when your missile holds its course. The auto turret (165 m, slewing, leads the target, 6 damage) and heat-seekers (an interceptor every 5.5 s within 150 m, 30 damage) work alone and need line of sight over the ground. A flare diverts every interceptor chasing that missile within 95 m. Flak shells are judged against where the shooter saw the missiles (the `bi` view time, up to 0.35 s of history).
+- **Network:** `bi` is `[buttons, turn, pitch, press counters, gun yaw, gun pitch, loadout, input number, view time]` (`physics-rooms.js` accepts 8 or 9 numbers). The snapshot `hs.mm` packs bunkers, missiles, interceptors, flares and up to 40 recent events (shots, bursts, hits); shells are not sent, pages draw them from their `fire` event. Eight players with everything flying is about 2 KB.
+- **Host changes:** a new host rebuilds the round from `hs.mm`; missiles keep flying, shells in the air are lost.
+- **Scoring:** 5, 3, 2 and 1 points by place (standing bunkers first, by damage dealt, then the last ones out), plus 1 for each bunker you finish off.
+- **Gaps:** one map; free-for-all only; no engine loop sound; the art is placeholder boxes and cones and has not been seen on a real screen or phone yet.
 
 ## Ideas not started
 

@@ -115,6 +115,7 @@
     if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
     if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
     if (hs.mode !== 'bomb') { delete out.bb; delete out.bk; }
+    if (hs.mode !== 'missile') delete out.mm;
     if (hs.mode !== 'ph') delete out.ps;
     if (hs.mode !== 'slash') { delete out.fz; delete out.gate; delete out.need; delete out.pal; delete out.exits; }
     else {
@@ -181,7 +182,7 @@
   };
   H.toLobby = function (hs) {
     delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
-    delete hs.pies; delete hs.goods; delete hs.mv; delete hs.goodN; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk;
+    delete hs.pies; delete hs.goods; delete hs.mv; delete hs.goodN; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk; delete hs.mm;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.fz = []; hs.gate = 0;
     hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;

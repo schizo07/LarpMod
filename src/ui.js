@@ -111,6 +111,14 @@
         '<b>Eviction:</b> in the last minute the plots drop away one by one. A plot about to go shakes and flashes red.',
         'Fall off and you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
     },
+    missile: {
+      blurb: 'Build a missile, fly it across the bay and into the other bunkers. Shoot theirs down before they reach yours.',
+      how: ['<b>Build:</b> before each round pick one part for every slot: the frame (light, standard or tough), the motor (fast and short or slow and long), fins (wide or tight turns), plating (more hull, but heavier and slower) and an extra: flares, a booster, a bigger warhead or more fuel. Pick your bunker\'s defence too. Change parts between flights with <kbd>1</kbd>-<kbd>5</kbd> or a tap.',
+        '<b>Fly:</b> press <kbd>Space</kbd> or tap <b>Launch</b>. The mouse (or a drag) aims and the missile turns towards it. <kbd>W</kbd> <kbd>S</kbd> climb and dive and <kbd>A</kbd> <kbd>D</kbd> turn, or use the stick. <kbd>Space</kbd> fires the booster, <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up where it is. Fuel runs out, so plan your route: the canyon through the mountain, over the lake, along the coast or over the top.',
+        '<b>Hit:</b> a missile that hits a bunker does damage by warhead and speed. A near miss still does some. Crashing, the water, running out of fuel or being shot down ends the flight, and the next one is ready after 3 seconds.',
+        '<b>Defend:</b> the <b>flak gun</b> is yours to aim and fire (hold click or Fire). It is the strongest, but only while you are at it: <kbd>Q</kbd> or <b>Gun</b> switches from your missile to the gun and back, and the missile flies straight meanwhile. The <b>auto turret</b> shoots by itself but weaker. <b>Heat-seekers</b> launch interceptors every few seconds; flares fool them.',
+        'While your missile is in the air your bunker\'s shutters are open and it takes a quarter more damage. A destroyed bunker puts you out. The last bunker standing wins, or the most damage dealt when the clock runs out. Places give 5, 3, 2 and 1 points, and every bunker you finish off gives 1 more.'],
+    },
     gw: {
       blurb: 'Same faces, same clothes, one odd shirt out. Do the villagers\' jobs without being noticed.',
       how: ['<b>Hiders:</b> you look like every villager except for your shirt. Walk to a job and press <kbd>E</kbd> or tap Use, then stand still. <kbd>Q</kbd> or Next picks which job the arrow points to. Moving cancels it. Villagers never run, so sprint with care.',
@@ -269,6 +277,7 @@
     if (G.ji && G.st?.mode === 'hood') { G.ji = LM.hood.rest(); if (G.host) LM.hood.own(G.hs, pid, G.ji); else publish(true); }
     if (G.bi && G.st?.mode === 'brawl') { G.bi = LM.brawl.rest(); if (G.host) LM.brawl.own(G.hs, pid, G.bi); else publish(true); }
     if (G.bi && G.st?.mode === 'bomb') { G.bi = LM.bomb.rest(); if (G.host) LM.bomb.own(G.hs, pid, G.bi); else publish(true); }
+    if (G.bi && G.st?.mode === 'missile') { G.bi = LM.missile.rest(); if (G.host) LM.missile.own(G.hs, pid, G.bi); else publish(true); }
   }
   function setTouch() {
     if (IN.touch) return;
@@ -624,7 +633,7 @@
       view: inRoom && G.authority && G.st.motion ? myP().slice(3) : null,
       p: inRoom && !G.authority ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
       fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : inRoom && G.authority===pid ? {mode:G.st.mode,ph:G.st.ph} : null, hj: inRoom && G.host ? G.hj : null,
-      bi: inRoom && G.st && (G.st.mode === 'brawl' || G.st.mode === 'bomb') ? G.bi : null,
+      bi: inRoom && G.st && (G.st.mode === 'brawl' || G.st.mode === 'bomb' || G.st.mode === 'missile') ? G.bi : null,
       ji: inRoom && G.st && (G.st.mode === 'trash' || G.st.mode === 'hood') ? G.ji : null, jv: inRoom && G.st && G.st.mode === 'trash' ? G.jv : null,
       cast: inRoom && G.st && G.st.mode === 'slash' ? G.cast : null,
     };
@@ -662,7 +671,7 @@
     const seed = mode === 'ph' ? s.ps | 0 : 0;
     if (mode !== lastMode || mapName !== lastMap || seed !== lastSeed) { lastMode = mode; lastMap = mapName; lastSeed = seed; stainFor(mode); E.loadMap(mapName, false, seed); clearViews(); applyNight(); G.camSnap = true; }
     if (s.ph !== lastPh) {
-      if(lastPh==='pre' && s.ph==='play' && ['slash','bomb'].includes(mode) && meP()){
+      if(lastPh==='pre' && s.ph==='play' && ['slash','bomb','missile'].includes(mode) && meP()){
         firstRoundKeys(s,meP()); if(mode==='slash') roleBanner(meP().t);
       }
       lastPh = s.ph;
@@ -700,7 +709,7 @@
       G.slot = 0;
       if (s.mode === 'brawl') m.pitch = -.24;
       if (me.t) roleBanner(me.t);
-      if(!['bomb','slash'].includes(s.mode) || s.ph!=='pre') firstRoundKeys(s,me);
+      if(!['bomb','slash','missile'].includes(s.mode) || s.ph!=='pre') firstRoundKeys(s,me);
       applyNight();
       renderBoard();
     }
@@ -793,6 +802,7 @@
     if (gwc.event(e)) return;
     if (s.mode === 'brawl' && LM.brawl.event(e, brawlCtx(0))) return;
     if (s.mode === 'bomb' && LM.bomb.event(e, brawlCtx(0))) return;
+    if (s.mode === 'missile' && LM.missile.event(e, brawlCtx(0))) return;
     if (s.mode === 'trash' && LM.jenga.event(e, jengaCtx(0))) return;
     if (s.mode === 'hood' && LM.hood.event(e, jengaCtx(0))) return;
     if (s.mode === 'move' && LM.move.event(e, { s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
@@ -1041,7 +1051,11 @@
     const add=(keys,label,button=keys)=>{ if(!touch || button) rows.push([touch?button:bindings.hint(mode,keys),label]); };
     const launcher=mode==='trash' && t==='boss';
     const hunter=mode==='gw' && t==='s';
-    if(mode==='shuf'){
+    if(mode==='missile'){
+      add('Space','Launch / booster','Launch'); add('Mouse / WASD','Steer your missile','Stick / drag');
+      add('LMB','Fire the flak gun','Fire'); add('Q','Switch missile / gun','Gun');
+      add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('1-5','Change parts between flights','Tap a part');
+    }else if(mode==='shuf'){
       add('1-7','Play a card','Tap a card'); add('Space','Duck / pass the cake','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
     }else if(launcher){
       add('A D','Slide','Stick X'); add('W S','Raise or lower','Stick Y');
@@ -1091,6 +1105,7 @@
     const s = G.st;
     if (s.mode === 'ph') say(t === 'h' ? 'You are a Hunter' : 'You are a Prop', t === 'h' ? 'Wait while the props hide' : 'Look at something and tap Disguise, then hide');
     else if (s.mode === 'bomb') say(...LM.bomb.intro(s), 4500);
+    else if (s.mode === 'missile') say(...LM.missile.intro(s, pid), 4500);
     else if (s.mode === 'slash') {
       const name=meP()?.power, who=H.slashCast[t]?.[meP()?.who];
       say(who?'You are '+who.name:t==='k'?'You are the Slasher':'You are a Survivor',H.slashPowers[name]?name+' - '+H.slashPowers[name].info:'Find the generators');
@@ -1115,6 +1130,7 @@
     let title = '', good = false;
     if (s.mode === 'ph') { title = w === 'h' ? 'Hunters win' : 'Props win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 'p' && mine.t === 'p')); }
     else if (s.mode === 'bomb') { const [head, line] = LM.bomb.result(w, s, pid); return say(head, line + ' · ' + follow, 6500); }
+    else if (s.mode === 'missile') { const [head, line, won] = LM.missile.result(w, s, pid); endSound(won); return say(head, line + ' · ' + follow, 6500); }
     else if (s.mode === 'mur') {
       const mid = Object.keys(s.pl).find(id => s.pl[id].t === 'm');
       title = (w === 'i' ? 'Bystanders win' : 'The murderer wins');
@@ -1208,6 +1224,13 @@
       // Clear the reference once fighting starts so it can't cover the left lane.
       if(s.rd===1 && s.ph==='play' && q.changed && (q.a[0]&7))$('#round-keys').hidden=true;
       if (G.host) LM.bomb.own(G.hs, pid, q.a); else if (q.changed) publish(true);
+      return;
+    }
+    if (s.mode === 'missile') {
+      if (!me || me.al !== 1 || !inPlay()) { G.bi = null; return; }
+      const q = LM.missile.control({ IN, dt, m, s, id: pid });
+      G.bi = q.a;
+      if (G.host) LM.missile.own(G.hs, pid, q.a); else if (q.changed) publish(true);
       return;
     }
     if (s.mode === 'shuf') { LM.shuffle.input(shufCtx(dt, { IN, m })); return; } // seated: cards and keys only
@@ -1791,10 +1814,11 @@
     ppMeshes = []; hitMeshes = [];
     if (s && s.mode === 'brawl' || LM.brawl.debug().key) LM.brawl.frame(brawlCtx(dt));
     if (s && s.mode === 'bomb' || LM.bomb.debug().key) LM.bomb.frame(brawlCtx(dt));
+    if (s && s.mode === 'missile' || LM.missile.debug().root) LM.missile.frame(brawlCtx(dt));
     if (s && s.mode === 'trash' || LM.jenga.debug().key) LM.jenga.frame(jengaCtx(dt));
     if (s && s.mode === 'hood' || LM.hood.debug().key) LM.hood.frame(jengaCtx(dt));
     if (!s) return;
-    if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash' || s.mode === 'hood') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
+    if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash' || s.mode === 'hood' || s.mode === 'missile') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
     const night = s.mode === 'slash';
     // Server matches send 60 snapshots a second, so their players can follow more closely.
     const k = 1 - Math.exp(-dt * (G.authority ? 20 : 14));
@@ -2299,6 +2323,11 @@
       IN.wheel = 0; G.camSnap = true;
       return;
     }
+    if (s.mode === 'missile') {
+      LM.missile.camera(Object.assign(brawlCtx(dt), { wheel: IN.wheel || 0, next: !alive && IN.edge.a }), [shakeX, shakeY, shakeR]);
+      IN.wheel = 0; G.camSnap = true;
+      return;
+    }
     if (s.mode === 'shuf') { LM.shuffle.camera(cam, shufCtx(dt, { shake: [shakeX, shakeY, shakeR] })); G.camSnap = true; return; }
     if (s.mode === 'hood') {
       const was = G.specId;
@@ -2738,6 +2767,7 @@
     else if (mode === 'hood') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[120, '2 min'], [180, '3 min'], [240, '4 min']], cfg.time)}</label>`;
     else if (mode === 'trash') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min'], [180, '3 min']], cfg.time)}</label>`;
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
+    else if (mode === 'missile') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[150, '2.5 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
     else if (mode==='shuf') sets = `<label class="field">Tables ${sel('rounds',[[1,'1'],[2,'2'],[3,'3']],cfg.rounds)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
@@ -2755,7 +2785,10 @@
     const least = H.least(s);
     const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? 'Play again · ' : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const helpKeys=text=>IN.touch?text:bindings.hint(mode,text);
-    const controls = mode==='bomb' ? (IN.touch
+    const controls = mode==='missile' ? (IN.touch
+      ? 'Tap Launch, then steer with the stick or drag. Fire, Flare, Boost and Detonate are on the right. Tap a part to change it between flights.'
+      : 'Space launches. The mouse aims your missile, or steer with <kbd>WASD</kbd>. <kbd>Space</kbd> boosts, <kbd>F</kbd> drops a flare, <kbd>E</kbd> detonates, <kbd>Q</kbd> switches to the flak gun. Hold LMB to fire it. <kbd>1</kbd>-<kbd>5</kbd> change parts.')
+      : mode==='bomb' ? (IN.touch
       ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Use Punch to drop what you carry.'
       : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')
       : IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
@@ -2820,6 +2853,7 @@
     }
     if (mode === 'gw') { let h = 0, k = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'h') h++; else if (q.t === 's') k++; } } top += `<span>${k} hunters · ${h} hiders</span>`; }
     if (mode === 'bomb') top += LM.bomb.top(s, pid);
+    if (mode === 'missile') top += LM.missile.top(s, pid);
     if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? ((s.exits || []).some(g => g.open) ? 'Exit open' : 'Exits powered') : 'Generators ' + f + '/' + s.need}</span>`; }
     if (mode === 'ph') { let p = 0, h = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'p') p++; else if (q.t === 'h') h++; } } top += `<span>${h} hunters · ${p} props</span>`; }
     $('#top').classList.toggle('trash',mode === 'trash' || mode === 'hood');
@@ -2840,6 +2874,7 @@
       else if (mode==='move') st+=LM.move.stats(me, s, pid, IN.touch);
       else if (mode === 'brawl') st += LM.brawl.stats(me, pid, s);
       else if (mode === 'bomb') st += LM.bomb.stats(s, pid);
+      else if (mode === 'missile') st += LM.missile.stats(s, pid);
       else if (mode === 'trash') st += LM.jenga.stats(me, pid, IN.touch);
       else if (mode === 'hood') st += LM.hood.stats(me, pid, IN.touch);
       else if (mode === 'ph') {
@@ -2913,6 +2948,8 @@
         : `<small>${me.t ? 'You are out' : 'You move in next round'}</small><b>The Motel</b>${s.ph === 'play' ? `<span>${IN.touch ? 'Tap Watch to follow the others' : 'LMB: watch the others'}</span>` : ''}`;
     } else if (dead && mode === 'brawl') {
       if (LM.brawl.watching(G.specId) && !LM.brawl.replaying()) sh = `<small>${me.t ? 'Watching' : 'You join next round'}</small><b>${esc(plName(G.specId))}</b><span>${IN.touch ? 'Next / Prev: change player' : 'LMB / RMB: change player · Scroll: zoom'}</span>`;
+    } else if (dead && mode === 'missile') {
+      sh = me.t ? `<small>Your bunker is gone</small><b>Watching</b><span>${IN.touch ? 'Next: another missile' : 'LMB: another missile'}</span>` : '<small>Watching</small><b>You play next round</b>';
     } else if (dead && mode === 'shuf') {
       if (s.ph === 'play') sh = me.t ? '<small>You are out</small><b>Betting from beyond</b>' : '<small>The table is full</small><b>You join next table</b>';
     } else if (dead && mode === 'bomb') {
@@ -2939,6 +2976,7 @@
       if (mode === 'trash') hint = LM.jenga.hint(me, pid, s);
       if (mode === 'hood') hint = LM.hood.hint(me, pid, s);
       if (mode === 'bomb') hint = LM.bomb.hint(s, pid, IN.touch);
+      if (mode === 'missile') hint = LM.missile.hint(s, pid, IN.touch);
       if (mode==='snow' && s.ph==='play') {
         const z=LM.snow.zone(s,remLeft());
         if (LM.snow.outside(z,m.x,m.z)) hint=z.r>.3?'You are in the storm':'No safe zone left. Outlast them!';
@@ -3004,6 +3042,7 @@
     else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':'Scoop'; }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = G.tauntMenu ? 'Close' : 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
     else if (mode === 'bomb') { a = 'Punch'; b = 'Bomb'; c = 'Grab'; }
+    else if (mode === 'missile') [a, b, c] = LM.missile.buttons(s, pid);
     else if (mode === 'mur') { if (me.t === 'm') { a = me.hidden?'Draw':'Stab'; b = s.kf || me.hidden ? '' : 'Throw knife'; c = nearBody() ? 'Disguise' : s.kf || me.hidden?'':'Hide'; } else if (me.gn) a = 'Shoot'; }
     else if (mode === 'dr') {
       const fn = s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn : null;
@@ -3027,15 +3066,16 @@
     const jumpAt = alive && mode === 'slash' && s.ph === 'play' && !me.down ? obstacleHere() : null;
     J.textContent = jumpAt ? {vault:'Vault',drop:'Drop',break:'Break'}[jumpAt[0]] : alive ? 'Jump' : mode === 'gw' ? 'Up' : 'View';
     J.classList.toggle('hide', !alive && (mode === 'brawl' || mode === 'bomb') || !alive && !(me && inPlay() && !(G.dcam && Date.now() - G.dcam.t0 < DCAM_MS)));
+    if (mode === 'missile') { const j = alive ? LM.missile.buttons(s, pid)[3] : ''; J.textContent = j; J.classList.toggle('hide', !j); }
     const duck = $('#tb-duck');
     // Brawl uses the crouch and sprint buttons for the left and right arm
     const arms = !!alive && mode === 'brawl', sprint = $('#tb-s');
     duck.textContent = arms ? 'Left arm' : 'Crouch'; if (sprint) sprint.textContent = arms ? 'Right arm' : 'Sprint';
     for (const b of [A, duck, sprint]) if (b) b.classList.toggle('arm', arms);
-    const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || mode === 'bomb' || !!G.me.sit;
+    const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || mode === 'bomb' || mode === 'missile' || !!G.me.sit;
     duck.classList.toggle('hide', hideDuck);
     if (hideDuck) { IN.crouch = false; duck.classList.remove('on'); }
-    const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k'));
+    const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k') || mode === 'missile');
   }
   const points = v => Math.round((+v || 0) * 10) / 10; // Snowball Fight gives half points
   function renderBoard() {
@@ -3139,7 +3179,7 @@
     voteUntil=0;
     G.chatLog = []; renderChat();
     G.screen = 'home'; G.code = ''; G.host = false; G.hs = null; G.st = null; G.solo = false; G.menu = false; G.board = false;
-    clearViews(); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); LM.hood.close(); LM.hood.dispose(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
+    clearViews(); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); LM.hood.close(); LM.hood.dispose(); LM.missile.close(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
     for (const m of fuseMeshes) m.visible = false;
     homeMap();
     LM.sfx.bombMode(false);
@@ -3303,7 +3343,7 @@
   // Keep night fog and narrow trap corridors out of aerial previews.
   function homeMap() {
     const pool = Object.keys(LM.MAPS).filter(n =>
-      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...(LM.MAP_MODES.hood || []),...LM.MAP_MODES.brawl,...LM.MAP_MODES.bomb, E.world()?.name].includes(n));
+      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...(LM.MAP_MODES.hood || []),...LM.MAP_MODES.brawl,...LM.MAP_MODES.bomb,...(LM.MAP_MODES.missile||[]), E.world()?.name].includes(n));
     E.loadMap(pool[Math.floor(Math.random()*pool.length)]);
   }
 
@@ -3331,6 +3371,7 @@
             if (q?.gc===G.code) {
               if (G.host && G.st?.mode === 'brawl' && change.p?.bi) LM.brawl.heard(G.hs, q.pid, change.p.bi);
               if (G.host && G.st?.mode === 'bomb' && change.p?.bi) LM.bomb.heard(G.hs, q.pid, change.p.bi);
+              if (G.host && G.st?.mode === 'missile' && change.p?.bi) LM.missile.heard(G.hs, q.pid, change.p.bi);
               if (G.host && G.st?.mode === 'trash' && change.p?.ji) LM.jenga.own(G.hs, q.pid, change.p.ji);
               if (G.host && G.st?.mode === 'hood' && change.p?.ji) LM.hood.own(G.hs, q.pid, change.p.ji);
               if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || G.st?.mode==='move' || G.st?.mode==='shuf')) netStep(true);
