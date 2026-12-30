@@ -675,10 +675,28 @@
     // a fireplace on one wall, bookshelves on two, heavy curtains over painted windows on the last
     k.box(0, .7, -8.25, 3.2, 1.4, .5, 0x3b2b2a, 'brick'); k.box(0, 1.45, -8.1, 3.6, .12, .8, oak, 'wood');
     k.box(0, .5, -8.0, 1.6, .9, .1, 0x120a08, 'paint'); k.halo(0, .4, -7.8, 0xff8a3a, 1.6, .9);
-    k.picture(0, 2.4, -8.38, 1.6, 1.1, 'portrait', 0);
+    // A brass relief of Mortimer above the mantel.
+    k.box(0, 2.32, -8.39, 1.78, 1.14, .12, gold, 'metal');
+    k.box(0, 2.32, -8.31, 1.68, 1.04, .06, 0x164644, 'paint');
+    for (const side of [-1, 1]) {
+      const x = side * .26;
+      for (const [r, z, color] of [[.27, -8.25, gold], [.205, -8.21, ink], [.12, -8.17, 0xffb22e], [.065, -8.13, ink]]) {
+        k.pipe([x, 2.32, z - .04], [x, 2.32, z], r, color, 'paint', 16);
+      }
+      k.box(side * .34, 2.59, -8.18, .64, .075, .06, cream, 'paint', 0, 0, side * .31);
+      k.box(side * .68, 2.32, -8.24, .115, .115, .055, gold, 'metal', 0, 0, Math.PI / 4);
+    }
+    k.box(0, 2.1, -8.12, .19, .19, .08, gold, 'metal', 0, 0, Math.PI / 4);
     for (const x of [-8.25, 8.25]) for (const z of [-4.5, 0, 4.5]) {
       k.box(x, 1.4, z, .5, 2.8, 2.2, oak, 'wood');
-      for (let y = .35; y < 2.7; y += .55) for (let i = 0; i < 9; i++) k.box(x + (x < 0 ? .1 : -.1), y + .2, z - .9 + i * .22, .26, .36 + (i % 3) * .04, .16, [0x7a2e2e, 0x2e4a7a, 0x3d6a3a, 0x8a6a2a][(i + Math.round(y * 3)) % 4], 'paint');
+      const front = x - Math.sign(x) * .27;
+      for (let y = .12; y < 2.7; y += .55) {
+        k.box(front, y, z, .28, .06, 2.2, oak, 'wood');
+        for (let i = 0; i < 9; i++) {
+          const h = .36 + (i % 3) * .04;
+          k.box(front, y + .03 + h / 2, z - .9 + i * .22, .22, h, .2, [0x983f3d, 0x426694, 0x4b8053, 0xb78a39][(i + Math.round(y * 3)) % 4], 'paint');
+        }
+      }
     }
     for (const x of [-5, 0, 5]) {
       k.box(x, 2.2, 8.3, 1.8, 2.2, .06, 0x1d2a44, 'paint');
@@ -1074,8 +1092,8 @@
     if (sh.s === 'flip') {
       V.roll -= c.dt;
       const k = 1 - clamp(rem / S.flip, 0, 1);
-      if (V.roll <= 0) { V.roll = .16 - .11 * k; c.snd.play('impact_wood', .25 + .25 * k, 0, .8 + k * .5); }
-    }
+      if (V.roll <= 0) { V.roll = .28 - .16 * k; c.snd.play('impact_wood', .13 + .13 * k, 0, .8 + k * .5); }
+    } else V.roll = .22; // leave the initial paper flick clear
     if (sh.s === 'pot') {
       V.tick = (V.tick || 0) - c.dt;
       const k = Math.min(1, (sh.pot ? sh.pot.n : 0) / 8);

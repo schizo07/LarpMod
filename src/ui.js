@@ -2240,8 +2240,15 @@
       selfBeam = E.makeBeam(); selfBeam.visible = false; selfChar.add(selfBeam);
       E.scene.add(selfChar);
     }
-    const h = E.ray(c.head, c.arm.clone().normalize(), c.full + .25, E.world().solid);
-    const dist = h ? Math.max(.1, h.distance - .25) : c.full;
+    const back = c.arm.clone().normalize(), world = E.world();
+    const h = E.ray(c.head, back, c.full + .25, world.solid);
+    let dist = h ? Math.max(.1, h.distance - .25) : c.full;
+    // The van's decorative header hangs below the collision roof. Keep the
+    // shoulder camera clear of it without changing player or cargo clearance.
+    if (s.mode === 'move' && c.head.z > 6 && c.head.z < 13 && back.y > 0) {
+      const roof = E.ray(c.head.clone().setY(c.head.y + .4), back, c.full + .25, world.solid);
+      if (roof) dist = Math.min(dist, Math.max(.1, roof.distance - .25));
+    }
     if (G.boom3 === undefined || dist < G.boom3) G.boom3 = dist;
     else G.boom3 += (dist - G.boom3) * (1 - Math.exp(-dt * 6));
     cam.position.copy(c.head).addScaledVector(c.arm, G.boom3 / c.full);

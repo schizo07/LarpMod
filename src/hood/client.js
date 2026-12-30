@@ -467,7 +467,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       }
       if (m[4] & F.BLOW && Math.random() < c.dt * 14) { const d = J.dir(m[3], 0); burst([m[0] - d[0] * 1.2, m[1] + 1, m[2] - d[2] * 1.2], [0xc98b2a, 0x9fbf3a, 0xd9a441], 2, 5, .22); }
       if (m[4] & F.ZAP && Math.random() < c.dt * 20) burst([m[0], m[1] + 1, m[2]], [0x9ff7ff, 0xffffff], 2, 4, .15);
-      if (!air) { if (v.air > .35) LM.sfx.at('land', m[0], m[1], m[2], .8, 'hl' + id); v.air = 0; v.step += m[5] * c.dt; if (v.step > 2.1) { v.step = 0; LM.sfx.at('step_grass', m[0], m[1], m[2], id === c.id ? .45 : .75, 'hs' + id); } } else v.air = (v.air || 0) + c.dt;
+      if (!air) { if (v.air > .35) LM.sfx.at('land', m[0], m[1], m[2], .8, 'hl' + id); v.air = 0; v.step += m[5] * c.dt; if (v.step > 2.1) { v.step = 0; LM.sfx.at(key === 'hcrater' ? 'step_concrete' : 'step_grass', m[0], m[1], m[2], id === c.id ? .45 : .75, 'hs' + id); } } else v.air = (v.air || 0) + c.dt;
     }
     for (const id of [...men.keys()]) if (!people.has(id)) dropMan(id);
     effects(c, f, people, t);

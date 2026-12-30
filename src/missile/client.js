@@ -142,6 +142,9 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   // ---------- events, at the time they happened on the host ----------
   function play(c, now) {
     const me = c.id, near = (x, y, z) => hyp(x - E.camera.position.x, y - E.camera.position.y, z - E.camera.position.z);
+    // A nearby explosion, local damage and destruction can describe the same
+    // impact. Share the local playback cooldown, keeping distant cues separate.
+    const blastKey = (x, y, z, key) => near(x, y, z) < 30 ? 'global' : key;
     for (let i = 0; i < pending.length; i++) {
       const e = pending[i]; if (e[2] / 1000 > now + .02) continue;
       pending.splice(i--, 1);
@@ -158,7 +161,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       } else if (k === 'boom') {
         const [, , , id, x, y, z, how, by] = e;
         boom(x, y, z, how === 'bunker', how === 'water');
-        if (how !== 'lost' && how !== 'range') SND.at(how === 'water' ? 'snow_splat' : 'mm_blast', x, y, z, how === 'bunker' ? 1 : .8, 'mmx' + id);
+        if (how !== 'lost' && how !== 'range') SND.at(how === 'water' ? 'snow_splat' : 'mm_blast', x, y, z, how === 'bunker' ? 1 : .8, blastKey(x, y, z, 'mmx' + id));
         if (id === me) {
           G.shake = Math.max(G.shake || 0, .4);
           const why = { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', shot: 'Shot down', fuel: 'Out of fuel', det: 'Detonated', range: 'Left the range' }[how];
@@ -171,7 +174,11 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         if (b) b.flash = .4;
       } else if (k === 'down') {
         const [, , , vic] = e, b = bunkers.get(vic);
-        if (b) { boom(b.g.position.x, b.g.position.y + 5, b.g.position.z, true); SND.at('mm_blast', b.g.position.x, b.g.position.y + 4, b.g.position.z, 1, 'mmd'); }
+        if (b) {
+          const { x, y, z } = b.g.position;
+          boom(x, y + 5, z, true);
+          SND.at('mm_blast', x, y + 4, z, 1, blastKey(x, y + 4, z, 'mmd' + vic));
+        }
       } else if (k === 'struck') {
         const [, , , id] = e;
         if (id === me) { G.shake = Math.max(G.shake || 0, .25); SND.play('impact_metal', .5); }
