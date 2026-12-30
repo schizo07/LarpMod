@@ -4,8 +4,8 @@
 const {parentPort,workerData}=require('node:worker_threads');
 const {mode,config,map,bots,players}=workerData;
 async function start(){
-  const classic=!['bomb','brawl','trash'].includes(mode);
-  const R=['brawl','trash'].includes(mode)?require('@dimforge/rapier3d-compat'):null;
+  const classic=!['bomb','brawl','trash','hood'].includes(mode);
+  const R=['brawl','trash','hood'].includes(mode)?require('@dimforge/rapier3d-compat'):null;
   if(R)await R.init();
   global.window={performance,RAPIER:R,THREE:classic?require("three"):{Raycaster:class{},MeshLambertMaterial:class{},MeshBasicMaterial:class{}}};
   for(const file of ['maps','maps2','maps3','core'])require('./src/'+file);
@@ -34,14 +34,15 @@ async function start(){
   const scripts={
     bomb:['bomb/sim','bomb/arenas','bomb/games','bomb/bots'],
     brawl:['brawl/sim','brawl/BrawlAssetManifest','brawl/arenas','brawl/bots'],
-    trash:['brawl/sim','jenga/sim','jenga/maps']
+    trash:['brawl/sim','jenga/sim','jenga/maps'],
+    hood:['brawl/sim','jenga/sim','hood/sim','hood/maps']
   };
   const name=mode==='trash'?'jenga':mode;
-  for(const file of [...(classic?['prophunt','guesswho','modes','snow','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
-  if(R)Object.assign((mode==='trash'?LM.Jenga:LM.Brawl).engine,{R,state:'ready'});
+  for(const file of [...(classic?['prophunt','guesswho','modes','snow','moving','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
+  if(R)Object.assign((mode==='trash'?LM.Jenga:mode==='hood'?LM.Hood:LM.Brawl).engine,{R,state:'ready'});
   const H=LM.H, hs=H.newState(mode), roster=new Map(players.map(p=>[p.pid,p]));
   for(const k of Object.keys(hs.cfg[mode])){
-    const limit={time:classic?600:300,blind:60,auto:1,rounds:10,len:2,list:2,game:20}[k];
+    const limit={time:classic?600:300,blind:60,auto:1,rounds:10,len:2,list:2,game:20,ffa:1}[k];
     const v=config?.[k];
     if(Number.isInteger(v)&&v<=(limit||0)&&v>=(k==='time'?30:k==='rounds'?1:0))hs.cfg[mode][k]=v;
   }
@@ -95,8 +96,9 @@ async function start(){
     if(m.leave){roster.delete(m.leave);return;}
     roster.set(m.pid,m);
     // Preserve quick taps between ticks (including press counters).
-    if(!classic && m.bi && mode!=='trash')LM[name].heard(hs,m.pid,m.bi);
+    if(!classic && m.bi && mode!=='trash' && mode!=='hood')LM[name].heard(hs,m.pid,m.bi);
     if(m.ji && mode==='trash')LM.jenga.own(hs,m.pid,m.ji);
+    if(m.ji && mode==='hood')LM.hood.own(hs,m.pid,m.ji);
   });
 }
 start().catch(err=>{throw err;});

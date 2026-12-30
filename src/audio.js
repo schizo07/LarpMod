@@ -776,7 +776,7 @@
 
   // Environmental sounds use natural pauses between individual clips.
   const places = {
-    house:'garden', school:'garden', manor:'pines', camp:'pines', farm:'pines',
+    house:'garden', school:'garden', maple:'garden', manor:'pines', camp:'pines', farm:'pines',
     shift:'boiler', abbey:'draft', timber:'pines', jclassic:'draft', jmoon:'draft', jvolcano:'boiler', jwinter:'draft', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
     depot:'boiler', lava:'boiler', gondola:'draft', grinder:'boiler', ring:'draft', kiln:'boiler', observatory:'draft', mall:'boiler', office:'street', plaza:'street'
   };

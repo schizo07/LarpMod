@@ -28,7 +28,7 @@ async function until(predicate,label){
   const port=Number((await once(child.stdout,'data'))[0].toString().trim());
   const a=await page(port,'aaaaaaaaaa'), b=await page(port,'bbbbbbbbbb');
   const both=[a,b];
-  for(const mode of ['ph','slash','mur','dr','dodge','snow','shuf','gw']){
+  for(const mode of ['ph','slash','mur','dr','dodge','snow','move','shuf','gw']){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,walk:null,view:null,a:{s:'1',n:0,l:[]},
@@ -52,7 +52,7 @@ async function until(predicate,label){
     await until(()=>both.every(p=>p.frames.at(-1).h.ph==='lobby'),'back to lobby '+mode);
     console.log(mode,'server movement OK');
   }
-  for(const [mode,map] of [['bomb','bbyard'],['trash','jclassic'],['brawl','ring']]){
+  for(const [mode,map] of [['bomb','bbyard'],['trash','jclassic'],['hood','hmaple'],['brawl','ring']]){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,jv:map,bi:null,ji:null,a:{s:'1',n:0,l:[]},
@@ -70,10 +70,10 @@ async function until(predicate,label){
     if(mode==='bomb')assert.equal(a.frames.at(-1).h.pl[a.pid].fighter,6);
     for(const [i,p] of both.entries()){
       const n=42+i;
-      await p.net.presence(mode==='trash'?{ji:[0,1,0,0,0,0,0,n]}:{bi:mode==='bomb'?[0,100,0,0,n]:[0,100,0,0,0,0,n]});
+      await p.net.presence(mode==='trash'||mode==='hood'?{ji:[0,1,0,0,0,0,0,n]}:{bi:mode==='bomb'?[0,100,0,0,n]:[0,100,0,0,0,0,n]});
     }
     await until(()=>both.every(p=>{
-      const {bb,wb,jw}=p.frames.at(-1).h,ack=bb?.a||wb?.[5]||jw?.[5];
+      const {bb,wb,jw,hw}=p.frames.at(-1).h,ack=bb?.a||wb?.[5]||jw?.[5]||hw?.[6];
       return both.every((q,i)=>ack?.[q.pid]?.[0]===42+i);
     }),'both inputs acknowledged in '+mode);
     b.net.physicsCommand('stop');await pause(100);assert.equal(b.frames.at(-1).h.ph,'play');

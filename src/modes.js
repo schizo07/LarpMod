@@ -12,6 +12,7 @@
     if (mode === 'dr') { const fn = s && s.fn; if (fn && fn.st === 'duel') return 5.8 * (run ? 1.3 : 1); return H.DR_SPEED[t === 'd' ? 'd' : 'r'] * (run ? 1.32 : 1); }
     if (mode === 'gw') return t==='s'?LM.GW.HUNT:run?LM.GW.SPRINT:LM.GW.WALK;
     if (mode==='snow') return 5.2*(run?1.4:1)*LM.snow.pace(me);
+    if (mode==='move') return LM.move.speed(me,run);
     return (t === 'p' ? 5.0 : 5.2) * (run ? 1.4 : 1);
   };
   H.walkDims = function(m) {
@@ -53,7 +54,7 @@
   // fewest players a mode can start with, given its settings
   H.least = hs => { const m = M[hs.mode]; return m && m.least && hs.cfg && hs.cfg[hs.mode] ? m.least(hs) : MODES[hs.mode].min; };
   H.MODES = MODES;
-  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' || mode==='brawl' ||
+  H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' || mode==='move' || mode==='brawl' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
   const CFG = { dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
@@ -110,6 +111,7 @@
     if (hs.mode === 'gw') out.odds = GW.odds(hs);
     else { delete out.np; delete out.gw; }
     if (hs.mode !== 'trash') for (const k of ['js', 'jb', 'jw', 'jt', 'jv', 'jo']) delete out[k]; // Chaos Jenga
+    if (hs.mode !== 'hood') for (const k of ['hl', 'hb', 'hw', 'ho']) delete out[k]; // Worst Neighbours Ever
     if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
     if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
     if (hs.mode !== 'bomb') { delete out.bb; delete out.bk; }
@@ -179,7 +181,7 @@
   };
   H.toLobby = function (hs) {
     delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
-    delete hs.pies; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk;
+    delete hs.pies; delete hs.goods; delete hs.mv; delete hs.goodN; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.fz = []; hs.gate = 0;
     hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;
