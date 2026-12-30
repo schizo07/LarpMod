@@ -1,0 +1,805 @@
+// Moving Day: two teams (or everyone for themselves) loot one furnished house into their own moving van. The map, the host's rules and the
+// drawing for the mode, kept in one file like snow.js. Loads after modes.js (it registers itself with H.addMode)
+// and before ui.js (which calls LM.move).
+//
+// It replaced Deathrun in the mode list. It uses the walking movement every first-person mode shares, so nothing
+// here is floppy: a carried thing rides in front of you and slows you down.
+//
+// Two settings (cfg.move.ffa): Teams, Red against Blue on the map `maple`, or Free for all on `mapleffa`, the same
+// house with ten white vans along the kerb. In free for all every player's side (t) is the key of their own van, so
+// "same side" means "same van": nobody helps or protects anyone else, unless more players than vans share one.
+//
+// Fragile loot: a good loses value when it is handled roughly (a throw that lands hard or hits a wall or a person,
+// being knocked out of someone's hands, a fall). The loss grows with the impact speed, fragile kinds lose most and
+// sturdy kinds least, and nothing drops below S.fragile.floor of its price. A gentle put-down costs nothing.
+//
+// Published state:  goods [[id, kind, x, y, z, yaw, holder, helper, flying, vx, vy, vz, gold, value], ...]
+//                         kind indexes KINDS, value is what it is worth now. A good that rests on its own is sent
+//                         short, [id, kind, x, y, z, yaw], with its value as a seventh entry once it is damaged.
+//                   mv    what is in each van right now, in the order of the map's vans ([red, blue] in Teams)
+//                   goodN the last id handed out, so a new host carries on counting
+// Player fields:    t the side: 'red' or 'blue', or in free for all the van key 'v0'..'v9'. hd the id of the good in
+//                   your hands (0 for none), ld how loaded you are (0 empty, 1 light, 2 heavy on your own, 3 heavy
+//                   with help), rag seconds left of a stumble, cd seconds until you can shove again, dv dollars you
+//                   have delivered this round
+// Actions:          ['grab', goodId]  ['drop']  ['toss', yaw, pitch]  ['shove', yaw]
+// Events:           ['sv', by, victim, 0, 0, 1, stumble seconds, push x, push z, x, y, z]   a shove or a hit by a thrown good
+//                   ['md', goodId, dollars lost, x, y, z]   a good was damaged
+//                   ['mg', goodId, x, z]   the golden kettle turned up      ['mw', ...mv]   the vans at the bell
+(function () {
+  'use strict';
+  const LM = window.LM, E = LM.E, H = LM.H;
+
+  // ---------- numbers to tune ----------
+  const S = {
+    pace: [1, .88, .42, .82],     // walking speed for each load: empty, light, heavy alone, heavy with help
+    reach: 1.7,                   // how far from the edge of a thing you can take hold of it
+    helpGap: 2.4,                 // a helper who drifts further than this from a heavy thing lets go
+    throwSpeed: 12.5, throwUp: 2.2, gravity: 14,
+    shove: { reach: 1.9, push: 9, down: .6, cool: 1.1, miss: .45 },
+    hit: { speed: 6, push: 7, down: .5 },   // a thrown thing knocks over anyone it reaches at this speed or more
+    slide: 3,                     // how fast a stumble slows down (both the host and your own page use it)
+    gold: { value: 1500, at: .5 }, // the golden kettle: what it is worth, and how far into the round it appears
+    points: { win: 5, per: 200 }, // round points: for the winning team, and one per this many dollars you delivered
+    // rough handling: no loss up to `safe` m/s, the full `loss` share of the price at `full` m/s and over, times the
+    // kind's fragility. Knocked out of your hands counts as a `knock` m/s impact. Never below `floor` of the price.
+    fragile: { safe: 3, full: 15, loss: .6, knock: 7, floor: .2, kinds: { fragile: 1, normal: .45, sturdy: .15 } },
+  };
+  // What every kind of thing is worth, and whether it takes two hands (heavy) or can be thrown (light).
+  // [prop type from LM.PROPS, dollars, heavy]
+  const KINDS = [
+    ['lamp', 60, 0], ['plant', 40, 0], ['radio', 80, 0], ['mug', 20, 0], ['kettle', 40, 0], ['microwave', 120, 0],
+    ['tv', 250, 0], ['computer', 300, 0], ['teddy', 30, 0], ['globe', 150, 0], ['candelabra', 200, 0], ['toolbox', 90, 0],
+    ['chair', 70, 0], ['officechair', 90, 0], ['bin', 15, 0], ['smallbox', 50, 0], ['ctable', 120, 0], ['wheelbarrow', 100, 0],
+    ['sofa', 500, 1], ['armchair', 250, 1], ['piano', 900, 1], ['fridge', 450, 1], ['bed', 600, 1], ['wardrobe', 400, 1],
+    ['bookshelf', 300, 1], ['drawers', 250, 1], ['table', 200, 1], ['desk', 300, 1], ['grandclock', 700, 1], ['washer', 350, 1],
+    ['bathtub', 550, 1], ['toilet', 300, 1], ['bench', 120, 1],
+  ];
+  const KIND = Object.fromEntries(KINDS.map((k, i) => [k[0], i]));
+  const FRAGILE = new Set(['tv', 'computer', 'globe', 'candelabra', 'mug', 'lamp', 'microwave']); // and the golden kettle
+  const STURDY = new Set(['bin', 'smallbox', 'toolbox', 'wheelbarrow', 'bench']);
+  const TEAMS = ['red', 'blue'];
+
+  const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const { ev, end, where, steer, idle, aliveIds, rand, shuffle } = H.kit;
+
+  // ---------- reading a good ----------
+  const kindOf = g => KINDS[g[1]] || KINDS[0];
+  const heavy = g => !!kindOf(g)[2];
+  const priceOf = g => g[12] ? S.gold.value : kindOf(g)[1];               // what it was worth undamaged
+  const valueOf = g => typeof g[13] === 'number' ? g[13] : priceOf(g);     // what it is worth now
+  const fragility = g => g[12] || FRAGILE.has(kindOf(g)[0]) ? 'fragile' : STURDY.has(kindOf(g)[0]) ? 'sturdy' : 'normal';
+  // Host and pages hold goods as full arrays; a short one off the wire gets its missing fields here.
+  function full(g) {
+    if (g.length >= 14) return g;
+    if (g.length === 13) return [...g, priceOf(g)];
+    const f = [g[0], g[1], g[2], g[3], g[4], g[5] || 0, '', '', 0, 0, 0, 0, 0];
+    f.push(typeof g[6] === 'number' ? g[6] : priceOf(f));
+    return f;
+  }
+  const nameOf = g => g[12] ? 'Golden kettle' : (LM.PROPS[kindOf(g)[0]] || { n: 'Thing' }).n;
+  const sizeOf = g => E.propInfo(kindOf(g)[0]);
+  const vans = () => E.world().def.vans || [];
+  const inVan = (v, x, z) => x > v[0] && x < v[1] && z > v[2] && z < v[3];
+  // which of the map's vans a good is resting in, or -1
+  function vanAt(g) {
+    if (g[6] || g[8]) return -1;
+    return vans().findIndex(q => inVan(q, g[2], g[4]) && g[3] < 3);
+  }
+  // the side (team, or in free for all the van key) whose van a good is resting in, or ''
+  const vanOf = g => { const i = vanAt(g); return i < 0 ? '' : vans()[i][4]; };
+  // Where a carried good sits. w and h are [x, y, z, yaw] of the holder and the helper (h may be null).
+  // The host and every page use this, so a carried sofa is drawn where its carriers are on your screen.
+  function carried(g, w, h) {
+    const info = sizeOf(g), yaw = w[3] || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    if (!heavy(g)) return [w[0] + fx * (.45 + info.rad), w[1] + .78, w[2] + fz * (.45 + info.rad), yaw];
+    if (h) return [(w[0] + h[0]) / 2, (w[1] + h[1]) / 2 + .55, (w[2] + h[2]) / 2, yaw];
+    return [w[0] + fx * (.3 + info.rad), w[1] + .22, w[2] + fz * (.3 + info.rad), yaw];
+  }
+  // how far a body standing at w is from the near edge of a good
+  const gap = (g, w) => Math.max(0, Math.hypot(w[0] - g[2], w[2] - g[4]) - sizeOf(g).rad);
+  const canTake = (g, w) => gap(g, w) <= S.reach && w[1] - g[3] < 1.9 && g[3] - w[1] < 2.2;
+  // speed for a walker carrying this much (the host, the server's walk replay and your own page all ask)
+  const speed = (me, run) => 5.2 * (run ? 1.4 : 1) * (S.pace[me && me.ld | 0] || 1);
+
+  // ---------- the host ----------
+  function solidAt(x, y, z) {
+    for (const c of E.world().col) if (!c.off && x > c.minx && x < c.maxx && y > c.miny && y < c.maxy && z > c.minz && z < c.maxz) return true;
+    return false;
+  }
+  const floorAt = (x, z, y) => E.groundAt(x, z, .2, y);
+  function loads(hs) {
+    for (const id in hs.pl) { const p = hs.pl[id]; if (p.t) { p.ld = 0; p.hd = 0; } }
+    for (const g of hs.goods) {
+      const a = hs.pl[g[6]], b = hs.pl[g[7]];
+      if (a) { a.hd = g[0]; a.ld = !heavy(g) ? 1 : b ? 3 : 2; }
+      if (b) { b.hd = g[0]; b.ld = 3; }
+    }
+  }
+  // put a good down where it is, on whatever floor is under it
+  function settle(g, y) {
+    g[6] = g[7] = ''; g[8] = 0; g[9] = g[10] = g[11] = 0;
+    g[3] = r2(Math.max(0, floorAt(g[2], g[4], y === undefined ? g[3] + .4 : y)));
+  }
+  // Rough handling: a good that hits something at `speed` m/s loses part of its price (never below the floor).
+  // Returns the dollars lost and tells every page where it happened.
+  function damage(hs, g, speed) {
+    const F = S.fragile, k = clamp((speed - F.safe) / (F.full - F.safe), 0, 1);
+    if (!(k > 0)) return 0;
+    const price = priceOf(g), now = valueOf(g), floor = Math.round(price * F.floor);
+    const loss = Math.min(now - floor, Math.round(price * F.loss * F.kinds[fragility(g)] * k));
+    if (!(loss >= 1)) return 0;
+    g[13] = now - loss;
+    ev(hs, ['md', g[0], loss, r1(g[2]), r2(g[3]), r1(g[4])]);
+    return loss;
+  }
+  // let go of whatever this player holds. A helper takes over a heavy thing when its holder lets go.
+  // A put-down is gentle; only a fall well past the height it was carried at costs anything.
+  function letGo(hs, ros, id, w) {
+    const g = hs.goods.find(q => q[6] === id || q[7] === id);
+    if (!g) return null;
+    if (g[7] === id) { g[7] = ''; return g; }
+    if (g[7]) { g[6] = g[7]; g[7] = ''; hs._.last[g[0]] = g[6]; return g; }
+    w = w || where(hs, ros, id);
+    // never leave it inside a wall: step it back toward the carrier until it is clear
+    if (w) for (let k = 0; k < 6 && solidAt(g[2], g[3] + .3, g[4]); k++) { g[2] = r2(g[2] + (w[0] - g[2]) * .35); g[4] = r2(g[4] + (w[2] - g[4]) * .35); }
+    const from = g[3] - (heavy(g) ? .55 : .78);
+    settle(g, (w ? w[1] : g[3]) + .5);
+    if (from - g[3] > .5) damage(hs, g, Math.sqrt(2 * S.gravity * (from - g[3])));
+    return g;
+  }
+  function knock(hs, ros, vic, by, vx, vz, down) {
+    const p = hs.pl[vic], w = where(hs, ros, vic);
+    if (!p || p.al !== 1 || !w) return;
+    const g = letGo(hs, ros, vic, w); loads(hs);
+    if (g && !g[6]) damage(hs, g, S.fragile.knock); // it hit the floor
+    p.rag = down;
+    const b = hs.bots[vic];
+    if (b) { b.kx = vx; b.kz = vz; b.vy = 3; }
+    ev(hs, ['sv', by, vic, 0, 0, 1, down, r2(vx), r2(vz), r2(w[0]), r2(w[1]), r2(w[2])]);
+  }
+  function addGood(hs, kind, x, z, yaw, y) {
+    const g = [++hs.goodN, kind, r2(x), 0, r2(z), r2(yaw), '', '', 0, 0, 0, 0, 0, KINDS[kind][1]];
+    settle(g, (y || 0) + .5);
+    hs.goods.push(g);
+    hs._.home[g[0]] = [x, z, yaw];
+    return g;
+  }
+  // what is in each van (hs.mv, in map order) and by side
+  function totals(hs) {
+    const vs = vans(), mv = vs.map(() => 0), t = {};
+    for (const g of hs.goods) { const i = vanAt(g); if (i >= 0) mv[i] += valueOf(g); }
+    vs.forEach((v, i) => { t[v[4]] = (t[v[4]] || 0) + mv[i]; });
+    hs.mv = mv;
+    return t;
+  }
+  const ffa = () => !!E.world().def.ffa;
+
+  // A new host adopts the published state: goods may be short and the private part is empty.
+  function ready(hs) {
+    if (!Array.isArray(hs.goods)) hs.goods = [];
+    if (hs.goods.some(g => g.length < 14)) hs.goods = hs.goods.map(full);
+    const _ = hs._;
+    _.home ||= {}; _.last ||= {}; _.fly ||= {};
+    if (!_.gold && hs.goods.some(g => g[12])) _.gold = 1;
+    for (const g of hs.goods) if (g[8] && !(g[0] in _.fly)) _.fly[g[0]] = '';
+    hs.goodN = Math.max(hs.goodN || 0, ...hs.goods.map(g => g[0]));
+  }
+
+  // A bot standing in line with the open back of its van, a few metres out, can lob a light thing inside: the
+  // pitch (or null) that lands it nearest the middle of the load space, facing the bot that way.
+  function lob(b, van) {
+    const tx = (van[0] + van[1]) / 2, tz = (van[2] + van[3]) / 2, d = Math.hypot(tx - b.x, tz - b.z);
+    if (Math.abs(b.x - tx) > .8 || b.z > van[2] - 1 || d < 4 || d > 7.5) return null;
+    const floor = floorAt(tx, tz, 2);
+    let best = null, miss = 1;
+    for (let pitch = -.6; pitch <= .4; pitch += .02) {
+      let y = b.y + 1.25, vy = Math.sin(pitch) * S.throwSpeed + S.throwUp, t = 0;
+      while (y > floor || vy > 0) { y += vy * .01; vy -= S.gravity * .01; t += .01; if (t > 3) break; }
+      const err = Math.abs(.5 + Math.cos(pitch) * S.throwSpeed * t - d);
+      if (err < miss) { miss = err; best = r2(pitch); }
+    }
+    if (best !== null) b.yaw = Math.atan2(b.x - tx, b.z - tz);
+    return best;
+  }
+
+  const RULES = {
+    rounds: hs => hs.cfg.move.rounds, pre: () => 5, play: hs => hs.cfg.move.time,
+    // Teams plays on Maple Lane with two vans, free for all on the same street lined with ten
+    maps: hs => [hs.cfg.move.ffa ? 'mapleffa' : 'maple'],
+    assign(hs, ids) {
+      const def = E.world().def, count = {};
+      hs.goods = []; hs.goodN = hs.goodN || 0; hs.mv = def.vans.map(() => 0);
+      hs._.home = {}; hs._.last = {}; hs._.fly = {}; hs._.gold = 0;
+      const order = shuffle(ids);
+      // Teams: the odd player out changes sides every round. Free for all: one van each, the vans nearest the
+      // house first (the map lists them centre out); with more players than vans, two share one as a team.
+      if (!def.ffa && order.length % 2) order.push(...order.splice(0, (hs.rd - 1) % order.length));
+      const sides = def.ffa ? def.vans.slice(0, Math.min(order.length, def.vans.length)).map(v => v[4]) : TEAMS;
+      order.forEach((id, i) => {
+        const p = hs.pl[id], t = sides[i % sides.length], v = def.vans.find(q => q[4] === t), n = count[t] = (count[t] || 0) + 1, k = n - 1;
+        const x = r2((v[0] + v[1]) / 2 + (def.ffa ? [0, -1, 1][k % 3] : (k % 4) - 1.5) * 1.1), z = r2(v[2] - 1.6 - Math.floor(k / (def.ffa ? 3 : 4)) * 1.2), yaw = 0;
+        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, cd: 0, dv: 0, sp: [x, z, yaw] });
+        if (hs.bots[id]) Object.assign(hs.bots[id], { x, y: 0, z, yaw, vy: 0, m: '', r: 0, kx: 0, kz: 0 });
+      });
+      const rr = LM.rng(hs.rd * 7919 + hs.goodN);
+      for (const [type, x, z, q, y] of def.goods) {
+        if (rr() < .08 || KIND[type] === undefined) continue; // a few things are missing each time
+        addGood(hs, KIND[type], x + (rr() - .5) * .2, z + (rr() - .5) * .2, (q || 0) * Math.PI / 2, y);
+      }
+    },
+    act(hs, id, a, ros) {
+      ready(hs);
+      const p = hs.pl[id];
+      if (hs.ph !== 'play' || !p || p.al !== 1 || p.rag > 0) return;
+      const w = where(hs, ros, id);
+      if (!w) return;
+      if (a[1] === 'grab') {
+        if (p.hd) return;
+        const g = hs.goods.find(q => q[0] === a[2]);
+        if (!g || g[8] || !canTake(g, w)) return;
+        if (!g[6]) { g[6] = id; hs._.last[g[0]] = id; }
+        else if (heavy(g) && !g[7] && hs.pl[g[6]]?.t === p.t) g[7] = id; // lend a hand
+        else return;
+        loads(hs);
+      } else if (a[1] === 'drop') {
+        const g = letGo(hs, ros, id, w);
+        if (g && vanOf(g) === p.t && !g[6]) p.dv = (p.dv || 0) + valueOf(g);
+        loads(hs);
+      } else if (a[1] === 'toss') {
+        const g = hs.goods.find(q => q[6] === id);
+        if (!g || heavy(g) || !isFinite(a[2]) || !isFinite(a[3])) return;
+        const yaw = +a[2], pitch = clamp(+a[3], -.6, 1.2), c = Math.cos(pitch), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        g[6] = ''; g[8] = 1;
+        g[2] = r2(w[0] + fx * .5); g[3] = r2(w[1] + 1.25); g[4] = r2(w[2] + fz * .5); g[5] = r2(yaw);
+        g[9] = fx * c * S.throwSpeed; g[10] = Math.sin(pitch) * S.throwSpeed + S.throwUp; g[11] = fz * c * S.throwSpeed;
+        if (solidAt(g[2], g[3], g[4])) { g[2] = r2(w[0]); g[4] = r2(w[2]); }
+        hs._.fly[g[0]] = id;
+        loads(hs);
+      } else if (a[1] === 'shove') {
+        if (p.cd > 0 || !isFinite(a[2])) return;
+        if (p.hd && hs.goods.some(q => q[0] === p.hd && heavy(q))) return; // both hands are full
+        const yaw = +a[2], fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        let best = null, near = S.shove.reach;
+        for (const k of aliveIds(hs)) {
+          const q = hs.pl[k], o = k !== id && q.t !== p.t && where(hs, ros, k);
+          if (!o || Math.abs(o[1] - w[1]) > 1.4) continue;
+          const dx = o[0] - w[0], dz = o[2] - w[2], d = Math.hypot(dx, dz);
+          if (d < near && (dx * fx + dz * fz) / (d || 1) > .35) { near = d; best = k; }
+        }
+        p.cd = best ? S.shove.cool : S.shove.miss;
+        if (best) knock(hs, ros, best, id, fx * S.shove.push, fz * S.shove.push, S.shove.down);
+      }
+    },
+    tick(hs, ros, dt) {
+      if (hs.ph !== 'play') return;
+      ready(hs);
+      const ids = aliveIds(hs);
+      for (const id of ids) { const p = hs.pl[id]; p.rag = r2(Math.max(0, (p.rag || 0) - dt)); p.cd = r2(Math.max(0, (p.cd || 0) - dt)); }
+      // the golden kettle turns up halfway through, somewhere in the house
+      if (!hs._.gold && hs.rem <= hs.cfg.move.time * (1 - S.gold.at)) {
+        hs._.gold = 1;
+        const spots = E.world().def.goldSpots || [[0, -12]], [x, z] = spots[Math.floor(Math.random() * spots.length)];
+        const g = addGood(hs, KIND.kettle, x, z, 0, 0); g[12] = 1; g[13] = S.gold.value;
+        ev(hs, ['mg', g[0], r1(x), r1(z)]);
+      }
+      // carried things follow their carriers; a helper who wanders off lets go
+      for (const g of hs.goods) {
+        if (!g[6]) continue;
+        const w = where(hs, ros, g[6]);
+        if (!w || hs.pl[g[6]]?.al !== 1) { letGo(hs, ros, g[6]); continue; }
+        let h = g[7] ? where(hs, ros, g[7]) : null;
+        if (g[7] && (!h || hs.pl[g[7]]?.al !== 1 || gap(g, h) > S.helpGap)) { g[7] = ''; h = null; }
+        const c = carried(g, w, h);
+        g[2] = r2(c[0]); g[3] = r2(c[1]); g[4] = r2(c[2]); g[5] = r2(c[3]);
+      }
+      // thrown things fly, stop at walls, knock over whoever they reach and land
+      const steps = Math.max(1, Math.ceil(dt / .01)), h = dt / steps;
+      for (const g of hs.goods) {
+        if (!g[8]) continue;
+        const by = hs._.fly[g[0]] || '', team = hs.pl[by]?.t;
+        for (let i = 0; i < steps && g[8]; i++) {
+          const ox = g[2], oy = g[3], oz = g[4];
+          g[2] += g[9] * h; g[3] += g[10] * h; g[4] += g[11] * h; g[10] -= S.gravity * h;
+          if (solidAt(g[2], g[3] + .15, g[4])) { g[2] = ox; g[4] = oz; damage(hs, g, Math.hypot(g[9], g[11])); g[9] = g[11] = 0; } // hit a wall
+          if (solidAt(g[2], g[3] + .15, g[4]) && g[10] > 0) { g[3] = oy; g[10] = 0; } // under a ceiling
+          const fast = Math.hypot(g[9], g[11]);
+          if (fast >= S.hit.speed) for (const k of ids) {
+            const q = hs.pl[k];
+            if (k === by || q.t === team || q.rag > 0) continue;
+            const o = where(hs, ros, k);
+            if (!o || Math.hypot(o[0] - g[2], o[2] - g[4]) > .55 || g[3] < o[1] - .3 || g[3] > o[1] + 1.9) continue;
+            knock(hs, ros, k, by, g[9] / fast * S.hit.push, g[11] / fast * S.hit.push, S.hit.down);
+            damage(hs, g, fast * .7); // people are softer than walls
+            g[9] *= .2; g[11] *= .2;
+            break;
+          }
+          const floor = floorAt(g[2], g[4], g[3] + .3);
+          if (g[3] <= floor && g[10] <= 0) { const hit = Math.hypot(g[9], g[10], g[11]); settle(g, g[3] + .3); delete hs._.fly[g[0]]; damage(hs, g, hit); }
+          else if (g[3] < -20) { const q = hs._.home[g[0]] || [0, -12, 0]; g[2] = q[0]; g[4] = q[1]; settle(g, 1); delete hs._.fly[g[0]]; }
+        }
+        g[2] = r2(g[2]); g[3] = r2(g[3]); g[4] = r2(g[4]);
+      }
+      loads(hs);
+      totals(hs);
+    },
+    check(hs, ros) {
+      if (hs.rem > 0) return;
+      ready(hs);
+      // the side with the most money in its van wins; a tie at the top is a draw
+      const t = totals(hs), sides = ffa() ? [...new Set(Object.values(hs.pl).map(p => p.t).filter(k => k in t))] : TEAMS;
+      const best = Math.max(0, ...sides.map(k => t[k] || 0)), top = sides.filter(k => (t[k] || 0) === best);
+      const win = top.length === 1 ? top[0] : 'draw';
+      // each good in a van pays whoever last carried it, if they are on that van's team
+      for (const g of hs.goods) {
+        const v = vanOf(g), who = hs.pl[hs._.last[g[0]]];
+        if (v && who && who.t === v) who.sc = r1((who.sc || 0) + valueOf(g) / S.points.per);
+      }
+      for (const id in hs.pl) { const p = hs.pl[id]; if (p.t === win && p.on) p.sc = r1((p.sc || 0) + S.points.win); }
+      for (const g of hs.goods) if (g[6] || g[8]) settle(g);
+      loads(hs);
+      ev(hs, ['mw', ...hs.mv]);
+      end(hs, win);
+    },
+    bots(hs, ros, dt) {
+      if (hs.ph !== 'play') { for (const id in hs.bots) if (hs.pl[id]?.al === 1) idle(hs.bots[id], dt); return; }
+      ready(hs);
+      const late = hs.rem < hs.cfg.move.time * .6;
+      for (const id in hs.bots) {
+        const b = hs.bots[id], p = hs.pl[id], ai = hs._.ai[id] ||= {};
+        if (!p || p.al !== 1) continue;
+        if (p.rag > 0) { const k = Math.exp(-dt * S.slide); b.kx = (b.kx || 0) * k; b.kz = (b.kz || 0) * k; E.move(b, b.kx, b.kz, dt, .35, 1.8); continue; }
+        const v = speed(p, true) * .85, go = (x, z, y, direct) => steer(b, ai, x, z, v, dt, !!direct, y);
+        const van = vans().find(q => q[4] === p.t), mine = p.hd ? hs.goods.find(q => q[0] === p.hd) : null;
+        ai.think = (ai.think || 0) - dt;
+        if (mine) {
+          if (mine[7] === id) { // helping: walk beside the holder, a little behind the thing
+            const w = where(hs, ros, mine[6]);
+            if (w) go(mine[2] + (mine[2] - w[0]) * .6, mine[4] + (mine[4] - w[2]) * .6, mine[3] - .5, true); else idle(b, dt);
+            continue;
+          }
+          if (!ai.drop || ai.dropFor !== mine[0]) { ai.drop = [rand(van[0] + .6, van[1] - .6), rand(van[2] + .8, van[3] - 1)]; ai.dropFor = mine[0]; }
+          const c = carried(mine, [b.x, b.y, b.z, b.yaw], null);
+          if (inVan(van, c[0], c[2]) && inVan(van, b.x, b.z)) { RULES.act(hs, id, [0, 'drop'], ros); ai.drop = null; ai.goal = null; continue; }
+          // sturdy things get thrown in from the kerb to save the walk (anything not fragile, when time is short);
+          // fragile things are always carried
+          const kind = fragility(mine);
+          if (!heavy(mine) && (kind === 'sturdy' || (kind === 'normal' && hs.rem < 20))) {
+            const pitch = lob(b, van);
+            if (pitch !== null) { RULES.act(hs, id, [0, 'toss', b.yaw, pitch], ros); ai.drop = null; ai.goal = null; idle(b, dt); continue; }
+          }
+          go(ai.drop[0], ai.drop[1], .4);
+          continue;
+        }
+        // trip up a rival who is carrying something, now and then
+        ai.calm = (ai.calm || 0) - dt;
+        if (p.cd <= 0 && ai.calm <= 0 && (ai.mean ?? (ai.mean = Math.random() < .5))) {
+          // the rival worth tripping most: what they carry (fragile things break when dropped), and how close
+          let foe = null, near = 99, most = 0;
+          for (const k of aliveIds(hs)) {
+            const q = hs.pl[k], o = q.t !== p.t && q.hd && where(hs, ros, k);
+            const d = o ? Math.hypot(o[0] - b.x, o[2] - b.z) : 99, load = o && hs.goods.find(g => g[0] === q.hd);
+            if (d >= 4 || !load) continue;
+            const worth = valueOf(load) * (fragility(load) === 'fragile' ? 1.5 : 1) / (d + 1);
+            if (worth > most) { most = worth; near = d; foe = o; }
+          }
+          if (foe) {
+            b.yaw = Math.atan2(b.x - foe[0], b.z - foe[2]);
+            if (near < 1.5) { RULES.act(hs, id, [0, 'shove', b.yaw], ros); ai.calm = rand(3, 7); } else go(foe[0], foe[2], foe[1], true);
+            continue;
+          }
+        }
+        // a teammate dragging something heavy on their own gets a hand
+        if (ai.think <= 0 || !ai.goal) {
+          ai.think = rand(.6, 1.2); ai.goal = null;
+          let best = 0;
+          for (const g of hs.goods) {
+            if (g[8]) continue;
+            const d = Math.hypot(g[2] - b.x, g[4] - b.z), van0 = vanOf(g);
+            let score;
+            if (g[6]) {
+              if (!heavy(g) || g[7] || hs.pl[g[6]]?.t !== p.t || g[6] === id) continue;
+              score = valueOf(g) / (d + 4) * 1.6;
+            } else {
+              if (van0 === p.t) continue;
+              score = valueOf(g) / (d + 6) * (heavy(g) ? .55 : 1) * (van0 ? (late ? 1.4 : .3) : 1) * (g[12] ? 3 : 1);
+            }
+            if (score > best) { best = score; ai.goal = g[0]; }
+          }
+        }
+        const g = ai.goal && hs.goods.find(q => q[0] === ai.goal);
+        if (!g || g[8] || (g[6] && (g[7] || !heavy(g) || hs.pl[g[6]]?.t !== p.t))) { ai.goal = null; idle(b, dt); continue; }
+        if (canTake(g, [b.x, b.y, b.z])) { b.yaw = Math.atan2(b.x - g[2], b.z - g[4]); RULES.act(hs, id, [0, 'grab', g[0]], ros); if (!p.hd) ai.goal = null; idle(b, dt); }
+        else go(g[2], g[4], g[3] - (heavy(g) ? 0 : .2));
+      }
+    },
+    pub(hs, out) {
+      if (!hs.goods) return;
+      out.goods = hs.goods.map(g => {
+        const moving = g[6] || g[7] || g[8] || g[12];
+        if (moving) return [g[0], g[1], r2(g[2]), r2(g[3]), r2(g[4]), r2(g[5]), g[6], g[7], g[8], r2(g[9]), r2(g[10]), r2(g[11]), g[12], valueOf(g)];
+        const out = [g[0], g[1], r1(g[2]), r2(g[3]), r1(g[4]), r2(g[5])];
+        if (valueOf(g) !== priceOf(g)) out.push(valueOf(g)); // only damaged things carry their value
+        return out;
+      });
+    },
+  };
+  H.addMode('move', { name: 'Moving Day', map: 'maple', min: 2 }, { rounds: 3, time: 180, ffa: 0 }, RULES);
+
+  // ---------- the map: one bungalow on Maple Lane, a van for each team at the kerb ----------
+  // ffa: the free for all street, with ten white vans 4.4 m apart (listed centre out, so the first few used are
+  // the ones nearest the front door)
+  function maple(ffa) {
+    const boxes = [], H0 = 3, T = .2, SILL = .95, HEAD = 2.15, DOOR = 2.35;
+    const box = (x1, x2, y1, y2, z1, z2, c, flag = 0, k) => boxes.push([r2((x1 + x2) / 2), y1, r2((z1 + z2) / 2), r2(x2 - x1), r2(y2 - y1), r2(z2 - z1), c, flag, k]);
+    const WALL = 0xeee3cf, TRIM = 0xfaf6ee, OUT = 0xd7c3a0, ROOF = 0x7a3f36, GRASS = 0x6ea65a, ROAD = 0x45474d, KERB = 0xb9b6ae;
+    // a wall along x at z, with door ('d') and window ('w') gaps [from, to, kind]
+    function wallX(z, x1, x2, gaps, c) {
+      let at = x1;
+      for (const [a, b, k] of [...gaps].sort((p, q) => p[0] - q[0])) {
+        if (a > at) box(at, a, 0, H0, z - T / 2, z + T / 2, c, 0, 'plaster');
+        if (k === 'w') { box(a, b, 0, SILL, z - T / 2, z + T / 2, c, 0, 'plaster'); box(a, b, HEAD, H0, z - T / 2, z + T / 2, c, 0, 'plaster'); box(a, b, SILL, SILL + .05, z - T / 2 - .06, z + T / 2 + .06, TRIM, 1); }
+        else box(a, b, DOOR, H0, z - T / 2, z + T / 2, c, 0, 'plaster');
+        at = b;
+      }
+      if (x2 > at) box(at, x2, 0, H0, z - T / 2, z + T / 2, c, 0, 'plaster');
+    }
+    function wallZ(x, z1, z2, gaps, c) {
+      let at = z1;
+      for (const [a, b, k] of [...gaps].sort((p, q) => p[0] - q[0])) {
+        if (a > at) box(x - T / 2, x + T / 2, 0, H0, at, a, c, 0, 'plaster');
+        if (k === 'w') { box(x - T / 2, x + T / 2, 0, SILL, a, b, c, 0, 'plaster'); box(x - T / 2, x + T / 2, HEAD, H0, a, b, c, 0, 'plaster'); box(x - T / 2 - .06, x + T / 2 + .06, SILL, SILL + .05, a, b, TRIM, 1); }
+        else box(x - T / 2, x + T / 2, DOOR, H0, a, b, c, 0, 'plaster');
+        at = b;
+      }
+      if (z2 > at) box(x - T / 2, x + T / 2, 0, H0, at, z2, c, 0, 'plaster');
+    }
+    // ground: lawn all round, a path and a drive, the pavement and the road
+    box(-40, 40, -.4, 0, -40, 40, GRASS, 0, 'grass');
+    box(-24, 24, 0, .012, 5, 7, KERB, 0, 'concrete');
+    box(-24, 24, 0, .006, 7, 18, ROAD, 0, 'concrete');
+    for (let x = -22; x < 22; x += 4) box(x, x + 2, .006, .016, 12.4, 12.6, 0xf2efe6, 1);
+    box(-1.1, 1.1, 0, .01, -4, 5, 0xc9bfae, 0, 'concrete');
+    // the house: x -11..11, z -20..-4, four rooms either side of a hall
+    box(-11, 11, 0, .04, -20, -4, 0xa8794f, 0, 'wood');
+    box(-11.1, 11.1, H0, H0 + .3, -20.1, -3.9, OUT, 0, 'plaster');              // ceiling and flat roof
+    box(-11.4, 11.4, H0 + .3, H0 + .5, -20.4, -3.6, ROOF, 1);                     // roof trim
+    wallX(-4, -11, 11, [[-7.9, -6.1, 'w'], [-1, 1, 'd'], [6.1, 7.9, 'w']], OUT);   // front, with a wide door for sofas
+    wallX(-20, -11, 11, [[-8, -6, 'w'], [-3.4, -1.8, 'w'], [5.2, 7, 'd'], [8.4, 9.8, 'w']], OUT);
+    wallZ(-11, -20, -4, [[-17.5, -15.5, 'w'], [-9, -7, 'w']], OUT);
+    wallZ(11, -20, -4, [[-17.5, -15.5, 'w'], [-9, -7, 'w']], OUT);
+    wallZ(-1.5, -20, -4, [[-9.8, -7.9, 'd'], [-17.4, -15.5, 'd']], WALL);
+    wallZ(1.5, -20, -4, [[-9.8, -7.9, 'd'], [-17.4, -15.5, 'd']], WALL);
+    wallX(-12, -11, -1.5, [[-7, -5, 'd']], WALL);
+    wallX(-12, 1.5, 11, [[5, 7, 'd']], WALL);
+    // kitchen units along the back wall stay put
+    box(-10.8, -4.4, 0, .9, -19.9, -19.3, 0xe8e2d4, 0, 'wood'); box(-10.85, -4.35, .9, .95, -19.95, -19.25, 0x6b6f76, 1);
+    // rugs (a little above the floor so they never flicker)
+    box(-8.5, -4.5, .04, .055, -10.5, -6, 0x9c4f45, 1); box(5, 9, .04, .055, -10.5, -6.5, 0x48709a, 1); box(-1.2, 1.2, .04, .052, -19.5, -4.5, 0x6d5a8c, 1);
+    // garden fence and the invisible edge
+    for (const [x1, x2, z1, z2] of [[-20, 20, -24.1, -23.9], [-20.1, -19.9, -24, 5], [19.9, 20.1, -24, 5]]) box(x1, x2, 0, 1, z1, z2, 0xf3efe4, 0, 'wood');
+    for (const [x1, x2, z1, z2] of [[-24, 24, -24.6, -24.2], [-24, 24, 18, 18.4], [-24.4, -24, -24.6, 18.4], [24, 24.4, -24.6, 18.4], [-20.4, -20, -24, 5], [20, 20.4, -24, 5]]) box(x1, x2, 0, 8, z1, z2, 0, 2);
+    // the vans: an open back at z 6.4 with a step, the load space is the zone that counts
+    const vans = [];
+    const STRIPES = [0xff5a36, 0x3fd0e0, 0xffd23f, 0x7ed957, 0xb07cff, 0xff7eb6, 0x4f7cff, 0xff9f1c, 0x2ec4b6, 0x9aa0a8];
+    const fleet = !ffa ? [[-8, 'red', 0xd84a3c], [8, 'blue', 0x2f74c6]]
+      : [-2.2, 2.2, -6.6, 6.6, -11, 11, -15.4, 15.4, -19.8, 19.8].map((cx, i) => [cx, 'v' + i, 0xeceae4, STRIPES[i]]);
+    for (const [cx, team, c, stripe = 0xffffff] of fleet) {
+      box(cx - 1.6, cx + 1.6, 0, .4, 6.4, 12.6, 0x8d939b, 0, 'metal');
+      box(cx - 1.6, cx + 1.6, 0, .2, 5.7, 6.4, 0x6f757d, 0, 'metal');
+      box(cx - 1.78, cx - 1.6, .4, 3.2, 6.4, 12.6, c, 0, 'metal'); box(cx + 1.6, cx + 1.78, .4, 3.2, 6.4, 12.6, c, 0, 'metal');
+      box(cx - 1.78, cx + 1.78, .4, 3.2, 12.6, 12.8, c, 0, 'metal'); box(cx - 1.78, cx + 1.78, 3.2, 3.36, 6.4, 12.8, 0xf4f4f2, 0, 'metal');
+      box(cx - 1.5, cx + 1.5, .3, 2.6, 12.9, 15.4, c, 0, 'metal'); box(cx - 1.4, cx + 1.4, 1.5, 2.4, 15.4, 15.45, 0x2a3442, 1);
+      for (const [wx, wz] of [[-1.55, 7.6], [1.55, 7.6], [-1.55, 11.4], [1.55, 11.4], [-1.55, 14.4], [1.55, 14.4]]) box(cx + wx - .15, cx + wx + .15, 0, .62, wz - .35, wz + .35, 0x1b1b1d, 1);
+      box(cx - 1.79, cx - 1.77, 1.4, 2.4, 8, 11, stripe, 1); box(cx + 1.77, cx + 1.79, 1.4, 2.4, 8, 11, stripe, 1);
+      vans.push([cx - 1.5, cx + 1.5, 6.45, 12.5, team]);
+    }
+    // where things stand when the round starts: [prop type, x, z, quarter turns]
+    const goods = [
+      // living room
+      ['sofa', -6.5, -11.2, 0], ['armchair', -9.6, -8.6, 1], ['ctable', -6.5, -8.4, 0], ['tv', -6.5, -4.7, 2], ['lamp', -10.4, -11.4, 0],
+      ['plant', -2.3, -4.7, 0], ['bookshelf', -10.6, -5.6, 1], ['radio', -3.2, -6, 0], ['piano', -3.2, -11.3, 0],
+      // kitchen
+      ['fridge', -10.3, -13, 1], ['table', -7, -16.2, 0], ['chair', -7.9, -15.3, 2], ['chair', -6.1, -15.3, 2], ['chair', -7.9, -17.1, 0], ['chair', -6.1, -17.1, 0],
+      ['microwave', -9.5, -19.6, 0, .95], ['kettle', -6.2, -19.6, 0, .95], ['mug', -5, -19.6, 0, .95], ['washer', -2.5, -19.3, 0], ['bin', -3.4, -12.8, 0],
+      // bedroom
+      ['bed', 8, -9.3, 0], ['drawers', 10.4, -5.4, 3], ['lamp', 10.3, -11.3, 0], ['teddy', 6.3, -7.1, 0], ['wardrobe', 3.2, -11.3, 0], ['tv', 3.2, -4.7, 2],
+      // study and bathroom
+      ['desk', 6, -19.2, 0], ['computer', 7.6, -18.6, 1], ['officechair', 6, -18.2, 2], ['bookshelf', 10.6, -17.8, 3], ['globe', 9.6, -13, 0],
+      ['grandclock', 2.2, -12.7, 0], ['bathtub', 3.3, -17.5, 1], ['toilet', 2.3, -19.3, 0], ['candelabra', 9, -15.5, 0],
+      // hall
+      ['plant', -.9, -19.4, 0], ['smallbox', .8, -6, 0], ['smallbox', .9, -13, 1],
+      // garden and garage things
+      ['wheelbarrow', 14.5, -2, 1], ['bench', -15, -1.5, 0], ['toolbox', 15, -18, 0], ['bin', -14, -21.5, 0], ['chair', -15.5, -14, 1], ['chair', -14.2, -14, 3],
+      ['plant', 3.5, -2.6, 0], ['plant', -3.5, -2.6, 0], ['smallbox', 14.2, -11, 0], ['smallbox', 15, -11.6, 2],
+    ];
+    const goldSpots = [[-6, -9.8], [-8.5, -17.8], [7.5, -6.2], [8, -15.5], [0, -10], [-14.5, -19]];
+    const spawns = [];
+    for (const v of vans) for (let i = 0; i < (ffa ? 2 : 6); i++) spawns.push([r2((v[0] + v[1]) / 2 + (i % 3 - 1) * 1.1), r2(v[2] - 1.6 - Math.floor(i / 3) * 1.2)]);
+    const lamps = [[-6.2, -8, 2.75], [-6.2, -16, 2.75], [6.2, -8, 2.75], [6.2, -16, 2.75], [0, -12, 2.75]];
+    return { title: 'Maple Lane', ffa: !!ffa, boxes, props: [], spawns, lamps, vans, goods, goldSpots, bounds: [-24, 24, -24.2, 18],
+      theme: { bg: 0xbfe2f5, sky: [0x4f9be0, 0xdcefff, 0xffe2b8], fog: [0xd8ecf7, 45, 130], hemi: [0xfff8ee, 0x8a9a7a, 1], sun: [0xffeed2, .85, [8, 18, 6]], floor: 'grass' } };
+  }
+  LM.MAPS.maple = () => maple(false); LM.MAPS.mapleffa = () => maple(true);
+  LM.MAP_TITLES.maple = LM.MAP_TITLES.mapleffa = 'Maple Lane';
+  LM.MAP_MODES.move = ['maple']; // the pool RULES.maps picks from the setting; mapleffa is only ever reached that way
+
+  LM.move = { S, KINDS, full, carried, heavy, valueOf, priceOf, fragility, nameOf, vanOf, speed, canTake };
+
+  // ---------- drawing and controls (only used by the page, never by the tests) ----------
+  const T3 = window.THREE;
+  if (!T3 || !T3.InstancedMesh) return;
+
+  // ---------- scenery: a pitched roof, the street sign and the neighbours' houses past the fence ----------
+  function street(k, ffa) {
+    const cream = 0xf6ecd8, oak = 0x6b4a33, ink = 0x2c2a2e;
+    LM.Art.treeRing(k, 38, 30);
+    k.roof(0, 3.5, -12, 23.2, 17.2, 2.6, 0x8a3f35, 'wood', 0, cream);
+    k.box(-6.5, 5.2, -15, .9, 2.2, .9, 0xa85a44, 'brick');
+    // the neighbours: one house each side, and three across the road
+    for (const [x, z, ry, wall, roof] of [[-34, -12, Math.PI / 2, 0xd9c7a6, 0x5a4a6a], [34, -12, -Math.PI / 2, 0xbfd1c5, 0x6a3d3a], [-18, 30, Math.PI, 0xe6d3b8, 0x4d5d6e], [0, 31, Math.PI, 0xd4b9a4, 0x7a4b3b], [18, 30, Math.PI, 0xc9d3dc, 0x5e4636]]) {
+      k.at(x, 0, z, ry, () => {
+        k.box(0, 1.6, 0, 12, 3.2, 9, wall, 'plaster');
+        k.roof(0, 3.2, 0, 12.6, 9.6, 2.2, roof, 'wood', 0, cream);
+        k.window(-3, 1.6, 4.52, 1.8, 1.3, 0, 'day', cream);
+        k.window(3, 1.6, 4.52, 1.8, 1.3, 0, 'day', cream);
+        k.box(0, 1.1, 4.55, 1.2, 2.2, .1, oak, 'wood');
+      });
+    }
+    // the street sign stands on the kerb, or on the lawn's edge where the free for all vans fill the kerb
+    const [sx, sz] = ffa ? [-4.4, 4.5] : [-3.2, 6.3];
+    k.box(sx, 1.2, sz, .08, 2.4, .08, 0x5d646c, 'metal');
+    k.board(sx, 2.3, sz, 1.6, .34, 'MAPLE LANE', 0, 0x2d6a46, cream);
+    k.sign(0, 3.6, -3.82, 2.4, .4, 'Nº 12', ink, cream, 0, false);
+  }
+  const look = { sky: ['borough', 0x5aa0d6, 0x86a07a, .4, 2, 1.32, .41, 1.04],
+    light: { hemi: [0xfff3df, 0x98a6a0, .98], sun: [0xffd9a0, .86, [9, 19, 7]], fog: [0xd6e6ee, 40, 120] } };
+  if (LM.Art) Object.assign(LM.Art.worlds, { // the server worker has three.js but no scenery
+    maple: { ...look, build: k => street(k, false) }, mapleffa: { ...look, build: k => street(k, true) },
+  });
+  let V = null;
+  const shove = { at: 0 };
+  function build() {
+    V = { meshes: new Map(), round: '', ring: null, labels: [], pops: [] };
+    V.ring = new T3.Mesh(new T3.TorusGeometry(1, .05, 6, 28), new T3.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: .85, depthWrite: false }));
+    V.ring.rotation.x = Math.PI / 2; V.ring.visible = false; E.scene.add(V.ring);
+  }
+  // free for all: which side a player is on is their own van's key, not a team
+  const solo = t => !!t && !TEAMS.includes(t);
+  const isFfa = s => !!s && s.map === 'mapleffa';
+  const colourOf = cl => (LM.COLORS && LM.COLORS[cl | 0]) || 0xffffff;
+  const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  // every side with its van money, most first: [{ t, dollars, ids }]
+  function ranks(s) {
+    const mv = Array.isArray(s.mv) ? s.mv : [], vs = E.world().def.vans || [], out = [];
+    vs.forEach((v, i) => {
+      const ids = Object.keys(s.pl || {}).filter(id => s.pl[id].t === v[4]);
+      if (ids.length) out.push({ t: v[4], dollars: mv[i] | 0, ids });
+    });
+    return out.sort((a, b) => b.dollars - a.dollars);
+  }
+  const who = (s, r, id) => r.ids.includes(id) ? 'You' : r.ids.map(k => (s.pl[k] && s.pl[k].nm) || 'Someone').join(' & ');
+  function goldify(g) {
+    const gold = new T3.MeshLambertMaterial({ color: 0xffc83a, emissive: 0x6b4300 });
+    g.traverse(o => { if (o.isMesh) o.material = gold; });
+    g.userData.gold = true;
+  }
+  function hideAll() {
+    for (const g of V.meshes.values()) E.scene.remove(g);
+    V.meshes.clear(); V.ring.visible = false; for (const l of V.labels) { l.sp.visible = false; l.text = ''; }
+    for (const p of V.pops) { E.scene.remove(p.o); E.disposeLabel(p.o); }
+    V.pops.length = 0;
+  }
+  // the price tag floating over van i: its text on a plate of colour c (0xrrggbb)
+  function label(i, text, c, x, y, z) {
+    let l = V.labels[i];
+    if (!l) {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
+      const tex = new T3.CanvasTexture(cv), sp = new T3.Sprite(new T3.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sp.scale.set(3.2, 1.2, 1); sp.renderOrder = 5; sp.visible = false; E.scene.add(sp);
+      l = V.labels[i] = { cv, tex, sp, text: '' };
+    }
+    l.sp.visible = true; l.sp.position.set(x, y, z);
+    if (l.text === text + c) return;
+    l.text = text + c;
+    const g = l.cv.getContext('2d'), r = c >> 16 & 255, gr = c >> 8 & 255, b = c & 255;
+    g.clearRect(0, 0, 256, 96);
+    g.fillStyle = `rgba(${r},${gr},${b},.88)`;
+    g.beginPath(); g.roundRect ? g.roundRect(6, 10, 244, 76, 18) : g.rect(6, 10, 244, 76); g.fill();
+    g.fillStyle = (r * .3 + gr * .59 + b * .11) > 165 ? '#1d1d22' : '#fff'; // dark text on a light plate
+    g.font = 'bold 40px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const wide = (g.measureText && (g.measureText(text) || {}).width) || 0;
+    if (wide > 228) g.font = 'bold ' + Math.max(18, Math.floor(40 * 228 / wide)) + 'px system-ui,sans-serif';
+    g.fillText(text, 128, 50);
+    l.tex.needsUpdate = true;
+  }
+  // a damaged thing: its loss floats up from where it was hurt
+  function pop(loss, x, y, z) {
+    const o = E.label('-$' + loss, '#ff6a55', true);
+    o.position.set(x, y + .9, z); o.scale.set(1.7, .42, 1); o.renderOrder = 6; o.material.depthTest = false;
+    E.scene.add(o); V.pops.push({ o, t: 0 });
+  }
+  // where someone stands on this page: you, or the character drawn for them
+  function poseOf(c, id) {
+    if (id === c.id) return [c.m.x, c.m.y, c.m.z, c.m.yaw];
+    const v = c.views.get(id);
+    return v && v.init ? [v.cur.x, v.cur.y, v.cur.z, v.cur.yaw] : null;
+  }
+  // the good you would take hold of with E, or null
+  function near(s, m, id) {
+    const me = s.pl[id];
+    if (!me || me.hd || !s.goods) return null;
+    const w = [m.x, m.y, m.z], fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw);
+    let best = null, score = -1e9;
+    for (const q of s.goods) {
+      const g = full(q);
+      if (g[8] || !canTake(g, w)) continue;
+      if (g[6] && (!heavy(g) || g[7] || s.pl[g[6]]?.t !== me.t)) continue;
+      const dx = g[2] - m.x, dz = g[4] - m.z, d = Math.hypot(dx, dz) || 1, k = (dx * fx + dz * fz) / d;
+      const sc = k * 2 - d * .4;
+      if (sc > score) { score = sc; best = g; }
+    }
+    return best;
+  }
+  function held(s, id) { const me = s.pl[id]; if (!me || !me.hd || !s.goods) return null; const q = s.goods.find(g => g[0] === me.hd); return q ? full(q) : null; }
+  function frame(c) {
+    const { s, dt } = c;
+    if (!s || s.mode !== 'move') { if (V && (V.meshes.size || V.labels[0].sp.visible)) hideAll(); return; }
+    if (!V) build();
+    const W = E.world();
+    if (V.round !== s.rd + W.name) { V.round = s.rd + W.name; hideAll(); }
+    const ids = new Set(), t = performance.now() / 1000, pick = c.alive ? near(s, c.m, c.id) : null;
+    for (const q of s.goods || []) {
+      const g = full(q);
+      ids.add(g[0]);
+      let o = V.meshes.get(g[0]);
+      if (!o) {
+        o = E.makeProp(kindOf(g)[0]); o.userData.k = g[1];
+        if (g[12]) goldify(o);
+        o.position.set(g[2], g[3], g[4]); o.rotation.y = g[5];
+        V.meshes.set(g[0], o); E.scene.add(o);
+      }
+      if (g[12] && !o.userData.gold) goldify(o);
+      let x = g[2], y = g[3], z = g[4], yaw = g[5], snap = false;
+      const w = g[6] && poseOf(c, g[6]);
+      if (w) { const h = g[7] ? poseOf(c, g[7]) : null; [x, y, z, yaw] = carried(g, w, h); snap = g[6] === c.id || g[7] === c.id; }
+      const k = snap ? 1 : Math.min(1, dt * (g[8] ? 22 : 14));
+      o.position.x += (x - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (z - o.position.z) * k;
+      let dy = yaw - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.rotation.y += dy * k;
+      if (g[8]) { o.rotation.x += dt * 6; o.rotation.z += dt * 4; } else { o.rotation.x *= .7; o.rotation.z *= .7; }
+      if (g[12]) o.position.y += Math.sin(t * 3) * .015;
+    }
+    for (const [id, o] of V.meshes) if (!ids.has(id)) { E.scene.remove(o); V.meshes.delete(id); }
+    for (let i = V.pops.length - 1; i >= 0; i--) {
+      const p = V.pops[i];
+      p.t += dt; p.o.position.y += dt * .8; p.o.material.opacity = Math.max(0, 1 - p.t / 1.4);
+      if (p.t >= 1.4) { E.scene.remove(p.o); E.disposeLabel(p.o); V.pops.splice(i, 1); }
+    }
+    // a gold ring round whatever E would pick up
+    V.ring.visible = !!pick;
+    if (pick) { const r = sizeOf(pick).rad + .15, o = V.meshes.get(pick[0]); V.ring.position.set(o ? o.position.x : pick[2], (o ? o.position.y : pick[3]) + .06, o ? o.position.z : pick[4]); V.ring.scale.setScalar(r * (1 + .05 * Math.sin(t * 7))); }
+    // what each van holds, floating over it: the team, or in free for all whose van it is (unused vans show nothing)
+    const mv = Array.isArray(s.mv) ? s.mv : [], vs = W.def.vans || [];
+    vs.forEach((v, i) => {
+      const x = (v[0] + v[1]) / 2, z = (v[2] + v[3]) / 2, dollars = money(mv[i]);
+      if (!solo(v[4])) return label(i, (v[4] === 'red' ? 'RED ' : 'BLUE ') + dollars, v[4] === 'red' ? 0xaa2820 : 0x1e56a0, x, 4.4, z);
+      const ids = Object.keys(s.pl).filter(id => s.pl[id].t === v[4]);
+      if (!ids.length) { if (V.labels[i]) V.labels[i].sp.visible = false; return; }
+      const name = ids.includes(c.id) ? 'YOU' : ids.map(id => String(s.pl[id].nm || '').slice(0, 10)).join(' & ');
+      label(i, name + ' ' + dollars, colourOf(s.pl[ids[0]].cl), x, 4.4, z);
+    });
+    for (let i = vs.length; i < V.labels.length; i++) V.labels[i].sp.visible = false;
+  }
+  // E picks up and puts down; click throws a light thing, or shoves with empty hands
+  function input(c) {
+    const { IN, m, me, s } = c;
+    if (s.ph !== 'play' || me.rag > 0) return;
+    const mine = held(s, c.id);
+    if ((IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd <= 0) {
+      if (mine) { c.pushAct(['drop']); c.snd.play('swap', .6); m.useCd = .25; }
+      else {
+        const g = near(s, m, c.id);
+        if (!g) c.toastNo('Walk up to something and press E');
+        else { c.pushAct(['grab', g[0]]); c.snd.play('pick', .7); m.useCd = .25; }
+      }
+      if (c.host) c.netStep(true);
+    } else if ((IN.edge.a || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
+      if (mine && heavy(mine)) c.toastNo('Too heavy to throw. Press E to put it down');
+      else if (mine) { c.pushAct(['toss', Math.round(m.yaw * 1e4) / 1e4, Math.round(m.pitch * 1e4) / 1e4]); m.swing = 1; m.cool = .4; c.snd.play('swing', .8); }
+      else if (me.cd > 0) return;
+      else { c.pushAct(['shove', Math.round(m.yaw * 1e4) / 1e4]); m.swing = 1; m.cool = S.shove.miss; shove.at = performance.now(); c.snd.play('swing', .7); }
+      if (c.host) c.netStep(true);
+    }
+  }
+  // a stumble slides you, slowing the same way on the host
+  function drag(m, dt, rad, hgt) {
+    const k = Math.exp(-dt * S.slide);
+    m.hvx = (m.hvx || 0) * k; m.hvz = (m.hvz || 0) * k;
+    E.move(m, m.hvx, m.hvz, dt, rad, hgt);
+  }
+  function event(e, c) {
+    const k = e[1], s = c.s, mine = s.pl[c.id];
+    if (k === 'go') { c.say('Moving day!', c.touch ? 'Pick things up and load your van' : 'E to pick up, E to put down. Click to throw or shove'); c.snd.play('go', .66); return true; }
+    if (k === 'sv') {
+      const [, , by, vic, , , , down, vx, vz, x, y, z] = e;
+      if (vic === c.id) { c.m.hvx = vx; c.m.hvz = vz; c.m.vy = 4; c.m.og = false; c.shake(.3); }
+      if (by === c.id) c.feed('You knocked over ' + c.name(vic));
+      if (vic === c.id || by === c.id) c.snd.play('thud', .8); else c.snd.at('thud', x, y + 1, z, .9, 'sv' + vic);
+      return true;
+    }
+    if (k === 'md') { // a thing was damaged: its loss floats up, with a puff and a crack
+      const [, , id, loss, x, y, z] = e, q = (s.goods || []).find(g => g[0] === id), g = q && full(q);
+      if (!V) build();
+      pop(loss | 0, x, y, z);
+      const bad = g && (fragility(g) === 'fragile' || loss >= priceOf(g) * .15);
+      if (bad && E.fx) E.fx('poof', [x, y + .3, z]);
+      c.snd.at(bad ? 'bb_shatter' : 'impact_wood', x, y + .4, z, bad ? .75 : .85, 'md' + id);
+      return true;
+    }
+    if (k === 'mg') { c.say('The golden kettle!', 'Worth $' + S.gold.value.toLocaleString('en-US') + '. It is somewhere in the house. Careful, it is fragile', 3500); c.snd.play('ui_confirm', .8); return true; }
+    if (k === 'mw') {
+      if (isFfa(s)) c.feed(ranks(s).slice(0, 3).map(r => who(s, r, c.id) + ' ' + money(r.dollars)).join(' · '));
+      else c.feed('Red van $' + (e[2] | 0).toLocaleString('en-US') + ' · Blue van $' + (e[3] | 0).toLocaleString('en-US'));
+      return true;
+    }
+    return false;
+  }
+  const money = v => '$' + (v | 0).toLocaleString('en-US');
+  // a thing's price as a tag: what it is worth now, what it cost before it was damaged, and whether it is fragile
+  const tag = g => money(valueOf(g)) + (valueOf(g) < priceOf(g) ? ' (was ' + money(priceOf(g)) + ')' : '') + (fragility(g) === 'fragile' ? ' · fragile' : '');
+  function top(s, id) {
+    if (!isFfa(s)) {
+      const mv = Array.isArray(s.mv) ? s.mv : [0, 0];
+      return `<span style="color:#ff786a">Red ${money(mv[0])}</span><span style="color:#65caff">Blue ${money(mv[1])}</span>`;
+    }
+    const list = ranks(s), me = s.pl[id], at = me ? list.findIndex(r => r.t === me.t) : -1, lead = list[0];
+    let out = at >= 0 ? `<span style="color:#ffd23f">Your van ${money(list[at].dollars)}</span>` : '';
+    if (lead && at === 0 && lead.dollars > 0 && (list.length < 2 || list[1].dollars < lead.dollars)) out += '<span>You lead</span>';
+    else if (lead && lead.dollars > 0) { const r = at === 0 ? list[1] : lead; out += `<span>Best ${esc(who(s, r, id))} ${money(r.dollars)}</span>`; }
+    return out;
+  }
+  function stats(me, s, id, touch) {
+    const g = held(s, id), ffa = solo(me.t);
+    let out = `<div class="stat">${ffa ? 'Your van' : me.t === 'red' ? 'Red van' : 'Blue van'}${me.dv ? ' · you loaded ' + money(me.dv) : ''}</div>`;
+    if (g) out += `<div class="stat" style="font-size:13px">${g[7] === id ? 'Helping with' : 'Carrying'} ${nameOf(g)} · ${tag(g)}${heavy(g) && !g[7] ? ' · slow on your own' : ''}</div>`;
+    else out += `<div class="stat" style="font-size:13px">${touch ? 'Tap Shove' : 'Click to shove'} someone carrying ${ffa ? 'for themselves' : 'for the other team'}</div>`;
+    return out;
+  }
+  function hint(s, me, m, id, touch) {
+    if (s.ph !== 'play' || me.rag > 0) return '';
+    const g = held(s, id);
+    if (g) {
+      const van = (E.world().def.vans || []).find(v => v[4] === me.t);
+      const home = van && inVan(van, m.x, m.z);
+      if (g[7] === id) return (touch ? 'Tap Let go' : 'E · let go') + ' · walk with them';
+      if (home) return (touch ? 'Tap Put down' : 'E · put it down') + ' in your van';
+      if (heavy(g)) return g[7] ? 'Get it to your van' : solo(me.t) ? 'Heavy and slow on your own. Get it to your van' : 'Heavy. A teammate can press E on it to help';
+      if (fragility(g) === 'fragile') return 'Fragile! Carry it to your van · ' + (touch ? 'Tap Throw' : 'Click to throw') + ', but it will break';
+      return touch ? 'Tap Throw, or carry it to your van' : 'Click to throw, or carry it to your van';
+    }
+    const n = near(s, m, id);
+    if (!n) return '';
+    if (n[6]) return (touch ? 'Tap Help' : 'E · help carry') + ' ' + nameOf(n);
+    return (touch ? 'Tap Pick up' : 'E · pick up') + ' ' + nameOf(n) + ' · ' + tag(n) + (heavy(n) ? ' · heavy' : '');
+  }
+  function buttons(s, me, m, id) {
+    if (s.ph !== 'play') return ['', '', ''];
+    const g = held(s, id), n = !g && near(s, m, id);
+    return [g ? (heavy(g) ? '' : 'Throw') : 'Shove', '', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
+  }
+  const carrying = pl => !!(pl && pl.hd);
+  const role = (t, touch) => solo(t)
+    ? ['Free for all', 'Fill your own van with the most valuable things. ' + (touch ? 'Shove' : 'Click to shove') + ' anyone carrying to make them drop it. Rough handling breaks things.']
+    : [t === 'red' ? 'Red team' : 'Blue team', 'Load your van with the most valuable things in the house. ' + (touch ? 'Shove' : 'Click to shove') + ' the other team to make them drop theirs. Rough handling breaks things.'];
+  function result(w, s, id) {
+    const mine = s.pl[id];
+    if (isFfa(s)) {
+      const list = ranks(s), win = list.find(r => r.t === w);
+      const head = !win ? 'Draw' : win.ids.includes(id) ? 'You win' : who(s, win, id) + (win.ids.length > 1 ? ' win' : ' wins');
+      return [head, list.slice(0, 3).map(r => who(s, r, id) + ' ' + money(r.dollars)).join(' · ') || 'Every van is empty', !!mine && mine.t === w];
+    }
+    const mv = Array.isArray(s.mv) ? s.mv : [0, 0];
+    return [w === 'draw' ? 'Draw' : w === 'red' ? 'Red wins' : 'Blue wins', 'Red ' + money(mv[0]) + ' · Blue ' + money(mv[1]), !!mine && mine.t === w];
+  }
+  Object.assign(LM.move, { frame, input, drag, event, top, stats, hint, buttons, carrying, role, result, ranks, near: (s, m, id) => near(s, m, id) });
+})();

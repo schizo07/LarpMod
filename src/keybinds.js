@@ -12,6 +12,7 @@ window.LM.createBindings = function (store, modes) {
     gw:[['Shoot / use','Mouse0'],['Task / hideout','KeyE'],['Track next task','KeyQ']],
     dr:[['Attack / trap','Mouse0'],['Activate trap','KeyE']],
     dodge:[['Throw pie','Mouse0'],['Pick up pie','KeyE']],
+    move:[['Shove / throw','Mouse0'],['Pick up / put down / help','KeyE']],
     snow:[['Charge throw / drink','Mouse0'],['Scoop / lift','KeyE'],['Cancel throw','Mouse2','KeyF'],['Equip drink','Digit1']],
     brawl:[['Left arm','Mouse0'],['Right arm','Mouse2'],['Headbutt','KeyE','KeyF']],
     trash:[['Charge / launch','Mouse0'],['Previous prop','KeyQ'],['Next prop','KeyF','Mouse2']],

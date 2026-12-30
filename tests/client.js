@@ -59,7 +59,7 @@ assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
 const pinned=[]; select('#hud').appendChild=el=>pinned.push(el); // markers are made once and reused
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','brawl'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep();
   if(mode==='brawl' && process.argv[4]) H.setMap(G.hs,process.argv[4]);
@@ -100,6 +100,36 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].f
     snow.clear();
     assert.equal(world.solid.length,targets-2);
     for(const g of lifts)assert(!g.parent&&!world.solid.includes(g.userData.deck));
+  }
+  if(mode==='move'){
+    // walk up to a light thing, pick it up with E, carry it, throw it with a click
+    const {move}=win.LM, me=()=>G.hs.pl[test.pid];
+    const g=G.hs.goods.find(q=>!move.heavy(move.full(q)) && !q[6]);
+    Object.assign(G.me,{x:g[2]+.7,z:g[4],y:g[3],vy:0,yaw:Math.PI/2,pitch:0});
+    assert(move.near(G.st,G.me,test.pid),'E would pick it up');
+    IN.edge.e=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
+    test.renderHud(true); assert(/Click to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
+    IN.edge.a=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,0,'a click threw it');
+    const sprites=()=>E.scene.children.filter(o=>o.isSprite && o.visible).length;
+    for(let i=0;i<30;i++){test.netStep();test.frame(t+=50);}
+    assert(sprites()>=2,'both vans show what they hold');
+    // the host says it was damaged: the loss floats up and the price tag shows it
+    const hg=G.hs.goods.find(q=>q[0]===g[0]), price=move.priceOf(hg);
+    Object.assign(hg,{3:0,8:0,9:0,10:0,11:0,13:price-40}); H.kit.ev(G.hs,['md',hg[0],40,hg[2],0,hg[4]]);
+    const before=sprites(); for(let i=0;i<2;i++){test.netStep();test.frame(t+=50);}
+    assert(sprites()>before,'a -$40 floats up');
+    Object.assign(G.me,{x:hg[2]+.7,z:hg[4],y:0,yaw:Math.PI/2}); test.renderHud(true);
+    assert(/\(was \$/.test(select('#hint').textContent),'the tag shows the damage: '+select('#hint').textContent);
+    // free for all: a van of your own, the HUD talks about it, and you wear your own colour
+    test.leave(); test.enterRoom('SOLO',true,'move',true); test.netStep(); G.hs.cfg.move.ffa=1;
+    H.start(G.hs,G.ros); test.netStep(); test.frame(t+=50); G.hs.rem=0;
+    for(let i=0;i<5;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(E.world().name,'mapleffa'); const side=me().t; assert(/^v\d$/.test(side),'a van of your own: '+side);
+    test.renderHud(true); assert(/Your van/.test(select('#top').innerHTML),'the top line: '+select('#top').innerHTML);
+    assert.equal(test.charLook({id:'aa',cl:2},{t:side},{mode:'move'}).color,0xffd23f,'your own colour');
+    assert(sprites()>=Object.keys(G.st.pl).length,'every van in use shows its owner');
   }
   console.log(mode,E.world().name,'frame OK');
   test.leave();

@@ -6,6 +6,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clean = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '').trim().slice(0, 16);
   const COLORS = [0xff5a36, 0x3fd0e0, 0xffd23f, 0x7ed957, 0xb07cff, 0xff7eb6, 0xf4f4f4, 0x4f7cff, 0xff9f1c, 0x2ec4b6];
+  LM.COLORS = COLORS; // Moving Day's free for all labels each van in its owner's colour
   const hex = (c) => '#' + c.toString(16).padStart(6, '0');
   const fin = (v) => typeof v === 'number' && isFinite(v);
   const store = {
@@ -52,11 +53,17 @@
         '<b>Bystanders:</b> pick up the glowing green clues: seven clues give you a revolver. One of you starts with a revolver. It holds one shot and takes 3 seconds to reload. Shoot an innocent and you drop the gun, go blind for a moment and slow down.',
         'Bystanders win if the murderer dies or time runs out. Code names change every round.'],
     },
-    dr: {
-      blurb: 'Race through the traps or be the one who springs them. First runner through gets to pick the finale.',
-      how: ['<b>Runners:</b> wait for Go, then jump the gaps (<kbd>Space</kbd>, hold it to bunny hop and strafe in the air), cross the stones, pick a lane on split bridges and reach the end room. Watch the buttons: green is ready, yellow is going off, red is used.',
-        '<b>Death:</b> walk along your corridor and tap <b>Trap</b> (<kbd>E</kbd>) at a window to set off the trap below. Every trap works once a round.',
-        'The first runner into the end room picks the finale (<kbd>1</kbd>-<kbd>4</kbd>): Freerun (survive 20 seconds), or a Knife, Pistol or Brawl duel with Death in the arena. The pistol holds one shot, kills in one hit and takes 3 seconds to reload. The duel winner\'s side wins the round.'],
+    move: {
+      blurb: 'Red van against Blue van (or a van each), one furnished house between them. Carry off the most valuable stuff before the bell.',
+      how: ['Walk up to something and press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
+        '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
+        '<b>Light things</b> can be thrown: click (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
+        '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and nothing drops below a fifth of its price.',
+        '<b>Shove:</b> click with empty hands to push a rival over. They drop whatever they are carrying.',
+        'Nothing is safe in a van. Anyone can walk in and take it back out.',
+        'Halfway through, a golden kettle worth $1,500 turns up somewhere in the house.',
+        '<b>Free for all</b> (a lobby setting): everyone has their own van on a street lined with them, nobody can help you carry, and you can shove anyone. The player with the most money wins.',
+        '<b>Points:</b> 5 for every player on the winning team (or the winner), plus 1 for every $200 you loaded that is still in your van at the end.'],
     },
     dodge: {
       blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
@@ -616,7 +623,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,who:q.who,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,hd:q.hd,ld:q.ld,cd:q.cd,dv:q.dv,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,who:q.who,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -731,7 +738,7 @@
     else SND.at(name, x, y + .05, z, .85 * k, o.key);
   }
   // reverb per map: [outside, under a roof]
-  const ROOMS = { gondola: ['outdoor', 'outdoor'], grinder: ['hall', 'hall'], ring: ['outdoor', 'outdoor'], house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
+  const ROOMS = { maple: ['outdoor', 'indoor'], gondola: ['outdoor', 'outdoor'], grinder: ['hall', 'hall'], ring: ['outdoor', 'outdoor'], house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
   function roomFor(W, x, y, z) {
     const r = ROOMS[W.name] || (W.night ? ['dark', 'dark'] : ['outdoor', 'indoor']);
     return r[0] === r[1] ? r[0] : (E.roofAbove(x, y, z) ? r[1] : r[0]);
@@ -778,6 +785,7 @@
     if (s.mode === 'bomb' && LM.bomb.event(e, brawlCtx(0))) return;
     if (s.mode === 'trash' && LM.jenga.event(e, jengaCtx(0))) return;
     if (s.mode === 'hood' && LM.hood.event(e, jengaCtx(0))) return;
+    if (s.mode === 'move' && LM.move.event(e, { s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
     if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
       SND.play('go', .66);
@@ -1079,6 +1087,7 @@
     else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Pies are on the tables behind you. One hit puts you out.');
     else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], IN.touch ? 'Hold an arm button and drag fast to swing. Keep still on someone to grab' : 'Hold a mouse button to stretch that arm, then flick the mouse to swing');
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
+    else if (s.mode==='move') say(...LM.move.role(t, IN.touch));
     else if (s.mode === 'trash') say(...LM.jenga.role(t, IN.touch));
     else if (s.mode === 'hood') say(...LM.hood.role(t, IN.touch));
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
@@ -1108,6 +1117,7 @@
       return say(!id ? 'Draw' : won ? plName(id) + ' wins the match' : plName(id) + ' wins the round', won ? 'Final scores coming up' : (!id ? 'Nobody gets the point · ' : '') + 'First to ' + s.cfg.brawl.rounds + ' · Next: ' + (LM.MAP_TITLES[next] || 'next round'), 7500);
     }
     else if (s.mode==='snow') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Nobody survived'; good=id===pid; }
+    else if (s.mode==='move') { const [head, line, won] = LM.move.result(w, s, pid); endSound(won); return say(head, line + ' · ' + follow, 6500); }
     else if (s.mode === 'trash') { const [head, why] = LM.jenga.over(s); endSound(mine?.t === w); return say(head, why + ' · ' + follow, 4500); }
     else if (s.mode === 'hood') { const [head, why] = LM.hood.over(s); endSound(mine?.t === 'v' && mine.al === 1); return say(head, why + ' · ' + follow, 4500); }
     else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Hunters win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
@@ -1121,14 +1131,14 @@
   function frozen() {
     const s = G.st, me = meP();
     if (!s || !me || me.al !== 1) return true;
-    return (s.mode==='snow' && me.rag>0) || (s.ph==='pre' && H.startLocked(s.mode,me.t)) || gwc.rooted();
+    return ((s.mode==='snow' || s.mode==='move') && me.rag>0) || (s.ph==='pre' && H.startLocked(s.mode,me.t)) || gwc.rooted();
   }
   // seconds a snowball has been held at full charge
   function snowHeld() { return G.charge>=1 ? (performance.now()-G.chargeT)/1000-LM.snow.S.charge : 0; }
   // the waiting lift you are standing on, or -1
   function snowLift(m,s) { const L=LM.snow.lifts(LM.snow.roundTime(s,remLeft()),s.lifts), i=LM.snow.liftUnder(m,L); return i>=0 && !L[i].busy ? i : -1; }
   // Third person sits over the right shoulder; walls pull it in. A thin wall never comes between you and the view.
-  const thirdOn = () => G.st?.mode === 'slash' && meP()?.t === 's' && meP()?.al === 1 && inPlay();
+  const thirdOn = () => (G.st?.mode === 'move' || (G.st?.mode === 'slash' && meP()?.t === 's')) && meP()?.al === 1 && inPlay();
   function shoulder() {
     const m = G.me, cp = Math.cos(m.pitch), head = new T.Vector3(m.x, (G.eyeY ?? m.y) + 1.6 - .6 * (G.crK || 0), m.z);
     const dir = new T.Vector3(-Math.sin(m.yaw) * cp, Math.sin(m.pitch), -Math.cos(m.yaw) * cp);
@@ -1233,6 +1243,7 @@
     if (m.vault) vaultStep(dt);
     else if (m.sit) { m.hvx = m.hvz = 0; m.vy = 0; m.og = true; }
     else if (mode==='snow' && me.rag>0) LM.snow.drag(pid,m,dt,rad,hgt);
+    else if (mode==='move' && me.rag>0) LM.move.drag(m,dt,rad,hgt);
     else {
       const ox = m.x, oz = m.z;
         E.pmove(m, wx, wz, sp, dt, rad, hgt, { jump: jump ? 7.1 : 0, cap: mode === 'dr' ? sp * 1.32 : sp });
@@ -1332,6 +1343,8 @@
           if (G.host) netStep(true);
         }
       }
+    } else if (mode==='move') {
+      LM.move.input({ IN, m, me, s, id: pid, pushAct, toastNo, snd: SND, host: G.host, netStep });
     } else if (mode==='snow') {
       const down=me.rag>0, busy=me.dig>0 || me.drink>0 || LM.snow.digging() || LM.snow.drinks(), live=s.ph==='play' && !down;
       const scoop=IN.edge.e || (IN.touch && IN.edge.c), click=(IN.edge.a || IN.edge.throwBomb) && !IN.edge.e;
@@ -1692,7 +1705,8 @@
   }
   function charLook(e, pl, s) {
     const md = s.mode, sk = e.id.charCodeAt(1) || 0;
-    if (md==='dodge') {
+    if (md==='move' && pl.t && pl.t!=='red' && pl.t!=='blue') return { key:'mv'+e.cl, color:COLORS[e.cl] || 0xffffff, opts:{ skin:sk, hat:COLORS[e.cl] || 0xffffff } }; // free for all
+    if (md==='dodge' || (md==='move' && pl.t)) {
       const color=pl.t==='red'?0xff4039:0x229aff;
       return {key:pl.t,color,opts:{skin:sk,hat:color}};
     }
@@ -1833,14 +1847,14 @@
         }
         if (v.knife) v.knife.visible=!!drawn;
         // a carried pie rides on the outstretched hand, so everyone can see who is armed
-        const carrying=s.mode==='dodge' && !!pl.pie;
+        const carrying=s.mode==='dodge' && !!pl.pie, hauling=s.mode==='move' && LM.move.carrying(pl);
         if (carrying && !v.pie) {
           v.pie=creamPie(); v.pie.scale.setScalar(.8); v.pie.rotation.x=-Math.PI/2; v.pie.position.set(0,-.42,-.12);
           (v.char.userData.handR || v.char.userData.armR).add(v.pie);
         }
         if (v.pie) v.pie.visible=carrying;
         v.recoil = Math.max(0,(v.recoil || 0) - dt * 6);
-        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying, { gun: armed && v.hgun, kick:v.recoil, vault: v.vault ? v.vault.t / v.vault.time : 0, climb: pl.t === 'k', air: air && !v.sit && !v.vault, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
+        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying || hauling, { gun: armed && v.hgun, kick:v.recoil, vault: v.vault ? v.vault.t / v.vault.time : 0, climb: pl.t === 'k', air: air && !v.sit && !v.vault, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
         if (s.mode==='snow') LM.snow.pose(v,pl,dt,SND);
         // Slasher: the killer glows faint red for 2 s for a survivor they have just spotted
         if (pl.t === 'k' && (v.char.userData.glow || (G.glow && G.glow.id === e.id))) {
@@ -1994,6 +2008,7 @@
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
+    LM.move.frame({ s: play ? s : null, m: G.me, views, dt, id: pid, alive: meP()?.al === 1 });
     LM.snow.frame({ held: snowHeld(), slot: G.slot, touch: IN.touch, s: play ? s : null, me: meP(), m: G.me, views, dt, rem: remLeft(), age: (Date.now()-G.stAt)/1000, alive: meP()?.al===1, say, snd: SND, id: pid, charge: G.charge || 0, look: id => ({ ...charLook({ id, cl: s.pl[id].cl | 0 }, s.pl[id], s), size: LM.snow.sizeOf(s.pl[id]), ghost: s.pl[id].fx==='ghost' }) });
     const lt = play && s.mode === 'mur' && Array.isArray(s.lt) ? s.lt.filter(l => Array.isArray(l) && fin(l[0]) && fin(l[1])) : [];
     pool(lootMeshes, () => E.makeClue(), lt.length);
@@ -2186,7 +2201,7 @@
     selfChar.position.set(m.x, G.eyeY, m.z);
     const body = selfChar.userData.body;
     body.rotation.y = m.vault ? m.vault.yaw : m.yaw;
-    E.animChar(body, Math.min(12, spd), dt, m.swing, false, { vault: m.vault ? m.vault.t / m.vault.time : 0, air: !m.og, vy: m.vy, pitch: m.pitch, crouch: !!m.crouch, sit: 0 });
+    E.animChar(body, Math.min(12, spd), dt, m.swing, s.mode === 'move' && LM.move.carrying(me), { vault: m.vault ? m.vault.t / m.vault.time : 0, air: !m.og, vy: m.vy, pitch: m.pitch, crouch: !!m.crouch, sit: 0 });
     // the torch: a cone from the hand, and the real light from beside the head instead of from the camera behind it
     const lit = s.mode === 'slash' && m.fl ? (G.flk === undefined ? 1 : G.flk) : 0;
     selfBeam.visible = lit > .02;
@@ -2703,6 +2718,7 @@
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
+    else if (mode==='move') sets = `<label class="field">Play ${sel('ffa',[[0,'Teams'],[1,'Free for all']],cfg.ffa|0)}</label><label class="field">Rounds ${sel('rounds',[[2,'2'],[3,'3'],[5,'5']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[120,'2 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode === 'dr') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
     else sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [4, '4'], [6, '6']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label><label class="field">Head start ${sel('blind', [[5, '5 s'], [8, '8 s'], [10, '10 s'], [15, '15 s'], [20, '20 s'], [30, '30 s']], cfg.blind)}</label>`;
     const maps = H.mapsFor(mode, s), pick = s.mp || s.map;
@@ -2763,6 +2779,7 @@
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
     }
     if (mode==='snow') top+=LM.snow.top(s,remLeft());
+    if (mode==='move') top+=LM.move.top(s, pid);
     if (mode === 'brawl') top += LM.brawl.top(s, remLeft());
     if (mode === 'trash') top += LM.jenga.top(s);
     if (mode === 'hood') top += LM.hood.top(s);
@@ -2796,6 +2813,7 @@
         st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / '+(me.pie?'Pie in hand':'No pie')+'</div>';
         st+='<div class="stat" style="font-size:13px">'+(me.pie?(IN.touch?'Tap Throw':'Click to throw'):IN.touch?'Table behind you':'Take one from a table behind you')+'</div>';
       } else if (mode==='snow') st+=LM.snow.stats(me);
+      else if (mode==='move') st+=LM.move.stats(me, s, pid, IN.touch);
       else if (mode === 'brawl') st += LM.brawl.stats(me, pid, s);
       else if (mode === 'bomb') st += LM.bomb.stats(s, pid);
       else if (mode === 'trash') st += LM.jenga.stats(me, pid, IN.touch);
@@ -2890,6 +2908,7 @@
       if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = u[0]==='vault' ? (IN.touch?'Tap Vault':'Space · vault') : u[0]==='drop' ? (IN.touch?'Tap Drop':'Space · drop pallet') : me.task?.[0]===u[0] && me.task[1]===u[1] ? ({repair:'Repairing',gate:'Opening exit'}[u[0]]||'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+(u[0]==='gate'?'open exit':u[0]); }
       if (mode === 'slash' && me.t === 'k' && !m.vault && s.ph === 'play' && me.task?.[0]!=='break') { const o = obstacleHere(); if (o) hint = (IN.touch?'Tap ':'Space · ')+(o[0]==='break'?'break pallet':'climb through'); }
       if (mode === 'gw') hint = gwc.hint();
+      if (mode === 'move') hint = LM.move.hint(s, me, m, pid, IN.touch);
       if (mode === 'brawl' && s.ph === 'play') hint = LM.brawl.hint(pid, IN.touch);
       if (mode === 'trash') hint = LM.jenga.hint(me, pid, s);
       if (mode === 'hood') hint = LM.hood.hint(me, pid, s);
@@ -2915,7 +2934,7 @@
     if(!IN.touch && hint && mode!=='bomb')hint=bindings.hint(mode,hint);
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
     he.classList.toggle('arena-hint',mode==='bomb');
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.crane(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.crane(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2954,6 +2973,7 @@
     else if (mode === 'hood') [a, b] = LM.hood.buttons(pid, s, alive);
     else if (!alive) { if (mode !== 'gw' && mode !== 'bomb') { a = 'Next'; b = 'Prev'; } }
     else if (mode === 'brawl') { a = 'Both arms'; b = 'Head'; c = 'Kick'; }
+    else if (mode==='move') [a, b, c] = LM.move.buttons(s, me, G.me, pid);
     else if (mode==='dodge' && s.ph==='play') { a='Throw'; c='Take pie'; } // both stay put, so a double tap on one never lands on the other
     else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':'Scoop'; }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = G.tauntMenu ? 'Close' : 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
@@ -2997,7 +3017,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'hood' ? { v: 'Neighbour', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='move'?{red:'Red',blue:'Blue','':'Watching'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'hood' ? { v: 'Neighbour', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const roleOf = (r) => s.mode === 'slash' && H.slashCast[r.t]?.[r.who] ? role[r.t] + ' · ' + H.slashCast[r.t][r.who].name : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
       const row = { id, ...s.pl[id] };
@@ -3287,7 +3307,7 @@
               if (G.host && G.st?.mode === 'bomb' && change.p?.bi) LM.bomb.heard(G.hs, q.pid, change.p.bi);
               if (G.host && G.st?.mode === 'trash' && change.p?.ji) LM.jenga.own(G.hs, q.pid, change.p.ji);
               if (G.host && G.st?.mode === 'hood' && change.p?.ji) LM.hood.own(G.hs, q.pid, change.p.ji);
-              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow')) netStep(true);
+              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || G.st?.mode==='move')) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();
               }
