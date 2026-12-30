@@ -1,7 +1,7 @@
 ﻿'use strict';
 const {Worker}=require('node:worker_threads');
 const path=require('node:path');
-const modes=['bomb','brawl','trash','ph','slash','gw','mur','dr','snow','dodge'];
+const modes=['bomb','brawl','trash','ph','slash','gw','mur','dr','snow','dodge','shuf'];
 const valid=p=>p.lm===1 && typeof p.pid==='string' && /^[a-z0-9]{10}$/.test(p.pid);
 const controls=(a,n)=>Array.isArray(a) && a.length>=n-1 && a.length<=n &&
   a.every(v=>Number.isFinite(v)&&Math.abs(v)<1e9)?a:null;

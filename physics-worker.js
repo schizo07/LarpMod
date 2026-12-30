@@ -37,7 +37,7 @@ async function start(){
     trash:['brawl/sim','jenga/sim','jenga/maps']
   };
   const name=mode==='trash'?'jenga':mode;
-  for(const file of [...(classic?['prophunt','guesswho','modes','snow']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
+  for(const file of [...(classic?['prophunt','guesswho','modes','snow','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
   if(R)Object.assign((mode==='trash'?LM.Jenga:LM.Brawl).engine,{R,state:'ready'});
   const H=LM.H, hs=H.newState(mode), roster=new Map(players.map(p=>[p.pid,p]));
   for(const k of Object.keys(hs.cfg[mode])){
