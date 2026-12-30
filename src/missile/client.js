@@ -29,10 +29,15 @@
 #mm-reticle{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.85);border-radius:50%;z-index:4;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 #mm-reticle.gun{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:2px;border-color:#ffd23f}
 #mm-nose{position:fixed;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #7ed957;border-radius:50%;z-index:4;pointer-events:none}
+#mm-map{position:fixed;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 46px);width:132px;height:132px;z-index:3;border:2px solid rgba(244,239,226,.85);border-radius:6px;pointer-events:none;background:#2f78a6}
+body.touch #mm-map{width:104px;height:104px;top:calc(max(8px,env(safe-area-inset-top)) + 80px)}
+body.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 186px)}
+body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
 .mm-bar{height:7px;background:rgba(0,0,0,.45);border-radius:4px;overflow:hidden;margin:2px 0 5px;width:180px;max-width:42vw}.mm-bar>i{display:block;height:100%}`;
 
   // ---------- state ----------
   let root = null, world = null, style = null, round = -1, panel = null, warnEl = null, reticle = null, nose = null, leadMark = null;
+  let mini = null, miniBase = null, miniT = 0;
   const bunkers = new Map(), missiles = new Map(), seekers = new Map(), flares = new Map(), tracers = [], puffs = [], ghosts = [];
   let snaps = [], lastMm = null, offset = null, gap = .05, late = 0, delay = .06, playback = -Infinity, shown = null, pending = [], heard = -1;
   let fore = null, foreAt = 0, foreGap = { x: 0, y: 0, z: 0 }, drawnMe = null, lastStick = { turn: 0, pitch: 0, boost: 0 };
@@ -98,6 +103,7 @@
     if (!style) { style = document.createElement('style'); style.textContent = css; document.head.appendChild(style); }
     root = new T.Group(); root.name = 'Missile Mania'; world = V.world(); root.add(world); E.scene.add(root);
     leadMark = V.ring(0xffd23f); leadMark.visible = false; root.add(leadMark);
+    if (document.body && document.body.classList) document.body.classList.add('mm-on');
     reset();
   }
   function reset() { snaps = []; lastMm = null; offset = null; playback = -Infinity; shown = null; pending = []; heard = -1; gap = .05; late = 0; delay = .06; fore = null; drawnMe = null; man = false; flying = false; watchId = ''; readyPre = false; panelKey = ''; gunAim = flyAim = null; camPos = null; }
@@ -112,6 +118,7 @@
     for (const g of ghosts) { root.remove(g.o); g.o.geometry.dispose(); g.o.material.dispose(); } ghosts.length = 0;
   }
   function close() {
+    if (mini) { mini.remove(); mini = null; } if (document.body && document.body.classList) document.body.classList.remove('mm-on');
     if (panel) { panel.remove(); panel = null; } if (warnEl) { warnEl.remove(); warnEl = null; } if (reticle) { reticle.remove(); reticle = null; } if (nose) { nose.remove(); nose = null; }
     if (!root) return;
     clear(); V.dispose(leadMark); E.scene.remove(root); V.dispose(world); V.freeAll(); root = world = leadMark = null; round = -1; reset();
@@ -192,7 +199,7 @@
     if (!s || s.mode !== 'missile') { if (root) close(); return; }
     if (!root) open();
     if (E.camera.far !== 1500) { E.camera.far = 1500; E.camera.updateProjectionMatrix(); }
-    if (!c.inPlay) { if (round !== -1) { clear(); reset(); round = -1; } buildPanel(c, null); warn(''); overlay(c, null); return; }
+    if (!c.inPlay) { if (round !== -1) { clear(); reset(); round = -1; } buildPanel(c, null); warn(''); overlay(c, null); if (mini) mini.hidden = true; return; }
     if (round !== s.rd) { clear(); reset(); round = s.rd; }
     const W = c.host ? M.pump(c.hs, c.dt) : null, now = performance.now() / 1000;
     let newest = null, fresh = false;
@@ -222,6 +229,7 @@
     draw(c, now);
     buildPanel(c, shown);
     overlay(c, shown);
+    map(c, now);
   }
 
   function draw(c, now) {
@@ -329,6 +337,46 @@
     if (lock) { warn('Heat-seeker on you', mine.flares > 0 ? (c.touch ? 'Tap Flare' : 'F · Flare') : 'Turn hard'); lockBeep -= c.dt; if (lockBeep <= 0) { lockBeep = .45; SND.play('beep', .35); } }
     else if (inc && inc.d < 220) { warn('Incoming', 'from the ' + inc.from + ' · ' + Math.round(inc.d) + ' m' + (mine && !man && X.DEFS[me.def].key === 'flak' ? (c.touch ? ' · Tap Gun' : ' · Q · Man the gun') : '')); if (performance.now() - warned > 2500) { warned = performance.now(); SND.play('bb_warn', .5); } }
     else warn('');
+  }
+
+  // ---------- the map in the corner ----------
+  // North is up. Bunkers are squares in their owner's colour (yours outlined), missiles are dots with a tail.
+  const SPAN = 230, PX = 128, toPx = v => (v + SPAN) / (SPAN * 2) * PX;
+  function base() {
+    const c = document.createElement('canvas'); c.width = c.height = PX; const g = c.getContext('2d');
+    if (!g || !g.createImageData) return c;
+    const img = g.createImageData(PX, PX), col = new T.Color();
+    for (let j = 0; j < PX; j++) for (let i = 0; i < PX; i++) {
+      const x = i / PX * SPAN * 2 - SPAN, z = j / PX * SPAN * 2 - SPAN, h = X.ground(x, z), k = (j * PX + i) * 4;
+      if (h < 0) col.setRGB(.18, .45, .63).lerp(new T.Color(0x123a55), Math.min(1, -h / 12));
+      else if (h < 2.2) col.set(0xd8c38c); else col.set(0x6f9a4a).lerp(new T.Color(0x8a7f72), Math.min(1, h / 70)).lerp(new T.Color(0xeef1f2), Math.max(0, (h - 80) / 15));
+      const shade = .82 + .18 * Math.max(-1, Math.min(1, (X.ground(x - 2, z - 2) - h) * .15 + .3));
+      img.data[k] = col.r * 255 * shade; img.data[k + 1] = col.g * 255 * shade; img.data[k + 2] = col.b * 255 * shade; img.data[k + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+  function map(c, now) {
+    const f = shown, s = c.s;
+    if (!f || G.menu) { if (mini) mini.hidden = true; return; }
+    if (!mini) { mini = document.createElement('canvas'); mini.id = 'mm-map'; mini.width = mini.height = PX; document.body.appendChild(mini); }
+    mini.hidden = false;
+    if (now - miniT < .08) return; miniT = now;
+    const g = mini.getContext('2d'); if (!g) return;
+    if (!miniBase) miniBase = base();
+    g.drawImage(miniBase, 0, 0);
+    for (const p of f.p.values()) {
+      const [x, , z] = X.bunkerAt(p.slot), px = toPx(x), pz = toPx(z), cl = text(c.color((s.pl[p.id] && s.pl[p.id].cl | 0) % 10));
+      if (p.state === 3) { g.strokeStyle = '#2a2a2a'; g.lineWidth = 2; g.beginPath(); g.moveTo(px - 4, pz - 4); g.lineTo(px + 4, pz + 4); g.moveTo(px + 4, pz - 4); g.lineTo(px - 4, pz + 4); g.stroke(); continue; }
+      g.fillStyle = cl; g.fillRect(px - 4, pz - 4, 8, 8);
+      if (p.id === c.id) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(px - 5.5, pz - 5.5, 11, 11); }
+    }
+    for (const m of f.m.values()) {
+      const px = toPx(m.x), pz = toPx(m.z), q = X.forward(m.yaw, 0), cl = m.id === c.id ? '#ffffff' : text(c.color((s.pl[m.id] && s.pl[m.id].cl | 0) % 10));
+      g.strokeStyle = cl; g.lineWidth = 2; g.beginPath(); g.moveTo(px - q[0] * 6, pz - q[2] * 6); g.lineTo(px, pz); g.stroke();
+      g.fillStyle = cl; g.beginPath(); g.arc(px, pz, m.id === c.id ? 3.2 : 2.4, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = '#ff6b5b'; for (const q of f.s.values()) g.fillRect(toPx(q.x) - 1.5, toPx(q.z) - 1.5, 3, 3);
   }
 
   // ---------- the build panel ----------
@@ -521,7 +569,7 @@
       return [flak ? 'Fire' : '', '', '', mine ? 'Missile' : me.state === 0 ? 'Launch' : ''];
     },
     watching: () => watchId,
-    debug: () => ({ root, shown, snaps: snaps.length, delay, fore, man, flying, bunkers, missiles, seekers, tracers, puffs, parts: parts.slice(), def, panel, gunAim, flyAim }),
+    debug: () => ({ root, mini, shown, snaps: snaps.length, delay, fore, man, flying, bunkers, missiles, seekers, tracers, puffs, parts: parts.slice(), def, panel, gunAim, flyAim }),
     setLoadout(p, d) { if (Array.isArray(p)) parts = p.slice(); if (Number.isInteger(d)) def = d; panelKey = ''; },
   });
 })();

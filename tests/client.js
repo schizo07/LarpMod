@@ -320,6 +320,12 @@ if(want('missile')) {
   assert.equal(G.st.ph,'pre');
   assert(d().panel && !d().panel.hidden && d().panel.innerHTML.includes('Build your missile'),'the build panel is up');
   assert.equal(d().bunkers.size,Object.keys(G.hs.pl).length,'every bunker is drawn');
+  { // the terrain, rocks, trees and bunkers are real geometry, and the ground mesh follows the height the host collides with
+    let meshes=0; d().root.traverse(o=>{ if(!o.geometry) return; meshes++; for(const at of Object.values(o.geometry.attributes)) assert(at.array.every(Number.isFinite),'finite '+o.name); });
+    const ground=d().root.getObjectByName('Missile ground'), P=ground.geometry.attributes.position;
+    for(let i=0;i<P.count;i+=997) assert(Math.abs(P.getY(i)-X.ground(P.getX(i),P.getZ(i)))<1e-4);
+    assert(meshes>60,'meshes '+meshes);
+  }
   const was=d().parts[0]; tap('Digit1'); assert.equal(d().parts[0],(was+1)%3,'1 changes the frame');
   const me=G.hs._.missile.m.pl.get(test.pid); step(2);  assert.deepEqual(me.parts,d().parts,'the host has the loadout');
   // a click on a part works too
@@ -328,6 +334,7 @@ if(want('missile')) {
   for(const p of G.hs._.missile.m.pl.values()) if(p.bot) p.scd=1e9;
   assert(d().panel.hidden || d().panel.classList, 'the panel shrinks');
   test.renderHud(true); assert.match(select('#hint').textContent,/Launch/); assert.match(select('#stats').innerHTML,/Missile ready/);
+  assert(d().mini && !d().mini.hidden,'the map in the corner');
   // launch: the camera rides behind the missile
   tap('Space'); step(4);
   const m=G.hs._.missile.m.missiles.get(test.pid); assert(m,'launched'); assert(d().flying);
