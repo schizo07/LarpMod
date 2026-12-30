@@ -110,6 +110,7 @@
     if (hs.mode === 'gw') out.odds = GW.odds(hs);
     else { delete out.np; delete out.gw; }
     if (hs.mode !== 'trash') for (const k of ['js', 'jb', 'jw', 'jt', 'jv', 'jo']) delete out[k]; // Chaos Jenga
+    if (hs.mode !== 'hood') for (const k of ['hl', 'hb', 'hw', 'ho']) delete out[k]; // Worst Neighbours Ever
     if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
     if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
     if (hs.mode !== 'bomb') { delete out.bb; delete out.bk; }
