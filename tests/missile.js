@@ -2,13 +2,15 @@
 // Missile Mania: blocks, design codes and checks, stats from the blocks, flight (a sensible build against lopsided
 // ones, the booster drop), hits and warheads, flak, the auto turret, heat-seekers and flares, rounds and scoring,
 // input and designs over the network, a change of host, bots finishing rounds, snapshot size and the cost of a step.
-// node tests/missile.js [part]   parts: blocks, flight, hits, defence, mode, host, bots, size
+// node tests/missile.js [part]   parts: blocks, flight, fort, hits, defence, mode, host, bots, size, cost
 const assert = require('assert').strict;
+let R;
+try { R = require('@dimforge/rapier3d-compat'); } catch (e) { console.log('missile: skipped (install @dimforge/rapier3d-compat to run it)'); process.exit(0); }
 global.window = { THREE: { Raycaster: class {}, MeshLambertMaterial: class {}, MeshBasicMaterial: class {} }, performance };
 for (const f of ['maps', 'maps2', 'core']) require('../src/' + f + '.js');
 const LM = window.LM; let world;
 LM.E = Object.assign({}, LM.E, { loadMap(key) { const def = LM.MAPS[key](); world = { def, props: [], spawns: def.spawns, bounds: def.bounds, col: [] }; }, world: () => world });
-for (const f of ['missile/sim', 'missile/blocks', 'missile/bots', 'guesswho', 'modes', 'missile/mode']) require('../src/' + f + '.js');
+for (const f of ['missile/sim', 'missile/blocks', 'missile/bunker', 'missile/bots', 'guesswho', 'modes', 'missile/mode']) require('../src/' + f + '.js');
 const H = LM.H, X = LM.Missile, M = LM.missile, only = process.argv[2], want = k => !only || only === k;
 // Shell spread, bots and the rest use Math.random: seeded, so every run is the same (MISSILE_SEED picks another)
 Math.random = LM.rng(+process.env.MISSILE_SEED || 7);
@@ -54,6 +56,8 @@ function solo(d, aim, t, opts) {
   return { m, err, spin };
 }
 
+(async () => {
+await R.init(); X.engine.R = R;
 assert.equal(H.MODES.missile.name, 'Missile Mania');
 assert.deepEqual(LM.MAP_MODES.missile, ['mmbay']);
 { const d = LM.MAPS.mmbay(); assert.ok(d.spawns.length === 8 && d.theme && d.bounds && LM.MAP_TITLES.mmbay === 'Gannet Bay'); }
@@ -168,52 +172,141 @@ if (want('flight')) {
   console.log('  flight: five seconds flies', fast.d.toFixed(0), 'm against', slow.d.toFixed(0), 'm; lopsided fins roll at', two.spin.toFixed(1), 'rad/s; an offset motor strays', padOff.toFixed(2), 'rad');
 }
 
+if (want('fort')) {
+  // the layout: courses of wall that interlock at the corners, two firing slits, a roof of slabs and the turret mount
+  const plan = X.plan, side = n => plan.filter(b => b[5] === n);
+  assert.equal(plan.length, 49); assert.equal(side(4).length, 4, 'four roof slabs'); assert.equal(side(5).length, 1, 'one mount');
+  for (const s of [0, 1, 2, 3]) assert.ok(side(s).length >= 10, 'side ' + s);
+  assert.equal(plan.filter(b => b[0] === 2).length, 4, 'two firing slits, a block either side of each');
+  // no two blocks overlap, and every block rests on the pad or on another block
+  const box = b => { const e = X.BK[b[0]], hx = b[4] ? e[2] : e[0], hz = b[4] ? e[0] : e[2]; return [b[1] - hx, b[1] + hx, b[2] - e[1], b[2] + e[1], b[3] - hz, b[3] + hz]; };
+  const over = (a, b, i) => Math.min(a[i + 1], b[i + 1]) - Math.max(a[i], b[i]);
+  plan.forEach((a, i) => { const A = box(a); plan.forEach((b, j) => { if (j <= i) return; const B = box(b); assert.ok(over(A, B, 0) < .01 || over(A, B, 2) < .01 || over(A, B, 4) < .01, 'blocks ' + i + ' and ' + j + ' overlap'); });
+    assert.ok(A[2] < .01 || plan.some(b => { const B = box(b); return Math.abs(B[3] - A[2]) < .01 && over(A, B, 0) > .2 && over(A, B, 4) > .2; }), 'block ' + i + ' floats'); });
+  // a slit you can see the core through: a ray from out front through the slit reaches it
+  { const F = new X.Fort(R, X.plans([[4, 0]])), f = X.frame(4), o = X.toWorld(f, 0, 2.1, -30), t = X.toWorld(f, 0, 1.2, 0), d = [t[0] - o[0], t[1] - o[1], t[2] - o[2]], L = hyp(...d);
+    const hit = F.ray(o, d.map(v => v / L), L + 2, 0); assert.ok(hit && hit.core === 4, 'the slit shows the core'); assert.ok(F.exposure(o, 4) > 0, 'a blast out there reaches it');
+    const side = X.toWorld(f, -30, 2, 0); assert.equal(F.exposure(side, 4), 0, 'a solid wall hides it'); F.free(); }
+  // where bots aim: the middle of the wall that faces them, the roof from high above, a hole once there is one,
+  // and the core once it can be seen
+  { const F = new X.Fort(R, X.plans([[4, 0]])), f = X.frame(4), loc = p => X.toLocal(f, ...p), from = X.toWorld(f, -60, 4, 0);
+    let a = loc(F.aimAt(4, from)); assert.ok(a[0] < -5.5 && Math.abs(a[2]) < .1 && a[1] > 2 && a[1] < 4.2, 'the left wall: ' + a.map(v => v.toFixed(1)));
+    a = loc(F.aimAt(4, X.toWorld(f, -10, 40, -10))); assert.ok(Math.abs(a[0]) < .1 && a[1] > 4, 'the roof from above');
+    const hole = [...F.blocks.values()].find(b => X.sideOf(b.id) === 2 && Math.abs(loc(b.pose)[2] - 3.25) < .1 && b.pose[1] - f.y > 2.8); F.drop(hole);
+    a = loc(F.aimAt(4, from)); assert.ok(a[0] < -5 && a[2] > 2.5, 'the hole: ' + a.map(v => v.toFixed(1)));
+    for (const b of [...F.blocks.values()]) if (X.sideOf(b.id) === 2) F.drop(b);
+    assert.deepEqual(F.aimAt(4, from), X.coreAt(4).p, 'the core, once it shows'); F.free(); }
+  // the same blocks on every page, with a material field: stronger walls swap in by material
+  const plans = X.plans([[4, 0], [0, 2]]), base = X.baseBlocks(plans);
+  assert.equal(base.length, 98); assert.deepEqual(base, X.baseBlocks(X.plans([[0, 2], [4, 0]]))); assert.deepEqual(plans, [[0, 2], [4, 0]]);
+  assert.equal(X.bmat(base[0][1]), 2); assert.equal(X.bslot(base[0][1]), 0); assert.equal(X.bmat(base[60][1]), 0); assert.equal(X.bslot(base[60][1]), 4);
+  assert.ok(X.bhp(base[0][1]) > X.bhp(base[60][1]) * 2, 'steel-faced walls are tougher'); assert.equal(X.mountId(plans, 4), 97); assert.equal(X.bkind(base[97][1]), X.MOUNT_KIND);
+  // the wire: what goes in comes out, and still bunkers send only the mask
+  const k = [120, X.bst(1, 1, 5) | 3, -12.34, 3.5, 7.21, .5, -.5, .5, -.5], [o] = X.unpackBlocks(X.packBlocks([k]));
+  assert.deepEqual(o.slice(0, 2), k.slice(0, 2)); k.slice(2, 5).forEach((v, i) => near(o[i + 2], v, .006, 'position'));
+  const mb = X.packFort(base, base); assert.ok(mb.length < 24, 'still bunkers are ' + mb.length + ' characters'); assert.equal(X.unpackFort(base, mb).length, base.length);
+  const moved = base.map(b => b.slice()); moved[3][3] += 1; moved.splice(10, 1); moved.push([base.length, X.bst(0, 0, 4) | 2, 0, 1, 0, 0, 0, 0, 1]);
+  const back = X.unpackFort(base, X.packFort(base, moved)); assert.equal(back.length, base.length); near(back.find(b => b[0] === 3)[3], base[3][3] + 1, .01, 'moved');
+  assert.ok(!back.some(b => b[0] === 10), 'gone'); assert.ok(back.some(b => b[0] === base.length), 'a new half');
+  for (const bad of [null, 5, '!!', '|', '|AAAA']) assert.ok(Array.isArray(X.unpackFort(base, bad)));
+  // eight still bunkers stand, sleep and cost next to nothing
+  const g = new X.Game(Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i })), {}); g.start();
+  const was = g.fort.list(); let t0 = performance.now(); for (let i = 0; i < 300; i++) g.step(() => X.blankInput()); const still = (performance.now() - t0) / 300;
+  g.fort.list().forEach((b, i) => assert.ok(hyp(b[2] - was[i][2], b[3] - was[i][3], b[4] - was[i][4]) < .01, 'block ' + i + ' drifts'));
+  assert.ok([...g.fort.blocks.values()].every(b => b.body.isSleeping()), 'still bunkers sleep');
+  for (const p of g.pl.values()) assert.ok(p.mount && p.walls === 1 && p.hp === g.hm, p.id);
+  assert.ok(still < 1, 'eight quiet bunkers cost ' + still.toFixed(2) + ' ms a step');
+  g.free();
+  console.log('  fort: 49 blocks a bunker,', mb.length, 'characters while still, 8 quiet bunkers', still.toFixed(3), 'ms a step');
+}
+
 if (want('hits')) {
-  // a direct hit does warhead × speed damage; while the target flies its own missile it takes a quarter more
-  const q = quiet(2), A = q.g.pl.get('p0'), Bk = q.g.pl.get('p1'), T = [Bk.x, Bk.y + 3, Bk.z];
-  const from = [T[0] - 25, T[1] + 2, T[2] + 25], [yaw, pitch] = aimAt(from, T);
-  const m = place(q.g, 'p0', from, yaw, pitch, DEF, 60), sp = () => .65 + .35 * Math.min(1.4, m.v / 60);
-  let k = 0; for (let i = 0; i < 60 && q.g.missiles.has('p0'); i++) { k = sp(); q.step(); }
-  const want = DEF.dmg * k;
-  const boom = q.ev('boom')[0]; assert.equal(boom[7], 'bunker'); assert.equal(boom[8], 'p1');
-  const v = q.ev('hit')[0]; assert.equal(v[3], 'p1'); near(v[4], want, 3, 'damage');
-  near(Bk.hp, q.g.hm - want, 3, 'bunker health'); near(A.dealt, want, 3, 'credited');
-  // shutters open: the same hit on a bunker whose missile is up
-  const e = quiet(2); place(e.g, 'p1', [0, 140, 0], 0, 0); place(e.g, 'p0', from, yaw, pitch, DEF, 60); e.step(60);
-  near(e.ev('hit').find(h => h[3] === 'p1')[4], want * X.W.exposed, 4, 'exposed');
-  // a near miss still hurts, less
-  const n = quiet(2), N = n.g.pl.get('p1'), miss = [N.x + 12, X.floor(N.x + 12, N.z) + .2, N.z];
-  place(n.g, 'p0', [miss[0], miss[1] + 20, miss[2]], 0, -1.5, DEF, 40); n.step(120);
-  const splash = n.ev('hit').find(h => h[3] === 'p1'); assert.ok(splash && splash[4] > 2 && splash[4] < want * .6, 'splash ' + (splash && splash[4]));
-  // warheads: a shaped charge hits a wall harder than high explosive and does little around it; a cluster spreads;
-  // an EMP shuts the defences down
-  const strike = (list, off) => {
-    const s = quiet(2), P1 = s.g.pl.get('p1'), at = [P1.x + (off || 0), off ? X.floor(P1.x + off, P1.z) + .3 : P1.y + 3, P1.z], f0 = [at[0] - 25, at[1] + 2, at[2] + 25], [y0, p0] = aimAt(f0, at);
-    P1.def = 0; place(s.g, 'p0', f0, y0, p0, D(list), 60); s.step(90); return { s, P1, dmg: s.ev('hit').filter(h => h[3] === 'p1').reduce((t, h) => t + h[4], 0) };
-  };
-  const he = strike(BASE.concat(fins(3))), sc = strike(BASE.map(b => b.k === K.he ? B('shaped', 0, 0, -1) : b).concat(fins(3)));
-  assert.ok(sc.dmg > he.dmg * 1.3, 'shaped ' + sc.dmg + ' vs HE ' + he.dmg);
-  const heNear = strike(BASE.concat(fins(3)), 14), scNear = strike(BASE.map(b => b.k === K.he ? B('shaped', 0, 0, -1) : b).concat(fins(3)), 14);
-  assert.ok(heNear.dmg > scNear.dmg, 'HE splashes more ' + heNear.dmg + ' vs ' + scNear.dmg);
-  const cl = strike(BASE.map(b => b.k === K.he ? B('cluster', 0, 0, -1) : b).concat(fins(3)), 14);
-  const bl = cl.s.ev('cl')[0]; assert.ok(bl && bl.length === 4 + 2 * X.BLOCKS[K.cluster].bomblets, 'bomblets'); assert.ok(cl.s.ev('hit').length >= 2, 'several hits');
-  const emp = strike(BASE.map(b => b.k === K.he ? B('emp', 0, 0, -1) : b).concat(fins(3)));
-  assert.ok(emp.P1.emp > 2 && emp.s.ev('emp').some(h => h[3] === 'p1'), 'EMP');
+  const named = n => X.design(X.PRESETS.find(p => p.name === n).code);
+  const swap = (k, n) => D(BASE.map(b => b.k === K.he ? B(k, 0, 0, -1) : b).concat(fins(3)).concat(n ? [B(k, 0, 1, -1)] : []));
+  // Fly a design into p1's bunker at `at` (the bunker's own frame), from `from` (also its own frame), at speed v
+  function strike(d, o) {
+    o = o || {};
+    const s = quiet(2), P1 = s.g.pl.get('p1'), f = X.frame(P1.slot), at = X.toWorld(f, ...(o.at || [0, 2.1, -6])), from = X.toWorld(f, ...(o.from || [0, 3.3, -15]));
+    if (o.before) o.before(s, P1, f);
+    P1.def = 0; const [y0, p0] = aimAt(from, at), m = place(s.g, 'p0', from, y0, p0, d, o.v || 70);
+    const was = new Map(s.g.fort.list().map(b => [b[0], b]));
+    s.step(o.t || 150);
+    const now = new Map(s.g.fort.list().map(b => [b[0], b])), gone = [...was.keys()].filter(id => !now.has(id) && X.bslot(was.get(id)[1]) === P1.slot).map(id => was.get(id));
+    const cracked = [...now.values()].filter(b => b[1] & 1 && was.has(b[0]) && !(was.get(b[0])[1] & 1));
+    const boom = s.ev('boom').find(e => e[3] === 'p0'), hitAt = boom ? [boom[4], boom[5], boom[6]] : at;
+    return { s, P1, f, m, at: hitAt, how: boom && boom[7], core: s.g.hm - P1.hp, gone, cracked, was, now, wall: s.ev('wall').filter(e => e[3] === 'p1').reduce((n, e) => n + e[4], 0) };
+  }
+  const lat = (r, b) => { const L = X.toLocal(r.f, b[2], b[3], b[4]), A = X.toLocal(r.f, ...r.at); return [L[0] - A[0], L[1] - A[1], L[2] - A[2]]; };
+  // high explosive: a round blast, a hole about a block wide in the wall it hit; the wall takes the blast for the core
+  const he = strike(named('Starter'), { at: [-3, 2.1, -6], from: [-3, 3.3, -15] });
+  assert.equal(he.how, 'bunker'); assert.ok(he.gone.length >= 2 && he.wall >= 3, 'HE breaks ' + he.wall + ' blocks');
+  const heR = Math.max(...he.gone.map(b => hyp(...lat(he, b)))); assert.ok(heR < 6, 'all within the blast: ' + heR.toFixed(1));
+  assert.ok(he.gone.some(b => lat(he, b)[0] < -.5) && he.gone.some(b => lat(he, b)[0] > .5), 'round: both sides of the impact');
+  assert.ok(he.now.size > 80, 'the rest stands'); assert.ok(he.core < 3, 'the core is safe behind the wall: ' + he.core.toFixed(1));
+  // the firing slit is a weak spot: the same blast in front of it reaches in
+  const slit = strike(named('Starter')); assert.ok(slit.core > 5, 'through the slit: ' + slit.core.toFixed(0));
+  // the shaped charge: a narrow hole straight through, as deep as the core, and a hard hit on it
+  const dr = strike(named('Drill'), { at: [0, 1, -6], from: [0, 1.6, -15] });
+  assert.equal(dr.how, 'bunker'); assert.ok(dr.gone.length >= 1, 'it punches through');
+  for (const b of dr.gone) { const l = lat(dr, b); assert.ok(hyp(l[0], l[1]) < 2.3, 'narrow: ' + l.map(v => v.toFixed(1))); }
+  assert.ok(dr.core > 25 && dr.core > slit.core * 2, 'the jet reaches the core: ' + dr.core.toFixed(0) + ' against HE ' + slit.core.toFixed(0));
+  assert.ok(dr.gone.length < he.gone.length + he.wall, 'and breaks less round it');
+  // cluster: bomblets chip spots all over the roof
+  const cl = strike(named('Hailstorm'), { at: [0, 4.8, 0], from: [0, 18, -10] });
+  const spots = cl.s.ev('cl')[0]; assert.ok(spots && spots.length === 4 + 3 * X.BLOCKS[K.cluster].bomblets, 'bomblets');
+  const hurt = cl.gone.concat(cl.cracked).map(b => lat(cl, b)); let spread = 0; for (const a of hurt) for (const b of hurt) spread = Math.max(spread, hyp(a[0] - b[0], a[2] - b[2]));
+  assert.ok(hurt.length >= 4 && spread > 6, 'many spots, ' + spread.toFixed(1) + ' m apart: ' + hurt.length);
+  // EMP: nothing breaks (only the knock of the hull), the defences go quiet
+  const emp = strike(swap('emp'), { before: (s, P) => { P.def = 0; } });
+  assert.equal(emp.how, 'bunker'); assert.ok(emp.gone.length <= 1 && emp.wall <= 2, 'EMP breaks no walls: ' + emp.wall); assert.ok(emp.P1.emp > 2 && emp.s.ev('emp').some(h => h[3] === 'p1'), 'EMP');
   const ei = emp.s.inp.get('p1'); Object.assign(ei, { fire: 1, ay: 0, ap: .5 }); emp.s.step(30); assert.equal(emp.s.ev('fire').length, 0, 'the flak gun is dead');
   emp.s.step(5 * 60); assert.ok(emp.s.ev('fire').length > 0, 'and comes back');
+  // speed and weight matter: the same missile faster breaks more, and a heavy hull with no warhead knocks harder than a light one
+  const slow = strike(named('Starter'), { v: 35 }), fast = strike(named('Starter'), { v: 110 });
+  assert.ok(fast.wall > slow.wall, 'faster breaks more: ' + fast.wall + ' vs ' + slow.wall);
+  const dent = d => { const r = strike(d, { t: 40 }), id = [...r.was.keys()].find(i => !r.now.has(i) || hyp(r.now.get(i)[2] - r.was.get(i)[2], r.now.get(i)[4] - r.was.get(i)[4]) > .02); let most = 0; for (const [i, b] of r.was) { const q = r.now.get(i); most = Math.max(most, q ? hyp(q[2] - b[2], q[3] - b[3], q[4] - b[4]) : 9); } void id; return { most, wall: r.wall, core: r.core }; };
+  const light = dent(D([B('nose', 0, 0, -1), B('core', 0, 0, 0), B('tank', 0, 0, 1), B('motor', 0, 0, 2), ...fins(2)])), heavy = dent(D(LIST.heavy.map(b => b.k === K.he ? B('armour', 0, 0, -3) : b)));
+  assert.ok(heavy.most > light.most * 1.5 || heavy.wall > light.wall, 'heavy ' + heavy.most.toFixed(2) + ' m against light ' + light.most.toFixed(2) + ' m');
+  // a bunker is out when its core goes: hit straight on through a hole
+  const open = (s, P) => { for (const id of s.g.fort.missing(P.slot).concat([...s.g.fort.blocks.values()].filter(b => b.slot === P.slot && X.sideOf(b.id) === 0).map(b => b.id))) { const b = s.g.fort.blocks.get(id); if (b) s.g.fort.drop(b); } };
+  const direct = strike(named('Starter'), { at: [0, .8, 0], from: [0, 2, -15], before: (s, P) => { open(s, P); P.hp = 30; } });
+  assert.ok(direct.P1.out, 'core hit: out'); const down = direct.s.ev('down')[0]; assert.ok(down && down[3] === 'p1' && down[4] === 'p0');
+  assert.ok(direct.s.ev('hit').some(h => h[3] === 'p1' && h[4] >= 30), 'a direct hit does the whole blast');
+  // ...or exposed: the same blast just outside a side wall, the walls up and the walls gone
+  const beside = gap => { const s = quiet(2), P = s.g.pl.get('p1'), f = X.frame(P.slot); if (gap) { open(s, P); for (const b of [...s.g.fort.blocks.values()]) if (b.slot === P.slot && X.sideOf(b.id) === 2) s.g.fort.drop(b); }
+    const m = place(s.g, 'p0', X.toWorld(f, -7.2, .6, 0), 0, -1, named('Starter'), 60); s.g.explode(m, 'ground'); return { core: s.g.hm - P.hp, s }; };
+  const shut = beside(false), bare = beside(true);
+  assert.ok(bare.core > 6, 'in the open it does ' + bare.core.toFixed(0)); assert.ok(shut.core < bare.core * .6, 'behind a wall less: ' + shut.core.toFixed(1));
+  // ...or crushed: knock the side walls out and the roof comes down on it
+  { const s = quiet(2), P = s.g.pl.get('p1'), F = s.g.fort; P.hp = 25;
+    for (const b of [...F.blocks.values()]) if (b.slot === P.slot && (X.sideOf(b.id) === 2 || X.sideOf(b.id) === 3)) F.drop(b);
+    F.wake(X.coreAt(P.slot).p, 9); s.step(240);
+    assert.ok(s.ev('crush').some(e => e[3] === 'p1'), 'falling blocks hit the core'); assert.ok(P.hp < 25, 'and hurt it: ' + P.hp.toFixed(0));
+    assert.ok(P.walls < .7, 'walls ' + P.walls.toFixed(2)); }
+  // a defence on a mount that falls stops working: the roof under it goes and the auto turret never fires again
+  { const s = quiet(2), P = s.g.pl.get('p1'), F = s.g.fort; P.def = 1;
+    for (const b of [...F.blocks.values()]) if (b.slot === P.slot && X.sideOf(b.id) === 4) F.drop(b);
+    F.wake(X.coreAt(P.slot).p, 9); s.step(120);
+    assert.equal(P.mount, 0, 'the mount fell'); assert.ok(s.ev('mount').some(e => e[3] === 'p1'));
+    const f = X.frame(P.slot), from = X.toWorld(f, 0, 30, -120), [y, pi] = aimAt(from, [P.x, P.y + 3, P.z]); place(s.g, 'p0', from, y, pi, DEF, 50).fuel = 30;
+    s.step(120); assert.equal(s.ev('fire').length, 0, 'no shots from a fallen turret');
+    const q = quiet(2), Q = q.g.pl.get('p1'); Q.def = 1; place(q.g, 'p0', from, y, pi, DEF, 50).fuel = 30; q.step(120); assert.ok(q.ev('fire').length > 0, 'one on its mount fires'); }
   // enough hits and the bunker is gone: out, the last one standing wins
   const kk = quiet(3), KB = kk.g.pl.get('p2');
-  KB.hp = 5; const kf = [KB.x - 20, KB.y + 4, KB.z], [ky, kp] = aimAt(kf, [KB.x, KB.y + 3, KB.z]); place(kk.g, 'p1', kf, ky, kp); kk.step(60);
+  KB.hp = 5; kk.g.hurtBunker(KB, 10, 'p1');
   assert.ok(KB.out && kk.g.pl.get('p1').kills === 1 && kk.ev('down')[0][3] === 'p2' && kk.ev('down')[0][4] === 'p1');
-  assert.ok(!kk.g.result, 'two left');
+  assert.ok(!kk.g.result, 'two left'); kk.step();
   kk.g.pl.get('p0').hp = 1; kk.g.hurtBunker(kk.g.pl.get('p0'), 50, 'p1'); kk.step();
   assert.deepEqual(kk.g.result, { winner: 'p1' }); assert.deepEqual(kk.g.standing(), ['p1', 'p0', 'p2']);
+  // while the target flies its own missile its core takes a quarter more
+  { const e = quiet(2), P = e.g.pl.get('p1'); place(e.g, 'p1', [0, 140, 0], 0, 0); e.g.hurtBunker(P, 20, 'p0'); near(e.g.hm - P.hp, 20 * X.W.exposed, 1e-9, 'exposed'); }
   // the clock runs out: most damage dealt wins
   const c = quiet(3, { time: 1 }); c.g.pl.get('p2').dealt = 40; c.g.pl.get('p0').dealt = 10; c.step(70);
   assert.deepEqual(c.g.result, { winner: 'p2' });
   // leaving destroys your bunker and your missile
   const l = quiet(3); place(l.g, 'p0', [0, 120, 0], 0, 0); l.g.leave('p0'); assert.ok(l.g.pl.get('p0').out && !l.g.missiles.size);
-  console.log('  hits: direct', want.toFixed(0), 'near miss', splash[4], 'shaped', sc.dmg, 'cluster near', cl.dmg, 'exposed', (want * X.W.exposed).toFixed(0));
+  console.log('  hits: HE', he.wall, 'blocks and', he.core.toFixed(0), 'core (', slit.core.toFixed(0), 'through the slit) · shaped', dr.gone.length, 'blocks and', dr.core.toFixed(0), 'core · cluster', hurt.length, 'spots over', spread.toFixed(0), 'm · EMP', emp.wall,
+    'blocks · slow', slow.wall, 'fast', fast.wall, '· heavy hull', heavy.most.toFixed(1), 'm light', light.most.toFixed(1), 'm · beside the core', bare.core.toFixed(0));
 }
 
 if (want('defence')) {
@@ -352,8 +445,13 @@ if (want('host')) {
   const g = game(1, 3); g.until(() => g.hs.ph === 'play', X.BUILD[0] + 1);
   g.until(() => g.hs._.missile.m.missiles.size >= 2 && g.hs._.missile.m.seekers.length + g.hs._.missile.m.flares.length >= 0, 30);
   for (let i = 0; i < 40; i++) g.step();
-  const old = g.hs._.missile.m, wire = JSON.parse(JSON.stringify(H.pub(g.hs)));
+  // knock a hole in a bunker first, so there are broken and moved blocks to carry over
+  { const o = g.hs._.missile.m, T = [...o.pl.values()][1], f = X.frame(T.slot), from = X.toWorld(f, 0, 3.3, -15), at = X.toWorld(f, 0, 2.1, -6), [y, p] = aimAt(from, at), q = place(o, [...o.pl.values()][2].id, from, y, p, DEF, 70); void q; for (let i = 0; i < 6; i++) g.step(); }
+  const old = g.hs._.missile.m, wire = JSON.parse(JSON.stringify(H.pub(g.hs))), was = old.fort.list();
+  assert.ok(was.some(k => k[0] >= old.fort.base.length || k[1] & 1), 'something is broken');
   g.hs = H.fix(wire); g.hs._.missile = null; g.step(); const m = g.hs._.missile.m;
+  assert.notEqual(m.fort, old.fort); assert.equal(m.fort.blocks.size, X.snapBlocks(wire.mm, wire.mb, wire.mv).length, 'the blocks on the wire');
+  for (const k of was) { const b = m.fort.blocks.get(k[0]); assert.ok(b && b.st === k[1] && hyp(b.pose[0] - k[2], b.pose[1] - k[3], b.pose[2] - k[4]) < .3, 'block ' + k[0] + ' carried over'); }
   assert.notEqual(m, old); near(m.left, old.left, .2, 'clock');
   for (const p of old.pl.values()) { const q = m.pl.get(p.id); assert.ok(q && q.hp === Math.ceil(p.hp) && q.out === p.out && q.slot === p.slot && q.def === p.def, p.id); near(q.dealt, p.dealt, 1, 'dealt'); }
   for (const a of old.missiles.values()) { const b = m.missiles.get(a.id); if (!b) continue; assert.ok(hyp(a.x - b.x, a.y - b.y, a.z - b.z) < 6, 'missile ' + a.id); assert.equal(b.d.code, a.d.code); assert.equal(b.stage, a.stage); near(b.v, a.v, 3, 'speed'); }
@@ -366,15 +464,25 @@ if (want('host')) {
 if (want('bots')) {
   // bots finish rounds: they pick routes, hit bunkers and shoot back
   const random = Math.random; Math.random = LM.rng(20261230);   // the same rounds every run
-  let hits = 0, crashes = 0, total = 0, shot = 0, outright = 0, small = 0;
-  for (const [n, rounds] of [[2, 4], [4, 3], [8, 2]]) for (let r = 0; r < rounds; r++) {
-    const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: X.bunkerHp(n) }); g.start();
-    let s = 0; for (; !g.result && s < 60 * 260; s++) { g.step(() => null); for (const e of g.events) if (e[1] === 'boom') { total++; if (e[7] === 'bunker') hits++; if (e[7] === 'ground' || e[7] === 'water') crashes++; if (e[7] === 'shot') shot++; } g.events.length = 0; }
-    assert.ok(g.result && g.result.winner, n + ' bots finish a round with a winner');
+  let hits = 0, crashes = 0, close = 0, total = 0, shot = 0, outright = 0, small = 0, rounds = 0, secs = 0;
+  for (const [n, many] of [[2, 4], [4, 3], [8, 2]]) for (let r = 0; r < many; r++) {
+    const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: X.coreHp(n) }); g.start();
+    let s = 0; for (; !g.result && s < 60 * 260; s++) {
+      g.step(() => null);
+      for (const e of g.events) if (e[1] === 'boom') {
+        total++; if (e[7] === 'bunker') hits++; if (e[7] === 'shot') shot++;
+        // into the ground right in front of a bunker still breaks its walls; anywhere else it is a crash
+        if (e[7] === 'ground' || e[7] === 'water') { if (Math.min(...[...g.pl.values()].filter(p => p.id !== e[3]).map(p => hyp(p.x - e[4], p.z - e[6]))) < 20) close++; else crashes++; }
+      }
+      g.events.length = 0;
+    }
+    assert.ok(g.result && g.result.winner, n + ' bots finish a round with a winner'); rounds++; secs += s / 60;
+    for (const k of g.fort.list()) assert.ok(k.every(Number.isFinite));
+    g.free();
     if (n <= 4) { small++; if (g.alive().length <= 1) outright++; }
   }
   assert.ok(outright >= small - 1, 'small games end with one bunker left: ' + outright + ' of ' + small);
-  assert.ok(hits > total * .25, 'bots hit bunkers: ' + hits + ' of ' + total);
+  assert.ok(hits + close > total * .3, 'bots hit bunkers: ' + hits + ' and ' + close + ' just short, of ' + total);
   assert.ok(crashes < total * .12, 'bots rarely crash: ' + crashes + ' of ' + total);
   assert.ok(shot > 0, 'bots shoot missiles down');
   // routes: some bots take the canyon, and every route is flyable by the missile chosen for it
@@ -385,23 +493,50 @@ if (want('bots')) {
   // the game mode with bots and a human who does nothing
   const g = game(1, 3, { rounds: 1 }); assert.ok(g.until(() => g.hs.ph === 'lobby', X.BUILD[0] + 260) > 0, 'a whole match'); assert.equal(g.hs.results.rows.length, 4);
   Math.random = random;
-  console.log('  bots:', hits, 'hits,', shot, 'shot down,', crashes, 'crashes of', total, 'missiles');
+  console.log('  bots:', hits, 'hits,', close, 'just short,', shot, 'shot down,', crashes, 'crashes of', total, 'missiles; rounds last', (secs / rounds).toFixed(0), 's on average');
 }
 
 if (want('size')) {
-  // the biggest snapshot still fits the presence budget (4 KB), with eight players and everything flying
-  let big = 0, mm = 0, md = 0, cost = 0, steps = 0;
+  // eight players with everything flying and bunkers coming apart: the game snapshot still fits the presence budget
+  // (4 KB), the whole state stays under what tests/hood.js allows, and what the relay sends each update (only the keys
+  // that changed, see physics-rooms.js) stays small
+  let big = 0, mm = 0, md = 0, mb = 0, mv = 0, sent = 0, n = 0, prev = null, broke = 0;
   const g = game(1, 7, { rounds: 1 });
   g.hs.pl.p0 && (g.ros.get('p0').bi = input({ ready: 1 }, null, 1));
   for (let i = 0; i < 2400; i++) {
-    const W = g.hs._.missile, t0 = performance.now(); g.step(); if (W && g.hs.ph === 'play') { cost += performance.now() - t0; steps++; }
-    if (i % 5 === 0 && g.hs.mm !== undefined || true) { const out = H.pub(g.hs); if (out.mm) { big = Math.max(big, JSON.stringify(out).length); mm = Math.max(mm, JSON.stringify(out.mm).length); md = Math.max(md, JSON.stringify(out.md || {}).length); } }
+    g.step();
+    const out = JSON.parse(JSON.stringify(H.pub(g.hs)));
+    if (out.mm) {
+      big = Math.max(big, JSON.stringify(out).length); mm = Math.max(mm, JSON.stringify(out.mm).length); md = Math.max(md, JSON.stringify(out.md || {}).length);
+      mb = Math.max(mb, (out.mb || '').length); mv = Math.max(mv, (out.mv || '').length);
+      if (prev) { for (const k in out) if (JSON.stringify(out[k]) !== JSON.stringify(prev[k])) sent += JSON.stringify(out[k]).length + k.length + 4; n++; }
+      prev = out;
+    }
     if (g.hs.ph !== 'play' && g.hs.ph !== 'pre') break;
+    const W = g.hs._.missile; if (W && !(i % 20)) broke = Math.max(broke, [...W.m.pl.values()].reduce((t, p) => t + W.m.fort.missing(p.slot).length, 0));
   }
-  assert.ok(mm < 4000, 'snapshot ' + mm + ' bytes'); assert.ok(md < 1500, 'designs ' + md + ' bytes'); assert.ok(big < 9000, 'state ' + big + ' bytes');
-  // a step at 60 Hz: the game loop runs three per 50 ms tick
-  const per = cost / Math.max(1, steps) / 3;
-  assert.ok(per < 1, per + ' ms a step');
-  console.log('  size: biggest snapshot', mm, 'bytes, designs', md, 'bytes, whole state', big, 'bytes, about', per.toFixed(3), 'ms a step with 8 players');
+  assert.ok(mm < 4000, 'snapshot ' + mm + ' bytes'); assert.ok(md < 1500, 'designs ' + md + ' bytes'); assert.ok(big < 14000, 'state ' + big + ' bytes');
+  assert.ok(sent / n < 4000, 'each update sends ' + (sent / n).toFixed(0) + ' bytes'); assert.ok(broke > 40, 'the bunkers did come apart: ' + broke);
+  // the blocks on the wire are the host's: rebuilt from the published state, every block is where the host has it
+  { const out = JSON.parse(JSON.stringify(H.pub(g.hs))), W = g.hs._.missile, blocks = X.snapBlocks(out.mm, out.mb, out.mv), truth = W.m.fort.list();
+    assert.equal(blocks.length, truth.length); for (const k of truth) { const o = blocks.find(b => b[0] === k[0]); assert.ok(o && o[1] === k[1] && hyp(o[2] - k[2], o[3] - k[3], o[4] - k[4]) < .02, 'block ' + k[0] + ' on the wire'); } }
+  console.log('  size: biggest snapshot', mm, 'bytes, designs', md, ', blocks', mb, 'baseline and', mv, 'moved; whole state', big, 'bytes, each update', (sent / n).toFixed(0), 'bytes on average;', broke, 'blocks gone or moved');
+}
+
+if (want('cost')) {
+  // what eight bunkers cost the host a physics step: standing still, then all eight hit at once, then a bot round
+  const g = new X.Game(Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: X.coreHp(8) });
+  const time = (k, f) => { let t = 0, most = 0; for (let i = 0; i < k; i++) { if (f) f(i); const a = performance.now(); g.step(() => null); const d = performance.now() - a; t += d; most = Math.max(most, d); } return [t / k, most]; };
+  time(30); const [quiet] = time(240);
+  g.start(); for (const p of g.pl.values()) p.brain = { wait: 1e9, def: 0, way: [], k: 0 };
+  const salvo = () => { for (const p of g.pl.values()) { const q = [...g.pl.values()][(p.slot + 1) % 8] || p, T = g.pl.get(q.id), f = X.frame(T.slot), from = X.toWorld(f, 0, 3.3, -15), at = X.toWorld(f, 0, 2.1, -6), [y, pi] = aimAt(from, at); place(g, p.id, from, y, pi, X.design(X.PRESETS.find(r => r.name === 'Bulldog').code), 70); } };
+  const [busy, peak] = time(240, i => { if (i === 0) salvo(); });
+  const [busy2, peak2] = time(240, i => { if (i === 0) salvo(); });   // again, warmed up, into what is left
+  for (const p of g.pl.values()) p.brain = null;
+  const [play] = time(60 * 60);
+  console.log('  cost: 8 bunkers quiet', quiet.toFixed(3), 'ms a step; all eight hit at once', busy.toFixed(2), 'ms (worst step', peak.toFixed(1), 'ms), and again', busy2.toFixed(2), 'ms (worst', peak2.toFixed(1), 'ms); a minute of bots', play.toFixed(2), 'ms');
+  assert.ok(quiet < .5, 'quiet ' + quiet.toFixed(2)); assert.ok(busy < 4 && busy2 < 4, 'busy ' + busy.toFixed(2)); assert.ok(play < 3, 'bots ' + play.toFixed(2));
+  g.free();
 }
 console.log('missile: blocks, flight, hits, defences, rounds, input, host change, bots and snapshot size');
+})().catch(e => { console.error(e); process.exit(1); });

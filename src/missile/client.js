@@ -35,15 +35,25 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   let gunRound = -1, zoom = 0, watchId = '', watchT = 0, warned = 0, lockBeep = 0, readyPre = false, panelKey = '';
   const counts = [0, 0, 0], keysWas = {}, bits = [];
   let editing = false, practice = null, ring = null, lastC = null, sentCode = '', work = '';
+  // the bunkers' blocks: the drawn set, the base blocks they are measured against and the last baseline decoded
+  let fortMesh = null, baseKey = '', bases = [], mbSeen = null, mbList = null, drawnBlocks = new Map(), chips = null;
   const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
   // the design your next missile is built to: the last good one from the workshop
   let code = (() => { const c = Ed.current(); return X.design(c) ? c : X.DEFAULT_CODE; })();
   let def = (() => { const d = store.get('lm-missile-def'); return Number.isInteger(d) && d >= 0 && d < X.DEFS.length ? d : 0; })();
 
   // ---------- frames ----------
-  function decode(s, designs) {
-    const f = { t: (s.t || 0) / 1000, left: (s.l || 0) / 10, on: !!s.on, hm: s.hm || X.W.bunker, w: s.w, p: new Map(), m: new Map(), s: new Map(), f: new Map() };
-    for (const a of s.p || []) f.p.set(a[0], { id: a[0], slot: a[1], state: a[2], cool: a[3] / 10, hp: a[4], def: a[5], dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, firing: a[11] & 1, man: a[11] & 2, last: a[12], emp: (a[13] || 0) / 10 });
+  // The blocks in a snapshot: the base blocks (rebuilt only when the bunkers change), the baseline and what moved
+  function blocksOf(s, mb, mv) {
+    const plans = X.plans((s.p || []).map(a => [a[1], a[15]])), key = JSON.stringify(plans);
+    if (key !== baseKey) { baseKey = key; bases = X.baseBlocks(plans); mbSeen = null; }
+    if (mb !== mbSeen) { mbSeen = mb; mbList = X.unpackFort(bases, mb); }
+    return new Map(X.mergeBlocks(mbList, mv).map(k => [k[0], k]));
+  }
+  function decode(s, designs, mb, mv) {
+    const f = { t: (s.t || 0) / 1000, left: (s.l || 0) / 10, on: !!s.on, hm: s.hm || X.FORT.coreHp, w: s.w, p: new Map(), m: new Map(), s: new Map(), f: new Map(), b: null };
+    for (const a of s.p || []) f.p.set(a[0], { id: a[0], slot: a[1], state: a[2], cool: a[3] / 10, hp: a[4], def: a[5], dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, firing: a[11] & 1, man: a[11] & 2, mount: !(a[11] & 4), last: a[12], emp: (a[13] || 0) / 10, walls: a[14] === undefined ? 1 : a[14] / 100, mat: a[15] | 0 });
+    if (mb !== undefined) f.b = blocksOf(s, mb, mv);
     for (const a of s.m || []) { const d = designs && typeof designs[a[0]] === 'string' && X.design(designs[a[0]]); if (d && a.length >= 23) f.m.set(a[0], X.unpackMissile(a, d)); }
     for (const a of s.s || []) f.s.set(a[0], { n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, tgt: a[7] });
     for (const a of s.f || []) f.f.set(a[0], { n: a[0], x: a[1] / 10, y: a[2] / 10, z: a[3] / 10 });
@@ -67,7 +77,17 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       else if (p.yaw !== undefined) { o.yaw = p.yaw + wrap(q.yaw - p.yaw) * k; o.pitch = p.pitch + (q.pitch - p.pitch) * k; }
     }
     for (const set of ['m', 's', 'f']) for (const [id, q] of b[set]) if (!a[set].has(id) && k >= .5) f[set].set(id, q);
+    if (a.b && b.b) { f.b = new Map(); for (const [id, p] of a.b) { const q = b.b.get(id); if (q) f.b.set(id, mixBlock(p, q, k)); } for (const [id, q] of b.b) if (!a.b.has(id)) f.b.set(id, q); }
     return f;
+  }
+  // one block between two snapshots
+  function mixBlock(p, q, k) {
+    if (p === q || hyp(q[2] - p[2], q[3] - p[3], q[4] - p[4]) > 9) return q;
+    const o = p.slice(); for (let i = 2; i < 5; i++) o[i] += (q[i] - p[i]) * k;
+    const sg = p[5] * q[5] + p[6] * q[6] + p[7] * q[7] + p[8] * q[8] < 0 ? -k : k; let n = 0;
+    for (let i = 5; i < 9; i++) { o[i] = p[i] * (1 - k) + q[i] * sg; n += o[i] * o[i]; } n = Math.sqrt(n) || 1; for (let i = 5; i < 9; i++) o[i] /= n;
+    o[1] = q[1];
+    return o;
   }
   function at(t) {
     if (snaps.length) t = playback = Math.max(playback, Math.min(t, snaps[snaps.length - 1].t));
@@ -104,9 +124,51 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     reset();
   }
   function reset() { endPractice(); editing = false; gunRound = -1; snaps = []; lastMm = null; offset = null; playback = -Infinity; shown = null; pending = []; heard = -1; gap = .05; late = 0; delay = .06; fore = null; drawnMe = null; man = false; flying = false; watchId = ''; readyPre = false; panelKey = ''; gunAim = flyAim = null; camPos = null; }
+  function dropBunker(b) { root.remove(b.g, b.g.userData.mount); V.dispose(b.g); V.dispose(b.g.userData.mount); if (b.label) { root.remove(b.label); E.disposeLabel(b.label); b.label = null; b.key = ''; } }
+  // ---------- the bunkers' blocks, and what breaks off them ----------
+  // A block that is there one frame and gone the next shattered (or fell away): it bursts into chips and dust.
+  function blocks(list, dt) {
+    if (!list) return;
+    if (!fortMesh) { fortMesh = V.Fort(X.plan.length * 8 * 2 + 40); root.add(fortMesh); }
+    fortMesh.set(list.values());
+    const far = !E.camera ? null : E.camera.position;
+    for (const [id, k] of drawnBlocks) if (!list.has(id)) {
+      const e = X.bext(k[1]), big = e[0] * e[1] * e[2], halves = [...list.values()].some(q => q[0] >= X.plan.length * bunkers.size && hyp(q[2] - k[2], q[3] - k[3], q[4] - k[4]) < e[0] + .5);
+      chip(k, halves ? 4 : Math.min(14, 5 + Math.round(big * 4)), halves ? 3 : 7);
+      if (!halves) { puff(k[2], k[3], k[4], 0xb8b4a8, 4 + big * 2, 1.4, false); if (far && hyp(k[2] - far.x, k[4] - far.z) < 160) SND.at('impact_wood', k[2], k[3], k[4], .45, 'mmk'); }
+    }
+    drawnBlocks = list;
+    stepChips(dt);
+  }
+  const NCH = 140, _m4 = new T.Matrix4(), _q4 = new T.Quaternion(), _e4 = new T.Euler(), _p4 = new T.Vector3(), _s4 = new T.Vector3();
+  function chip(k, n, speed) {
+    if (!chips) { const mesh = new T.InstancedMesh(new T.BoxGeometry(.5, .32, .4), new T.MeshLambertMaterial({ color: 0xffffff }), NCH); mesh.frustumCulled = false; for (let i = 0; i < NCH; i++) mesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); root.add(mesh); chips = { mesh, i: 0, live: Array(NCH).fill(null) }; }
+    if (E.mobile || (G && G.reduce)) n = Math.ceil(n / 2);
+    const col = new T.Color((X.MATS[X.bmat(k[1])] || X.MATS[0]).color), r = () => (Math.random() - .5) * 2, e = X.bext(k[1]);
+    for (let j = 0; j < n; j++) {
+      const i = chips.i; chips.i = (i + 1) % NCH;
+      chips.live[i] = { x: k[2] + r() * e[0], y: k[3] + r() * e[1], z: k[4] + r() * e[2], vx: r() * speed, vy: Math.random() * speed, vz: r() * speed, r: r() * 3, s: .5 + Math.random() * 1.1, t: 0 };
+      chips.mesh.setColorAt(i, col.clone().multiplyScalar(.75 + Math.random() * .3));
+    }
+    if (chips.mesh.instanceColor) chips.mesh.instanceColor.needsUpdate = true;
+  }
+  function stepChips(dt) {
+    if (!chips) return;
+    for (let i = 0; i < NCH; i++) {
+      const c = chips.live[i]; if (!c) continue;
+      c.t += dt; if (c.t > 3) { chips.live[i] = null; chips.mesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); continue; }
+      c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+      const g = X.floor(c.x, c.z) + .15; if (c.y < g) { c.y = g; c.vy = Math.abs(c.vy) * .25; c.vx *= .5; c.vz *= .5; }
+      _e4.set(c.r * c.t * 3, c.r * c.t * 2, 0); _q4.setFromEuler(_e4); _s4.setScalar(c.s * Math.min(1, (3 - c.t) * 2)); _p4.set(c.x, c.y, c.z);
+      chips.mesh.setMatrixAt(i, _m4.compose(_p4, _q4, _s4));
+    }
+    chips.mesh.instanceMatrix.needsUpdate = true;
+  }
   function dropMissile(o) { root.remove(o.g); V.dispose(o.g); if (o.glow) { root.remove(o.glow); o.glow.material.dispose(); } if (o.trail) { ghosts.push({ o: o.trail, t: 0 }); } }
   function clear() {
-    for (const o of bunkers.values()) { root.remove(o.g); V.dispose(o.g); if (o.label) { root.remove(o.label); E.disposeLabel(o.label); } } bunkers.clear();
+    for (const o of bunkers.values()) dropBunker(o); bunkers.clear();
+    if (fortMesh) { root.remove(fortMesh); V.dispose(fortMesh); fortMesh = null; } drawnBlocks = new Map();
+    if (chips) { root.remove(chips.mesh); chips.mesh.geometry.dispose(); chips.mesh.material.dispose(); chips.mesh.dispose(); chips = null; }
     for (const o of missiles.values()) dropMissile(o); missiles.clear();
     for (const o of seekers.values()) dropMissile(o); seekers.clear();
     for (const o of flares.values()) { root.remove(o); o.material.dispose(); } flares.clear();
@@ -188,9 +250,20 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         } else if (how === 'shot' && by === me) { c.feed('You shot down ' + c.name(id) + '’s missile'); c.mark(false); }
       } else if (k === 'hit') {
         const [, , , vic, dmg, by] = e, b = bunkers.get(vic);
-        if (vic === me) { G.shake = Math.max(G.shake || 0, .9); SND.play('mm_blast', .8); if (by && by !== me) c.feed(c.name(by) + ' hit your bunker for ' + dmg); }
-        if (by === me && vic !== me) { c.mark(false); c.feed('+' + dmg + ' on ' + c.name(vic) + '’s bunker'); }
+        if (vic === me) { G.shake = Math.max(G.shake || 0, .9); SND.play('mm_blast', .8); if (by && by !== me) c.feed(c.name(by) + ' hit your core for ' + dmg); }
+        if (by === me && vic !== me) { c.mark(false); c.feed('+' + dmg + ' on ' + c.name(vic) + '’s core'); }
         if (b) b.flash = .4;
+      } else if (k === 'wall') {
+        const [, , , vic, n, by] = e;
+        if (vic === me && by !== me) { G.shake = Math.max(G.shake || 0, .6); if (n > 2) c.feed(c.name(by) + ' blew ' + n + ' blocks off your bunker'); }
+        if (by === me && vic !== me) { c.mark(false); c.feed(n + (n === 1 ? ' block' : ' blocks') + ' off ' + c.name(vic) + '’s bunker'); }
+      } else if (k === 'crush') {
+        const [, , , vic, dmg] = e;
+        if (vic === me) { G.shake = Math.max(G.shake || 0, .5); c.say('The roof is coming in', 'Falling blocks hit your core for ' + dmg, 1600); }
+      } else if (k === 'mount') {
+        const [, , , vic] = e, b = bunkers.get(vic);
+        if (vic === me) { c.say('Turret mount down', 'Your ' + (X.DEFS[(shown && shown.p.get(me) || {}).def | 0] || X.DEFS[0]).name.toLowerCase() + ' fell off the roof. It no longer works', 2200); SND.play('impact_metal', .8); }
+        if (b) b.flash = .5;
       } else if (k === 'down') {
         const [, , , vic] = e, b = bunkers.get(vic);
         if (b) { boom(b.g.position.x, b.g.position.y + 5, b.g.position.z, true); SND.at('mm_blast', b.g.position.x, b.g.position.y + 4, b.g.position.z, 1, 'mmd'); }
@@ -210,8 +283,8 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         if (b) { puff(b.g.position.x, b.g.position.y + 6, b.g.position.z, 0x6fb6ff, 22, .7, true); b.flash = .6; }
         if (vic === me) { c.say('EMP!', 'Your defences are down for ' + secs + ' s', 1800); SND.play('impact_metal', .7); }
       } else if (k === 'cl') {
-        for (let j = 4; j + 1 < e.length; j += 2) { const x = e[j], z = e[j + 1], y = X.floor(x, z) + 1; puff(x, y, z, 0xffb25a, 6, .45, true); puff(x, y + 1, z, 0x4a4440, 6, 1.2, false); }
-        if (e.length > 5) SND.at('mm_blast', e[4], X.floor(e[4], e[5]), e[5], .6, 'mmc');
+        for (let j = 4; j + 2 < e.length; j += 3) { const x = e[j], z = e[j + 1], y = e[j + 2] + 1; puff(x, y, z, 0xffb25a, 6, .45, true); puff(x, y + 1, z, 0x4a4440, 6, 1.2, false); }
+        if (e.length > 6) SND.at('mm_blast', e[4], e[6], e[5], .6, 'mmc');
       } else if (k === 'launch') {
         const [, , , id] = e, b = bunkers.get(id);
         if (b && id !== me) SND.at('mm_ignite', b.g.position.x, b.g.position.y + 9, b.g.position.z, .65, 'mml' + id);
@@ -233,11 +306,11 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     if (round !== s.rd) { clear(); reset(); round = s.rd; }
     const W = c.host ? M.pump(c.hs, c.dt) : null, now = performance.now() / 1000;
     let newest = null, fresh = false;
-    if (W) { shown = decode(X.pack(W.m), X.designs(W.m)); shown.w = W.m.result ? W.m.result.winner : undefined; take(W.fx); newest = shown; playback = shown.t; }
+    if (W) { shown = decode(X.pack(W.m), X.designs(W.m)); shown.b = new Map(W.m.fort.list().map(k => [k[0], k])); shown.w = W.m.result ? W.m.result.winner : undefined; take(W.fx); newest = shown; playback = shown.t; }
     else {
       const s2 = s.mm;
       if (s2 && s2 !== lastMm && s2.r === s.rd && Array.isArray(s2.p)) {
-        lastMm = s2; const f = decode(s2, s.md), prev = snaps[snaps.length - 1]; take(s2.e);
+        lastMm = s2; const f = decode(s2, s.md, s.mb, s.mv), prev = snaps[snaps.length - 1]; take(s2.e);
         if (prev && f.t < prev.t - 1) { snaps = []; offset = null; playback = -Infinity; }
         if (prev && f.t === prev.t) snaps[snaps.length - 1] = f; else if (!prev || f.t > prev.t) snaps.push(f);
         while (snaps.length > 30) snaps.shift();
@@ -267,20 +340,29 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   function draw(c, now) {
     const s = c.s, dt = c.dt;
     // bunkers
+    const plans = X.plans([...shown.p.values()].map(q => [q.slot, q.mat]));
     for (const [id, p] of shown.p) {
       let b = bunkers.get(id);
       const cl = c.color((s.pl[id] && s.pl[id].cl | 0) % 10);
-      if (!b || b.def !== p.def || b.cl !== cl) { if (b) { root.remove(b.g); V.dispose(b.g); } b = Object.assign(b || {}, { g: V.bunker(p.slot, cl, p.def), def: p.def, cl, flash: 0 }); root.add(b.g); bunkers.set(id, b); }
-      const u = b.g.userData, gunHere = id === c.id && (!flying || man) && gunAim;
-      u.turn.rotation.y = gunHere ? gunAim.yaw : p.ty; u.tilt.rotation.x = gunHere ? gunAim.pitch : p.tp;
-      const dead = p.state === 3;
-      if (dead !== !!b.dead) { b.dead = dead; u.turn.visible = !dead; b.g.scale.y = dead ? .45 : 1; b.g.traverse(o => { if (o.material && o.material.color) o.material.color.multiplyScalar(dead ? .35 : 1 / .35); }); }
+      if (!b || b.def !== p.def || b.cl !== cl) { if (b) dropBunker(b); b = Object.assign(b || {}, { g: V.bunker(p.slot, cl, p.def), def: p.def, cl, flash: 0, dead: false }); root.add(b.g, b.g.userData.mount); bunkers.set(id, b); }
+      const u = b.g.userData, gunHere = id === c.id && (!flying || man) && gunAim, dead = p.state === 3;
+      // the turret rides on its mount block; a mount that fell takes it along, dead
+      const mk = shown.b && shown.b.get(X.mountId(plans, p.slot));
+      u.mount.visible = !!mk;
+      if (mk) {
+        const up = X.qrot([mk[5], mk[6], mk[7], mk[8]], [0, 1.2, 0]);
+        u.mount.position.set(mk[2] + up[0] / 2, mk[3] + up[1] / 2, mk[4] + up[2] / 2);
+        if (p.mount) u.mount.quaternion.set(0, 0, 0, 1); else u.mount.quaternion.set(mk[5], mk[6], mk[7], mk[8]);
+      }
+      u.turn.rotation.y = p.mount ? (gunHere ? gunAim.yaw : p.ty) : 0; u.tilt.rotation.x = p.mount ? (gunHere ? gunAim.pitch : p.tp) : -.3;
+      if (dead !== !!b.dead) { b.dead = dead; u.core.traverse(o => { if (o.material && o.material.color) o.material.color.multiplyScalar(dead ? .3 : 1 / .3); }); if (dead) u.core.rotation.set(.25, .4, -.18); }
       b.flash = Math.max(0, (b.flash || 0) - dt);
       const key = (dead ? 'x' : Math.ceil(p.hp)) + '|' + c.name(id);
       if (id !== c.id && b.key !== key) { if (b.label) { root.remove(b.label); E.disposeLabel(b.label); } b.key = key; b.label = E.label(dead ? c.name(id) + ' · out' : c.name(id) + ' · ' + Math.ceil(p.hp), dead ? '#9aa0a6' : text(cl), true); b.label.material.depthTest = false; b.label.renderOrder = 8; root.add(b.label); }
       if (b.label) { const d = hyp(b.g.position.x - E.camera.position.x, b.g.position.z - E.camera.position.z); b.label.position.set(b.g.position.x, b.g.position.y + 16 + d * .02, b.g.position.z); const k = clamp(d * .045, 3, 22); b.label.scale.set(4 * k, k, 1); b.label.visible = !(flying && !man && d < 30); }
     }
-    for (const [id, b] of bunkers) if (!shown.p.has(id)) { root.remove(b.g); V.dispose(b.g); if (b.label) { root.remove(b.label); E.disposeLabel(b.label); } bunkers.delete(id); }
+    for (const [id, b] of bunkers) if (!shown.p.has(id)) { dropBunker(b); bunkers.delete(id); }
+    blocks(shown.b, dt);
     // missiles, built from their designs
     const cam = E.camera.position;
     for (const [id, m] of shown.m) {
@@ -610,6 +692,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         else if (by === c.id) { c.mark(true); c.say('Bunker destroyed!', c.name(vic) + ' is out', 1800); }
         return true;
       }
+      if (k === 'jx') { c.toast('Couldn’t load the physics engine. Check the connection and try again.'); return true; }
       if (k === 'go') { SND.play('go', .66); c.say('Launch!', c.touch ? 'Tap Launch, then steer with a drag or the stick' : 'Space launches. Aim with the mouse, the nose follows', 2600); return true; }
       return false;
     },
@@ -621,13 +704,14 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       const f = stateOf(); if (!f) return '';
       const up = [...f.p.values()].filter(p => p.state !== 3).length, me = f.p.get(id);
       let h = `<span>Bunkers <b>${up}/${f.p.size}</b></span>`;
-      if (me && me.state !== 3) h += `<span>Yours <b>${Math.ceil(me.hp)}</b></span>`;
+      if (me && me.state !== 3) h += `<span>Core <b>${Math.ceil(me.hp)}</b> · Walls <b>${Math.round(me.walls * 100)}%</b></span>`;
       return h;
     },
     stats(s, id) {
       const f = stateOf(), me = f && f.p.get(id); if (!me || me.state === 3) return '';
-      const mine = f.m.get(id), hm = f.hm || X.W.bunker;
-      let h = `<div class="stat">Bunker <b>${Math.ceil(me.hp)}</b>/${hm}${mine && !man ? ' <span style="color:#ffb35c">exposed</span>' : ''}</div>` + bar(me.hp / hm, me.hp / hm < .3 ? '#ff5b5b' : '#7ed957');
+      const mine = f.m.get(id), hm = f.hm || X.FORT.coreHp;
+      let h = `<div class="stat">Core <b>${Math.ceil(me.hp)}</b>/${hm}${mine && !man ? ' <span style="color:#ffb35c">exposed</span>' : ''}</div>` + bar(me.hp / hm, me.hp / hm < .3 ? '#ff5b5b' : '#7ed957');
+      h += `<div class="stat">Walls <b>${Math.round(me.walls * 100)}%</b>${me.mount ? '' : ' <span style="color:#ff5b5b">turret mount down</span>'}</div>` + bar(me.walls, me.walls < .5 ? '#ffb35c' : '#b9bdb4');
       if (mine) h += `<div class="stat">Fuel${mine.d.stages.length > 1 && !mine.stage ? ' · booster' : ''} <b>${Math.round(mine.v)}</b> m/s</div>${bar(mine.fuel / (mine.d.stages[mine.stage].burn || 1), mine.stage < mine.d.stages.length - 1 ? '#ff9d5c' : '#ffd23f')}<div class="stat">Hull <b>${Math.max(0, Math.ceil(mine.hp))}</b>${mine.flares ? ' · Flares ' + mine.flares : ''}</div>`;
       else if (me.state === 2) h += `<div class="stat">Rebuilding <b>${me.cool.toFixed(1)}</b></div>`;
       else if (s.ph === 'play') h += `<div class="stat" style="color:#7ed957">Missile ready</div>`;
@@ -651,7 +735,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       return [flak ? 'Fire' : '', '', '', mine ? 'Missile' : me.state === 0 ? 'Launch' : ''];
     },
     watching: () => watchId,
-    debug: () => ({ root, mini, shown, snaps: snaps.length, delay, fore, man, flying, bunkers, missiles, seekers, tracers, puffs, bits, code, def, panel, gunAim, flyAim, editing, practice, editor: Ed.debug() }),
+    debug: () => ({ root, mini, shown, fort: fortMesh, chips, snaps: snaps.length, delay, fore, man, flying, bunkers, missiles, seekers, tracers, puffs, bits, code, def, panel, gunAim, flyAim, editing, practice, editor: Ed.debug() }),
     setLoadout(k, d) { if (typeof k === 'string' && X.design(k)) code = k; if (Number.isInteger(d)) def = d; panelKey = ''; },
   });
 })();

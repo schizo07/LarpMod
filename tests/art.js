@@ -207,7 +207,7 @@ assert(types.size>=2);
 // Missile Mania: every block, and every preset missile built from them, is finite inked geometry; boosters sit in
 // their own group so they can drop off
 {
-  for(const f of ['sim','blocks','view'])require('../src/missile/'+f+'.js');
+  for(const f of ['sim','blocks','bunker','view'])require('../src/missile/'+f+'.js');
   const X=window.LM.Missile,V=X.View;
   for(const b of X.BLOCKS)for(const d of [0,3,4,5]){
     const g=V.block(b.i,d,0x3366cc);let n=0;
@@ -221,6 +221,10 @@ assert(types.size>=2);
     assert.equal(g.userData.stage.children.length>0,d.drop.length>0,p.name+' stage');
     const loose=V.debris(d,0xcc3333,g,d.blocks.map((b,i)=>i));assert.equal(loose.length,d.blocks.length);
   }
+  // bunkers: the core, the flag and a turret for every defence; the walls are instanced blocks, every kind whole and half
+  for(let def=0;def<X.DEFS.length;def++){const g=V.bunker(4,0x3366cc,def);g.traverse(check);g.userData.mount.traverse(check);assert(g.userData.tilt.children.length,'guns '+def);}
+  const fort=V.Fort(120),base=X.baseBlocks(X.plans([[0,0],[4,1]]));fort.set(base.concat([[base.length,X.bst(3,0,4)|3,0,5,0,0,0,0,1]]));
+  assert.equal(fort.userData.meshes.reduce((n,m)=>n+m.count,0),base.length+1);fort.traverse(o=>{if(o.geometry)for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),'fort');});
 }
 console.log('Geometry and shader hooks OK',Object.keys(MAPS).length,'maps,',Object.keys(PROPS).length,'disguises',...types);
 

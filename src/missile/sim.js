@@ -1,7 +1,8 @@
 // Missile Mania: the host's simulation. Bunkers, the missiles players build and fly, flak, auto turrets,
 // heat-seeking interceptors and flares, over one outdoor map. Plain arithmetic, no three.js or DOM, so the
 // server worker, the host's page and the tests all run the same code. Every page draws the same terrain from
-// X.ground, which is a pure function of position.
+// X.ground, which is a pure function of position. The bunkers themselves are Rapier blocks (bunker.js): a round
+// needs the physics engine in X.engine.R (or opts.R).
 (function (root) {
   'use strict';
   const LM = root.LM = root.LM || {};
@@ -82,8 +83,9 @@
   }
   X.inBox = inBox;
   X.blocked = (x, y, z, pad) => BOXES.some(b => inBox(b, x, y, z, pad));
-  // Bunker geometry: a squat block 12 m across, its turret on top.
-  const BH = X.BUNKER = { half: 6.5, tall: 7, top: 9 };
+  // Bunker geometry: a structure of blocks 12 m across (bunker.js lays them), its turret on a mount on the roof.
+  // tall is the roof, mount the top of the turret mount, top where the turret's guns pivot.
+  const BH = X.BUNKER = { half: 6, tall: 4.8, mount: 6, top: 7 };
   X.bunkerAt = i => [BUNKERS[i][0], PAD[i], BUNKERS[i][1]];
   // Clear line between two points? Only the ground blocks sight.
   const sight = X.sight = function (ax, ay, az, bx, by, bz) {
@@ -182,7 +184,7 @@
   // A fresh missile on the pad of bunker i, pointing up and out over the bay
   X.launch = function (id, i, d) {
     const [x, y, z] = X.bunkerAt(i);
-    const m = { id, x, y: y + BH.top + 1, z, d, stage: 0, fuel: d.stages[0].burn, hp: d.hp, flares: d.flares, dead: 0, age: 0, hist: [], fy: 0, fp: 0, steer: 0 };
+    const m = { id, x, y: y + BH.top + 3, z, d, stage: 0, fuel: d.stages[0].burn, hp: d.hp, flares: d.flares, dead: 0, age: 0, hist: [], fy: 0, fp: 0, steer: 0 };
     X.setPose(m, Math.atan2(x, z), 1.15, 0, 24); m.fy = m.yaw; m.fp = m.pitch;
     return m;
   };
@@ -193,28 +195,40 @@
     flak: { speed: 210, life: 1.3, every: .2, dmg: 11, fuse: 7, blast: 8, spread: .012 },
     auto: { speed: 180, life: 1, every: .22, dmg: 6, fuse: 5.5, blast: 6, spread: .035, range: 165, slew: 2.4 },
     seeker: { every: 5.5, range: 150, life: 4.5, turn: 2.6, top: 112, dmg: 40, fuse: 4.5, blast: 6 },
-    bunker: 240, splash: 12, exposed: 1.25, cool: 3, burnout: 5, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
+    wall: 2, splash: 12, exposed: 1.25, cool: 3, burnout: 5, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
   };
-  X.bunkerHp = n => n > 5 ? 160 : n > 3 ? 200 : 240;
+  // The command core's health: more bunkers means more guns on the way in, so each core needs less to destroy
+  X.coreHp = n => Math.round(X.FORT.coreHp * (n > 5 ? .7 : n > 3 ? .85 : 1));
+  // The physics engine (Rapier), shared by every round. The worker and the tests set it; pages load it (mode.js).
+  X.engine = X.engine || { R: null, state: 'idle', at: 0 };
   X.HIST = 24;   // steps of missile positions kept for flak lag compensation (0.4 s)
 
   // ---------- one round ----------
-  // people: [{ id, bot }]. Each gets a bunker. opts: { time, from (a snapshot to carry on from) }
+  // people: [{ id, bot, mat }]. Each gets a bunker of blocks (mat: its material, X.MATS). opts: { time, hp (core
+  // health), R (Rapier, or X.engine.R), from and designs (a snapshot to carry on from), blocks (its bunkers) }
   function Game(people, opts) {
     opts = opts || {};
-    this.t = 0; this.left = opts.time || 240; this.hm = opts.hp || W.bunker; this.n = 0; this.sn = 0; this.on = false;
+    const R = opts.R || X.engine.R;
+    if (!R) throw new Error('Missile Mania needs the physics engine');
+    this.t = 0; this.left = opts.time || 240; this.hm = opts.hp || X.FORT.coreHp; this.n = 0; this.sn = 0; this.on = false;
     this.pl = new Map(); this.missiles = new Map(); this.shells = []; this.seekers = []; this.flares = []; this.events = []; this.outs = []; this.result = null;
     const pads = X.pads(people.length);
     people.forEach((p, k) => {
       const i = pads[k] === undefined ? k % BUNKERS.length : pads[k], [x, y, z] = X.bunkerAt(i);
       this.pl.set(p.id, { id: p.id, bot: !!p.bot, slot: i, x, y, z, hp: this.hm, def: 0, out: false, last: '', state: 'ready', cool: 0, dealt: 0, kills: 0, downs: 0,
-        design: X.design(X.DEFAULT_CODE), emp: 0, ty: Math.atan2(x, z), tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null });
+        design: X.design(X.DEFAULT_CODE), emp: 0, ty: Math.atan2(x, z), tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null,
+        mat: clamp(p.mat | 0, 0, X.MATS.length - 1), mount: 1, walls: 1 });
     });
     if (opts.from) this.restore(opts.from, opts.designs);
+    this.plans = X.plans([...this.pl.values()].map(p => [p.slot, p.mat]));
+    this.fort = new X.Fort(R, this.plans, opts.blocks);
+    this.bySlot = new Map([...this.pl.values()].map(p => [p.slot, p]));
+    for (const p of this.pl.values()) { p.mount = this.fort.mountOk(p.slot) ? 1 : 0; p.walls = this.fort.integrity(p.slot); }
   }
   X.Game = Game;
   const P = Game.prototype;
   P.ev = function (kind, ...a) { this.events.push([++this.n, kind, this.t, ...a]); };
+  P.free = function () { if (this.fort) this.fort.free(); };
   P.alive = function () { return [...this.pl.values()].filter(p => !p.out); };
   P.start = function () { this.on = true; };
   P.leave = function (id) {
@@ -228,39 +242,78 @@
     const k = by && by !== p.id && this.pl.get(by); if (k) k.kills++;
     this.ev('down', p.id, by || '', how || 'blast');
   };
+  // Damage to a bunker's command core. When it is gone, so is the bunker.
   P.hurtBunker = function (p, dmg, by) {
     if (p.out || dmg <= 0) return;
     if (p.state === 'fly') dmg *= W.exposed;
     dmg = Math.min(p.hp, dmg); p.hp -= dmg;
     if (by && by !== p.id) { p.last = by; const a = this.pl.get(by); if (a) a.dealt += dmg; }
-    this.ev('hit', p.id, Math.round(dmg), by || '');
+    if (dmg >= .5) this.ev('hit', p.id, Math.round(dmg), by || '');
     if (p.hp <= .01) this.knock(p, p.last || by, 'blast');
   };
-  // A missile blows up. how: ground, water, bunker, shot, fuel, det, lost, range
-  P.explode = function (m, how, hitId, by) {
+  // A missile blows up. how: ground, water, bunker, shot, fuel, det, lost, range. hit: what it flew into
+  // (Fort.sweep), if anything. The blast breaks blocks by warhead (X.FORT): high explosive is a round blast, a shaped
+  // charge's jet punches a narrow hole deep along the flight, cluster bomblets chip spots round the impact and an EMP
+  // breaks nothing but silences defences. The missile's mass and speed hit the block it struck as well. The core only
+  // takes the share of a blast it can be seen from, unless it was hit itself or the jet reached it.
+  P.explode = function (m, how, hitId, by, hit) {
     if (m.gone) return; m.gone = true; this.missiles.delete(m.id);
     const owner = this.pl.get(m.id);
     if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = W.cool; }
     this.ev('boom', m.id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
     if (how === 'lost' || how === 'range') return;
-    const d = m.d, k = .65 + .35 * Math.min(1.4, m.v / 60), dmg = d.dmg * k;
+    const d = m.d, k = .65 + .35 * Math.min(1.4, m.v / 60), dmg = d.dmg * k, F = this.fort, C = X.FORT, wh = X.warheads(d);
+    const at = [m.x, m.y, m.z], v = m.v || 1, u = [m.vx / v, m.vy / v, m.vz / v], broke = new Map();
+    const count = (n, slot) => { if (n) broke.set(slot, (broke.get(slot) || 0) + n); };
+    // how much of each core near it the blast can see, before it breaks anything: the walls it breaks take it
+    const seen = new Map();
+    for (const p of this.pl.values()) { const dd = p.out ? 1e9 : F.coreDist(p.slot, ...at); if (dd < W.splash) seen.set(p.id, [dd, F.exposure(at, p.slot)]); }
+    const tally = () => { for (const e of F.events) if ((e.t === 'snap' || e.t === 'shatter') && !e.counted) { e.counted = 1; count(1, e.slot); } };
+    // the block it flew into takes the missile's weight and speed
+    if (hit && hit.block && F.blocks.has(hit.block.id)) {
+      const imp = d.mass * v * C.kin.imp / hit.block.mass; F.kick(hit.block, [u[0] * imp, u[1] * imp, u[2] * imp]);
+      F.hurt(hit.block, d.mass * v * C.kin.dmg, m.id);
+    }
+    // round blasts: high explosive by its own numbers, the rest small
+    const round = (b, T) => { if (b > 0) F.blast(at, T.r + T.rPer * b, T.dmg * b * k, T.push + T.pushPer * b, m.id); };
+    if (wh.he) round(wh.he, C.he);
+    const rest = d.dmg - wh.he - wh.emp;
+    if (rest > 0) round(rest, C.small);
+    let coreJet = -1, jetHit = 0;
+    if (d.pierce) {
+      const J = C.jet, [, slot, through] = F.jet(at, u, J.len + J.lenPer * d.pierce, d.pierce * J.dmg * k, m.id);
+      if (slot >= 0 && !(hit && hit.core === slot)) { coreJet = slot; jetHit = d.pierce * k * J.core * Math.max(.4, 1 - J.loss * through); }
+    }
+    tally();
     for (const p of this.pl.values()) {
       if (p.out) continue;
-      if (p.id === hitId) { this.hurtBunker(p, dmg + d.pierce * k, m.id); continue; }
-      const dd = this.edge(p, m.x, m.y, m.z);
-      if (dd < W.splash) this.hurtBunker(p, dmg * .6 * (1 - dd / W.splash), m.id);
+      if (hit && hit.core === p.slot) { this.hurtBunker(p, dmg + d.pierce * k, m.id); continue; }
+      if (coreJet === p.slot) this.hurtBunker(p, jetHit, m.id);
+      const e = seen.get(p.id);
+      if (e && e[1] > 0) this.hurtBunker(p, dmg * .6 * (1 - e[0] / W.splash) * e[1], m.id);
     }
     // EMP: the defences of every bunker near it go quiet for a while
     if (d.emp) for (const p of this.pl.values()) if (!p.out && p.id !== m.id && this.edge(p, m.x, m.y, m.z) < W.emp) { p.emp = Math.max(p.emp, d.emp); this.ev('emp', p.id, d.emp); }
-    // cluster: bomblets land round the impact
+    // cluster: bomblets come down round the impact, on whatever is under them, and chip it
     if (d.bomblets) {
-      const at = [];
+      const list = [], B = C.chip;
       for (let b = 0; b < d.bomblets; b++) {
-        const a = Math.random() * Math.PI * 2, r = 5 + Math.random() * 11, x = m.x + Math.cos(a) * r, z = m.z + Math.sin(a) * r, y = floor(x, z);
-        at.push(Math.round(x), Math.round(z));
-        for (const p of this.pl.values()) { if (p.out) continue; const e = this.edge(p, x, y, z); if (e < W.bombletBlast) this.hurtBunker(p, W.bomblet * (1 - e / W.bombletBlast), m.id); }
+        const a = Math.random() * Math.PI * 2, r = B.ring[0] + Math.random() * (B.ring[1] - B.ring[0]), x = m.x + Math.cos(a) * r, z = m.z + Math.sin(a) * r;
+        const top = Math.max(m.y + 6, X.floor(x, z) + 8), on = F.ray([x, top, z], [0, -1, 0], 40, 0), g = X.floor(x, z), y = on && on.p[1] > g ? on.p[1] : g, p = [x, y, z];
+        list.push(Math.round(x), Math.round(z), Math.round(y));
+        if (on && on.core !== undefined) { F.blast(p, B.r, B.dmg * k, B.push, m.id); const q = this.bySlot.get(on.core); if (q && !q.out) this.hurtBunker(q, W.bomblet * 2, m.id); continue; }
+        const near = []; for (const q of this.pl.values()) { if (q.out) continue; const e = F.coreDist(q.slot, ...p); if (e < W.bombletBlast) near.push([q, e, F.exposure(p, q.slot)]); }
+        F.blast(p, B.r, B.dmg * k, B.push, m.id);
+        for (const [q, e, x2] of near) if (x2 > 0) this.hurtBunker(q, W.bomblet * (1 - e / W.bombletBlast) * x2, m.id);
       }
-      this.ev('cl', m.id, ...at);
+      tally();
+      this.ev('cl', m.id, ...list);
+    }
+    // credit for broken walls, and word of them for the pages
+    for (const [slot, n] of broke) {
+      const p = this.bySlot.get(slot); if (!p) continue;
+      if (m.id !== p.id) { const a = this.pl.get(m.id); if (a) a.dealt += n * W.wall; if (!p.out) p.last = m.id; }
+      this.ev('wall', p.id, n, m.id);
     }
   };
   // How far a point is from the walls of a bunker (0 inside)
@@ -327,6 +380,8 @@
     p.cd = Math.max(0, p.cd - dt); p.firing = 0;
     const def = DEFS[p.def].key;
     if (i && def === 'flak') { p.ty = wrap(i.ay); p.tp = clamp(i.ap, -.25, 1.45); }
+    // its mount fell off the roof: it does not work any more
+    if (!p.mount) { p.emp = Math.max(0, p.emp - dt); return; }
     // knocked out by an EMP: nothing fires
     if (p.emp > 0) { p.emp = Math.max(0, p.emp - dt); return; }
     if (def === 'flak') {
@@ -411,15 +466,15 @@
     const ctl = held || !i ? { steer: m.steer, fy: m.fy, fp: m.fp } : i;
     if (!held && i && i.flare) this.dropFlare(m);
     m.hist.push({ x: m.x, y: m.y, z: m.z }); if (m.hist.length > X.HIST) m.hist.shift();
+    const a = [m.x, m.y, m.z];
     X.fly(m, ctl, dt);
     if (m.dropped) { m.dropped = 0; this.ev('stage', m.id, m.stage); }
     if (ctl.det) return this.explode(m, 'det');
     if (Math.abs(m.x) > LIMIT || Math.abs(m.z) > LIMIT) return this.explode(m, 'range');
     if (m.dead > W.burnout) return this.explode(m, 'fuel');
-    for (const q of this.pl.values()) {
-      if (q.out) continue;
-      if (Math.abs(m.x - q.x) < BH.half + .5 && Math.abs(m.z - q.z) < BH.half + .5 && m.y < q.y + BH.top + .5 && m.y > q.y - 2) return this.explode(m, 'bunker', q.id);
-    }
+    // flew into a bunker's blocks or its core: blow up where it struck
+    const hit = this.fort.sweep(a, [m.x, m.y, m.z], .35);
+    if (hit) { const q = this.bySlot.get(hit.slot); m.x = hit.p[0]; m.y = hit.p[1]; m.z = hit.p[2]; return this.explode(m, 'bunker', q ? q.id : '', '', hit); }
     const g = ground(m.x, m.z);
     if (m.y < Math.max(0, g) + .3) return this.explode(m, g < 0 ? 'water' : 'ground');
     if (X.blocked(m.x, m.y, m.z, .5)) return this.explode(m, 'ground');
@@ -443,6 +498,7 @@
     for (const p of this.pl.values()) if (!p.out) this.defend(p, inputs.get(p.id), dt);
     this.stepShells(dt);
     this.stepSeekers(dt);
+    this.stepFort();
     for (let k = this.flares.length - 1; k >= 0; k--) {
       const f = this.flares[k]; f.life -= dt; f.vy -= 3 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vx *= .98; f.vz *= .98;
       if (f.life <= 0 || f.y < floor(f.x, f.z)) this.flares.splice(k, 1);
@@ -451,6 +507,23 @@
     if (this.on && this.pl.size > 1 && left.length <= 1) this.end(left[0] ? left[0].id : '');
     else if (this.on && this.pl.size === 1 && !left.length) this.end('');
     else if (this.on && this.left <= 0) this.end(this.standing()[0] || '');
+  };
+  // The bunkers' physics: falling blocks that crush a core, mounts that fall, and how much wall is left
+  P.stepFort = function () {
+    const F = this.fort; F.step();
+    for (const e of F.events) {
+      if (e.t !== 'crush') continue;
+      const p = this.bySlot.get(e.slot); if (!p || p.out) continue;
+      this.ev('crush', p.id, Math.round(e.dmg)); this.hurtBunker(p, e.dmg, p.last || '');
+    }
+    F.events.length = 0;
+    const look = !(Math.round(this.t / DT) % 15);
+    for (const p of this.pl.values()) {
+      const ok = F.mountOk(p.slot) ? 1 : 0;
+      if (p.mount && !ok && !p.out) this.ev('mount', p.id);
+      p.mount = ok;
+      if (look) p.walls = F.integrity(p.slot);
+    }
   };
   // Best first: still standing (by damage dealt, then health), then the last ones out
   P.standing = function () {
@@ -466,7 +539,7 @@
   X.designs = function (g) { const out = {}; for (const m of g.missiles.values()) out[m.id] = m.d.code; return out; };
   X.pack = function (g) {
     const p = [], m = [], s = [], f = [];
-    for (const q of g.pl.values()) p.push([q.id, q.slot, q.out ? 3 : STATE.indexOf(q.state), r1(q.cool), Math.ceil(q.hp), q.def, Math.round(q.dealt), q.kills, q.downs, r2(q.ty), r2(q.tp), (q.firing ? 1 : 0) | (q.man ? 2 : 0), q.last, r1(q.emp)]);
+    for (const q of g.pl.values()) p.push([q.id, q.slot, q.out ? 3 : STATE.indexOf(q.state), r1(q.cool), Math.ceil(q.hp), q.def, Math.round(q.dealt), q.kills, q.downs, r2(q.ty), r2(q.tp), (q.firing ? 1 : 0) | (q.man ? 2 : 0) | (q.mount ? 0 : 4), q.last, r1(q.emp), Math.round(q.walls * 100), q.mat]);
     for (const q of g.missiles.values()) m.push([q.id, r1(q.x), r1(q.y), r1(q.z), ...q.q.map(r3), r1(q.vx), r1(q.vy), r1(q.vz), ...q.w.map(r2), r1(q.fuel), Math.ceil(q.hp), q.flares, q.stage, r1(q.dead), r1(q.age),
       (q.boosting ? 1 : 0) | (q.braking ? 2 : 0) | (q.steer ? 4 : 0), r3(q.fy), r3(q.fp)]);
     for (const q of g.seekers) s.push([q.n, q.own, r1(q.x), r1(q.y), r1(q.z), r2(q.yaw), r2(q.pitch), q.tgt, q.flare, r1(q.v), r1(q.life)]);
@@ -489,7 +562,7 @@
     for (const a of S.p || []) {
       const q = this.pl.get(a[0]); if (!q) continue;
       const [x, y, z] = X.bunkerAt(a[1] | 0);
-      Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'cool', cool: a[3] / 10, hp: a[4], def: a[5] | 0, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', emp: (a[13] || 0) / 10 });
+      Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'cool', cool: a[3] / 10, hp: a[4], def: a[5] | 0, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', emp: (a[13] || 0) / 10, mat: clamp(a[15] | 0, 0, X.MATS.length - 1) });
       if (q.out) q.hp = 0;
     }
     for (const a of S.m || []) {
