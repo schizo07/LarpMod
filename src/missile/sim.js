@@ -12,54 +12,12 @@
   const wrap = X.wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const hyp = Math.hypot;
 
-  // ---------- parts ----------
-  // One part per slot. Mass, drag and thrust set the top speed; mass and fins set the turn rate.
-  const PARTS = X.PARTS = {
-    body: [
-      { name: 'Dart frame', short: 'Dart', mass: .9, hp: 22, drag: .9, dmg: 1, info: 'Light and quick, breaks easily' },
-      { name: 'Standard frame', short: 'Standard', mass: 1.3, hp: 38, drag: 1, dmg: 1, info: 'All-rounder' },
-      { name: 'Bruiser frame', short: 'Bruiser', mass: 1.9, hp: 58, drag: 1.12, dmg: 1.15, info: 'Tough, slow, hits harder' },
-    ],
-    engine: [
-      { name: 'Sprint motor', short: 'Sprint', thrust: 92, burn: 6, mass: .3, info: 'Fast, short burn' },
-      { name: 'Cruise motor', short: 'Cruise', thrust: 70, burn: 10, mass: .4, info: 'Balanced' },
-      { name: 'Long-haul motor', short: 'Long-haul', thrust: 54, burn: 15, mass: .5, info: 'Slow, burns for ages' },
-    ],
-    fins: [
-      { name: 'Stub fins', short: 'Stubs', turn: 1.05, drag: 0, info: 'Low drag, wide turns' },
-      { name: 'Canards', short: 'Canards', turn: 1.5, drag: .12, info: 'Balanced' },
-      { name: 'Big spoilers', short: 'Spoilers', turn: 2.1, drag: .3, info: 'Tight turns, more drag' },
-    ],
-    armour: [
-      { name: 'No plating', short: 'None', hp: 0, mass: 0, info: 'Light and fragile' },
-      { name: 'Light plates', short: 'Light', hp: 28, mass: .45, info: 'Shrugs off some flak' },
-      { name: 'Heavy plates', short: 'Heavy', hp: 62, mass: 1.1, info: 'Survives a lot, much slower' },
-    ],
-    extra: [
-      { name: 'Flares', short: 'Flares', flares: 3, info: 'Three flares that pull heat-seekers away' },
-      { name: 'Booster', short: 'Booster', boost: 2.2, info: 'One 2 second burst of speed' },
-      { name: 'Big warhead', short: 'Warhead', dmg: 1.6, mass: .45, info: '60% more damage, heavier' },
-      { name: 'Extra tank', short: 'Tank', burn: 1.5, mass: .4, info: 'Half as much fuel again' },
-    ],
-  };
-  const SLOTS = X.SLOT_KEYS = ['body', 'engine', 'fins', 'armour', 'extra'];
+  // ---------- defences ----------
   const DEFS = X.DEFS = [
     { key: 'flak', name: 'Flak gun', info: 'You aim and fire it yourself. Hits hard, but only while you are watching' },
     { key: 'auto', name: 'Auto turret', info: 'Tracks and shoots incoming missiles on its own. Weaker' },
     { key: 'seeker', name: 'Heat-seekers', info: 'Launches an interceptor at incoming missiles every few seconds. Flares fool it' },
   ];
-  // [body, engine, fins, armour, extra] packed into one number, and the defence on top of that
-  X.code = parts => parts[0] + 3 * parts[1] + 9 * parts[2] + 27 * parts[3] + 81 * parts[4];
-  X.parts = code => { code = Math.max(0, Math.floor(+code || 0)) % 324; return [code % 3, Math.floor(code / 3) % 3, Math.floor(code / 9) % 3, Math.floor(code / 27) % 3, Math.floor(code / 81) % 4]; };
-  X.DEFAULT = [1, 1, 1, 1, 0];
-  X.stats = function (parts) {
-    const [b, e, f, a, x] = parts.map((v, i) => PARTS[SLOTS[i]][v] || PARTS[SLOTS[i]][X.DEFAULT[i]]);
-    const mass = b.mass + e.mass + a.mass + (x.mass || 0);
-    const drag = .0125 * b.drag * (1 + f.drag) * (.55 + .45 * mass / 1.3);
-    const s = { mass, drag, thrust: e.thrust, burn: e.burn * (x.burn || 1), turn: f.turn * Math.pow(1.3 / mass, .4), hp: b.hp + a.hp, dmg: 36 * b.dmg * (x.dmg || 1), flares: x.flares || 0, boost: x.boost || 0 };
-    s.top = Math.sqrt(s.thrust / s.drag); s.range = s.top * s.burn;
-    return s;
-  };
 
   // ---------- the map: Gannet Bay ----------
   // 400 by 400 m. A tall massif in the middle with a canyon cut straight through it, hills to the north-west and
@@ -139,40 +97,103 @@
   // ---------- flight ----------
   X.forward = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
   const fwd = X.forward;
-  // One step of the flight model. i: { turn, pitch } in -1..1, boost held. Positive turn is to the right.
-  // Shared with the pages so a player's own missile can be drawn ahead of the host.
+  // Quaternions as [x, y, z, w]. A missile's body has its nose along -z, its right along +x and its top along +y.
+  const qrot = X.qrot = function (q, v) {
+    const [x, y, z, w] = q, ix = w * v[0] + y * v[2] - z * v[1], iy = w * v[1] + z * v[0] - x * v[2], iz = w * v[2] + x * v[1] - y * v[0], iw = -x * v[0] - y * v[1] - z * v[2];
+    return [ix * w - iw * x - iy * z + iz * y, iy * w - iw * y - iz * x + ix * z, iz * w - iw * z - ix * y + iy * x];
+  };
+  const conj = q => [-q[0], -q[1], -q[2], q[3]];
+  // yaw about y, then pitch about x, then roll about z (three.js order YXZ)
+  X.euler = function (yaw, pitch, roll) {
+    const c1 = Math.cos(pitch / 2), s1 = Math.sin(pitch / 2), c2 = Math.cos(yaw / 2), s2 = Math.sin(yaw / 2), c3 = Math.cos(roll / 2), s3 = Math.sin(roll / 2);
+    return [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3];
+  };
+  // yaw, pitch and roll from the orientation, for the camera, the bots and the map
+  X.angles = function (m) {
+    const n = qrot(m.q, [0, 0, -1]), r = qrot(m.q, [1, 0, 0]), u = qrot(m.q, [0, 1, 0]);
+    m.yaw = Math.atan2(-n[0], -n[2]); m.pitch = Math.asin(clamp(n[1], -1, 1)); m.roll = Math.atan2(r[1], u[1]);
+    return n;
+  };
+  X.setPose = function (m, yaw, pitch, roll, v) {
+    m.q = X.euler(yaw, pitch, roll || 0); const f = fwd(yaw, pitch);
+    if (v !== undefined) { m.v = v; m.vx = f[0] * v; m.vy = f[1] * v; m.vz = f[2] * v; }
+    m.w = [0, 0, 0]; X.angles(m);
+  };
+  // One step of the flight model, shared with the pages so a player's own missile can be drawn ahead of the host.
+  // i: { steer, fy, fp (where the nose should point), boost, brake } or null to hold the attitude.
+  // The nose turns towards the aim as fast as the build's fins and guidance allow, fighting whatever the build does
+  // to it (thrust off the centre line, lopsided fins, a tail that wants to be in front). The velocity follows the
+  // nose only as fast as the side area can push it round, so the missile keeps its momentum and heavy builds skid.
   X.fly = function (m, i, dt) {
-    const S = m.s, auth = clamp(m.v / 35, .4, 1), rate = S.turn * auth;
-    const turn = clamp(i ? i.turn : 0, -1, 1), pin = clamp(i ? i.pitch : 0, -1, 1);
-    m.yaw = wrap(m.yaw - turn * rate * dt);
-    m.pitch = clamp(m.pitch + pin * rate * .85 * dt, -1.35, 1.35);
-    const burning = m.fuel > 0;
-    if (!burning) { m.dead += dt; if (m.v < 50) m.pitch = Math.max(-1.1, m.pitch - dt * .45 * (1 - m.v / 50)); }
-    if (m.boostT > 0) m.boostT = Math.max(0, m.boostT - dt);
-    const thin = clamp(1 - (m.y - CEIL) / 40, 0, 1);
-    const thrust = burning ? S.thrust * thin * (m.boostT > 0 ? 2 : 1) : 0;
-    const a = (thrust - S.drag * m.v * m.v) / S.mass - GRAV * Math.sin(m.pitch) * .7;
-    m.v = clamp(m.v + a * dt, 10, 150);
-    if (burning) m.fuel = Math.max(0, m.fuel - dt);
-    const f = fwd(m.yaw, m.pitch), sink = m.v < 22 ? (22 - m.v) * .5 : 0;
-    m.vx = f[0] * m.v; m.vy = f[1] * m.v - sink; m.vz = f[2] * m.v;
+    const d = m.d, s = d.stages[m.stage], F = X.FLY;
+    let v = Math.hypot(m.vx, m.vy, m.vz);
+    const thin = clamp(1 - (m.y - CEIL) / 40, 0, 1), qn = Math.min(2.5, (v / 60) * (v / 60)) * (.25 + .75 * thin), Qq = F.Q * qn;
+    const iq = conj(m.q), vb = qrot(iq, [m.vx, m.vy, m.vz]);
+    const aP = Math.atan2(vb[1], -vb[2]), aY = Math.atan2(vb[0], -vb[2]);
+    const burning = m.fuel > 0, boost = burning && i && i.boost ? 1 : 0, brake = i && i.brake && s.brake ? 1 : 0;
+    const T = burning ? (boost ? F.boost : 1) * thin : 0;
+    // the guidance: a turn rate towards the aim, and wings level
+    const wd = [0, 0, -clamp(m.roll * 3, -2.5, 2.5)];
+    if (i && i.steer) {
+      const ab = qrot(iq, fwd(i.fy, i.fp)), err = Math.acos(clamp(-ab[2], -1, 1)), sn = Math.hypot(ab[0], ab[1]);
+      const want = Math.min(err * 5, F.rate) / (sn > 1e-4 ? sn : 1);
+      if (sn > 1e-4) { wd[0] = ab[1] * want; wd[1] = -ab[0] * want; } else if (err > 1) wd[0] = F.rate;
+    }
+    // what the air and a lopsided build do to it: the tail wants to be behind (fins behind the centre of mass pull
+    // the nose back into the airflow), thrust off the centre line and drag on one side turn it, uneven fins roll it
+    const w = m.w, I = s.I, dq = F.kd * v * v, damp = F.damp * F.Q * Math.sqrt(qn);
+    const L = F.lop, dist = [F.stab * Qq * s.stab[0] * Math.sin(aP) + (s.dtq[0] * dq + s.torque[0] * T) * L, -F.stab * Qq * s.stab[1] * Math.sin(aY) + (s.dtq[1] * dq + s.torque[1] * T) * L,
+      F.roll * Qq * s.rollT + s.torque[2] * T * L];
+    // the guidance pushes back with what its fins and the motor's exhaust vanes can give, a moment late (so an
+    // airframe that wants to flip over wobbles); aero damping is taken implicitly
+    const u = m.u || (m.u = [0, 0, 0]), lag = Math.min(1, dt / F.lag);
+    for (let a = 0; a < 3; a++) {
+      const c = damp * s.dampA[a], avail = F.ctl * Qq * s.ctl[a] + (a < 2 && T ? F.tv * s.thrust * T : 0) + .3;
+      const wt = w[a] + (wd[a] - w[a]) * Math.min(1, dt / F.resp);
+      u[a] += (clamp(I[a] / dt * (wt - w[a]) + c * wt - dist[a], -avail, avail) - u[a]) * lag;
+      w[a] = clamp((w[a] + (u[a] + dist[a]) / I[a] * dt) / (1 + c * dt / I[a]), -14, 14);
+    }
+    const h = dt / 2, q = m.q, dq2 = [w[0] * h, w[1] * h, w[2] * h, 1];
+    let nq = [q[3] * dq2[0] + q[0] * dq2[3] + q[1] * dq2[2] - q[2] * dq2[1], q[3] * dq2[1] - q[0] * dq2[2] + q[1] * dq2[3] + q[2] * dq2[0],
+      q[3] * dq2[2] + q[0] * dq2[1] - q[1] * dq2[0] + q[2] * dq2[3], q[3] * dq2[3] - q[0] * dq2[0] - q[1] * dq2[1] - q[2] * dq2[2]];
+    const nl = Math.hypot(...nq); m.q = nq = nq.map(c => c / nl);
+    // forces: thrust along the motors, drag (more side-on and with the brakes out), gravity
+    const fw = qrot(nq, s.force), cd = s.drag + (s.side[0] * Math.abs(Math.sin(aP)) + s.side[1] * Math.abs(Math.sin(aY))) * .5 + brake * s.brake * 2.4;
+    const k = F.kd * cd * v / s.mass;
+    m.vx += (fw[0] * T / s.mass - k * m.vx) * dt; m.vy += (fw[1] * T / s.mass - k * m.vy - GRAV) * dt; m.vz += (fw[2] * T / s.mass - k * m.vz) * dt;
+    // the side area turns the velocity towards the nose, keeping the speed
+    v = Math.hypot(m.vx, m.vy, m.vz);
+    if (v > .01) {
+      const g = F.grip * qn * (1 + brake * .5) / s.mass, b = qrot(conj(nq), [m.vx, m.vy, m.vz]);
+      b[0] *= Math.exp(-g * s.side[1] * dt); b[1] *= Math.exp(-g * s.side[0] * dt);
+      const n = Math.min(F.top, v) / (Math.hypot(...b) || 1), o = qrot(nq, b);
+      m.vx = o[0] * n; m.vy = o[1] * n; m.vz = o[2] * n; v = Math.min(F.top, v);
+    }
+    m.v = v;
     m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
-    m.roll += (-turn * .9 - m.roll) * Math.min(1, dt * 6);
+    if (burning) {
+      m.fuel = Math.max(0, m.fuel - dt * (boost ? F.boostUse : 1));
+      if (m.fuel <= 0 && m.stage < d.stages.length - 1) { m.stage++; m.fuel = d.stages[m.stage].burn; m.hp = Math.min(m.hp, d.stages[m.stage].hp); m.dropped = 1; }
+    } else m.dead += dt;
+    m.boosting = boost; m.braking = brake;
+    X.angles(m);
     m.age += dt;
   };
-  // A fresh missile on the pad of bunker i
-  X.launch = function (id, i, parts) {
-    const [x, y, z] = X.bunkerAt(i), s = X.stats(parts);
-    return { id, x, y: y + BH.top + 1, z, yaw: Math.atan2(x, z), pitch: 1.15, roll: 0, v: 24, vx: 0, vy: 0, vz: 0, fuel: s.burn, hp: s.hp, s, parts: parts.slice(), flares: s.flares, boostT: 0, boosted: s.boost ? 0 : 1, dead: 0, age: 0, hist: [] };
+  // A fresh missile on the pad of bunker i, pointing up and out over the bay
+  X.launch = function (id, i, d) {
+    const [x, y, z] = X.bunkerAt(i);
+    const m = { id, x, y: y + BH.top + 1, z, d, stage: 0, fuel: d.stages[0].burn, hp: d.hp, flares: d.flares, dead: 0, age: 0, hist: [], fy: 0, fp: 0, steer: 0 };
+    X.setPose(m, Math.atan2(x, z), 1.15, 0, 24); m.fy = m.yaw; m.fp = m.pitch;
+    return m;
   };
-  X.blankInput = () => ({ turn: 0, pitch: 0, launch: 0, boost: 0, flare: 0, det: 0, fire: 0, man: 0, ready: 0, ay: 0, ap: .3, parts: X.DEFAULT.slice(), def: 0 });
+  X.blankInput = () => ({ fy: 0, fp: 0, steer: 0, launch: 0, boost: 0, brake: 0, flare: 0, det: 0, fire: 0, man: 0, ready: 0, ay: 0, ap: .3, def: 0, design: null });
 
   // ---------- weapons ----------
   const W = X.W = {
     flak: { speed: 210, life: 1.3, every: .2, dmg: 11, fuse: 7, blast: 8, spread: .012 },
     auto: { speed: 180, life: 1, every: .22, dmg: 6, fuse: 5.5, blast: 6, spread: .035, range: 165, slew: 2.4 },
-    seeker: { every: 5.5, range: 150, life: 4.5, turn: 2.2, top: 88, dmg: 30, fuse: 4.5, blast: 6 },
-    bunker: 240, splash: 12, exposed: 1.25, cool: 3, burnout: 5, flareLife: 2.6,
+    seeker: { every: 5.5, range: 150, life: 4.5, turn: 2.6, top: 112, dmg: 40, fuse: 4.5, blast: 6 },
+    bunker: 240, splash: 12, exposed: 1.25, cool: 3, burnout: 5, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
   };
   X.bunkerHp = n => n > 5 ? 160 : n > 3 ? 200 : 240;
   X.HIST = 24;   // steps of missile positions kept for flak lag compensation (0.4 s)
@@ -187,9 +208,9 @@
     people.forEach((p, k) => {
       const i = pads[k] === undefined ? k % BUNKERS.length : pads[k], [x, y, z] = X.bunkerAt(i);
       this.pl.set(p.id, { id: p.id, bot: !!p.bot, slot: i, x, y, z, hp: this.hm, def: 0, out: false, last: '', state: 'ready', cool: 0, dealt: 0, kills: 0, downs: 0,
-        parts: X.DEFAULT.slice(), ty: Math.atan2(x, z), tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null });
+        design: X.design(X.DEFAULT_CODE), emp: 0, ty: Math.atan2(x, z), tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null });
     });
-    if (opts.from) this.restore(opts.from);
+    if (opts.from) this.restore(opts.from, opts.designs);
   }
   X.Game = Game;
   const P = Game.prototype;
@@ -222,14 +243,28 @@
     if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = W.cool; }
     this.ev('boom', m.id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
     if (how === 'lost' || how === 'range') return;
-    const dmg = m.s.dmg * (.65 + .35 * Math.min(1.4, m.v / 60));
+    const d = m.d, k = .65 + .35 * Math.min(1.4, m.v / 60), dmg = d.dmg * k;
     for (const p of this.pl.values()) {
       if (p.out) continue;
-      if (p.id === hitId) { this.hurtBunker(p, dmg, m.id); continue; }
-      const d = Math.max(0, hyp(m.x - p.x, m.y - (p.y + BH.tall / 2), m.z - p.z) - BH.half);
-      if (d < W.splash) this.hurtBunker(p, dmg * .6 * (1 - d / W.splash), m.id);
+      if (p.id === hitId) { this.hurtBunker(p, dmg + d.pierce * k, m.id); continue; }
+      const dd = this.edge(p, m.x, m.y, m.z);
+      if (dd < W.splash) this.hurtBunker(p, dmg * .6 * (1 - dd / W.splash), m.id);
+    }
+    // EMP: the defences of every bunker near it go quiet for a while
+    if (d.emp) for (const p of this.pl.values()) if (!p.out && p.id !== m.id && this.edge(p, m.x, m.y, m.z) < W.emp) { p.emp = Math.max(p.emp, d.emp); this.ev('emp', p.id, d.emp); }
+    // cluster: bomblets land round the impact
+    if (d.bomblets) {
+      const at = [];
+      for (let b = 0; b < d.bomblets; b++) {
+        const a = Math.random() * Math.PI * 2, r = 5 + Math.random() * 11, x = m.x + Math.cos(a) * r, z = m.z + Math.sin(a) * r, y = floor(x, z);
+        at.push(Math.round(x), Math.round(z));
+        for (const p of this.pl.values()) { if (p.out) continue; const e = this.edge(p, x, y, z); if (e < W.bombletBlast) this.hurtBunker(p, W.bomblet * (1 - e / W.bombletBlast), m.id); }
+      }
+      this.ev('cl', m.id, ...at);
     }
   };
+  // How far a point is from the walls of a bunker (0 inside)
+  P.edge = function (p, x, y, z) { return Math.max(0, hyp(x - p.x, y - (p.y + BH.tall / 2), z - p.z) - BH.half); };
   P.hurtMissile = function (m, dmg, by, why) {
     if (m.gone) return;
     m.hp -= dmg; this.ev('struck', m.id, Math.round(dmg), by);
@@ -291,9 +326,11 @@
   P.defend = function (p, i, dt) {
     p.cd = Math.max(0, p.cd - dt); p.firing = 0;
     const def = DEFS[p.def].key;
+    if (i && def === 'flak') { p.ty = wrap(i.ay); p.tp = clamp(i.ap, -.25, 1.45); }
+    // knocked out by an EMP: nothing fires
+    if (p.emp > 0) { p.emp = Math.max(0, p.emp - dt); return; }
     if (def === 'flak') {
       // manned: only while the player is at the gun (not flying, or switched to the gun)
-      if (i) { p.ty = wrap(i.ay); p.tp = clamp(i.ap, -.25, 1.45); }
       const at = p.state !== 'fly' || (i && i.man);
       if (i && i.fire && at && this.on && p.cd < 1e-6) { this.fire(p, 'flak', p.ty, p.tp); p.cd = W.flak.every; p.firing = 1; }
       return;
@@ -334,7 +371,7 @@
         s.yaw = wrap(s.yaw + clamp(wrap(ay - s.yaw), -turn, turn)); s.pitch = clamp(s.pitch + clamp(ap - s.pitch, -turn, turn), -1.4, 1.4);
         if (d < w.fuse) boom = true;
       }
-      s.v = Math.min(w.top, s.v + 45 * dt);
+      s.v = Math.min(w.top, s.v + 60 * dt);
       const f = fwd(s.yaw, s.pitch);
       s.vx = f[0] * s.v; s.vy = f[1] * s.v; s.vz = f[2] * s.v;
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
@@ -363,19 +400,20 @@
   // ---------- missiles ----------
   P.launch = function (p) {
     if (p.state !== 'ready' || p.out || !this.on) return;
-    const m = X.launch(p.id, p.slot, p.parts);
+    const m = X.launch(p.id, p.slot, p.design);
     this.missiles.set(p.id, m); p.state = 'fly';
-    this.ev('launch', p.id, X.code(p.parts));
+    this.ev('launch', p.id);
   };
   P.stepMissile = function (m, i, dt) {
     const p = this.pl.get(m.id), held = p && p.man && DEFS[p.def].key === 'flak';
     // switched to the flak gun: the missile holds its course
-    const ctl = held ? null : i;
-    if (ctl && ctl.boost && !m.boosted && m.fuel > 0) { m.boosted = 1; m.boostT = m.s.boost; this.ev('boost', m.id); }
-    if (ctl && ctl.flare) this.dropFlare(m);
+    if (i && !held && i.steer) { m.fy = i.fy; m.fp = i.fp; m.steer = 1; }
+    const ctl = held || !i ? { steer: m.steer, fy: m.fy, fp: m.fp } : i;
+    if (!held && i && i.flare) this.dropFlare(m);
     m.hist.push({ x: m.x, y: m.y, z: m.z }); if (m.hist.length > X.HIST) m.hist.shift();
     X.fly(m, ctl, dt);
-    if (ctl && ctl.det) return this.explode(m, 'det');
+    if (m.dropped) { m.dropped = 0; this.ev('stage', m.id, m.stage); }
+    if (ctl.det) return this.explode(m, 'det');
     if (Math.abs(m.x) > LIMIT || Math.abs(m.z) > LIMIT) return this.explode(m, 'range');
     if (m.dead > W.burnout) return this.explode(m, 'fuel');
     for (const q of this.pl.values()) {
@@ -397,7 +435,7 @@
       if (p.out) continue;
       const i = p.bot ? X.Brain.think(this, p, dt) : input(p.id);
       inputs.set(p.id, i);
-      if (i) { p.man = i.man ? 1 : 0; if (p.state !== 'fly') p.parts = i.parts; if (!this.on) p.def = clamp(i.def | 0, 0, DEFS.length - 1); }
+      if (i) { p.man = i.man ? 1 : 0; if (p.state !== 'fly' && i.design) p.design = i.design; if (!this.on) p.def = clamp(i.def | 0, 0, DEFS.length - 1); }
       if (p.state === 'cool') { p.cool -= dt; if (p.cool <= 0) { p.state = 'ready'; p.cool = 0; } }
       if (p.state === 'ready' && i && i.launch) this.launch(p);
     }
@@ -424,31 +462,41 @@
   // ---------- network form ----------
   const r1 = v => Math.round(v * 10), r2 = v => Math.round(v * 100), r3 = v => Math.round(v * 1000);
   const STATE = ['ready', 'fly', 'cool'];
+  // the designs of the missiles in the air, by player: pages need them to draw and fly them
+  X.designs = function (g) { const out = {}; for (const m of g.missiles.values()) out[m.id] = m.d.code; return out; };
   X.pack = function (g) {
     const p = [], m = [], s = [], f = [];
-    for (const q of g.pl.values()) p.push([q.id, q.slot, q.out ? 3 : STATE.indexOf(q.state), r1(q.cool), Math.ceil(q.hp), q.def, Math.round(q.dealt), q.kills, q.downs, r2(q.ty), r2(q.tp), (q.firing ? 1 : 0) | (q.man ? 2 : 0), q.last, X.code(q.parts)]);
-    for (const q of g.missiles.values()) m.push([q.id, r1(q.x), r1(q.y), r1(q.z), r3(q.yaw), r3(q.pitch), r2(q.roll), r1(q.v), r1(q.fuel), Math.ceil(q.hp), X.code(q.parts), q.flares, r1(q.boostT), q.boosted, r1(q.dead), r1(q.age)]);
+    for (const q of g.pl.values()) p.push([q.id, q.slot, q.out ? 3 : STATE.indexOf(q.state), r1(q.cool), Math.ceil(q.hp), q.def, Math.round(q.dealt), q.kills, q.downs, r2(q.ty), r2(q.tp), (q.firing ? 1 : 0) | (q.man ? 2 : 0), q.last, r1(q.emp)]);
+    for (const q of g.missiles.values()) m.push([q.id, r1(q.x), r1(q.y), r1(q.z), ...q.q.map(r3), r1(q.vx), r1(q.vy), r1(q.vz), ...q.w.map(r2), r1(q.fuel), Math.ceil(q.hp), q.flares, q.stage, r1(q.dead), r1(q.age),
+      (q.boosting ? 1 : 0) | (q.braking ? 2 : 0) | (q.steer ? 4 : 0), r3(q.fy), r3(q.fp)]);
     for (const q of g.seekers) s.push([q.n, q.own, r1(q.x), r1(q.y), r1(q.z), r2(q.yaw), r2(q.pitch), q.tgt, q.flare, r1(q.v), r1(q.life)]);
     for (const q of g.flares) f.push([q.n, r1(q.x), r1(q.y), r1(q.z), r1(q.life)]);
     return { t: r3(g.t), l: r1(g.left), hm: g.hm, on: g.on ? 1 : 0, p, m, s, f, o: g.outs.slice(), n: g.n, sn: g.sn };
   };
-  X.unpackMissile = function (a) {
-    const parts = X.parts(a[10]), s = X.stats(parts);
-    return { id: a[0], x: a[1] / 10, y: a[2] / 10, z: a[3] / 10, yaw: a[4] / 1000, pitch: a[5] / 1000, roll: a[6] / 100, v: a[7] / 10, fuel: a[8] / 10, hp: a[9], parts, s, flares: a[11], boostT: a[12] / 10, boosted: a[13], dead: a[14] / 10, age: a[15] / 10, vx: 0, vy: 0, vz: 0, hist: [] };
+  // a: one packed missile. d: its design (X.design), from the designs sent with the snapshot.
+  X.unpackMissile = function (a, d) {
+    const q = [a[4], a[5], a[6], a[7]].map(v => v / 1000), L = Math.hypot(...q) || 1;
+    const m = { id: a[0], x: a[1] / 10, y: a[2] / 10, z: a[3] / 10, q: q.map(v => v / L), vx: a[8] / 10, vy: a[9] / 10, vz: a[10] / 10, w: [a[11] / 100, a[12] / 100, a[13] / 100],
+      fuel: a[14] / 10, hp: a[15], flares: a[16], stage: Math.min(a[17] | 0, d.stages.length - 1), dead: a[18] / 10, age: a[19] / 10,
+      boosting: a[20] & 1, braking: a[20] >> 1 & 1, steer: a[20] >> 2 & 1, fy: a[21] / 1000, fp: a[22] / 1000, d, hist: [] };
+    m.v = Math.hypot(m.vx, m.vy, m.vz); X.angles(m);
+    return m;
   };
   // Carry on from a published snapshot (a new host). Shells in flight are lost; everything else continues.
-  P.restore = function (S) {
+  // designs: the snapshot's designs (hs.md).
+  P.restore = function (S, designs) {
     this.hm = S.hm || this.hm; this.t = (S.t || 0) / 1000; this.left = (S.l || 0) / 10; this.on = !!S.on; this.n = S.n || 0; this.sn = (S.sn || 0) + 100; this.outs = (S.o || []).filter(id => this.pl.has(id));
     for (const a of S.p || []) {
       const q = this.pl.get(a[0]); if (!q) continue;
       const [x, y, z] = X.bunkerAt(a[1] | 0);
-      Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'cool', cool: a[3] / 10, hp: a[4], def: a[5] | 0, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', parts: X.parts(a[13]) });
+      Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'cool', cool: a[3] / 10, hp: a[4], def: a[5] | 0, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', emp: (a[13] || 0) / 10 });
       if (q.out) q.hp = 0;
     }
     for (const a of S.m || []) {
-      if (!this.pl.has(a[0])) continue;
-      const m = X.unpackMissile(a), f = fwd(m.yaw, m.pitch); m.vx = f[0] * m.v; m.vy = f[1] * m.v; m.vz = f[2] * m.v;
-      this.missiles.set(m.id, m); this.pl.get(m.id).state = 'fly';
+      const d = designs && typeof designs[a[0]] === 'string' && X.design(designs[a[0]]);
+      if (!this.pl.has(a[0]) || !d || a.length < 23) continue;
+      const m = X.unpackMissile(a, d);
+      this.missiles.set(m.id, m); Object.assign(this.pl.get(m.id), { state: 'fly', design: d });
     }
     for (const q of this.pl.values()) if (q.state === 'fly' && !this.missiles.has(q.id)) { q.state = 'cool'; q.cool = W.cool; }
     for (const a of S.s || []) this.seekers.push({ n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, tgt: a[7], flare: a[8], v: a[9] / 10, life: a[10] / 10 });

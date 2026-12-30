@@ -204,5 +204,23 @@ for(const opts of [{armor:true},{outfit:'npc'},{santa:true},{killer:true}]){
   }
 }
 assert(types.size>=2);
+// Missile Mania: every block, and every preset missile built from them, is finite inked geometry; boosters sit in
+// their own group so they can drop off
+{
+  for(const f of ['sim','blocks','view'])require('../src/missile/'+f+'.js');
+  const X=window.LM.Missile,V=X.View;
+  for(const b of X.BLOCKS)for(const d of [0,3,4,5]){
+    const g=V.block(b.i,d,0x3366cc);let n=0;
+    g.traverse(o=>{if(o.geometry){n++;for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),b.key);}});
+    assert(n>0,b.key);
+  }
+  for(const p of X.PRESETS){
+    const d=X.design(p.code),g=V.missile(d,0xcc3333);
+    g.traverse(check);
+    assert.equal(g.userData.flames.length,d.blocks.filter(b=>X.BLOCKS[b.k].motor).length,p.name+' flames');
+    assert.equal(g.userData.stage.children.length>0,d.drop.length>0,p.name+' stage');
+    const loose=V.debris(d,0xcc3333,g,d.blocks.map((b,i)=>i));assert.equal(loose.length,d.blocks.length);
+  }
+}
 console.log('Geometry and shader hooks OK',Object.keys(MAPS).length,'maps,',Object.keys(PROPS).length,'disguises',...types);
 

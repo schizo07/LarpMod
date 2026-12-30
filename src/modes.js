@@ -115,7 +115,7 @@
     if (hs.mode !== 'mur') { delete out.gd; delete out.lt; delete out.bd; delete out.kf; }
     if (hs.mode !== 'dr') { delete out.ta; delete out.tu; delete out.fn; }
     if (hs.mode !== 'bomb') { delete out.bb; delete out.bk; }
-    if (hs.mode !== 'missile') delete out.mm;
+    if (hs.mode !== 'missile') { delete out.mm; delete out.md; }
     if (hs.mode !== 'ph') delete out.ps;
     if (hs.mode !== 'slash') { delete out.fz; delete out.gate; delete out.need; delete out.pal; delete out.exits; }
     else {
