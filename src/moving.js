@@ -380,7 +380,6 @@
     box(-11, 11, 0, .04, -20, -4, 0xa8794f, 0, 'wood');
     box(-11.1, 11.1, H0, H0 + .3, -20.1, -3.9, OUT, 0, 'plaster');              // ceiling and flat roof
     box(-11.4, 11.4, H0 + .3, H0 + .5, -20.4, -3.6, ROOF, 1);                     // roof trim
-    box(-11.4, 11.4, H0 + .5, H0 + 1.1, -16, -8, ROOF, 1);                       // a low ridge so it reads as a house
     wallX(-4, -11, 11, [[-7.9, -6.1, 'w'], [-1, 1, 'd'], [6.1, 7.9, 'w']], OUT);   // front, with a wide door for sofas
     wallX(-20, -11, 11, [[-8, -6, 'w'], [-3.4, -1.8, 'w'], [5.2, 7, 'd'], [8.4, 9.8, 'w']], OUT);
     wallZ(-11, -20, -4, [[-17.5, -15.5, 'w'], [-9, -7, 'w']], OUT);
@@ -442,6 +441,31 @@
   // ---------- drawing and controls (only used by the page, never by the tests) ----------
   const T3 = window.THREE;
   if (!T3 || !T3.InstancedMesh) return;
+
+  // ---------- scenery: a pitched roof, the street sign and the neighbours' houses past the fence ----------
+  function street(k) {
+    const cream = 0xf6ecd8, oak = 0x6b4a33, ink = 0x2c2a2e;
+    LM.Art.treeRing(k, 38, 30);
+    k.roof(0, 3.5, -12, 23.2, 17.2, 2.6, 0x8a3f35, 'wood', 0, cream);
+    k.box(-6.5, 5.2, -15, .9, 2.2, .9, 0xa85a44, 'brick');
+    // the neighbours: one house each side, and three across the road
+    for (const [x, z, ry, wall, roof] of [[-34, -12, Math.PI / 2, 0xd9c7a6, 0x5a4a6a], [34, -12, -Math.PI / 2, 0xbfd1c5, 0x6a3d3a], [-18, 30, Math.PI, 0xe6d3b8, 0x4d5d6e], [0, 31, Math.PI, 0xd4b9a4, 0x7a4b3b], [18, 30, Math.PI, 0xc9d3dc, 0x5e4636]]) {
+      k.at(x, 0, z, ry, () => {
+        k.box(0, 1.6, 0, 12, 3.2, 9, wall, 'plaster');
+        k.roof(0, 3.2, 0, 12.6, 9.6, 2.2, roof, 'wood', 0, cream);
+        k.window(-3, 1.6, 4.52, 1.8, 1.3, 0, 'day', cream);
+        k.window(3, 1.6, 4.52, 1.8, 1.3, 0, 'day', cream);
+        k.box(0, 1.1, 4.55, 1.2, 2.2, .1, oak, 'wood');
+      });
+    }
+    k.box(-3.2, 1.2, 6.3, .08, 2.4, .08, 0x5d646c, 'metal');
+    k.board(-3.2, 2.3, 6.3, 1.6, .34, 'MAPLE LANE', 0, 0x2d6a46, cream);
+    k.sign(0, 3.6, -3.82, 2.4, .4, 'Nº 12', ink, cream, 0, false);
+  }
+  if (LM.Art) Object.assign(LM.Art.worlds, { // the server worker has three.js but no scenery
+    maple: { sky: ['borough', 0x5aa0d6, 0x86a07a, .4, 2, 1.32, .41, 1.04],
+      light: { hemi: [0xfff3df, 0x98a6a0, .98], sun: [0xffd9a0, .86, [9, 19, 7]], fog: [0xd6e6ee, 40, 120] }, build: street },
+  });
   let V = null;
   const shove = { at: 0 };
   function build() {

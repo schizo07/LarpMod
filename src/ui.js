@@ -733,7 +733,7 @@
     else SND.at(name, x, y + .05, z, .85 * k, o.key);
   }
   // reverb per map: [outside, under a roof]
-  const ROOMS = { gondola: ['outdoor', 'outdoor'], grinder: ['hall', 'hall'], ring: ['outdoor', 'outdoor'], house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
+  const ROOMS = { maple: ['outdoor', 'indoor'], gondola: ['outdoor', 'outdoor'], grinder: ['hall', 'hall'], ring: ['outdoor', 'outdoor'], house: ['outdoor', 'indoor'], office: ['outdoor', 'indoor'], manor: ['outdoor', 'indoor'], roof: ['outdoor', 'indoor'], yard: ['outdoor', 'indoor'], plaza: ['outdoor', 'indoor'], camp: ['dark', 'dark'], farm: ['dark', 'dark'], lava: ['hall', 'hall'], sky: ['outdoor', 'outdoor'], station: ['outdoor', 'hall'], shift:['dark','dark'], abbey:['dark','dark'], timber:['dark','dark'], relay: ['hall', 'hall'], harbor: ['outdoor', 'outdoor'], mall: ['outdoor', 'hall'], school: ['outdoor', 'indoor'], depot: ['outdoor', 'hall'], ship: ['outdoor', 'indoor'], castle: ['outdoor', 'hall'] };
   function roomFor(W, x, y, z) {
     const r = ROOMS[W.name] || (W.night ? ['dark', 'dark'] : ['outdoor', 'indoor']);
     return r[0] === r[1] ? r[0] : (E.roofAbove(x, y, z) ? r[1] : r[0]);

@@ -109,7 +109,7 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','br
     assert(move.near(G.st,G.me,test.pid),'E would pick it up');
     IN.edge.e=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
     assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
-    assert(select('#hint').textContent.length>0);
+    test.renderHud(true); assert(/Click to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
     IN.edge.a=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
     assert.equal(me().hd,0,'a click threw it');
     for(let i=0;i<30;i++){test.netStep();test.frame(t+=50);}
