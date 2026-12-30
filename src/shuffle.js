@@ -889,7 +889,7 @@
       V.look.lerp(focus, Math.min(1, c.dt * 6));
     } else {
       const a = performance.now() / 9000;
-      pos = new T3.Vector3(Math.sin(a) * 6.2, 4.4, Math.cos(a) * 6.2);
+      pos = new T3.Vector3(Math.sin(a) * 6.2, 3.6, Math.cos(a) * 6.2);
       V.look.lerp(new T3.Vector3(focus.x * .4, .8, focus.z * .4), Math.min(1, c.dt * 3));
     }
     cam.position.copy(pos);
@@ -1013,7 +1013,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     else if (sh.s === 'shop') doom = '<b>Intermission</b>The shop closes in ' + Math.ceil(rem) + ' s';
     else if (ofDoom) {
       const you = d.t === id, who = d.t ? (you ? 'YOU' : esc(C.name(d.t))) : 'Everyone';
-      doom = '<b>' + esc(ofDoom.n) + '</b>' + (sh.s === 'flip' ? 'The Dealer turns a card…' : who + ' · ' + esc(ofDoom.d));
+      doom = '<b>' + (sh.s === 'flip' ? 'Mortimer Deuce turns a card' + (d.t ? ' for ' + who : '') : esc(ofDoom.n)) + '</b>' + (sh.s === 'flip' ? '<i>“' + esc(QUIPS[d.i % QUIPS.length]) + '”</i>' : who + ' · ' + esc(ofDoom.d));
       if (d.ch) doom += '<div>Passed ' + d.ch + (d.ch === 1 ? ' time' : ' times') + (d.ch >= 3 ? ' 🔥' : '') + '</div>';
       if (d.gag && sh.s === 'ans') doom += '<div>Hushed: no cards, no paying</div>';
       if (d.en) doom += '<div>Encore coming</div>';
@@ -1126,6 +1126,10 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
       default: return who + (r.t === id ? ' are' : ' is') + ' out!';
     }
   }
+  // what Mortimer Deuce says while he turns a card
+  const QUIPS = ['Let us see who the cards like tonight.', 'Nothing personal. Merely probable.', 'Shuffle, shuffle, little Doom.',
+    'Do keep your hands where I can count them.', 'Rich tonight, are we?', 'The house adores a full purse.', 'One more card, and then another.',
+    'Ah. A familiar face.', 'Sit up straight. It helps the aim.', 'I never cheat. I simply never lose.'];
   const SOUND = { side: 'dash', tray: 'bb_shield', pay: 'bb_reward', duck: 'dash', lucky: 'bb_shine', nine: 'bb_power', prank: 'snow_splat', chairs: 'swap', interval: 'bb_reward' };
   // events from the host; true when this mode handled it
   function event(e, c) {
