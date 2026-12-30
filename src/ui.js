@@ -93,12 +93,13 @@
         '<b>Arenas fall apart.</b> Cloudline Gondolas lose their cables, Gristle & Sons has a belt that runs into a grinder, and Skyhook Ring drops its floor tile by tile. Cinderworks sinks lane by lane into the slag, and Aurora Array’s outer decks drift away from the hub. Red lights and shaking come 3 seconds before.',
         'Last one standing wins the round. First to the set number of wins takes the match.'],
     },
-    trash: {
-      blurb: 'Chaos Jenga. A tower full of people, and one player with a launcher and a worrying supply of vehicles.',
-      how: ['<b>Attacker:</b> <kbd>A</kbd> <kbd>D</kbd> slides the launcher and <kbd>W</kbd> <kbd>S</kbd> raises it. Hold click or Fire to wind up, then let go. <kbd>F</kbd>, <kbd>Q</kbd>, scroll or Next prop changes what you throw. Knock everybody off before the clock runs out.',
-        '<b>Survivors:</b> stay on the tower. Hit blocks wobble, crack and then snap, and falling puts you out at once. Outlast the clock, or climb down and drop into the dark escape hole under the tower. One escape wins the round for every survivor.',
-        '<b>Four worlds:</b> Classic, Moon with low gravity, Volcano over lava and Winter with icy blocks under snow that hides the edges. Everybody votes for the next one.',
-        'If you fall you wait on the lobby island. The Attacker changes every round.'],
+    hood: {
+      blurb: 'A house each on a floating island, and a neighbourhood where something goes wrong every few seconds. Last one standing wins.',
+      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Click, <kbd>E</kbd> or <b>Shove</b> pushes whoever is in front of you, and a hard shove moves a wall.',
+        '<b>Events</b> hit the neighbourhood every few seconds, faster as the round goes on, and they stack: HOA rules with a drone that zaps rule-breakers, termites, a garage sale from the sky, twisters, leaf blowers for everyone, noisy neighbours, a ticking parcel to throw away, two neighbours tied together, house swaps, a crown that pays points, zero gravity, soaked lawns and cheap renovations.',
+        '<b>Demolition permit:</b> sometimes one player is put in the crane at the edge. Aim with the mouse, click to fire and <kbd>F</kbd>, <kbd>Q</kbd> or scroll to change what you throw. Three shots, then you go back down.',
+        '<b>Eviction:</b> in the last minute the plots drop away one by one. A plot about to go shakes and flashes red.',
+        'Fall off and you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
     },
     gw: {
       blurb: 'Same faces, same clothes, one odd shirt out. Do the villagers\' jobs without being noticed.',
@@ -216,7 +217,7 @@
   canvas.addEventListener('wheel',e=>{
     if(G.screen!=='room'||!inPlay())return;
     const code=e.deltaY>0?'WheelDown':'WheelUp';
-    if(['ph','trash','brawl'].includes(G.st.mode)){down(code,e);up(code);}
+    if(['ph','trash','brawl','hood'].includes(G.st.mode)){down(code,e);up(code);}
     else IN.wheel=e.deltaY>0?1:-1;
   },{passive:false});
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -255,6 +256,7 @@
     touchEl.querySelectorAll('.tb.on').forEach(b => b.classList.remove('on'));
     // a page in the background draws no frames, so tell the host now or your fighter keeps running
     if (G.ji && G.st?.mode === 'trash') { G.ji = LM.jenga.rest(); if (G.host) LM.jenga.own(G.hs, pid, G.ji); else publish(true); }
+    if (G.ji && G.st?.mode === 'hood') { G.ji = LM.hood.rest(); if (G.host) LM.hood.own(G.hs, pid, G.ji); else publish(true); }
     if (G.bi && G.st?.mode === 'brawl') { G.bi = LM.brawl.rest(); if (G.host) LM.brawl.own(G.hs, pid, G.bi); else publish(true); }
     if (G.bi && G.st?.mode === 'bomb') { G.bi = LM.bomb.rest(); if (G.host) LM.bomb.own(G.hs, pid, G.bi); else publish(true); }
   }
@@ -613,7 +615,7 @@
       p: inRoom && !G.authority ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
       fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : inRoom && G.authority===pid ? {mode:G.st.mode,ph:G.st.ph} : null, hj: inRoom && G.host ? G.hj : null,
       bi: inRoom && G.st && (G.st.mode === 'brawl' || G.st.mode === 'bomb') ? G.bi : null,
-      ji: inRoom && G.st && G.st.mode === 'trash' ? G.ji : null, jv: inRoom && G.st && G.st.mode === 'trash' ? G.jv : null,
+      ji: inRoom && G.st && (G.st.mode === 'trash' || G.st.mode === 'hood') ? G.ji : null, jv: inRoom && G.st && G.st.mode === 'trash' ? G.jv : null,
       cast: inRoom && G.st && G.st.mode === 'slash' ? G.cast : null,
     };
     if (G.netKind==='server') return G.net.presence(p);
@@ -782,6 +784,7 @@
     if (s.mode === 'brawl' && LM.brawl.event(e, brawlCtx(0))) return;
     if (s.mode === 'bomb' && LM.bomb.event(e, brawlCtx(0))) return;
     if (s.mode === 'trash' && LM.jenga.event(e, jengaCtx(0))) return;
+    if (s.mode === 'hood' && LM.hood.event(e, jengaCtx(0))) return;
     if (s.mode === 'move' && LM.move.event(e, { s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
     if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
@@ -794,6 +797,7 @@
       if (s.mode === 'brawl') say('Brawl!', LM.Brawl.ARENAS[s.map].hint, 3000);
       if (s.mode==='snow') say('Snowball fight!',IN.touch?'Scoop snow, then hold Throw':'E to scoop. Hold click to throw. Walk over drinks to pocket them.');
       if (s.mode === 'trash') say(...LM.jenga.go(mine?.t));
+      if (s.mode === 'hood') say(...LM.hood.go(mine?.t));
       if (s.mode === 'bomb') say('Go!', LM.bomb.intro(s)[1], 2600);
     } else if (k === 'sb') {
       // a snowball landed: thrower, victim, stacks, health the thrower got back
@@ -1035,7 +1039,7 @@
       if(mode!=='bomb') add('Mouse',mode==='brawl'?'Turn / swing':'Look','Drag');
       if(!hunter) add('Shift',mode==='brawl'?'Dropkick in air':'Sprint',mode==='brawl'?'Kick':'Sprint');
       add('Space',mode==='brawl'?'Jump / lift / climb':mode==='bomb'?'Jump / mash to escape':'Jump','Jump');
-      if(!['bomb','brawl','trash'].includes(mode) && !(mode==='ph' && t==='p')) add('C / Ctrl','Crouch','Crouch');
+      if(!['bomb','brawl','trash','hood'].includes(mode) && !(mode==='ph' && t==='p')) add('C / Ctrl','Crouch','Crouch');
     }
     switch(mode){
       case 'bomb':
@@ -1057,6 +1061,7 @@
       case 'gw':
         if(hunter){add('Hold Shift','Aim','Aim');add('LMB','Fire','Shoot');}
         else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
+      case 'hood': add('LMB / E','Shove / blow / throw','Shove'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
       case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
         add('LMB','Duel attack','Attack');break;
@@ -1084,6 +1089,7 @@
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode==='move') say(...LM.move.role(t, IN.touch));
     else if (s.mode === 'trash') say(...LM.jenga.role(t, IN.touch));
+    else if (s.mode === 'hood') say(...LM.hood.role(t, IN.touch));
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
   }
   function endSound(good) { SND.play(good ? 'win' : 'lose', .72); }
@@ -1113,6 +1119,7 @@
     else if (s.mode==='snow') { const id=String(w).slice(2); title=id?plName(id)+' wins':'Nobody survived'; good=id===pid; }
     else if (s.mode==='move') { const [head, line, won] = LM.move.result(w, s, pid); endSound(won); return say(head, line + ' · ' + follow, 6500); }
     else if (s.mode === 'trash') { const [head, why] = LM.jenga.over(s); endSound(mine?.t === w); return say(head, why + ' · ' + follow, 4500); }
+    else if (s.mode === 'hood') { const [head, why] = LM.hood.over(s); endSound(mine?.t === 'v' && mine.al === 1); return say(head, why + ' · ' + follow, 4500); }
     else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Hunters win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
     else { title = w === 's' ? 'Survivors escaped' : 'The slasher wins'; good = mine && ((w === 's' && mine.t === 's') || (w === 'k' && mine.t === 'k')); }
     endSound(good);
@@ -1194,6 +1201,13 @@
       const q = LM.jenga.control({ IN, m, s, me, spec: G.specId, vote: jengaVote });
       G.ji = q.a;
       if (G.host) LM.jenga.own(G.hs, pid, q.a); else if (q.changed) publish(true); else if (q.aim) publish();
+      return;
+    }
+    if (s.mode === 'hood') {
+      if (!me || !inPlay()) { G.ji = null; return; }
+      const q = LM.hood.control({ IN, m, s, me, spec: G.specId });
+      G.ji = q.a;
+      if (G.host) LM.hood.own(G.hs, pid, q.a); else if (q.changed) publish(true); else if (q.aim) publish();
       return;
     }
     if (!me || me.al !== 1 || !inPlay()) { G.charge = 0; m.vault = null; m.crouch = false; m.hvx = m.hvz = 0; m.sit = 0; m.seat = null; m.reload = m.cue = 0; IN.tap = 0; return; }
@@ -1758,8 +1772,9 @@
     if (s && s.mode === 'brawl' || LM.brawl.debug().key) LM.brawl.frame(brawlCtx(dt));
     if (s && s.mode === 'bomb' || LM.bomb.debug().key) LM.bomb.frame(brawlCtx(dt));
     if (s && s.mode === 'trash' || LM.jenga.debug().key) LM.jenga.frame(jengaCtx(dt));
+    if (s && s.mode === 'hood' || LM.hood.debug().key) LM.hood.frame(jengaCtx(dt));
     if (!s) return;
-    if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
+    if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash' || s.mode === 'hood') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
     const night = s.mode === 'slash';
     // Server matches send 60 snapshots a second, so their players can follow more closely.
     const k = 1 - Math.exp(-dt * (G.authority ? 20 : 14));
@@ -2263,6 +2278,13 @@
       IN.wheel = 0; G.camSnap = true;
       return;
     }
+    if (s.mode === 'hood') {
+      const was = G.specId;
+      LM.hood.camera(Object.assign(jengaCtx(dt), { wheel: IN.wheel || 0, next: !alive && IN.edge.a, back: !alive && IN.edge.b }), [shakeX, shakeY, shakeR]);
+      IN.wheel = 0; G.camSnap = true;
+      if (was !== G.specId) { SND.play('ui_tick', .5); renderHud(true); }
+      return;
+    }
     if (s.mode === 'trash') {
       const was = G.specId;
       LM.jenga.camera(Object.assign(jengaCtx(dt), { wheel: IN.wheel || 0, next: !alive && IN.edge.a, back: !alive && IN.edge.b }), [shakeX, shakeY, shakeR]);
@@ -2609,7 +2631,7 @@
     selection = mode;
     for (const b of document.querySelectorAll('.cut')) b.setAttribute('aria-pressed', b.dataset.m === mode);
     for (const b of document.querySelectorAll('.launch button')) b.dataset.m = mode;
-    $('#pitch').textContent = MODE_INFO[mode].blurb;
+    $('#pitch').textContent = MODE_INFO[mode]?.blurb || '';
   }
   const availableModes = () => Object.keys(MODE_INFO).filter(k => H.MODES[k] && LM.MAP_MODES[k]?.length);
   function renderHome() {
@@ -2673,7 +2695,7 @@
   function renderLobby(force) {
     const s = G.st;
     if (!s || G.screen !== 'room') return;
-    const mode = s.mode, info = MODE_INFO[mode] || { blurb: '', how: [] }, cfg = (s.cfg && s.cfg[mode]) || {};
+    const mode = s.mode, info = MODE_INFO[mode] || { blurb: '', how: [] }, cfg = (s.cfg && s.cfg[mode]) || {};   // a hidden mode (Chaos Jenga) has no entry
     const players = Object.keys(s.pl || {}).map(id => ({ id, nm: clean(s.pl[id].nm) || 'Player', cl: s.pl[id].cl | 0, bot: !!(s.bots && s.bots[id]) }));
     const latency=G.net?.ping?.();
     const status=$('#roomPing');
@@ -2691,6 +2713,7 @@
     }
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[300, '5 min'], [420, '7 min'], [540, '9 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
+    else if (mode === 'hood') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[120, '2 min'], [180, '3 min'], [240, '4 min']], cfg.time)}</label>`;
     else if (mode === 'trash') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min'], [180, '3 min']], cfg.time)}</label>`;
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
@@ -2759,6 +2782,7 @@
     if (mode==='move') top+=LM.move.top(s, pid);
     if (mode === 'brawl') top += LM.brawl.top(s, remLeft());
     if (mode === 'trash') top += LM.jenga.top(s);
+    if (mode === 'hood') top += LM.hood.top(s);
     if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
     if (mode === 'dr') {
       const fn = s.fn && typeof s.fn === 'object' ? s.fn : null;
@@ -2774,7 +2798,7 @@
     if (mode === 'bomb') top += LM.bomb.top(s, pid);
     if (mode === 'slash') { const f = (s.fz || []).filter(x => x.in).length; top += `<span>${s.gate ? ((s.exits || []).some(g => g.open) ? 'Exit open' : 'Exits powered') : 'Generators ' + f + '/' + s.need}</span>`; }
     if (mode === 'ph') { let p = 0, h = 0; for (const id in s.pl) { const q = s.pl[id]; if (q.al === 1) { if (q.t === 'p') p++; else if (q.t === 'h') h++; } } top += `<span>${h} hunters · ${p} props</span>`; }
-    $('#top').classList.toggle('trash',mode === 'trash');
+    $('#top').classList.toggle('trash',mode === 'trash' || mode === 'hood');
     const ping=G.net?.ping?.();
     if (!G.solo && G.netKind==='server') top+=`<span style="color:${ping>=180?'#ff8870':ping>=95?'#ffcd65':'#acd8c6'}">${ping??'…'} ms</span>`;
     $('#top').innerHTML = top;
@@ -2793,6 +2817,7 @@
       else if (mode === 'brawl') st += LM.brawl.stats(me, pid, s);
       else if (mode === 'bomb') st += LM.bomb.stats(s, pid);
       else if (mode === 'trash') st += LM.jenga.stats(me, pid, IN.touch);
+      else if (mode === 'hood') st += LM.hood.stats(me, pid, IN.touch);
       else if (mode === 'ph') {
         const max = me.t === 'p' ? E.propHp(me.m || 'smallbox') : 100;
         st += `<div class="stat">Health <b>${Math.max(0, me.hp | 0)}</b></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, me.hp / max * 100))}%;background:${me.hp / max < .3 ? '#ff5b5b' : '#7ed957'}"></i></div>`;
@@ -2859,6 +2884,9 @@
     if (dead && mode === 'trash') {
       sh = G.specId ? `<small>Watching</small><b>${esc(plName(G.specId))}</b><span>${IN.touch ? 'Watch: next player · Island: go back' : 'LMB: next player · RMB: back to the island'}</span>`
         : `<small>${me.t ? 'You are out' : 'You join next round'}</small><b>Lobby island</b>${s.ph === 'play' ? `<span>${IN.touch ? 'Tap Watch to follow the others' : 'LMB: watch the others'}</span>` : ''}`;
+    } else if (dead && mode === 'hood') {
+      sh = G.specId ? `<small>Watching</small><b>${esc(plName(G.specId))}</b><span>${IN.touch ? 'Watch: next player · Island: go back' : 'LMB: next player · RMB: back to the Motel'}</span>`
+        : `<small>${me.t ? 'You are out' : 'You move in next round'}</small><b>The Motel</b>${s.ph === 'play' ? `<span>${IN.touch ? 'Tap Watch to follow the others' : 'LMB: watch the others'}</span>` : ''}`;
     } else if (dead && mode === 'brawl') {
       if (LM.brawl.watching(G.specId) && !LM.brawl.replaying()) sh = `<small>${me.t ? 'Watching' : 'You join next round'}</small><b>${esc(plName(G.specId))}</b><span>${IN.touch ? 'Next / Prev: change player' : 'LMB / RMB: change player · Scroll: zoom'}</span>`;
     } else if (dead && mode === 'bomb') {
@@ -2883,6 +2911,7 @@
       if (mode === 'move') hint = LM.move.hint(s, me, m, pid, IN.touch);
       if (mode === 'brawl' && s.ph === 'play') hint = LM.brawl.hint(pid, IN.touch);
       if (mode === 'trash') hint = LM.jenga.hint(me, pid, s);
+      if (mode === 'hood') hint = LM.hood.hint(me, pid, s);
       if (mode === 'bomb') hint = LM.bomb.hint(s, pid, IN.touch);
       if (mode==='snow' && s.ph==='play') {
         const z=LM.snow.zone(s,remLeft());
@@ -2905,7 +2934,7 @@
     if(!IN.touch && hint && mode!=='bomb')hint=bindings.hint(mode,hint);
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
     he.classList.toggle('arena-hint',mode==='bomb');
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.crane(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);
@@ -2941,6 +2970,7 @@
     let a = '', b = '', c = '';
     const alive = me && me.al === 1;
     if (mode === 'trash') { if (!alive) { if (s.ph === 'play') { a = 'Watch'; b = G.specId ? 'Island' : ''; } } else if (me.t === 'boss' && s.ph !== 'end') { a = 'Hold to fire'; b = 'Next prop'; } }
+    else if (mode === 'hood') [a, b] = LM.hood.buttons(pid, s, alive);
     else if (!alive) { if (mode !== 'gw' && mode !== 'bomb') { a = 'Next'; b = 'Prev'; } }
     else if (mode === 'brawl') { a = 'Both arms'; b = 'Head'; c = 'Kick'; }
     else if (mode==='move') [a, b, c] = LM.move.buttons(s, me, G.me, pid);
@@ -2987,7 +3017,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='move'?{red:'Red',blue:'Blue','':'Watching'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='move'?{red:'Red',blue:'Blue','':'Watching'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'hood' ? { v: 'Neighbour', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const roleOf = (r) => s.mode === 'slash' && H.slashCast[r.t]?.[r.who] ? role[r.t] + ' · ' + H.slashCast[r.t][r.who].name : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
       const row = { id, ...s.pl[id] };
@@ -3083,7 +3113,7 @@
     voteUntil=0;
     G.chatLog = []; renderChat();
     G.screen = 'home'; G.code = ''; G.host = false; G.hs = null; G.st = null; G.solo = false; G.menu = false; G.board = false;
-    clearViews(); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
+    clearViews(); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); LM.hood.close(); LM.hood.dispose(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
     for (const m of fuseMeshes) m.visible = false;
     homeMap();
     LM.sfx.bombMode(false);
@@ -3247,7 +3277,7 @@
   // Keep night fog and narrow trap corridors out of aerial previews.
   function homeMap() {
     const pool = Object.keys(LM.MAPS).filter(n =>
-      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...LM.MAP_MODES.brawl,...LM.MAP_MODES.bomb, E.world()?.name].includes(n));
+      ![...LM.MAP_MODES.slash,...LM.MAP_MODES.dr,...LM.MAP_MODES.trash,...(LM.MAP_MODES.hood || []),...LM.MAP_MODES.brawl,...LM.MAP_MODES.bomb, E.world()?.name].includes(n));
     E.loadMap(pool[Math.floor(Math.random()*pool.length)]);
   }
 
@@ -3276,6 +3306,7 @@
               if (G.host && G.st?.mode === 'brawl' && change.p?.bi) LM.brawl.heard(G.hs, q.pid, change.p.bi);
               if (G.host && G.st?.mode === 'bomb' && change.p?.bi) LM.bomb.heard(G.hs, q.pid, change.p.bi);
               if (G.host && G.st?.mode === 'trash' && change.p?.ji) LM.jenga.own(G.hs, q.pid, change.p.ji);
+              if (G.host && G.st?.mode === 'hood' && change.p?.ji) LM.hood.own(G.hs, q.pid, change.p.ji);
               if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || G.st?.mode==='move')) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();
