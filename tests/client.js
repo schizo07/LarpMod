@@ -59,7 +59,7 @@ assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
 const pinned=[]; select('#hud').appendChild=el=>pinned.push(el); // markers are made once and reused
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','brawl'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep();
   if(mode==='brawl' && process.argv[4]) H.setMap(G.hs,process.argv[4]);
@@ -100,6 +100,20 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','brawl'].f
     snow.clear();
     assert.equal(world.solid.length,targets-2);
     for(const g of lifts)assert(!g.parent&&!world.solid.includes(g.userData.deck));
+  }
+  if(mode==='move'){
+    // walk up to a light thing, pick it up with E, carry it, throw it with a click
+    const {move}=win.LM, me=()=>G.hs.pl[test.pid];
+    const g=G.hs.goods.find(q=>!move.heavy(move.full(q)) && !q[6]);
+    Object.assign(G.me,{x:g[2]+.7,z:g[4],y:g[3],vy:0,yaw:Math.PI/2,pitch:0});
+    assert(move.near(G.st,G.me,test.pid),'E would pick it up');
+    IN.edge.e=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
+    assert(select('#hint').textContent.length>0);
+    IN.edge.a=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,0,'a click threw it');
+    for(let i=0;i<30;i++){test.netStep();test.frame(t+=50);}
+    assert(E.scene.children.filter(o=>o.isSprite && o.visible).length>=2,'both vans show what they hold');
   }
   console.log(mode,E.world().name,'frame OK');
   test.leave();
