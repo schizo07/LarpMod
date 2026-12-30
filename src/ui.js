@@ -2616,7 +2616,7 @@
     selection = mode;
     for (const b of document.querySelectorAll('.cut')) b.setAttribute('aria-pressed', b.dataset.m === mode);
     for (const b of document.querySelectorAll('.launch button')) b.dataset.m = mode;
-    $('#pitch').textContent = MODE_INFO[mode].blurb;
+    $('#pitch').textContent = MODE_INFO[mode]?.blurb || '';
   }
   const availableModes = () => Object.keys(MODE_INFO).filter(k => H.MODES[k] && LM.MAP_MODES[k]?.length);
   function renderHome() {
@@ -2680,7 +2680,7 @@
   function renderLobby(force) {
     const s = G.st;
     if (!s || G.screen !== 'room') return;
-    const mode = s.mode, info = MODE_INFO[mode], cfg = (s.cfg && s.cfg[mode]) || {};
+    const mode = s.mode, info = MODE_INFO[mode] || { blurb: '', how: [] }, cfg = (s.cfg && s.cfg[mode]) || {};   // a hidden mode (Chaos Jenga) has no entry
     const players = Object.keys(s.pl || {}).map(id => ({ id, nm: clean(s.pl[id].nm) || 'Player', cl: s.pl[id].cl | 0, bot: !!(s.bots && s.bots[id]) }));
     const latency=G.net?.ping?.();
     const status=$('#roomPing');

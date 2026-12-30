@@ -166,6 +166,8 @@
     for (const k of N.unpackBlocks(rest)) if (KIND[k[1] >> 2 & 7]) out.set(k[0], k);
     return [...out.values()];
   };
+  // A baseline with the blocks that moved since laid over it. moved: N.packBlocks text.
+  N.mergeBlocks = (list, moved) => { if (typeof moved !== 'string' || !moved) return list; const m = new Map(list.map(k => [k[0], k])); for (const k of N.unpackBlocks(moved)) if (KIND[k[1] >> 2 & 7]) m.set(k[0], k); return [...m.values()]; };
   // props: [id, type, x,y,z, q.., vx,vy,vz]
   N.packShots = list => { const u = new Uint8Array(list.length * SHOT), dv = new DataView(u.buffer); list.forEach((k, i) => { const o = i * SHOT; u[o] = k[0]; u[o + 1] = k[1]; putXf(dv, o + 2, k, 2); for (let j = 0; j < 3; j++) dv.setInt8(o + 14 + j, clamp(Math.round(k[9 + j] * 2), -127, 127)); }); return b64(u); };
   N.unpackShots = t => { const u = raw(t), dv = new DataView(u.buffer), out = []; for (let o = 0; o + SHOT <= u.length; o += SHOT) if (N.PROPS[u[o + 1]]) { const k = getXf(dv, o + 2, [u[o], u[o + 1]]); for (let j = 0; j < 3; j++) k.push(dv.getInt8(o + 14 + j) / 2); out.push(k); } return out; };

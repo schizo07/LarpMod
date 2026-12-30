@@ -5,9 +5,11 @@
 // you are out; the last one standing wins. The host steps the world 60 times a second. Players send only what they
 // press (`ji`, Chaos Jenga's format). The host publishes, next to the usual game state:
 //   hl   { own: [player id per plot, '' for an empty one] }. The grid and every house follow from it (see sim.js)
-//   hb   the houses: "mask|moved" (N.packHood). It doesn't change while the street is still, so it costs nothing then
+//   hb   the houses: "mask|moved" (N.packHood). Sent again only when blocks go missing, or at most every 0.6 s while
+//        things move, so it costs nothing on a quiet street
 //   hw   [world time, { id: person }, props, [[plot, state, since, tip]], events, recent sounds,
-//        { id: [input number, steps run with it] }, seconds of play, [gravity, grip]]
+//        { id: [input number, steps run with it] }, seconds of play, [gravity, grip], crane or 0,
+//        blocks that changed since hb (N.packBlocks)]
 //        an event is [key, start, end, ...what it needs] (see `wire` below)
 //   ho   how the round ended: ['last', id] | ['time', n] | ['none']
 (function () {
@@ -57,7 +59,7 @@
     if (!R || !N.WORLDS[hs.map] || !L) return null;
     dispose();
     const w = Array.isArray(hs.hw) ? hs.hw : null, base = N.baseBlocks(L);
-    const old = w && typeof hs.hb === 'string' ? { blocks: N.unpackHood(base, hs.hb), shots: N.unpackShots(w[2]) } : null;   // a snapshot from the last host
+    const old = w && typeof hs.hb === 'string' ? { blocks: N.mergeBlocks(N.unpackHood(base, hs.hb), w[10]), shots: N.unpackShots(w[2]) } : null;   // a snapshot from the last host
     const W = { hs, rd: hs.rd, key: hs.map, L, acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: 8, deck: [], falls: null, crane: null, mods: [1, 1], started: 0, lastKey: '' };
     const sim = W.sim = new N.Sim(R, hs.map, L, old);
     if (old) {
@@ -76,7 +78,7 @@
     if (old) for (const d of Array.isArray(w[4]) ? w[4] : []) restore(W, d);
     sim.tune(W.mods[0], W.mods[1]);
     delete hs.hw; delete hs.hb;
-    W.blocks = N.packHood(sim.base, sim.list());
+    wireBlocks(W, true);
     hs._.hood = current = W;
     return W;
   }
@@ -386,8 +388,17 @@
     W.acc = Math.min(most || .3, W.acc + dt);
     let n = 0;
     while (W.acc >= DT - .002) { W.acc -= DT; step(hs, W); n++; }
-    if (n) W.blocks = N.packHood(W.sim.base, W.sim.list());
+    if (n) wireBlocks(W);
     return W;
+  }
+  // The houses on the wire: a baseline (hb) and, every snapshot, the blocks that moved since it (hw[10]). The baseline
+  // is sent again when a block goes, when the list of moved ones gets long, or every 0.6 s while anything moves.
+  function wireBlocks(W, now) {
+    const list = W.sim.list(), was = W.sent, diff = [];
+    let gone = !was;
+    if (was) { if (was.size !== list.length) gone = true; for (const k of list) { const o = was.get(k[0]); if (!o) { diff.push(k); continue; } if (o[1] !== k[1] || Math.abs(o[2] - k[2]) + Math.abs(o[3] - k[3]) + Math.abs(o[4] - k[4]) > .005 || Math.abs(o[5] * k[5] + o[6] * k[6] + o[7] * k[7] + o[8] * k[8]) < .99999) diff.push(k); } }
+    if (now || gone || diff.length > 48 || diff.length && W.sim.t - W.sentAt > .6) { W.blocks = N.packHood(W.sim.base, list); W.sent = new Map(list.map(k => [k[0], k])); W.sentAt = W.sim.t; W.moved = ''; }
+    else W.moved = diff.length ? N.packBlocks(diff) : '';
   }
   function pump(hs, dt) {
     if (!hs || hs.mode !== 'hood' || !['pre', 'play', 'end'].includes(hs.ph)) return null;
@@ -545,7 +556,7 @@
       for (const [id, m] of sim.men) men[id] = J.packMan([...sim.feet(m), m.yaw, (m.og ? 0 : F.AIR) | (m.hit > 0 ? F.HIT : 0) | (m.isle ? F.ISLE : 0) | (m.blowing ? F.BLOW : 0) | (m.crown ? F.CROWN : 0) | (parcel && parcel.holder === id ? F.PARCEL : 0) | (rope && (rope.a === m || rope.b === m) ? F.TIED : 0) | (sim.t - m.zapT < .5 ? F.ZAP : 0), m.spd, m.vy]);
       const plots = sim.plots.filter(p => p.st > 0).map(p => [p.i, p.st, r2(p.t0), r2(p.ax)]);
       const C = W.crane, crane = C ? [C.id, C.shots, r2(C.cool), C.prop, r3(C.yaw), r3(C.pitch)] : 0;
-      o.hw = [r3(sim.t), men, N.packShots(sim.shotList()), plots, W.ev.map(wire), W.sounds.map(s => s.cue), acks, r2(W.clock), W.mods, crane];
+      o.hw = [r3(sim.t), men, N.packShots(sim.shotList()), plots, W.ev.map(wire), W.sounds.map(s => s.cue), acks, r2(W.clock), W.mods, crane, W.moved || ''];
       o.hb = W.blocks;
     },
   };

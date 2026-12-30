@@ -164,14 +164,18 @@ function rules() {
     for (let i = 0; i < 80; i++) g.step();
     const still = JSON.stringify(H.pub(hs)).length;
     for (const k of ['tornado', 'sale', 'feud', 'hoa', 'king']) { const ex = { k, t0: W.sim.t, t1: W.sim.t + 10 }; X.EV[k].start(W, ex); W.ev.push(ex); }
-    let most = 0, hb = 0; for (let i = 0; i < 120; i++) { g.step(); const o = H.pub(hs); most = Math.max(most, JSON.stringify(o).length); hb = Math.max(hb, o.hb.length); }
-    assert.ok(most < 14000, 'snapshot is ' + most + ' bytes'); console.log('hood snapshot: quiet', still, 'bytes, chaos up to', most, 'bytes (houses', hb + ')');
+    // what the server sends a page each step: only the keys that changed (see physics-rooms.js)
+    let most = 0, sent = 0, prev = null; const n = 180;
+    for (let i = 0; i < n; i++) { g.step(1 / 60); const o = JSON.parse(JSON.stringify(H.pub(hs))); most = Math.max(most, JSON.stringify(o).length); if (prev) for (const k in o) if (JSON.stringify(o[k]) !== JSON.stringify(prev[k])) sent += JSON.stringify(o[k]).length + k.length + 4; prev = o; }
+    assert.ok(most < 14000, 'snapshot is ' + most + ' bytes'); assert.ok(sent / n < 4000, 'each step sends ' + (sent / n).toFixed(0) + ' bytes');
+    console.log('hood snapshot, 12 players: quiet', still, 'bytes; in a twister, a sale, a feud, an HOA notice and a crown, up to', most, 'bytes whole and', (sent / n).toFixed(0), 'bytes a step on average');
+    { const blocks = N.mergeBlocks(N.unpackHood(W.sim.base, H.pub(hs).hb), H.pub(hs).hw[10]), truth = W.sim.list(); assert.equal(blocks.length, truth.length); for (const k of truth) { const o = blocks.find(b => b[0] === k[0]); assert.ok(o && Math.hypot(o[2] - k[2], o[3] - k[3], o[4] - k[4]) < .02, 'block ' + k[0] + ' on the wire'); } }
   }
   { // a new host carries on with the same houses, people, plots and events
     const g = game(4, 0), { hs, ros } = g; g.go(); const W = g.W(); W.next = 1e9;
     W.sim.harm([...W.sim.blocks.values()][5]); W.sim.drop(1, .5); const ex = { k: 'king', t0: W.sim.t, t1: W.sim.t + 10 }; X.EV.king.start(W, ex); W.ev.push(ex); const fe = { k: 'feud', t0: W.sim.t, t1: W.sim.t + 10 }; X.EV.feud.start(W, fe); W.ev.push(fe);
     g.until(() => 0, 1);
-    const sent = JSON.parse(JSON.stringify(H.pub(hs))), blocks = N.unpackHood(W.sim.base, sent.hb), men = [...W.sim.men].map(([id, m]) => [id, W.sim.feet(m)]), hs2 = H.fix(sent); H.tick(hs2, ros, .001);
+    const sent = JSON.parse(JSON.stringify(H.pub(hs))), blocks = N.mergeBlocks(N.unpackHood(W.sim.base, sent.hb), sent.hw[10]), men = [...W.sim.men].map(([id, m]) => [id, W.sim.feet(m)]), hs2 = H.fix(sent); H.tick(hs2, ros, .001);
     const W2 = hs2._.hood; assert.equal(W2.sim.blocks.size, blocks.length); W2.sim.list().forEach(k => { const o = blocks.find(b => b[0] === k[0]); assert.ok(o && o[1] === k[1] && Math.hypot(o[2] - k[2], o[3] - k[3], o[4] - k[4]) < .05); });
     for (const [id, p] of men) { const q = W2.sim.feet(W2.sim.men.get(id)); near(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), 0, .15, id); }
     assert.ok(W2.sim.plots[1].st >= 2, 'the dropping plot keeps dropping'); assert.ok(W2.ev.some(e => e.k === 'king' && e.plot === ex.plot)); assert.ok(W2.sim.rope, 'still tied');

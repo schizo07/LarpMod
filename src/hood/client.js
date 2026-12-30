@@ -24,9 +24,11 @@ body.touch #hood-banner{top:11%}`;
   function decode(s) {
     const w = s.hw;
     if (s.hb !== lastBlocks) { lastBlocks = s.hb; decoded = mapOf(N.unpackHood(base, s.hb)); }
+    let blocks = decoded;
+    if (typeof w[10] === 'string' && w[10]) { blocks = new Map(decoded); for (const k of N.unpackBlocks(w[10])) if (N.KIND[k[1] >> 2 & 7]) blocks.set(k[0], k); }
     const people = new Map();
     for (const id in w[1] || {}) { const m = J.unpackMan(w[1][id]); if (m) people.set(id, m); }
-    return { t: +w[0] || 0, blocks: decoded, shots: mapOf(N.unpackShots(w[2])), men: people, plots: new Map((Array.isArray(w[3]) ? w[3] : []).map(p => [p[0], { st: p[1], t0: +p[2] || 0, ax: +p[3] || 0 }])), ev: Array.isArray(w[4]) ? w[4] : [], clock: +w[7] || 0, mods: Array.isArray(w[8]) ? w[8] : [1, 1], crane: Array.isArray(w[9]) ? w[9] : null };
+    return { t: +w[0] || 0, blocks, shots: mapOf(N.unpackShots(w[2])), men: people, plots: new Map((Array.isArray(w[3]) ? w[3] : []).map(p => [p[0], { st: p[1], t0: +p[2] || 0, ax: +p[3] || 0 }])), ev: Array.isArray(w[4]) ? w[4] : [], clock: +w[7] || 0, mods: Array.isArray(w[8]) ? w[8] : [1, 1], crane: Array.isArray(w[9]) ? w[9] : null };
   }
   const arc = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   function mix(p, q, k) {
