@@ -115,7 +115,12 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     hs.sh.b=''; for(const id of Object.keys(hs.bots)) hs.pl[id].sq.h=['tray']; step(1);
     assert(select('.q-tags').innerHTML.includes('1 card'),'seat tags count cards'); assert(!select('.q-tags').innerHTML.includes('Silver Tray'),'other hands stay hidden');
     hs.sh.b='open'; step(1); assert(select('.q-tags').innerHTML.includes('Silver Tray'),'Cards on the Table shows every hand'); hs.sh.b='';
-    X._flip(hs,'door',test.pid); hs.rem=0; step(2);
+    X._flip(hs,'door',test.pid); step(1);
+    const card=E.scene.getObjectByName('Doom card');
+    assert.equal(hs.sh.s,'flip');
+    assert.equal(card.material[4].map,card.material[5].map,'both sides hidden while spinning');
+    hs.rem=0; step(2);
+    assert.notEqual(card.material[4].map,card.material[5].map,'face revealed on landing');
     assert.equal(hs.sh.s,'ans'); assert(select('.q-doom').innerHTML.includes('Trapdoor'));
     assert(select('.q-act').innerHTML.includes('Pay the Dealer'));
     key('Digit1'); assert.equal(hs.sh.r.o,'side','1 plays the first card');

@@ -701,6 +701,94 @@
   const lam = c => new T3.MeshLambertMaterial({ color: c });
   // the face of a Doom card or the back of every card, painted once
   const faces = {};
+  // Two-colour prints for the Dealer's deck, drawn once per texture.
+  function printDoom(c, key) {
+    const ink = '#341727', red = '#ba373d', gold = '#e8b453', paper = '#fff0cf';
+    c.save();
+    c.translate(128, 171);
+    const box = (x,y,w,h,col) => { c.fillStyle = col; c.fillRect(x,y,w,h); };
+    const disc = (x,y,r,col) => {
+      c.fillStyle = col; c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fill();
+    };
+    const shape = (col,...xy) => {
+      c.fillStyle = col; c.beginPath(); c.moveTo(xy[0],xy[1]);
+      for (let i=2;i<xy.length;i+=2) c.lineTo(xy[i],xy[i+1]);
+      c.closePath(); c.fill();
+    };
+    disc(0,0,83,ink); disc(0,0,79,gold); disc(0,0,75,ink);
+    for (let i=0;i<16;i++) {
+      c.rotate(Math.PI/8);
+      shape(gold,0,-72,2,-66,0,-60,-2,-66);
+    }
+    switch (key) {
+      case 'ink':
+        disc(-21,29,26,red); box(-38,-6,34,12,paper);
+        shape(paper,-20,24,15,-42,54,-54,37,-14,4,0);
+        shape(ink,-18,23,34,-35,6,0);
+        disc(25,36,8,red); disc(44,26,4,red); break;
+      case 'mouse':
+        c.rotate(-.32); box(-38,-47,76,94,gold); box(-31,-40,62,80,red);
+        box(-25,-34,50,45,paper); box(-20,-29,40,35,ink);
+        for(let i=-24;i<=24;i+=8) box(i,9,5,13,ink);
+        shape(gold,-16,1,10,-24,19,1); disc(7,-7,4,red); break;
+      case 'plate':
+        disc(0,0,53,paper); disc(0,0,43,red); disc(0,0,39,ink);
+        for(const [x,y] of [[-15,-10],[15,-13],[3,16]]) {
+          disc(x,y,15,gold); shape(red,x,y-10,x+6,y,x,y+10,x-6,y);
+        }
+        break;
+      case 'chairs':
+        for(let i=0;i<3;i++) {
+          box(-13,-55,26,19,red); box(-16,-34,32,6,paper);
+          for(const x of [-12,8]) box(x,-28,4,12,gold);
+          shape(gold,20,-31,39,-18,41,-25,49,-3,26,-8,33,-12);
+          c.rotate(2*Math.PI/3);
+        }
+        break;
+      case 'interval':
+        for(let i=0;i<3;i++) {
+          const x=(i-1)*32, y=i===1?-44:-13;
+          for(let j=24;j>=y;j-=9) { box(x-14,j,28,7,gold); box(x-9,j,4,7,paper); }
+        }
+        shape(red,-34,36,34,36,0,53); break;
+      case 'door':
+        shape(red,-42,-6,42,-6,57,32,-57,32);
+        shape(ink,-36,0,36,0,45,25,-45,25);
+        shape(gold,-42,-9,-30,-47,30,-47,42,-9);
+        disc(0,-34,7,ink); box(-5,-21,10,29,paper);
+        shape(paper,-16,6,16,6,0,22); break;
+      case 'chand':
+        box(-3,-59,6,94,gold);
+        for(const x of [-44,-23,0,23,44]) {
+          const y=9-Math.abs(x)*.55;
+          box(x-4,y-15,8,21,paper); disc(x,y-22,6,red);
+          shape(gold,x-7,y+4,x+7,y+4,0,31);
+          shape(paper,x,y+9,x+5,y+21,x,y+33,x-5,y+21);
+        }
+        break;
+      case 'piano':
+        shape(red,-47,0,-47,-20,43,-46,46,0);
+        box(-48,-3,96,6,gold);
+        for(let i=0;i<8;i++) box(-47+i*12,6,10,25,paper);
+        for(const i of [1,2,4,5,6]) box(-51+i*12,6,6,14,ink);
+        for(const x of [-40,33]) box(x,33,7,12,gold);
+        break;
+      case 'cake':
+        box(-45,-12,90,52,red); box(-45,-12,90,12,paper);
+        box(-45,15,90,6,paper); box(-3,-40,6,28,gold);
+        disc(0,-45,10,red); disc(0,-45,5,paper);
+        disc(0,14,24,ink); disc(0,14,20,gold);
+        box(-2,-1,4,17,ink); box(0,12,13,4,ink); break;
+      case 'bow':
+        for(const side of [-1,1]) {
+          c.save(); c.scale(side,1);
+          shape(red,0,-47,43,-38,48,39,23,44,36,3,13,-15);
+          shape(gold,26,0,51,-5,51,4,31,8); c.restore();
+        }
+        disc(0,-9,10,paper); shape(paper,0,1,14,42,-14,42); break;
+    }
+    c.restore();
+  }
   function face(key) {
     if (faces[key]) return faces[key];
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 360;
@@ -709,9 +797,19 @@
     c.strokeStyle = '#c99a45'; c.lineWidth = 10; c.strokeRect(10, 10, 236, 340);
     c.textAlign = 'center'; c.fillStyle = doom ? '#3b0f1e' : '#c99a45';
     if (doom) {
-      c.font = 'bold 30px serif'; c.fillText(doom.n.toUpperCase(), 128, 70);
-      c.font = '92px serif'; c.fillText({ prank: '✒', kill: '☠', duck: '⚠', cake: '✺', all: '♻', gift: '❦' }[doom.k] || '?', 128, 200);
-      c.font = '20px serif'; c.fillText(doom.d, 128, 290, 220);
+      c.font = 'bold 25px serif'; c.fillText(doom.n.toUpperCase(),128,59,206);
+      printDoom(c,key);
+      c.font = '19px serif';
+      const words = doom.d.split(' ');
+      let cut = 0;
+      for (let i=1;i<words.length;i++)
+        if (Math.abs(words.slice(0,i).join(' ').length-doom.d.length/2) <
+            Math.abs(words.slice(0,cut).join(' ').length-doom.d.length/2)) cut = i;
+      if (doom.d.length <= 22) c.fillText(doom.d,128,295,208);
+      else {
+        c.fillText(words.slice(0,cut).join(' '),128,283,208);
+        c.fillText(words.slice(cut).join(' '),128,307,208);
+      }
     } else { c.font = 'bold 120px serif'; c.fillText('D', 128, 210); c.font = '22px serif'; c.fillText('DEUCE & CO.', 128, 300); }
     return faces[key] = new T3.CanvasTexture(cv);
   }
@@ -757,6 +855,7 @@
     const stand = new T3.Mesh(new T3.CylinderGeometry(.6, .7, .25, 20), lam(0x2a1a14)); stand.position.y = .125; root.add(stand);
     const d = dealer(); d.position.y = .25; root.add(d);
     const card = new T3.Mesh(new T3.BoxGeometry(.5, .7, .012), [lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), new T3.MeshBasicMaterial({ map: face('') }), new T3.MeshBasicMaterial({ map: face('') })]);
+    card.name = 'Doom card';
     card.visible = false; root.add(card);
     const cake = new T3.Group();
     for (const [r, h, y, c] of [[.22, .14, .07, 0xf7d7e2], [.16, .12, .2, 0xffffff], [.03, .16, .34, 0xf2e6c0]]) { const o = new T3.Mesh(new T3.CylinderGeometry(r, r, h, 14), lam(c)); o.position.y = y; cake.add(o); }
@@ -831,7 +930,8 @@
     // the Doom card: rises and spins in the Dealer's hand, then flies to the target and lies face up
     const cd = V.card;
     if (d && (sh.s === 'flip' || sh.s === 'ans' || sh.s === 'pot' || sh.s === 'show')) {
-      if (V.cardKey !== d.k) { V.cardKey = d.k; cd.material[4].map = face(d.k); cd.material[4].needsUpdate = true; }
+      const visibleKey = sh.s === 'flip' ? '' : d.k;
+      if (V.cardKey !== visibleKey) { V.cardKey = visibleKey; cd.material[4].map = face(visibleKey); cd.material[4].needsUpdate = true; }
       cd.visible = true;
       if (sh.s === 'flip') {
         const k = 1 - clamp(rem / S.flip, 0, 1);
