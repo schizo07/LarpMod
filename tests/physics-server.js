@@ -28,7 +28,7 @@ async function until(predicate,label){
   const port=Number((await once(child.stdout,'data'))[0].toString().trim());
   const a=await page(port,'aaaaaaaaaa'), b=await page(port,'bbbbbbbbbb');
   const both=[a,b];
-  for(const mode of ['ph','slash','mur','dr','dodge','snow','move','gw']){
+  for(const mode of ['ph','slash','mur','dr','dodge','snow','move','shuf','gw']){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,walk:null,view:null,a:{s:'1',n:0,l:[]},

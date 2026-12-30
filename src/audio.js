@@ -535,7 +535,7 @@
     reap(t);
     while (voices.length >= MAX_VOICES) steal(t);
     const src = ctx.createBufferSource(); src.buffer = buf;
-    const rate = rnd(e.pitch[0], e.pitch[1]);
+    const rate = rnd(e.pitch[0], e.pitch[1]) * (opt.rate > 0 ? opt.rate : 1); // opt.rate: a pitch the caller asks for
     src.playbackRate.value = rate;
     const field = fieldOf(e), blocked = !!opt.pos && occluded(e, opt.pos, opt.d), offset = opt.offset || 0;
     const open = vol * rnd(e.volume[0], e.volume[1]), v = open * (blocked ? field.wall : 1), g = gainNode(v, null);
@@ -623,12 +623,12 @@
       if(rec) burning.set(b.id,rec);
     }
   }
-  function play(name, vol, pan) {
+  function play(name, vol, pan, rate) {
     const e = M[name];
     if (!e || !canPlay()) return;
     if (vol === undefined) vol = 1;
     if (!(vol >= .02) || limited(e, 'global')) return;
-    try { voice(e, vol, { pan: pan || 0 }); } catch (er) { }
+    try { voice(e, vol, { pan: pan || 0, rate }); } catch (er) { }
   }
   function at(name, x, y, z, vol, key) {
     const e = M[name];

@@ -59,7 +59,7 @@ assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
 const pinned=[]; select('#hud').appendChild=el=>pinned.push(el); // markers are made once and reused
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
-for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','brawl'].filter(want)){
+for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','shuf','brawl'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep();
   if(mode==='brawl' && process.argv[4]) H.setMap(G.hs,process.argv[4]);
@@ -100,6 +100,36 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','br
     snow.clear();
     assert.equal(world.solid.length,targets-2);
     for(const g of lifts)assert(!g.parent&&!world.solid.includes(g.userData.deck));
+  }
+  if(mode==='shuf'){
+    // seated at the table: the camera sits in your chair, your hand shows, keys play cards, Space ducks
+    const X=win.LM.shuffle, hs=G.hs, me=()=>hs.pl[test.pid].sq, step=(n=4)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
+    const key=(k,n=3)=>{IN.keys[k]=true;step(1);IN.keys[k]=false;step(n);};
+    assert(me(),'a seat at the table'); step();
+    const [sx,sz]=X.seat(me().st,hs.sh.ns);
+    assert.equal(G.me.sit,1); assert(Math.hypot(E.camera.position.x-sx,E.camera.position.z-sz)<.6,'the camera sits in your chair');
+    assert(Object.values(G.st.bots).every(b=>b[8]===1),'bots sit down');
+    assert(E.scene.getObjectByName('Shuffle table').visible);
+    me().h=['side','peek']; step();
+    assert(select('.q-hand').innerHTML.includes('Sidestep'),'your hand is drawn');
+    hs.sh.b=''; for(const id of Object.keys(hs.bots)) hs.pl[id].sq.h=['tray']; step(1);
+    assert(select('.q-tags').innerHTML.includes('1 card'),'seat tags count cards'); assert(!select('.q-tags').innerHTML.includes('Silver Tray'),'other hands stay hidden');
+    hs.sh.b='open'; step(1); assert(select('.q-tags').innerHTML.includes('Silver Tray'),'Cards on the Table shows every hand'); hs.sh.b='';
+    X._flip(hs,'door',test.pid); hs.rem=0; step(2);
+    assert.equal(hs.sh.s,'ans'); assert(select('.q-doom').innerHTML.includes('Trapdoor'));
+    assert(select('.q-act').innerHTML.includes('Pay the Dealer'));
+    key('Digit1'); assert.equal(hs.sh.r.o,'side','1 plays the first card');
+    X._flip(hs,'chand',test.pid); hs.rem=0; step(1); hs.rem=hs.sh.d.cue-.2; step(1);
+    assert(select('.q-doom').innerHTML.includes('DUCK'),'the drop shows');
+    key('Space',1); assert.equal(hs.sh.r.o,'duck','Space ducks');
+    // a bot goes out: its stand-in falls with the chair
+    const bot=Object.keys(hs.bots)[0]; hs.pl[bot].sq.h=[]; hs.pl[bot].sq.m=[];
+    X._flip(hs,'door',bot); hs.rem=0; step(1); hs.rem=0; step(3);
+    assert.equal(hs.pl[bot].al,0); assert(E.scene.getObjectByName('Shuffle table').children.some(o=>o.isGroup&&o.userData.waist||o.userData.body),'the faller is drawn');
+    // the shop
+    hs.sh.n=hs.sh.na=1; for(let i=0;i<200&&hs.sh.s!=='shop';i++){hs.rem=Math.min(hs.rem,.01);step(1);}
+    if(hs.pl[test.pid].al===1){ assert.equal(hs.sh.s,'shop'); assert(select('.q-shop').innerHTML.includes('cabinet')); key('KeyR'); assert.equal(me().rd,1,'R readies'); }
+    test.renderHud(true); test.renderLobby(true);
   }
   if(mode==='move'){
     // walk up to a light thing, pick it up with E, carry it, throw it with a click

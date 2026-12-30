@@ -65,6 +65,16 @@
         '<b>Free for all</b> (a lobby setting): everyone has their own van on a street lined with them, nobody can help you carry, and you can shove anyone. The player with the most money wins.',
         '<b>Points:</b> 5 for every player on the winning team (or the winner), plus 1 for every $200 you loaded that is still in your van at the end.'],
     },
+    shuf: {
+      blurb: 'Everyone takes a seat. Mortimer Deuce, the Dealer, turns a Doom card at one of you. Answer it, pass it, or pay him off. Last one seated wins.',
+      how: ['The Dealer flips a <b>Doom</b> at a seat. If it is you, you have a few seconds to play a card (click it, tap it or press <kbd>1</kbd>-<kbd>7</kbd>): <b>Sidestep</b> and <b>Silver Tray</b> save you, <b>Looking Glass</b> bounces it to a neighbour, <b>Finger Point</b> sends it to the richest player. You can also <b>pay the Dealer</b> (<kbd>B</kbd>), and the price goes up each time. Do nothing and you are out.',
+        '<b>Duck Dooms</b> (Chandelier, Grand Piano): wait, then press <kbd>Space</kbd> or <b>Duck</b> the moment it drops. Too early or too late and you are out. The <b>Ticking Cake</b> goes round the table: pass it on (<kbd>Space</kbd>) before it goes off.',
+        'Anyone else can meddle while a Doom is on the table: <b>Swap Places</b> moves it, <b>Encore</b> brings it back for a neighbour, <b>Pickpocket</b> steals a card from the target and <b>Hush</b> stops them answering. Hands are hidden, so watch who still has defences.',
+        '<b>Heat:</b> the more chips you hold, the more often the Dealer picks you. Pranks only cost chips or cards. Pass a Doom along three or more times and whoever passed it last gets a combo bonus.',
+        'Three acts, each with a boss rule such as <b>Tarnished Silver</b> (trays fail) or <b>Short Fuse</b> (half the time). Between acts the shop sells cards and charms. Charms are passive, up to three: a Lucky Button, a Glass Eye that shows the next Doom, a Ledger that grows... Unspent chips earn interest.',
+        'Out? You still play: bet chips on whether someone falls on each Doom. Two good bets in a row earn a ghost card you can play from beyond.',
+        '<b>Points:</b> 2 for every act you survive, 6 for the last one seated, and 1 for every 5 chips you hold at the end.'],
+    },
     dodge: {
       blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
       how: ['You start empty-handed. Go to a pie table at the back of your half and press <kbd>E</kbd> or tap <b>Take pie</b>. You can carry one at a time.',
@@ -207,7 +217,7 @@
   const locked = () => document.pointerLockElement === canvas;
   canvas.addEventListener('mousedown', (e) => {
     LM.sfx.init();
-    if (G.screen !== 'room' || IN.touch || !inPlay()) return;
+    if (G.screen !== 'room' || IN.touch || !inPlay() || G.st?.mode === 'shuf') return; // a card table needs the pointer
     if (!locked()) { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (x) { } return; }
     if (G.tauntMenu) { if (e.button === 0) pickTaunt(G.wheel.i); else if (e.button === 2) showTaunts(false); return; }
     e.preventDefault();
@@ -623,7 +633,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,hd:q.hd,ld:q.ld,cd:q.cd,dv:q.dv,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,who:q.who,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,hd:q.hd,ld:q.ld,cd:q.cd,dv:q.dv,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,who:q.who,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g,sq:q.sq }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -786,6 +796,7 @@
     if (s.mode === 'trash' && LM.jenga.event(e, jengaCtx(0))) return;
     if (s.mode === 'hood' && LM.hood.event(e, jengaCtx(0))) return;
     if (s.mode === 'move' && LM.move.event(e, { s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
+    if (s.mode === 'shuf' && LM.shuffle.event(e, shufCtx(0))) return;
     if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
       SND.play('go', .66);
@@ -1030,7 +1041,9 @@
     const add=(keys,label,button=keys)=>{ if(!touch || button) rows.push([touch?button:bindings.hint(mode,keys),label]); };
     const launcher=mode==='trash' && t==='boss';
     const hunter=mode==='gw' && t==='s';
-    if(launcher){
+    if(mode==='shuf'){
+      add('1-7','Play a card','Tap a card'); add('Space','Duck / pass the cake','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
+    }else if(launcher){
       add('A D','Slide','Stick X'); add('W S','Raise or lower','Stick Y');
       add('Mouse','Aim','Drag'); add('Hold LMB','Release to launch','Hold to fire');
       add('Q F / Wheel','Cycle props','Next prop'); add('1-3','Select prop','');
@@ -1088,6 +1101,7 @@
     else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], IN.touch ? 'Hold an arm button and drag fast to swing. Keep still on someone to grab' : 'Hold a mouse button to stretch that arm, then flick the mouse to swing');
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode==='move') say(...LM.move.role(t, IN.touch));
+    else if (s.mode==='shuf') say(...LM.shuffle.role(IN.touch));
     else if (s.mode === 'trash') say(...LM.jenga.role(t, IN.touch));
     else if (s.mode === 'hood') say(...LM.hood.role(t, IN.touch));
     else if (s.mode === 'gw') say(t === 's' ? 'You are a Hunter' : 'You are a Hider', t === 's' ? 'The Hiders have a head start' : 'Get into the crowd before the Hunters can see');
@@ -1120,6 +1134,7 @@
     else if (s.mode==='move') { const [head, line, won] = LM.move.result(w, s, pid); endSound(won); return say(head, line + ' · ' + follow, 6500); }
     else if (s.mode === 'trash') { const [head, why] = LM.jenga.over(s); endSound(mine?.t === w); return say(head, why + ' · ' + follow, 4500); }
     else if (s.mode === 'hood') { const [head, why] = LM.hood.over(s); endSound(mine?.t === 'v' && mine.al === 1); return say(head, why + ' · ' + follow, 4500); }
+    else if (s.mode==='shuf') { const [head, line, won] = LM.shuffle.result(w, s, pid); endSound(won); return say(head, line + ' · ' + follow, 6500); }
     else if (s.mode === 'gw') { title = w === 'h' ? 'Hiders win' : 'Hunters win'; good = mine && ((w === 'h' && mine.t === 'h') || (w === 's' && mine.t === 's')); }
     else { title = w === 's' ? 'Survivors escaped' : 'The slasher wins'; good = mine && ((w === 's' && mine.t === 's') || (w === 'k' && mine.t === 'k')); }
     endSound(good);
@@ -1195,6 +1210,7 @@
       if (G.host) LM.bomb.own(G.hs, pid, q.a); else if (q.changed) publish(true);
       return;
     }
+    if (s.mode === 'shuf') { LM.shuffle.input(shufCtx(dt, { IN, m })); return; } // seated: cards and keys only
     if (s.mode === 'trash') {
       // the host's physics moves you here too, and people who are out still walk about on the lobby island
       if (!me || !inPlay()) { G.ji = null; return; }
@@ -1762,6 +1778,10 @@
       say, toast, feed, mark: hitMark, sound: (n, p, v) => SND.at(n, p[0], p[1], p[2], v) };
   }
   function jengaVote(k) { if ((G.jv || null) === k) return; G.jv = k; if (k) SND.play('ui_confirm', .7); publish(true); }
+  function shufCtx(dt, more) {
+    return Object.assign({ s: G.st, id: pid, dt, rem: remLeft(), touch: IN.touch, snd: SND, push: pushAct, say, feed, no: toastNo, name: plName,
+      shake: v => { G.shake = Math.max(G.shake || 0, v); } }, more);
+  }
   function jengaCtx(dt) {
     return Object.assign(brawlCtx(dt), { vote: jengaVote, look: id => charLook({ id, cl: ((G.st.pl[id]?.cl | 0) % 10 + 10) % 10 }, G.st.pl[id], G.st) });
   }
@@ -2009,6 +2029,7 @@
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
     LM.move.frame({ s: play ? s : null, m: G.me, views, dt, id: pid, alive: meP()?.al === 1 });
+    LM.shuffle.frame(shufCtx(dt, { s: play ? s : null }));
     LM.snow.frame({ held: snowHeld(), slot: G.slot, touch: IN.touch, s: play ? s : null, me: meP(), m: G.me, views, dt, rem: remLeft(), age: (Date.now()-G.stAt)/1000, alive: meP()?.al===1, say, snd: SND, id: pid, charge: G.charge || 0, look: id => ({ ...charLook({ id, cl: s.pl[id].cl | 0 }, s.pl[id], s), size: LM.snow.sizeOf(s.pl[id]), ghost: s.pl[id].fx==='ghost' }) });
     const lt = play && s.mode === 'mur' && Array.isArray(s.lt) ? s.lt.filter(l => Array.isArray(l) && fin(l[0]) && fin(l[1])) : [];
     pool(lootMeshes, () => E.makeClue(), lt.length);
@@ -2278,6 +2299,7 @@
       IN.wheel = 0; G.camSnap = true;
       return;
     }
+    if (s.mode === 'shuf') { LM.shuffle.camera(cam, shufCtx(dt, { shake: [shakeX, shakeY, shakeR] })); G.camSnap = true; return; }
     if (s.mode === 'hood') {
       const was = G.specId;
       LM.hood.camera(Object.assign(jengaCtx(dt), { wheel: IN.wheel || 0, next: !alive && IN.edge.a, back: !alive && IN.edge.b }), [shakeX, shakeY, shakeR]);
@@ -2519,7 +2541,7 @@
     $('#chat').classList.toggle('lob', lobby);
     $('#chatopen').classList.toggle('hide', !lobby || G.chatOpen);
     if (!room && G.chatOpen) closeChat();
-    $('#touch').classList.toggle('hide', !(play && IN.touch && !G.chatOpen && s.ph !== 'over'));
+    $('#touch').classList.toggle('hide', !(play && IN.touch && !G.chatOpen && s.ph !== 'over' && s.mode !== 'shuf'));
     if (!play) { $('#blind').classList.add('hide'); $('#vig').style.opacity = 0; }
     if (!lobby && locked() === false && document.pointerLockElement) document.exitPointerLock();
     if (lobby && document.pointerLockElement) document.exitPointerLock();
@@ -2717,6 +2739,7 @@
     else if (mode === 'trash') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min'], [180, '3 min']], cfg.time)}</label>`;
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
+    else if (mode==='shuf') sets = `<label class="field">Tables ${sel('rounds',[[1,'1'],[2,'2'],[3,'3']],cfg.rounds)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode==='move') sets = `<label class="field">Play ${sel('ffa',[[0,'Teams'],[1,'Free for all']],cfg.ffa|0)}</label><label class="field">Rounds ${sel('rounds',[[2,'2'],[3,'3'],[5,'5']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[120,'2 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode === 'dr') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
@@ -2773,7 +2796,7 @@
     if(!$('#hero-pick').hidden) $('#hero-clock').textContent=(me?.heroReady?'Waiting for others / ':'')+Math.ceil(s.rem)+'s';
     const rounds = (s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?', round = mode === 'brawl' ? `Round ${s.rd} · First to ${rounds}` : `Round ${s.rd}/${rounds}`;
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
-    top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${mode === 'bomb' && LM.bomb.clock(s, 1) === '' ? '' : fmt(remLeft())}</span>`;
+    top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${(mode === 'bomb' && LM.bomb.clock(s, 1) === '') || mode === 'shuf' ? '' : fmt(remLeft())}</span>`;
     if (mode==='dodge') {
       const count=t=>Object.values(s.pl).filter(p=>p.al===1 && p.t===t).length;
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
@@ -2783,6 +2806,7 @@
     if (mode === 'brawl') top += LM.brawl.top(s, remLeft());
     if (mode === 'trash') top += LM.jenga.top(s);
     if (mode === 'hood') top += LM.hood.top(s);
+    if (mode === 'shuf') top += LM.shuffle.top(s);
     if (mode==='dr' && s.ph==='pre') top += '<span>Start locked</span>';
     if (mode === 'dr') {
       const fn = s.fn && typeof s.fn === 'object' ? s.fn : null;
@@ -2889,6 +2913,8 @@
         : `<small>${me.t ? 'You are out' : 'You move in next round'}</small><b>The Motel</b>${s.ph === 'play' ? `<span>${IN.touch ? 'Tap Watch to follow the others' : 'LMB: watch the others'}</span>` : ''}`;
     } else if (dead && mode === 'brawl') {
       if (LM.brawl.watching(G.specId) && !LM.brawl.replaying()) sh = `<small>${me.t ? 'Watching' : 'You join next round'}</small><b>${esc(plName(G.specId))}</b><span>${IN.touch ? 'Next / Prev: change player' : 'LMB / RMB: change player · Scroll: zoom'}</span>`;
+    } else if (dead && mode === 'shuf') {
+      if (s.ph === 'play') sh = me.t ? '<small>You are out</small><b>Betting from beyond</b>' : '<small>The table is full</small><b>You join next table</b>';
     } else if (dead && mode === 'bomb') {
       if (!me.t) sh = '<small>Watching</small><b>You join next round</b>';
       else if (s.ph === 'play') sh = '<small>You are out</small><b>Watching</b>';
@@ -3017,7 +3043,7 @@
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
     if (!show) return;
-    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='move'?{red:'Red',blue:'Blue','':'Watching'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'hood' ? { v: 'Neighbour', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
+    const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='move'?{red:'Red',blue:'Blue','':'Watching'}:s.mode==='shuf'?{s:'At the table','':'Watching'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'hood' ? { v: 'Neighbour', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const roleOf = (r) => s.mode === 'slash' && H.slashCast[r.t]?.[r.who] ? role[r.t] + ' · ' + H.slashCast[r.t][r.who].name : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
       const row = { id, ...s.pl[id] };
@@ -3307,7 +3333,7 @@
               if (G.host && G.st?.mode === 'bomb' && change.p?.bi) LM.bomb.heard(G.hs, q.pid, change.p.bi);
               if (G.host && G.st?.mode === 'trash' && change.p?.ji) LM.jenga.own(G.hs, q.pid, change.p.ji);
               if (G.host && G.st?.mode === 'hood' && change.p?.ji) LM.hood.own(G.hs, q.pid, change.p.ji);
-              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || G.st?.mode==='move')) netStep(true);
+              if (G.host && change.p?.a && !change.replace && (G.st?.mode==='dr' || G.st?.mode==='dodge' || G.st?.mode==='snow' || G.st?.mode==='move' || G.st?.mode==='shuf')) netStep(true);
               else if (!G.host && q.h && (change.hd || change.p?.h)) {
                 G.ros=roster(); elect(G.ros); onState();
               }
