@@ -49,7 +49,8 @@
     const old = hs.mm && hs.mm.r === hs.rd ? hs.mm : null;
     const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0 })).sort((a, b) => a.i - b.i);
     if (!men.length) return null;
-    const m = new X.Game(men, { time: hs.cfg.missile.time, hp: men.length > 4 ? 200 : 240, from: old });
+    // more bunkers means more guns on the way in, so each bunker needs less to bring down
+    const m = new X.Game(men, { time: hs.cfg.missile.time, hp: X.bunkerHp(men.length), from: old });
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [] };
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
@@ -86,7 +87,7 @@
   // The host's screen drives the match at the display's pace. When that page is hidden, the game loop takes over (see bots).
   function pump(hs, dt) {
     if (!hs || hs.mode !== 'missile' || !['pre', 'play', 'end'].includes(hs.ph)) return null;
-    const now = performance.now(), old = hs._ && hs._.missile, W = advance(hs, old && old.at ? Math.min(.25, (now - old.at) / 1000) : dt, .12);
+    const now = performance.now(), old = hs._ && hs._.missile, W = advance(hs, old && old.at ? Math.max(dt || 0, Math.min(.25, (now - old.at) / 1000)) : dt, .12);
     if (W) W.frameAt = W.at = now;
     return W;
   }

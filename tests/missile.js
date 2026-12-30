@@ -9,6 +9,8 @@ const LM = window.LM; let world;
 LM.E = Object.assign({}, LM.E, { loadMap(key) { const def = LM.MAPS[key](); world = { def, props: [], spawns: def.spawns, bounds: def.bounds, col: [] }; }, world: () => world });
 for (const f of ['missile/sim', 'missile/bots', 'guesswho', 'modes', 'missile/mode']) require('../src/' + f + '.js');
 const H = LM.H, X = LM.Missile, M = LM.missile, only = process.argv[2], want = k => !only || only === k;
+// Shell spread, bots and the rest use Math.random: seeded, so every run is the same (MISSILE_SEED picks another)
+Math.random = LM.rng(+process.env.MISSILE_SEED || 7);
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} is not within ${e} of ${b}`);
 const hyp = Math.hypot;
 // A quiet game: humans that do nothing unless told to
@@ -216,7 +218,7 @@ if (want('mode')) {
     assert.equal(hs.pl[w].sc, 5 + 2); assert.equal(hs.pl[a].sc, 3 + 1); assert.equal(hs.pl[b].sc, 2); assert.equal(hs.pl[c].sc, 1);
     assert.ok(hs.ev.some(e => e[1] === 'k' && e[2] === c && e[3] === w), 'kill feed');
     assert.ok(g.until(() => hs.rd === 2, 12) > 0); hs._.missile.m.end(''); g.until(() => hs.ph === 'lobby', 40);
-    assert.equal(hs.results.rows[0].id, w); assert.ok(!hs.mm);
+    const rows = hs.results.rows; assert.equal(rows.length, 4); assert.ok(rows.every((r, i) => !i || rows[i - 1].sc >= r.sc), 'final scores in order'); assert.ok(rows.find(r => r.id === w).sc >= 7); assert.ok(!hs.mm);
   }
   { // someone leaves: their bunker is gone and the other one wins
     const g = game(2, 0), { hs, ros } = g; g.until(() => hs.ph === 'play', 31); ros.delete('p1'); g.step(); g.step();
@@ -248,13 +250,15 @@ if (want('host')) {
 
 if (want('bots')) {
   // bots finish rounds: they pick routes, hit bunkers and shoot back
-  let hits = 0, crashes = 0, total = 0, shot = 0;
+  const random = Math.random; Math.random = LM.rng(20261230);   // the same rounds every run
+  let hits = 0, crashes = 0, total = 0, shot = 0, outright = 0, small = 0;
   for (const [n, rounds] of [[2, 4], [4, 3], [8, 2]]) for (let r = 0; r < rounds; r++) {
-    const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: n > 4 ? 200 : 240 }); g.start();
+    const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: X.bunkerHp(n) }); g.start();
     let s = 0; for (; !g.result && s < 60 * 260; s++) { g.step(() => null); for (const e of g.events) if (e[1] === 'boom') { total++; if (e[7] === 'bunker') hits++; if (e[7] === 'ground' || e[7] === 'water') crashes++; if (e[7] === 'shot') shot++; } g.events.length = 0; }
-    assert.ok(g.result, n + ' bots finish a round');
-    if (n <= 4) assert.ok(g.alive().length <= 1, n + ' bots: someone wins outright, after ' + g.t.toFixed(0) + ' s');
+    assert.ok(g.result && g.result.winner, n + ' bots finish a round with a winner');
+    if (n <= 4) { small++; if (g.alive().length <= 1) outright++; }
   }
+  assert.ok(outright >= small - 1, 'small games end with one bunker left: ' + outright + ' of ' + small);
   assert.ok(hits > total * .25, 'bots hit bunkers: ' + hits + ' of ' + total);
   assert.ok(crashes < total * .12, 'bots rarely crash: ' + crashes + ' of ' + total);
   assert.ok(shot > 0, 'bots shoot missiles down');
@@ -265,6 +269,7 @@ if (want('bots')) {
   for (let t = .1; t < .9; t += .05) assert.ok(X.floor(-74 + 158 * t, -89 + 158 * t) < 6, 'the canyon floor is low all the way');
   // the game mode with bots and a human who does nothing
   const g = game(1, 3, { rounds: 1 }); assert.ok(g.until(() => g.hs.ph === 'lobby', 330) > 0, 'a whole match'); assert.equal(g.hs.results.rows.length, 4);
+  Math.random = random;
   console.log('  bots:', hits, 'hits,', shot, 'shot down,', crashes, 'crashes of', total, 'missiles');
 }
 

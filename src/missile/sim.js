@@ -171,6 +171,7 @@
     seeker: { every: 5.5, range: 150, life: 4.5, turn: 2.2, top: 88, dmg: 30, fuse: 4.5, blast: 6 },
     bunker: 240, splash: 12, exposed: 1.25, cool: 3, burnout: 5, flareLife: 2.6,
   };
+  X.bunkerHp = n => n > 5 ? 160 : n > 3 ? 200 : 240;
   X.HIST = 24;   // steps of missile positions kept for flak lag compensation (0.4 s)
 
   // ---------- one round ----------

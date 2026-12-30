@@ -191,6 +191,7 @@
     G = c.G; const s = c.s;
     if (!s || s.mode !== 'missile') { if (root) close(); return; }
     if (!root) open();
+    if (E.camera.far !== 1500) { E.camera.far = 1500; E.camera.updateProjectionMatrix(); }
     if (!c.inPlay) { if (round !== -1) { clear(); reset(); round = -1; } buildPanel(c, null); warn(''); overlay(c, null); return; }
     if (round !== s.rd) { clear(); reset(); round = s.rd; }
     const W = c.host ? M.pump(c.hs, c.dt) : null, now = performance.now() / 1000;
@@ -245,7 +246,7 @@
     for (const [id, m] of shown.m) {
       let o = missiles.get(id);
       const code = X.code(m.parts), cl = c.color((s.pl[id] && s.pl[id].cl | 0) % 10);
-      if (!o || o.code !== code) { if (o) dropMissile(o); o = { g: V.missile(m.parts, cl), code, trail: V.trail(cl, 70), glow: V.glow(cl), tt: 0 }; root.add(o.g, o.trail, o.glow); missiles.set(id, o); }
+      if (!o || o.code !== code) { if (o) dropMissile(o); o = { g: V.missile(m.parts, cl), code, trail: V.trail(cl, 70), glow: V.glow(cl), tt: 0 }; o.glow.material.depthTest = true; root.add(o.g, o.trail, o.glow); missiles.set(id, o); }
       o.g.position.set(m.x, m.y, m.z); o.g.rotation.set(m.pitch, m.yaw, m.roll * .9);
       const fl = o.g.userData.flame, burn = m.fuel > 0;
       fl.visible = burn; if (burn) { const k = (m.boostT > 0 ? 1.8 : 1) * (.85 + Math.random() * .3); fl.scale.set(1, k, 1); }
@@ -300,7 +301,8 @@
     for (const m of f.m.values()) {
       if (m.id === c.id) continue;
       const d = hyp(m.x - bx, m.y - by, m.z - bz), close = (m.vx * (bx - m.x) + m.vz * (bz - m.z)) / Math.max(1, hyp(bx - m.x, bz - m.z));
-      if (d < bd && close > m.v * .5) { bd = d; best = m; }
+      // only what the bunker can see, or something about to arrive: a low route over hidden ground is a surprise
+      if (d < bd && close > m.v * .5 && (d < 90 || X.sight(bx, by + X.BUNKER.top + 1, bz, m.x, m.y, m.z))) { bd = d; best = m; }
     }
     return best && { m: best, d: bd, from: compass(best.x - bx, best.z - bz) };
   }
