@@ -95,7 +95,7 @@
       plots.push({ i: plots.length, x, z, face, home: [x, z - face * S.back] });
     }
     const L = { cols, rows, plots, hx: cols * S.P / 2, hz: rows * S.P / 2, own: own || plots.map(() => '') };
-    L.crane = { x: 0, y: 15, z: L.hz + 7.5 };
+    L.crane = { x: 0, y: 15, z: L.hz + 7.5 }; L.crane.eye = [0, L.crane.y + .45, L.crane.z - 1.5];   // the crane's cab looks along -z
     return L;
   };
   // The published layout is just who owns which plot; the grid follows from how many plots there are.
@@ -195,7 +195,7 @@
   };
   // Where a crane shot goes: along the crosshair to a house, else to the lawn, else 40 m out.
   N.aim = function (blocks, L, yaw, pitch) {
-    const C = L.crane, o = [C.x, C.y + 1.2, C.z], d = J.dir(yaw, pitch), hit = N.rayBlocks(blocks, o, d, 90);
+    const o = L.crane.eye, d = J.dir(yaw, pitch), hit = N.rayBlocks(blocks, o, d, 90);
     if (hit) return hit;
     const t = d[1] < -.05 ? Math.min(80, o[1] / -d[1]) : 40;
     return { t, id: -1, n: [0, 1, 0], p: o.map((x, i) => x + d[i] * t) };

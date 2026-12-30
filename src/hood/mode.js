@@ -245,7 +245,7 @@
         C.yaw = clamp(Math.atan2(Math.sin(i.yaw), Math.cos(i.yaw)), -1, 1); C.pitch = clamp(i.pitch, -1, .15); C.prop = clamp(i.prop | 0, 0, N.CRANE.length - 1);
         C.cool = Math.max(0, C.cool - DT);
         if (i.tap && i.tap.act && C.cool <= 0 && C.shots > 0 && W.hs.ph === 'play') {
-          const type = N.CRANE[C.prop], d = N.PROPS[type], at = N.aim(sim.list(), W.L, C.yaw, C.pitch), a = [W.L.crane.x, W.L.crane.y - .4, W.L.crane.z - 1.6];
+          const type = N.CRANE[C.prop], d = N.PROPS[type], at = N.aim(sim.list(), W.L, C.yaw, C.pitch), a = [W.L.crane.x, W.L.crane.y - .5, W.L.crane.z - 2.4];
           const s = sim.addShot(type, a, J.lob(a, at.p, d.v * .8, sim.K.g), null, undefined, .5);
           s.by = C.id; s.body.setAngvel({ x: rand(-2, 2), y: rand(-2, 2), z: rand(-2, 2) }, true);
           C.shots--; C.cool = 1.4; sim.cue('launch', a, 1);
@@ -478,7 +478,7 @@
       a.target = [P.home[0] + rand(-1.5, 1.5), 1.2 + rand(0, 1.5), P.home[1] + rand(-1.5, 1.5)]; a.prop = Math.floor(Math.random() * N.CRANE.length);
       if (a.wait < -2) a.wait = rand(.8, 1.6);
     }
-    const o = [W.L.crane.x, W.L.crane.y + 1.2, W.L.crane.z], d = a.target.map((v, k) => v - o[k]);
+    const o = W.L.crane.eye, d = a.target.map((v, k) => v - o[k]);
     i.yaw = Math.atan2(-d[0], -d[2]); i.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); i.prop = a.prop;
     if (a.wait <= 0 && C.cool <= 0) { i.act = 1; i.tap.act = 1; a.target = null; a.wait = rand(.5, 1.2); }
     return i;
