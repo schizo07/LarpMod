@@ -94,10 +94,35 @@
     }
     return out;
   };
-  // The id of a bunker's turret mount in the base blocks, and which side every base block is on
-  X.mountId = (plans, slot) => { const i = plans.findIndex(p => p[0] === slot); return i < 0 ? -1 : i * X.plan.length + X.plan.length - 1; };
+  // The id of a bunker's base block number j (its place in X.plan), of its turret mount, and which side every base
+  // block is on
+  X.seatId = (plans, slot, j) => { const i = plans.findIndex(p => p[0] === slot); return i < 0 ? -1 : i * X.plan.length + j; };
+  X.mountId = (plans, slot) => X.seatId(plans, slot, X.plan.length - 1);
   X.sideOf = id => X.plan[id % X.plan.length][5];
   X.coreAt = slot => { const f = X.frame(slot); return { p: [f.x, f.y + CORE.y, f.z], q: yawQ(f.a), slot }; };
+
+  // ---------- where the upgrades stand ----------
+  // Each gun, mast and launcher stands on one block of the bunker: j is that block's place in X.plan and at the spot
+  // on it, in the block's own frame. It works only while that block stands where it was built (Fort.seatOk), so it
+  // can be shot off the roof. pivot is where its gun turns or its mast tops out, in the bunker's frame. The flak
+  // cannon has the turret mount in the middle of the roof; the others stand on the corners of the roof slabs. The
+  // repair crew works inside and the decoy stands on the ground beside the bunker, so neither has a seat.
+  const slabAt = z => X.plan.findIndex(b => b[0] === SLAB && b[3] === z), ROOF = TOP + .6;
+  X.SEATS = {
+    flak: { j: X.plan.length - 1, at: [0, .6, 0], pivot: [0, 7, 0] },
+    auto: { j: slabAt(-4.5), at: [-3.9, .3, 0], pivot: [-3.9, ROOF + 1.3, -4.5] },
+    jammer: { j: slabAt(-1.5), at: [3.9, .3, 0], pivot: [3.9, ROOF + 3.4, -1.5] },
+    radar: { j: slabAt(1.5), at: [-3.9, .3, 0], pivot: [-3.9, ROOF + 3, 1.5] },
+    seeker: { j: slabAt(4.5), at: [3.9, .3, 0], pivot: [3.9, ROOF + 1, 4.5] },
+  };
+  // Where an upgrade's gun or mast is in the world, while it stands where it was built
+  X.devAt = (slot, key) => X.toWorld(X.frame(slot), ...X.SEATS[key].pivot);
+  // The decoy: a box the size of a bunker's walls, side (-1 or 1) of the bunker, on the ground. { c, q, half }
+  X.decoyAt = (slot, side) => {
+    const f = X.frame(slot), D = X.W.decoy, e = D.half, at = X.toWorld(f, side * D.off, 0, 2);
+    let g = 1e9; for (const [dx, dz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { const w = X.toWorld(f, side * D.off + dx * e[0], 0, 2 + dz * e[2]); g = Math.min(g, X.ground(w[0], w[2])); }
+    return { c: [at[0], g + e[1] - .05, at[2]], q: yawQ(f.a), half: e };
+  };
 
   // ---------- geometry ----------
   const rot = X.qrot, unrot = (q, v) => rot([-q[0], -q[1], -q[2], q[3]], v);
@@ -120,7 +145,14 @@
     const p = unrot(q, [x - c[0], y - c[1], z - c[2]]);
     return hyp(Math.max(0, Math.abs(p[0]) - e[0]), Math.max(0, Math.abs(p[1]) - e[1]), Math.max(0, Math.abs(p[2]) - e[2]));
   }
-  X.rayBox = rayBox; X.boxDist = boxDist;
+  // Do two boxes overlap (a little shrunk, so blocks resting on each other don't)? Any of 27 points spread through
+  // either one inside the other, which is close enough for blocks of these sizes.
+  function overlap(c1, q1, e1, c2, q2, e2) {
+    const inside = (c, q, e, p) => { const v = unrot(q, [p[0] - c[0], p[1] - c[1], p[2] - c[2]]); return Math.abs(v[0]) < e[0] - .05 && Math.abs(v[1]) < e[1] - .05 && Math.abs(v[2]) < e[2] - .05; };
+    const pts = (c, q, e) => { const out = []; for (const sx of [-1, 0, 1]) for (const sy of [-1, 0, 1]) for (const sz of [-1, 0, 1]) { const w = rot(q, [sx * e[0] * .9, sy * e[1] * .9, sz * e[2] * .9]); out.push([c[0] + w[0], c[1] + w[1], c[2] + w[2]]); } return out; };
+    return pts(c2, q2, e2).some(p => inside(c1, q1, e1, p)) || pts(c1, q1, e1).some(p => inside(c2, q2, e2, p));
+  }
+  X.rayBox = rayBox; X.boxDist = boxDist; X.overlap = overlap;
 
   // ---------- the wire ----------
   // Blocks are 16 bytes: id, state, position in cm and a turn, as Worst Neighbours Ever sends its houses.
@@ -167,11 +199,10 @@
       const F = X.FORT;
       this.R = R; this.plans = plans; this.t = 0; this.events = [];
       this.world = new R.World({ x: 0, y: -9.8, z: 0 });
-      this.world.timestep = DT; this.world.numSolverIterations = 5;
+      this.world.timestep = DT; this.world.numSolverIterations = 4;   // 4, and the damping below, keep eight steel-faced bunkers coming apart at once within the cost budget
       this.queue = new R.EventQueue(true);
       this.base = X.baseBlocks(plans); this.nextId = this.base.length;
       this.blocks = new Map(); this.owner = new Map(); this.cores = new Map(); this.slots = plans.map(p => p[0]);
-      this.mounts = new Map(plans.map(p => [p[0], X.mountId(plans, p[0])]));
       for (const [slot] of plans) {
         // the ground round the pad, for falling blocks, and the core: fixed, and it feels what lands on it
         const f = X.frame(slot), n = 24, S = 2 * F.reach, h = new Float32Array((n + 1) * (n + 1));
@@ -189,16 +220,26 @@
         if (k[1] & 1) b.hp = Math.min(b.hp, X.bhp(k[1]) * F.crack * .9);
         b.rest = still;
       }
-      // the first step finds every contact and wakes everything touching: blocks built where they rest go back to sleep
-      this.world.step(this.queue); this.queue.drainContactForceEvents(() => { });
-      for (const k of this.blocks.values()) if (k.rest) k.body.sleep();
+      // Let the blocks settle and fall asleep the way the physics engine puts them to sleep, a whole group of touching
+      // blocks at once (blocks put to sleep one at a time fall through each other once one of them is woken, and the
+      // whole bunker comes down), then put those built where they rest back exactly where they were built, so a still
+      // bunker is the one every page builds. A few millimetres, half a second at most. Carrying on from a snapshot
+      // (a new host), blocks may be in the air: everything starts awake and settles as the match goes on.
+      for (const k of this.blocks.values()) k.body.wakeUp();
+      for (let i = 0; i < (list ? 0 : 60); i++) { this.world.step(this.queue); let up = false; for (const k of this.blocks.values()) if (!k.body.isSleeping()) { up = true; break; } if (!up) break; }
+      this.queue.drainContactForceEvents(() => { });
+      for (const k of this.blocks.values()) {
+        const P = k.pose;
+        if (k.rest) { k.body.setTranslation({ x: P[0], y: P[1], z: P[2] }, false); k.body.setRotation({ x: P[3], y: P[4], z: P[5], w: P[6] }, false); continue; }
+        const t = k.body.translation(), r = k.body.rotation(); P[0] = t.x; P[1] = t.y; P[2] = t.z; P[3] = r.x; P[4] = r.y; P[5] = r.z; P[6] = r.w;
+      }
     }
     free() { if (this.world) { this.queue.free(); this.world.free(); this.world = null; } }
     add(st, p, q, id, vel) {
       const R = this.R, e = X.bext(st), M = X.MATS[X.bmat(st)] || X.MATS[0];
       if (id === undefined) id = this.nextId;
       this.nextId = Math.max(this.nextId, id + 1);
-      const d = R.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }).setLinearDamping(.05).setAngularDamping(.4);
+      const d = R.RigidBodyDesc.dynamic().setTranslation(p[0], p[1], p[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }).setLinearDamping(.1).setAngularDamping(.8);
       if (vel) d.setLinvel(vel[0], vel[1], vel[2]);
       const body = this.world.createRigidBody(d), mass = 8 * e[0] * e[1] * e[2] * X.FORT.density * M.dens;
       const col = this.world.createCollider(R.ColliderDesc.cuboid(e[0], e[1], e[2]).setMass(mass).setFriction(.85).setRestitution(0), body);
@@ -252,7 +293,8 @@
     blast(p, r, dmg, push, by) {
       let n = 0;
       for (const [k, L] of this.near(p, r)) {
-        const f = 1 - L / r, c = this.c(k), dx = c[0] - p[0], dy = c[1] - p[1], dz = c[2] - p[2], l = hyp(dx, dy, dz) || 1, s = push * f * f;
+        // heavier walls are pushed less: the push falls off with the material's weight
+        const f = 1 - L / r, c = this.c(k), dx = c[0] - p[0], dy = c[1] - p[1], dz = c[2] - p[2], l = hyp(dx, dy, dz) || 1, s = push * f * f / (X.MATS[X.bmat(k.st)] || X.MATS[0]).dens;
         if (s > .05) this.kick(k, [dx / l * s, Math.abs(dy) / l * s + s * .35, dz / l * s]);
         n += this.hurt(k, dmg * Math.pow(f, 1.3), by);
       }
@@ -282,25 +324,27 @@
       return [n, core, through];
     }
     // The first block or core along a ray: { t, p, block } or { t, p, core: slot }. pad grows every box a little.
-    ray(o, d, max, pad) {
+    ray(o, d, max, pad, skip) {
       let best = null, bt = max;
       for (const k of this.blocks.values()) {
+        if (k.slot === skip) continue;
         const dx = k.pose[0] - o[0], dy = k.pose[1] - o[1], dz = k.pose[2] - o[2], reach = bt + 6.2;
         if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
         const t = rayBox(this.c(k), this.q(k), k.e, o, d, bt, pad);
         if (t >= 0 && t < bt) { bt = t; best = { block: k, slot: k.slot }; }
       }
-      for (const c of this.cores.values()) { const t = rayBox(c.p, c.q, [CORE.half, CORE.half, CORE.half], o, d, bt, pad); if (t >= 0 && t < bt) { bt = t; best = { core: c.slot, slot: c.slot }; } }
+      for (const c of this.cores.values()) { if (c.slot === skip) continue; const t = rayBox(c.p, c.q, [CORE.half, CORE.half, CORE.half], o, d, bt, pad); if (t >= 0 && t < bt) { bt = t; best = { core: c.slot, slot: c.slot }; } }
       if (best) { best.t = bt; best.p = [o[0] + d[0] * bt, o[1] + d[1] * bt, o[2] + d[2] * bt]; }
       return best;
     }
-    // A missile's path this step, from a to b: what it flew into, if anything
-    sweep(a, b, pad) {
+    // A missile's (or a shell's) path this step, from a to b: what it flew into, if anything. skip: a bunker whose
+    // blocks it passes through (a gun's own)
+    sweep(a, b, pad, skip) {
       const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = hyp(...d);
       if (L < 1e-6) return null;
       let close = false;
-      for (const c of this.cores.values()) if (hyp(c.p[0] - b[0], c.p[2] - b[2]) < X.FORT.reach + L + 2) { close = true; break; }
-      return close ? this.ray(a, d.map(v => v / L), L, pad) : null;
+      for (const c of this.cores.values()) if (c.slot !== skip && hyp(c.p[0] - b[0], c.p[2] - b[2]) < X.FORT.reach + L + 2) { close = true; break; }
+      return close ? this.ray(a, d.map(v => v / L), L, pad, skip) : null;
     }
     // How much of the core can be seen from p: the share of five rays to it that no block stops (0 to 1)
     exposure(p, slot) {
@@ -321,11 +365,49 @@
       return seen / pts.length;
     }
     coreDist(slot, x, y, z) { const c = this.cores.get(slot); return c ? boxDist(c.p, c.q, [CORE.half, CORE.half, CORE.half], x, y, z) : 1e9; }
-    // Is the turret mount where it was built and upright? A defence on a mount that fell stops working.
-    mountOk(slot) {
-      const k = this.blocks.get(this.mounts.get(slot)); if (!k) return false;
+    // Is a bunker's base block number j where it was built and upright? An upgrade on a block that fell stops working.
+    seatOk(slot, j) {
+      const i = this.slots.indexOf(slot), k = i < 0 ? null : this.blocks.get(i * X.plan.length + j); if (!k) return false;
       const o = this.base[k.id], up = rot(this.q(k), [0, 1, 0]);
       return hyp(k.pose[0] - o[2], k.pose[1] - o[3], k.pose[2] - o[4]) < .6 && up[1] > .94;
+    }
+    mountOk(slot) { return this.seatOk(slot, X.plan.length - 1); }
+    // Stronger walls bought mid-round: every block of the bunker still there takes the new material and keeps the
+    // share of its hit points it had; the base blocks every page builds take it too, so nothing extra goes on the wire
+    setMat(slot, mat) {
+      const i = this.slots.indexOf(slot), n = X.plan.length, M = X.MATS[mat]; if (i < 0 || !M) return;
+      this.plans[i] = [slot, mat];
+      const swap = st => st & ~(3 << 6) | mat << 6;
+      for (let id = i * n; id < (i + 1) * n; id++) this.base[id][1] = swap(this.base[id][1]);
+      for (const k of this.blocks.values()) {
+        if (k.slot !== slot) continue;
+        const was = X.bhp(k.st); k.st = swap(k.st); k.hp = k.hp / was * X.bhp(k.st);
+        const mass = 8 * k.e[0] * k.e[1] * k.e[2] * X.FORT.density * M.dens; k.col.setMass(mass); k.mass = mass;
+      }
+    }
+    // The repair crew puts back the lowest block of a bunker that is missing or out of place, as it was built: the
+    // rubble in its way is cleared, and a block still standing in the way means it tries the next one. Never the
+    // core. Returns the block's id, or -1 when there is nothing it can fix.
+    repair(slot) {
+      const miss = this.missing(slot).sort((a, b) => this.base[a][3] - this.base[b][3] || a - b);
+      for (const id of miss) {
+        const o = this.base[id], c = o.slice(2, 5), q = o.slice(5, 9), e = X.bext(o[1]), clear = [];
+        let stuck = false;
+        for (const k of this.blocks.values()) {
+          if (k.id === id) { clear.push(k); continue; }
+          if (hyp(k.pose[0] - c[0], k.pose[1] - c[1], k.pose[2] - c[2]) > e[0] + k.e[0] + 1) continue;
+          if (!overlap(c, q, e, this.c(k), this.q(k), k.e)) continue;
+          const b = this.base[k.id];
+          if (b && hyp(k.pose[0] - b[2], k.pose[1] - b[3], k.pose[2] - b[4]) < X.FORT.moved) { stuck = true; break; }
+          clear.push(k);
+        }
+        if (stuck) continue;
+        for (const k of clear) { this.events.push({ t: 'gone', slot: k.slot, id: k.id }); this.drop(k); }
+        // left awake: it settles and falls asleep with the blocks round it (see the constructor)
+        const k = this.add(o[1], c, q, id); k.rest = true; this.wake(c, 3);
+        return id;
+      }
+      return -1;
     }
     // Which of a bunker's base blocks are no longer standing where they were built
     missing(slot) {

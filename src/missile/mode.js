@@ -2,7 +2,7 @@
 //
 // The host steps the match 60 times a second. Players send only their controls (`bi` in their presence) and the
 // design of their next missile (`md`, the code from X.encode, at most X.MAX_CODE characters):
-//   bi   [buttons, aim yaw ×1000, aim pitch ×1000, press counters, gun yaw ×1000, gun pitch ×1000, defence, input number, match time shown (ms)]
+//   bi   [buttons, aim yaw ×1000, aim pitch ×1000, press counters, gun yaw ×1000, gun pitch ×1000, 0 (unused), input number, match time shown (ms)]
 //        buttons: launch, flare, detonate, fire, at the gun, boost, ready, brake, steer. The aim is where the
 //        missile's nose should point while steer is held. Counters (3 bits each) for the first three, so a quick
 //        tap between two updates still lands.
@@ -14,6 +14,10 @@
 //          moved, or at most every 0.6 s while things move, so it costs nothing while the bunkers stand still.
 //   hs.mv  the blocks that moved since hs.mb (X.packBlocks), every snapshot.
 //          A new host rebuilds the match from all four.
+// Upgrades are bought with the action ['buy', item (its place in X.SHOP), round]; the host checks each one (Game.buy)
+// and answers with the event ['mbuy', player, item, why] (why is '' when it went through). A player's credits and
+// upgrades live in the match (hs.mm) during a round and are kept in hs.pl[id] (cr, up, and bm, the wall material)
+// from one round to the next. X.ECON holds the placeholder income until stage 4.
 // Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
 (function () {
   'use strict';
@@ -22,7 +26,7 @@
   const MAX = X.MAX = 8, SHOW = 7;
   X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
   const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer'], EDGES = 3;
-  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount'];
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy'];
 
   // ---------- the physics engine: the same Rapier the other physics modes use ----------
   const engine = X.engine;
@@ -51,7 +55,6 @@
     BUTTONS.forEach((k, b) => { c[k] = bits >> b & 1; });
     c.fy = X.wrap(a[1] / 1000); c.fp = X.clamp(a[2] / 1000, -1.57, 1.57);
     c.ay = X.wrap(a[4] / 1000); c.ap = X.clamp(a[5] / 1000, -1.6, 1.6);
-    c.def = Math.max(0, Math.floor(a[6])) % X.DEFS.length;
     const n = a[3] | 0;
     if (q.seen !== null) for (let b = 0; b < EDGES; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
     q.seen = n;
@@ -75,7 +78,7 @@
   function build(hs) {
     if (!engine.R) return null;
     const old = hs.mm && hs.mm.r === hs.rd ? hs.mm : null;
-    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0, mat: hs.pl[id].bm | 0 })).sort((a, b) => a.i - b.i);
+    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0, cr: hs.pl[id].cr, up: hs.pl[id].up | 0 })).sort((a, b) => a.i - b.i);
     if (!men.length) return null;
     dispose(hs);
     // more bunkers means more guns on the way in, so each core needs less to destroy
@@ -85,7 +88,7 @@
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
     for (const id in hs.pl) if (hs.pl[id].t === 'f' && hs.pl[id].al !== 1) m.leave(id);
-    m.events.length = 0;
+    m.events.length = 0; wallet(hs, m);
     wireBlocks(W, true);
     return (hs._.missile = W);
   }
@@ -98,6 +101,8 @@
     if (now || gone || diff.length > 40 || diff.length && F.t - W.sentAt > .6) { W.blocks = X.packFort(F.base, list); W.sent = new Map(list.map(k => [k[0], k])); W.sentAt = F.t; W.moved = ''; }
     else W.moved = diff.length ? X.packBlocks(diff) : '';
   }
+  // Credits and upgrades are kept on the players between rounds (and the walls' material, bm, for the bunkers)
+  function wallet(hs, m) { for (const p of m.pl.values()) { const q = hs.pl[p.id]; if (q) { q.cr = p.cr; q.up = p.up; q.bm = X.matOf(p.up); } } }
   const world = hs => { const W = hs._ && hs._.missile; return W && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
   const r1 = v => Math.round(v * 10) / 10;
   function step(hs, W) {
@@ -113,7 +118,7 @@
       W.fx.push([e[0], k, Math.round(e[2] * 1000), ...e.slice(3)]);
       if (e[1] === 'down') { const [, , , vic, by, how] = e; if (hs.pl[vic]) ev(hs, ['k', vic, by, 0, 0, 0, how]); }
     }
-    m.events.length = 0;
+    m.events.length = 0; wallet(hs, m);
     const now = Math.round(m.t * 1000);
     while (W.fx.length && (now - W.fx[0][2] > 400 || W.fx.length > 40)) W.fx.shift();
     for (const id of m.outs) if (hs.pl[id]) hs.pl[id].al = 0;
@@ -151,11 +156,21 @@
       delete hs.mm; delete hs.md; delete hs.mb; delete hs.mv; hs._.missileWait = 0;
       // eight bunkers; with more people, the ones who sat out longest play first
       const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = shuffle(line.slice(0, MAX));
-      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      // the wallet: a fresh start each match, and a flat payment each later round (X.ECON, a placeholder for stage 4)
+      for (const id of ids) {
+        const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0];
+        if (hs.rd === 1 || !Number.isFinite(p.cr)) { p.cr = X.ECON.start; p.up = 0; p.bm = 0; } else p.cr += X.ECON.round;
+      }
       men.forEach((id, i) => { const p = hs.pl[id]; p.t = 'f'; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
       build(hs);
     },
-    act() { },
+    // a purchase from the shop: checked by the match, answered with an event the buyer's page shows
+    act(hs, pid, a) {
+      if (a[1] !== 'buy') return;
+      const W = world(hs); if (!W || !hs.pl[pid] || hs.pl[pid].al !== 1) return;
+      const i = Number.isInteger(a[2]) ? a[2] : -1, why = a[3] !== hs.rd ? 'late' : W.m.buy(pid, i);
+      wallet(hs, W.m); ev(hs, ['mbuy', pid, i, why]);
+    },
     tick(hs, ros) {
       const W = world(hs); if (!W) return;
       for (const [id, q] of W.feeds) { const r = ros.get(id); if (r) design(q, r.md); if (r && r.me) continue; if (r && r.bi) feed(q, r.bi); else rest(q); }

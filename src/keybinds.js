@@ -18,7 +18,7 @@ window.LM.createBindings = function (store, modes) {
     brawl:[['Left arm','Mouse0'],['Right arm','Mouse2'],['Headbutt','KeyE','KeyF']],
     trash:[['Charge / launch','Mouse0'],['Previous prop','KeyQ'],['Next prop','KeyF','Mouse2']],
     hood:[['Shove / blow / throw / fire','Mouse0','KeyE'],['Previous prop on the crane','KeyQ'],['Next prop on the crane','KeyF','Mouse2']],
-    missile:[['Fire flak','Mouse0'],['Flare','KeyF','Mouse2'],['Detonate','KeyE'],['Switch missile / gun','KeyQ'],['Air brake','KeyC'],['Workshop between flights','KeyB'],
+    missile:[['Fire flak','Mouse0'],['Flare','KeyF','Mouse2'],['Detonate','KeyE'],['Switch missile / gun','KeyQ'],['Air brake','KeyC'],['Workshop between flights','KeyB'],['Upgrade shop','KeyU'],
       ['Workshop: rotate block','KeyR'],['Workshop: mirror','KeyM'],['Workshop: undo','KeyZ'],['Workshop: remove block','KeyX','Delete'],['Workshop: test flight','KeyV']]
   };
   const names={Mouse0:'LMB',Mouse1:'MMB',Mouse2:'RMB',Mouse3:'Mouse 4',Mouse4:'Mouse 5',

@@ -3,6 +3,8 @@
 // the panel, right click (or Remove on a phone) takes one off, R turns a motor or nose, M cycles symmetry
 // (off, left and right, all four sides), Z undoes. Drag to orbit, wheel or pinch to zoom.
 // client.js opens it, drives its camera and reads the design back; the checks and stats are X.check and X.design.
+// The same panel has a second tab, Upgrades: the bunker shop (X.SHOP). It lists every upgrade with its price, what
+// it does and what it needs; a purchase goes to the host through opts.onBuy, which decides.
 (function () {
   'use strict';
   const LM = window.LM, X = LM.Missile, T = window.THREE, clamp = X.clamp;
@@ -27,6 +29,17 @@
 #mm-edit input{width:100%;box-sizing:border-box;font:600 13px var(--f-body,system-ui);padding:5px;border-radius:6px;border:1px solid #8a8f88;background:#0c1014;color:#f4efe2;margin:3px 0}
 #mm-edit .mm-go{width:100%;font-size:16px;min-height:40px;text-align:center;margin-top:6px}
 #mm-edit .mm-key{display:inline-block;font:700 10px var(--f-mono,monospace);opacity:.65;margin-left:3px}
+#mm-edit .mm-tabs{display:flex;gap:4px;margin:0 0 6px}
+#mm-edit .mm-tabs button{flex:1;text-align:center;font-size:13px}
+#mm-edit .mm-cr{font:700 13px var(--f-mono,monospace);color:#ffd23f}
+#mm-edit .mm-item{border:1px solid #4a525a;border-radius:8px;padding:5px 6px;margin:0 0 5px;display:grid;grid-template-columns:1fr auto;gap:2px 6px;align-items:center}
+#mm-edit .mm-item b{font:700 13px var(--f-cond,system-ui)}
+#mm-edit .mm-item small{grid-column:1/-1;font-size:11px;opacity:.8;line-height:1.25}
+#mm-edit .mm-item .mm-need{color:#ffb35c;opacity:1}
+#mm-edit .mm-item.own{border-color:#7ed957}
+#mm-edit .mm-item.own .mm-price{color:#7ed957}
+#mm-edit .mm-item button{min-width:74px;text-align:center}
+#mm-edit .mm-item button[disabled]{opacity:.55;cursor:default}
 body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
 @media(max-height:520px){#mm-edit{top:8px}}`;
   const SYM = ['Off', 'Left and right', 'All four sides'];
@@ -51,12 +64,12 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
   const blocksOf = code => (X.decode(code) || X.decode(X.DEFAULT_CODE)).map(b => Object.assign({}, b));
 
   // ---------- opening and closing ----------
-  // opts: { parent (a three.js group), at ([x, y, z] in the world), code (to start from), color, budget, touch, onChange(code, design), onTest, onReady, onDefence }
+  // opts: { parent (a three.js group), at ([x, y, z] in the world), code (to start from), color, budget, touch, tab ('build' or 'shop'), onChange(code, design), onTest, onReady, onBuy(item) }
   Ed.open = function (opts) {
     if (st) Ed.close();
     if (!style && typeof document !== 'undefined') { style = document.createElement('style'); style.textContent = css; document.head.appendChild(style); }
     st = { opts, blocks: blocksOf(opts.code || Ed.current()), undo: [], pick: X.KIND.tube, sym: 1, remove: false, rot: null, hover: null, cam: { yaw: .75, pitch: .45, dist: 11, at: new T.Vector3() },
-      ptr: new Map(), drag: false, panelKey: '', meshes: [], ray: new T.Raycaster(), group: new T.Group(), dirty: true, name: '', note: '', tap: null };
+      ptr: new Map(), drag: false, panelKey: '', meshes: [], ray: new T.Raycaster(), group: new T.Group(), dirty: true, name: '', note: '', tap: null, tab: opts.tab === 'shop' ? 'shop' : 'build' };
     const g = st.group; g.name = 'Missile workshop'; g.position.set(...opts.at); opts.parent.add(g);
     // a floor grid and the edges of the space you can build in
     const L = X.GRID, grid = new T.GridHelper(L.z * 2 + 1, L.z * 2 + 1, 0xffd23f, 0x6c7680);
@@ -87,6 +100,8 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     st = null;
   };
   Ed.isOpen = () => !!st;
+  // which tab shows: 'build' (the workshop) or 'shop' (the upgrades)
+  Ed.tab = t => { if (!st) return ''; if (t === 'build' || t === 'shop') { if (st.tab !== t) { st.tab = t; st.panelKey = ''; ghost(null); } } return st.tab; };
   function mark(color, r) {
     const m = new T.Mesh(new T.SphereGeometry(r, 12, 8), new T.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: .9 }));
     m.renderOrder = 9; return m;
@@ -221,7 +236,7 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     pad.addEventListener('pointermove', e => {
       if (!st) return;
       const p = st.ptr.get(e.pointerId);
-      if (!p) { if (e.pointerType !== 'touch') { st.hover = target(e.clientX, e.clientY); ghost(st.hover); } return; }
+      if (!p) { if (e.pointerType !== 'touch' && st.tab === 'build') { st.hover = target(e.clientX, e.clientY); ghost(st.hover); } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       if (st.ptr.size >= 2 && st.pinch) { const [a, b] = [...st.ptr.values()]; st.cam.dist = clamp(st.pinch.dist * st.pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), 4, 28); st.drag = true; return; }
       if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 6) st.drag = true;
@@ -232,6 +247,8 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
       const p = st.ptr.get(e.pointerId); st.ptr.delete(e.pointerId); if (st.ptr.size < 2) st.pinch = null;
       if (!p || st.drag || e.type === 'pointercancel') { if (!st.ptr.size) st.drag = false; return; }
       const t = target(e.clientX, e.clientY), long = performance.now() - p.t > 550;
+      // on the Upgrades tab the missile is only there to look at
+      if (st.tab === 'shop') return;
       if (p.b === 2 || st.remove || (e.pointerType === 'touch' && long)) { if (t) Ed.remove(t.i); }
       else Ed.place(t);
       st.hover = e.pointerType === 'touch' ? null : target(e.clientX, e.clientY); ghost(st.hover);
@@ -253,14 +270,15 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
       else if (a.forget !== undefined) Ed.forget(a.forget);
       else if (a.act === 'test' && st.opts.onTest) st.opts.onTest();
       else if (a.act === 'ready' && st.opts.onReady) st.opts.onReady();
-      else if (a.d !== undefined && st.opts.onDefence) st.opts.onDefence(+a.d);
+      else if (a.tab !== undefined) Ed.tab(a.tab);
+      else if (a.buy !== undefined && st.opts.onBuy) st.opts.onBuy(+a.buy);
       st.panelKey = '';
     };
     st.panel.addEventListener('click', click); st.panel.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('button')) click(e); }, { passive: false });
   }
   // hotkeys, from client.js: R rotate, M symmetry, Z undo, X or Delete remove what is under the pointer
   Ed.key = function (k) {
-    if (!st) return false;
+    if (!st || st.tab === 'shop') return false;
     const h = st.hover;
     if (k === 'KeyR') Ed.rotate(h ? h.i : -1);
     else if (k === 'KeyM') Ed.symmetry();
@@ -279,7 +297,7 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     if (Math.abs(cm.fov - 55) > .05) { cm.fov = 55; cm.updateProjectionMatrix(); }
   };
   const num = (v, n) => Number.isFinite(v) ? v.toFixed(n === undefined ? 1 : n) : '–';
-  // extra: { rem (seconds left), pre (build phase), def, defs, ready, test, touch }
+  // extra: { rem (seconds left), ready, test, touch, shop: { cr, up (owned), dn (out of action), open (can buy now), why (when not) } }
   Ed.frame = function (extra) {
     if (!st || !st.panel) return;
     // the clock ticks in place, so the panel is only redrawn when something on it changes
@@ -288,7 +306,7 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     if (key === st.panelKey) { if (st.remEl && st.remEl.textContent !== rem) st.remEl.textContent = rem; return; }
     st.panelKey = key;
     const chk = X.check(st.blocks, st.opts.budget), d = st.design, r = st.raw, E2 = extra || {}, touch = E2.touch;
-    const pal = X.BLOCKS.filter(b => b.key !== 'core').map(b => `<button data-k="${b.i}" class="${st.pick === b.i && !st.remove ? 'on' : ''}" title="${esc(b.info)}">${esc(b.name)}<small>${b.cost} cr</small></button>`).join('');
+    const pal = X.BLOCKS.filter(b => b.key !== 'core').map(b => `<button data-k="${b.i}" class="${st.pick === b.i && !st.remove ? 'on' : ''}" title="${esc(b.info)}">${esc(b.name)}<small>${b.cost} pt</small></button>`).join('');
     const K = X.BLOCKS[st.pick];
     const stats = `<div class="mm-st"><span>Mass <b>${num(r.mass)}</b></span><span>Thrust/weight <b>${num(r.tw, 2)}</b></span><span>Burn <b>${num(r.burn)} s</b></span><span>Top speed <b>${num(r.top, 0)} m/s</b></span>
       <span>Turn <b>${d ? num(d.turn * 180 / Math.PI, 0) + '°/s' : '–'}</b></span><span>Hull <b>${r.hp}</b></span><span>Damage <b>${num(r.dmg + r.pierce, 0)}</b></span><span>Flares <b>${r.flares}</b></span>
@@ -297,10 +315,18 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     const errs = chk.ok ? `<div class="mm-ok">Ready to fly${r.stages.length > 1 ? ' · booster drops after ' + num(r.stages[0].burn) + ' s' : ''}</div>` : `<div class="mm-err">${chk.errs.map(esc).join('<br>')}</div>`;
     const saves = Ed.saves().map(q => `<button data-load="${esc(q.code)}" data-name="${esc(q.name)}">${esc(q.name)}</button><button data-forget="${esc(q.name)}" title="Forget">×</button>`).join('');
     const presets = X.PRESETS.map(p => `<button data-load="${esc(p.code)}" data-name="${esc(p.name)}">${esc(p.name)}</button>`).join('');
-    const defs = E2.defs ? `<h4>Bunker defence</h4><div class="mm-row">${E2.defs.map((q, i) => `<button data-d="${i}" class="${E2.def === i ? 'on' : ''}" title="${esc(q.info)}">${esc(q.name)}</button>`).join('')}</div>` : '';
     const k = s => touch ? '' : `<span class="mm-key">${s}</span>`;
+    const S = E2.shop, ready = E2.ready !== undefined ? `<button class="mm-go ${E2.ready ? 'on' : ''}" data-act="ready">${E2.ready ? 'Ready! Waiting for the others' : 'Ready'}${k('Space')}</button>` : '';
+    const tabs = S ? `<div class="mm-tabs"><button data-tab="build" class="${st.tab === 'build' ? 'on' : ''}">Missile</button><button data-tab="shop" class="${st.tab === 'shop' ? 'on' : ''}">Upgrades${k('U')}</button></div>` : '';
+    if (S && st.tab === 'shop') {
+      st.panel.innerHTML = `<h3>Upgrades <span class="mm-rem">${rem}</span></h3>${tabs}<div class="mm-info">Your bunker <span class="mm-cr">${S.cr | 0} credits</span>${S.open ? '' : ' · ' + esc(S.why || 'The shop is shut')}</div>
+        ${X.SHOP.map(it => shopRow(it, S)).join('')}
+        <div class="mm-info">Upgrades stay for the rest of the match. One that stands on the roof stops working if its block is knocked off.</div>${ready}`;
+      st.remEl = st.panel.querySelector && st.panel.querySelector('.mm-rem');
+      return;
+    }
     const inp = st.panel.querySelector && st.panel.querySelector('input'), typed = inp && inp.value, focus = inp && document.activeElement === inp;
-    st.panel.innerHTML = `<h3>Workshop <span class="mm-rem">${rem}</span></h3>
+    st.panel.innerHTML = `<h3>Workshop <span class="mm-rem">${rem}</span></h3>${tabs}
       <div class="mm-info">${esc(st.remove ? 'Tap a block to take it off' : K.name + ': ' + K.info)}</div>
       <div class="mm-pal">${pal}</div>
       <h4>Tools</h4><div class="mm-row"><button data-act="rot">Rotate${k('R')}</button><button data-act="sym">Mirror: ${SYM[st.sym]}${k('M')}</button><button data-act="undo">Undo${k('Z')}</button>
@@ -308,13 +334,20 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
       <div class="mm-info">${esc(st.note || (touch ? 'Tap a face to add · drag to turn · pinch to zoom · hold to remove' : 'Click a face to add · right click removes · drag to turn · wheel zooms'))}</div>
       <h4>Stats</h4>${stats}${errs}
       <button class="mm-go" data-act="test" ${E2.test ? '' : 'disabled'}>Test flight${k('V')}</button>
-      ${defs}
       <h4>Designs</h4><div class="mm-row">${presets}</div><div class="mm-row" style="margin-top:4px">${saves}</div>
       <input maxlength="24" placeholder="Name this design"><button data-act="save" ${chk.ok ? '' : 'disabled'}>Save</button>
-      ${E2.ready !== undefined ? `<button class="mm-go ${E2.ready ? 'on' : ''}" data-act="ready">${E2.ready ? 'Ready! Waiting for the others' : 'Ready'}${k('Space')}</button>` : ''}`;
+      ${ready}`;
     st.remEl = st.panel.querySelector && st.panel.querySelector('.mm-rem');
     const again = st.panel.querySelector && st.panel.querySelector('input');
     if (again && typed) { again.value = typed; if (focus && again.focus) again.focus(); }
   };
+  // One upgrade in the shop: its price, what it does, what it needs, and a button that says what you can do about it
+  function shopRow(it, S) {
+    const why = X.canBuy(S.up, S.cr, it.i), own = why === 'owned', dn = own && S.dn & it.bit;
+    const needs = it.needs.length ? `<small class="${why === 'needs' ? 'mm-need' : ''}">Needs ${it.needs.map(n => X.ITEM[n].name).join(' and ')}</small>` : '';
+    const label = own ? (dn ? 'Knocked out' : 'Owned') : why === 'needs' ? 'Locked' : why === 'credits' ? 'Need ' + (it.price - (S.cr | 0)) + ' more' : !S.open ? 'Not now' : 'Buy';
+    return `<div class="mm-item ${own ? 'own' : ''}"><div><b>${esc(it.name)}</b> <span class="mm-price">${own ? '✓' : it.price + ' cr'}</span></div>
+      <button data-buy="${it.i}" class="${!why && S.open ? 'on' : ''}" ${!why && S.open ? '' : 'disabled'}>${label}</button><small>${esc(it.info)}</small>${needs}</div>`;
+  }
   Ed.debug = () => st && { blocks: st.blocks, sym: st.sym, pick: st.pick, cam: st.cam, design: st.design, raw: st.raw, panel: st.panel, pad: st.pad, group: st.group, meshes: st.meshes, marks: st.marks, undo: st.undo.length, ghost: st.ghost };
 })();

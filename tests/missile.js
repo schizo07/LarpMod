@@ -1,8 +1,10 @@
 'use strict';
 // Missile Mania: blocks, design codes and checks, stats from the blocks, flight (a sensible build against lopsided
-// ones, the booster drop), hits and warheads, flak, the auto turret, heat-seekers and flares, rounds and scoring,
-// input and designs over the network, a change of host, bots finishing rounds, snapshot size and the cost of a step.
-// node tests/missile.js [part]   parts: blocks, flight, fort, hits, defence, mode, host, bots, size, cost
+// ones, the booster drop), hits and warheads, flak, the autocannon, heat-seekers and flares, rounds and scoring,
+// input and designs over the network, a change of host, the upgrade shop (prices, requirements, the host's checks,
+// walls, radar, the autocannon's range, repair, the decoy and the jammer), bots finishing rounds and buying,
+// snapshot size and the cost of a step.
+// node tests/missile.js [part]   parts: blocks, flight, fort, hits, defence, mode, host, shop, bots, size, cost
 const assert = require('assert').strict;
 let R;
 try { R = require('@dimforge/rapier3d-compat'); } catch (e) { console.log('missile: skipped (install @dimforge/rapier3d-compat to run it)'); process.exit(0); }
@@ -228,7 +230,7 @@ if (want('hits')) {
     o = o || {};
     const s = quiet(2), P1 = s.g.pl.get('p1'), f = X.frame(P1.slot), at = X.toWorld(f, ...(o.at || [0, 2.1, -6])), from = X.toWorld(f, ...(o.from || [0, 3.3, -15]));
     if (o.before) o.before(s, P1, f);
-    P1.def = 0; const [y0, p0] = aimAt(from, at), m = place(s.g, 'p0', from, y0, p0, d, o.v || 70);
+    const [y0, p0] = aimAt(from, at), m = place(s.g, 'p0', from, y0, p0, d, o.v || 70);
     const was = new Map(s.g.fort.list().map(b => [b[0], b]));
     s.step(o.t || 150);
     const now = new Map(s.g.fort.list().map(b => [b[0], b])), gone = [...was.keys()].filter(id => !now.has(id) && X.bslot(was.get(id)[1]) === P1.slot).map(id => was.get(id));
@@ -257,7 +259,7 @@ if (want('hits')) {
   const hurt = cl.gone.concat(cl.cracked).map(b => lat(cl, b)); let spread = 0; for (const a of hurt) for (const b of hurt) spread = Math.max(spread, hyp(a[0] - b[0], a[2] - b[2]));
   assert.ok(hurt.length >= 4 && spread > 6, 'many spots, ' + spread.toFixed(1) + ' m apart: ' + hurt.length);
   // EMP: nothing breaks (only the knock of the hull), the defences go quiet
-  const emp = strike(swap('emp'), { before: (s, P) => { P.def = 0; } });
+  const emp = strike(swap('emp'), { before: (s, P) => { s.g.give(P, 'flak'); } });
   assert.equal(emp.how, 'bunker'); assert.ok(emp.gone.length <= 1 && emp.wall <= 2, 'EMP breaks no walls: ' + emp.wall); assert.ok(emp.P1.emp > 2 && emp.s.ev('emp').some(h => h[3] === 'p1'), 'EMP');
   const ei = emp.s.inp.get('p1'); Object.assign(ei, { fire: 1, ay: 0, ap: .5 }); emp.s.step(30); assert.equal(emp.s.ev('fire').length, 0, 'the flak gun is dead');
   emp.s.step(5 * 60); assert.ok(emp.s.ev('fire').length > 0, 'and comes back');
@@ -283,14 +285,15 @@ if (want('hits')) {
     F.wake(X.coreAt(P.slot).p, 9); s.step(240);
     assert.ok(s.ev('crush').some(e => e[3] === 'p1'), 'falling blocks hit the core'); assert.ok(P.hp < 25, 'and hurt it: ' + P.hp.toFixed(0));
     assert.ok(P.walls < .7, 'walls ' + P.walls.toFixed(2)); }
-  // a defence on a mount that falls stops working: the roof under it goes and the auto turret never fires again
-  { const s = quiet(2), P = s.g.pl.get('p1'), F = s.g.fort; P.def = 1;
+  // an upgrade on a block that falls stops working: the roof under it goes and the autocannon never fires again
+  { const s = quiet(2), P = s.g.pl.get('p1'), F = s.g.fort; s.g.give(P, 'auto', 'radar');
     for (const b of [...F.blocks.values()]) if (b.slot === P.slot && X.sideOf(b.id) === 4) F.drop(b);
     F.wake(X.coreAt(P.slot).p, 9); s.step(120);
-    assert.equal(P.mount, 0, 'the mount fell'); assert.ok(s.ev('mount').some(e => e[3] === 'p1'));
+    assert.equal(P.mount, 0, 'the mount fell'); assert.ok(s.ev('mount').some(e => e[3] === 'p1' && e[4] === X.ITEM.auto.i), 'the autocannon is knocked out');
+    assert.ok(P.dn & X.ITEM.auto.bit && P.dn & X.ITEM.radar.bit, 'and the radar with it');
     const f = X.frame(P.slot), from = X.toWorld(f, 0, 30, -120), [y, pi] = aimAt(from, [P.x, P.y + 3, P.z]); place(s.g, 'p0', from, y, pi, DEF, 50).fuel = 30;
     s.step(120); assert.equal(s.ev('fire').length, 0, 'no shots from a fallen turret');
-    const q = quiet(2), Q = q.g.pl.get('p1'); Q.def = 1; place(q.g, 'p0', from, y, pi, DEF, 50).fuel = 30; q.step(120); assert.ok(q.ev('fire').length > 0, 'one on its mount fires'); }
+    const q = quiet(2), Q = q.g.pl.get('p1'); q.g.give(Q, 'auto', 'radar'); place(q.g, 'p0', from, y, pi, DEF, 50).fuel = 30; q.step(120); assert.ok(q.ev('fire').length > 0, 'one on its mount fires'); }
   // enough hits and the bunker is gone: out, the last one standing wins
   const kk = quiet(3), KB = kk.g.pl.get('p2');
   KB.hp = 5; kk.g.hurtBunker(KB, 10, 'p1');
@@ -311,8 +314,8 @@ if (want('hits')) {
 
 if (want('defence')) {
   // An incoming missile flying straight at a bunker from 260 m away
-  function raid(def, d, input) {
-    const q = quiet(2), Dk = q.g.pl.get('p1'); Dk.def = X.DEFS.findIndex(x => x.key === def);
+  function raid(def, d, input, ups) {
+    const q = quiet(2), Dk = q.g.pl.get('p1'); q.g.give(Dk, def, ...(ups || (def === 'flak' ? [] : ['radar'])));
     const T = [Dk.x, Dk.y + 3, Dk.z];
     // the first direction with a clear run in, inside the range
     let from = null;
@@ -339,7 +342,7 @@ if (want('defence')) {
   assert.ok(a.q.ev('fire').every(e => e[5] === 1)); assert.ok(a.q.ev('fire').length >= 3);
   const tank = raid('auto', D('heavy')); assert.equal(tank.how, 'bunker', 'auto turret is weaker'); assert.ok(tank.m.hp < tank.m.d.hp, 'but it scratched it');
   // terrain hides you from the turret
-  const q = quiet(2), Dq = q.g.pl.get('p1'); Dq.def = 1; place(q.g, 'p0', [-30, 60, -80], 0, 0).fuel = 99;
+  const q = quiet(2), Dq = q.g.pl.get('p1'); place(q.g, 'p0', [-30, 60, -80], 0, 0).fuel = 99;
   assert.equal(q.g.spot(Dq, 400), null, 'the massif is in the way');
   // heat-seekers kill a fragile missile that has no flares...
   const s = raid('seeker', dart); assert.equal(s.how, 'shot'); assert.ok(s.q.ev('seeker').length >= 1);
@@ -349,7 +352,7 @@ if (want('defence')) {
   // lag compensation: a shell fired by someone who sees the world 0.2 s late is judged against where they saw the
   // missile, not where it is now; the same shot with no lag misses behind it
   const lagShot = lag => {
-    const lc = quiet(2), L = lc.g.pl.get('p1'); L.def = 0; L.lag = lag;
+    const lc = quiet(2), L = lc.g.pl.get('p1'); lc.g.give(L, 'flak'); L.lag = lag;
     const lm = place(lc.g, 'p0', [L.x - 100, L.y + 30, L.z + 40], 0, 0, D('heavy'), 60); lm.fuel = 30;
     for (let i = 0; i < 12; i++) lc.step();
     const then = lm.hist[lm.hist.length - 12], [ly, lp] = X.lead(L, { x: then.x, y: then.y, z: then.z, vx: lm.vx, vy: lm.vy, vz: lm.vz }, X.W.flak.speed);
@@ -368,16 +371,18 @@ function game(people, bots, cfg) {
   const g = { hs, ros, step(dt = .05) { H.tick(g.hs, ros, dt); }, until(f, max) { for (let t = 0; t < max; t += .05) { if (f()) return t; g.step(); } return -1; } };
   return g;
 }
-const input = (o, counts, def) => { const i = Object.assign(X.blankInput(), o); return [...M.pack(i, counts || [0, 0, 0], def || 0), o.seq || 1]; };
+const input = (o, counts) => { const i = Object.assign(X.blankInput(), o); return [...M.pack(i, counts || [0, 0, 0], 0), o.seq || 1]; };
+// A purchase from a page: the action the shop sends, ['buy', item, round]
+function buy(g, id, key, round) { const r = g.ros.get(id), a = r.a, n = a.n + 1; r.a = { s: a.s, n, l: a.l.concat([[n, 'buy', typeof key === 'number' ? key : X.ITEM[key] ? X.ITEM[key].i : key, round === undefined ? g.hs.rd : round]]).slice(-8) }; }
 
 if (want('mode')) {
-  { // build phase: the defence comes from the input and the design from md; everyone ready skips the clock
+  { // build phase: the design comes from md and upgrades from the shop; everyone ready skips the clock
     const g = game(2, 1), { hs, ros } = g; assert.equal(hs.ph, 'pre'); assert.equal(hs.rem, X.BUILD[0]);
-    const code = X.encode(LIST.heavy); ros.get('p0').bi = input({ ready: 1 }, null, 2); ros.get('p0').md = code; g.step();
-    const P0 = hs._.missile.m.pl.get('p0'); assert.equal(P0.design.code, code); assert.equal(P0.def, 2);
+    const code = X.encode(LIST.heavy); ros.get('p0').bi = input({ ready: 1 }); ros.get('p0').md = code; g.step(); buy(g, 'p0', 'flak'); g.step();
+    const P0 = hs._.missile.m.pl.get('p0'); assert.equal(P0.design.code, code); assert.equal(P0.up, X.upMask('flak'), 'bought in the build phase');
     assert.equal(hs.ph, 'pre', 'one of two is ready');
     ros.get('p1').bi = input({ ready: 1 }); g.step(); g.step(); assert.equal(hs.ph, 'play', 'all ready');
-    ros.get('p0').bi = input({}, null, 0); g.step(); assert.equal(P0.def, 2, 'the defence is locked once the round starts');
+    assert.equal(P0.up, X.upMask('flak'), 'upgrades stay once the round starts');
     // the host never trusts a page: it rebuilds the stats from the blocks, and a design that fails a check is ignored
     assert.equal(P0.design.mass, D('heavy').mass);
     for (const bad of [X.encode(LIST.good.filter(b => b.k !== K.motor)), X.encode(LIST.good.concat([B('tube', 0, 3, 0)])), '1' + 'AAAA'.repeat(50), 'junk', 42, null, X.encode(LIST.heavy.concat(LIST.heavy.map(b => ({ ...b, y: b.y + 2 }))))]) {
@@ -397,7 +402,7 @@ if (want('mode')) {
     assert.deepEqual(q.pend, [1, 0, 0]); assert.equal(M.read(q).launch, 1); assert.equal(M.read(q).launch, 0);
     const was = JSON.stringify(q); for (const bad of [null, 'x', [1], [NaN, 0, 0, 0, 0, 0, 0], [0, 0, Infinity, 0, 0, 0, 0], {}]) M.feed(q, bad); assert.equal(JSON.stringify(q), was);
     M.feed(q, [0, 99999, -9999, 0, 99999, 99999, 999999]); const r = M.read(q);
-    assert.ok(Math.abs(r.fy) <= Math.PI && r.fp === -1.57 && Math.abs(r.ay) <= Math.PI && r.ap <= 1.6 && r.def < X.DEFS.length);
+    assert.ok(Math.abs(r.fy) <= Math.PI && r.fp === -1.57 && Math.abs(r.ay) <= Math.PI && r.ap <= 1.6);
     // held buttons: boost, brake and steer with the aim
     M.feed(q, input({ boost: 1, brake: 1, steer: 1, fy: -1.2, fp: .4 })); const h = M.read(q);
     assert.ok(h.boost && h.brake && h.steer); near(h.fy, -1.2, 1e-3, 'aim yaw'); near(h.fp, .4, 1e-3, 'aim pitch');
@@ -453,7 +458,7 @@ if (want('host')) {
   assert.notEqual(m.fort, old.fort); assert.equal(m.fort.blocks.size, X.snapBlocks(wire.mm, wire.mb, wire.mv).length, 'the blocks on the wire');
   for (const k of was) { const b = m.fort.blocks.get(k[0]); assert.ok(b && b.st === k[1] && hyp(b.pose[0] - k[2], b.pose[1] - k[3], b.pose[2] - k[4]) < .3, 'block ' + k[0] + ' carried over'); }
   assert.notEqual(m, old); near(m.left, old.left, .2, 'clock');
-  for (const p of old.pl.values()) { const q = m.pl.get(p.id); assert.ok(q && q.hp === Math.ceil(p.hp) && q.out === p.out && q.slot === p.slot && q.def === p.def, p.id); near(q.dealt, p.dealt, 1, 'dealt'); }
+  for (const p of old.pl.values()) { const q = m.pl.get(p.id); assert.ok(q && q.hp === Math.ceil(p.hp) && q.out === p.out && q.slot === p.slot && q.up === p.up && q.cr === p.cr && !!q.decoy === !!p.decoy, p.id); near(q.dealt, p.dealt, 1, 'dealt'); }
   for (const a of old.missiles.values()) { const b = m.missiles.get(a.id); if (!b) continue; assert.ok(hyp(a.x - b.x, a.y - b.y, a.z - b.z) < 6, 'missile ' + a.id); assert.equal(b.d.code, a.d.code); assert.equal(b.stage, a.stage); near(b.v, a.v, 3, 'speed'); }
   assert.ok([...old.missiles.keys()].some(id => m.missiles.has(id)), 'missiles keep flying');
   for (let i = 0; i < 200; i++) g.step();
@@ -461,22 +466,173 @@ if (want('host')) {
   console.log('  host: carried on with', m.missiles.size, 'missiles in the air');
 }
 
+if (want('shop')) {
+  const I = X.ITEM, keys = X.SHOP.map(it => it.key), price = k => I[k].price;
+  // the price list: every upgrade the plan named, a price, what it does and what it needs
+  assert.deepEqual(keys.slice().sort(), ['auto', 'decoy', 'flak', 'jammer', 'radar', 'reinforced', 'repair', 'seeker', 'steel']);
+  for (const it of X.SHOP) { assert.ok(it.price > 0 && it.price <= X.ECON.start && it.info.length > 20 && it.name, it.key); assert.ok(it.needs.every(k => keys.includes(k) && I[k].i !== it.i), it.key + ' needs'); }
+  assert.deepEqual(I.seeker.needs, ['radar']); assert.deepEqual(I.steel.needs, ['reinforced']);
+  const total = X.SHOP.reduce((n, it) => n + it.price, 0);
+  assert.ok(total > X.ECON.start + X.ECON.round + 4 * X.ECON.wave, 'nobody can buy everything in the first round: ' + total);
+  // why not: owned, a missing requirement, too few credits, nonsense
+  assert.equal(X.canBuy(0, 999, I.seeker.i), 'needs'); assert.equal(X.canBuy(X.upMask('radar'), 999, I.seeker.i), '');
+  assert.equal(X.canBuy(0, 999, I.steel.i), 'needs'); assert.equal(X.canBuy(X.upMask('flak'), 999, I.flak.i), 'owned');
+  assert.equal(X.canBuy(0, price('flak') - 1, I.flak.i), 'credits'); assert.equal(X.canBuy(0, price('flak'), I.flak.i), '');
+  for (const bad of [-1, 99, 1.5, '0', null, undefined, NaN]) assert.equal(X.canBuy(0, 1e9, bad), 'unknown', String(bad));
+  assert.equal(X.canBuy(0, NaN, 0), 'credits');
+  { // the host's own check: only the buyer's credits, only what it may have, never while its missile flies
+    const q = quiet(3), P = q.g.pl.get('p0'); assert.ok(P.up === 0 && P.cr === X.ECON.start && P.mat === 0 && !P.decoy, 'a bare base and the starting credits');
+    assert.equal(q.g.buy('p0', I.seeker.i), 'needs'); assert.equal(q.g.buy('p0', 1.5), 'unknown'); assert.equal(q.g.buy('nobody', 0), 'unknown');
+    assert.equal(q.g.buy('p0', I.flak.i), ''); assert.equal(P.cr, X.ECON.start - price('flak')); assert.ok(X.has(P.up, 'flak') && q.ev('buy').length === 1);
+    assert.equal(q.g.buy('p0', I.flak.i), 'owned'); assert.equal(q.g.buy('p0', I.radar.i), '');
+    assert.equal(q.g.buy('p0', I.auto.i), 'credits', 'out of credits'); assert.equal(P.cr, X.ECON.start - price('flak') - price('radar'));
+    const F = q.g.pl.get('p1'); F.cr = 999; place(q.g, 'p1', [0, 140, 0], 0, 0); assert.equal(q.g.buy('p1', I.radar.i), 'flying', 'not in the air'); assert.equal(F.up, 0);
+    q.g.knock(q.g.pl.get('p2'), '', 'test'); q.g.pl.get('p2').cr = 999; assert.equal(q.g.buy('p2', I.radar.i), 'out');
+  }
+  { // through the network: the page's action, checked by the host and answered with an event; kept on the player
+    const g = game(2, 0), { hs } = g, said = () => hs.ev.filter(e => e[1] === 'mbuy' && e[2] === 'p0').map(e => e[4]); g.step();
+    for (const [k, r] of [['seeker'], [99], ['abc'], ['radar', 7], ['flak'], ['flak'], ['reinforced'], ['radar']]) { buy(g, 'p0', k, r); g.step(); }
+    assert.deepEqual(said(), ['needs', 'unknown', 'unknown', 'late', '', 'owned', '', 'credits']);
+    const W = hs._.missile.m, P = W.pl.get('p0');
+    assert.equal(P.up, X.upMask('flak', 'reinforced')); assert.equal(P.cr, X.ECON.start - price('flak') - price('reinforced'));
+    assert.deepEqual([hs.pl.p0.cr, hs.pl.p0.up, hs.pl.p0.bm], [P.cr, P.up, 1], 'mirrored on the player');
+    const row = H.pub(hs).mm.p.find(a => a[0] === 'p0'); assert.ok(row[5] === P.up && row[17] === P.cr && row[15] === 1, 'and in the snapshot');
+    // the placeholder income: every 30 s of play, and at the start of the next round; upgrades stay for the match
+    g.until(() => hs.ph === 'play', X.BUILD[0] + 1); const was = P.cr; g.until(() => P.cr > was, X.ECON.every + 2);
+    assert.equal(P.cr, was + X.ECON.wave); W.end('p0'); g.step();
+    const left = hs.pl.p0.cr; g.until(() => hs.rd === 2, 12); const N = hs._.missile.m.pl.get('p0');
+    assert.equal(N.cr, left + X.ECON.round, 'paid for the new round'); assert.equal(N.up, X.upMask('flak', 'reinforced'), 'upgrades carried over');
+    assert.equal(N.mat, 1); assert.equal(X.bmat(hs._.missile.m.fort.blocks.get(X.seatId(hs._.missile.m.plans, N.slot, 0)).st), 1, 'built of reinforced concrete');
+    // a new match starts everyone bare again
+    hs._.missile.m.end(''); g.until(() => hs.ph === 'lobby', 30); H.start(hs, g.ros); g.step(); assert.ok(hs.pl.p0.up === 0 && hs.pl.p0.cr === X.ECON.start, 'a fresh match');
+  }
+  { // stronger walls: more hit points and weight; bought mid-round, a block keeps its share of damage, and the base
+    // blocks every page builds take the new material, so the wire stays the same size
+    const q = quiet(2), P = q.g.pl.get('p1'), F = q.g.fort, ids = [...F.blocks.values()].filter(k => k.slot === P.slot && X.bkind(k.st) === 0).map(k => k.id);
+    const k = F.blocks.get(ids[0]), full = X.bhp(k.st), m0 = k.mass; F.hurt(k, full * .5); near(k.hp / full, .5, 1e-9, 'half');
+    const gone = F.blocks.get(ids[1]); F.drop(gone); const before = F.missing(P.slot).length;
+    P.cr = 999; assert.equal(q.g.buy('p1', I.reinforced.i), '');
+    assert.equal(X.bmat(k.st), 1); near(k.hp / X.bhp(k.st), .5, 1e-9, 'still half'); assert.ok(X.bhp(k.st) > full * 1.7 && k.mass > m0 * 1.1, 'tougher and heavier');
+    assert.equal(F.missing(P.slot).length, before, 'what was gone stays gone'); assert.equal(X.bmat(F.base[ids[0]][1]), 1);
+    assert.equal(q.g.buy('p1', I.steel.i), ''); assert.equal(X.bmat(k.st), 2); assert.equal(P.mat, 2); near(k.hp / X.bhp(k.st), .5, 1e-9, 'steel, still half');
+    const mm = X.pack(q.g), wire = X.snapBlocks(mm, X.packFort(F.base, F.list()), ''); assert.ok(X.packFort(F.base, F.list()).split('|')[1].length <= 24, 'only the cracked block goes on the wire, not every block of new material');
+    for (const b of F.list()) assert.equal(wire.find(o => o[0] === b[0])[1], b[1], 'block ' + b[0] + ' on the wire');
+    // and they take more: the same high explosive breaks fewer steel-faced blocks than concrete ones
+    const breaks = ups => { const s = quiet(2), Q = s.g.pl.get('p1'); s.g.give(Q, ...ups); const f = X.frame(Q.slot), m = place(s.g, 'p0', X.toWorld(f, -3, 2.1, -6.3), 0, 0, X.design(X.PRESETS.find(p => p.name === 'Starter').code), 70); s.g.explode(m, 'bunker'); s.step(30); return s.ev('wall').reduce((n, e) => n + e[4], 0); };
+    const bare = breaks([]), steel = breaks(['reinforced', 'steel']); assert.ok(steel < bare, 'steel ' + steel + ' against concrete ' + bare);
+    console.log('  shop: walls, the same HE breaks', bare, 'concrete blocks and', steel, 'steel-faced');
+  }
+  // a missile pinned where it is, for the defences to look at; then the defences of bunker p1 stepped alone
+  const pin = (g, id, at) => { const m = place(g, id, at, 0, 0, DEF, 1); m.vx = m.vy = m.vz = 0; return m; };
+  const clear = (o, dist, up) => { for (let k = 0; k < 72; k++) { const a = k * Math.PI / 36, p = [o[0] + Math.cos(a) * dist, o[1] + (up || 12), o[2] + Math.sin(a) * dist]; if (Math.abs(p[0]) < 210 && Math.abs(p[2]) < 210 && X.sight(o[0], o[1] + 1, o[2], ...p) && p[1] > X.floor(p[0], p[2]) + 5) return p; } return null; };
+  const run = (q, P, n) => { for (let i = 0; i < n; i++) q.g.defend(P, null, X.DT); };
+  { // radar: it sees what is in sight of its mast within range, and anything close; not behind the massif
+    const q = quiet(2), P = q.g.pl.get('p1'), o = X.devAt(P.slot, 'radar');
+    assert.ok(X.radarSees(o, { x: o[0] + 40, y: o[1] - 3, z: o[2] }), 'close by');
+    const far = clear(o, 250), m = { x: far[0], y: far[1], z: far[2] }; assert.ok(X.radarSees(o, m), 'in sight at 250 m');
+    assert.ok(!X.radarSees(o, { x: o[0] + 400, y: o[1], z: o[2] }), 'out of range');
+    const Q = q.g.pl.get('p0'), r = X.devAt(Q.slot, 'radar'); assert.ok(!X.radarSees(r, { x: 60, y: 40, z: 30 }) && !q.g.radar(Q), 'the massif hides it, and p0 has none');
+    q.g.give(P, 'radar'); assert.ok(q.g.radar(P)); P.emp = 3; assert.ok(!q.g.radar(P), 'an EMP blinds it');
+  }
+  // the autocannon: short range on its own sights, the radar's reach with radar
+  const autoShots = (dist, radar) => { const q = quiet(2), P = q.g.pl.get('p1'); q.g.give(P, 'auto', ...(radar ? ['radar'] : [])); pin(q.g, 'p0', clear(X.devAt(P.slot, 'auto'), dist, 6)); run(q, P, 150); return q.ev('fire').length; };
+  const a50 = autoShots(50, false), a120 = autoShots(120, false), r120 = autoShots(120, true), r190 = autoShots(190, true);
+  assert.ok(a50 > 0, 'it shoots close in on its own'); assert.equal(a120, 0, 'not at 120 m without radar'); assert.ok(r120 > 0, 'with radar it does'); assert.equal(r190, 0, 'and not past its range');
+  near(X.W.auto.near, 70, 1e-9, 'near'); near(X.W.auto.far, 165, 1e-9, 'far');
+  { // heat-seekers need radar, to buy and to fire; and the shells and interceptors come from their own guns on the roof
+    const q = quiet(2), P = q.g.pl.get('p1'); q.g.give(P, 'seeker'); pin(q.g, 'p0', clear(X.devAt(P.slot, 'seeker'), 100)); P.scd = 0;
+    run(q, P, 120); assert.equal(q.ev('seeker').length, 0, 'no radar, no interceptor');
+    q.g.give(P, 'radar'); run(q, P, 30); assert.equal(q.ev('seeker').length, 1, 'with radar it fires');
+    const s = q.g.seekers[0], o = X.devAt(P.slot, 'seeker'); assert.ok(hyp(s.x - o[0], s.z - o[2]) < .1, 'from the rack');
+  }
+  { // shells burst on bunker walls, rocks and the bridge (not their own bunker's), interceptors too
+    const q = quiet(2), A = q.g.pl.get('p0'), Bp = q.g.pl.get('p1'), f = X.frame(Bp.slot);
+    const shell = (own, from, to) => { const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], L = hyp(...d), w = X.W.flak; q.g.shells.push({ n: ++q.g.sn, own: own.id, slot: own.slot, kind: 'flak', x: from[0], y: from[1], z: from[2], vx: d[0] / L * w.speed, vy: d[1] / L * w.speed, vz: d[2] / L * w.speed, life: w.life, lag: 0 }); q.g.events.length = 0; q.step(90); return q.ev('burst')[0]; };
+    let b = shell(A, X.toWorld(f, .7, 3.2, -16), X.toWorld(f, .7, 3.2, 0)), l = X.toLocal(f, b[4], b[5], b[6]);
+    assert.ok(b[7] & 2 && l[2] < -5.4 && l[2] > -6.2, 'a rival\u2019s shell bursts on the front wall: ' + l.map(v => v.toFixed(1)));
+    b = shell(Bp, X.toWorld(f, .7, 3.2, -16), X.toWorld(f, .7, 3.2, 0)); l = X.toLocal(f, b[4], b[5], b[6]); assert.ok(!(b[7] & 2) && l[2] > 6, 'its own shell flies over: ' + l.map(v => v.toFixed(1)));
+    const R0 = X.ROCKS[0]; b = shell(A, [R0[0] - 40, R0[1], R0[2]], [R0[0], R0[1], R0[2]]); assert.ok(b[7] & 2 && hyp(b[4] - R0[0], b[6] - R0[2]) < R0[3] * 1.6 && hyp(b[4] - R0[0], b[6] - R0[2]) > R0[3] * .7, 'and on a rock stack');
+    const BR = X.BRIDGE; b = shell(A, [BR[0], BR[1] + 30, BR[2]], [BR[0], BR[1], BR[2]]); assert.ok(b[7] & 2 && Math.abs(b[5] - (BR[1] + BR[4])) < .5, 'and on the bridge deck');
+    // an interceptor after a missile on the far side of a bunker hits the wall in between
+    const tgt = pin(q.g, 'p0', X.toWorld(f, .7, 3.2, 16)), from = X.toWorld(f, .7, 3.2, -16), [yaw] = aimAt(from, [tgt.x, tgt.y, tgt.z]);
+    q.g.seekers.push({ n: ++q.g.sn, own: 'p1', slot: A.slot, x: from[0], y: from[1], z: from[2], yaw, pitch: 0, v: 60, life: 4, tgt: 'p0', flare: 0 }); q.g.events.length = 0;
+    for (let i = 0; i < 90 && !q.ev('pop').length; i++) q.g.stepSeekers(X.DT);
+    const pop = q.ev('pop')[0]; assert.ok(pop, 'it went off'); l = X.toLocal(f, pop[4], pop[5], pop[6]); assert.ok(l[2] < -5.4 && l[2] > -6.4, 'on the wall: ' + l.map(v => v.toFixed(1)));
+  }
+  { // the repair crew: one block every few seconds, the lowest first, rubble cleared, never the core
+    const q = quiet(2), P = q.g.pl.get('p1'), F = q.g.fort, low = id => F.base[id][3] - P.y;
+    const walls = [...F.blocks.values()].filter(k => k.slot === P.slot && X.sideOf(k.id) === 0).sort((a, b) => a.pose[1] - b.pose[1]);
+    const bottom = walls[0], top = walls[walls.length - 1], mount = F.blocks.get(X.seatId(q.g.plans, P.slot, X.SEATS.flak.j));
+    F.hurt(bottom, X.bhp(bottom.st) + 1); F.drop(top); F.drop(mount); q.g.give(P, 'flak'); P.hp = 50;
+    assert.ok(P.dn & I.flak.bit, 'the flak cannon is down with its mount'); const missing = F.missing(P.slot).length; assert.ok(missing >= 3);
+    q.step(60); assert.equal(q.ev('fix').length, 0, 'no crew, no repairs');
+    q.g.give(P, 'repair'); const t0 = q.g.t; q.step(Math.ceil(X.W.repair.every * 60) + 2);
+    const fx = q.ev('fix'); assert.equal(fx.length, 1, 'one block'); assert.equal(fx[0][4], bottom.id, 'the lowest first');
+    q.step(60); const k = F.blocks.get(bottom.id); assert.ok(k && hyp(k.pose[0] - F.base[k.id][2], k.pose[1] - F.base[k.id][3], k.pose[2] - F.base[k.id][4]) < .02, 'back where it was built'); assert.ok(k.body.isSleeping(), 'and still');
+    assert.ok(![...F.blocks.values()].some(b => b.id >= F.base.length && hyp(b.pose[0] - k.pose[0], b.pose[1] - k.pose[1], b.pose[2] - k.pose[2]) < 1), 'its broken halves cleared away');
+    q.step(Math.ceil(X.W.repair.every * 60 * (missing + 1)));
+    assert.equal(F.missing(P.slot).length, 0, 'all back'); assert.equal(P.walls, 1); assert.ok(!(P.dn & I.flak.bit), 'the flak cannon works again on its rebuilt mount');
+    assert.equal(P.hp, 50, 'the core is not repaired'); assert.ok(low(fx[0][4]) < low(top.id)); void t0;
+    console.log('  shop: the crew rebuilt', q.ev('fix').length, 'blocks');
+  }
+  { // the decoy: a fake bunker beside the real one; a missile into it is wasted and the core is untouched
+    const q = quiet(2), P = q.g.pl.get('p1'); P.cr = 999; assert.equal(q.g.buy('p1', I.decoy.i), '');
+    const D = q.g.decoyOf(P), f = X.frame(P.slot), l = X.toLocal(f, ...D.c), bottom = D.c[1] - D.half[1];
+    assert.ok(Math.abs(Math.abs(l[0]) - X.W.decoy.off) < .01 && Math.abs(l[0]) - D.half[0] > X.BUNKER.half + 2, 'beside the bunker, clear of its walls');
+    assert.ok(bottom < X.ground(D.c[0], D.c[2]) + .1 && bottom > X.ground(D.c[0], D.c[2]) - 2.5, 'standing on the ground'); assert.ok(!X.blocked(D.c[0], D.c[1], D.c[2], D.half[0]), 'clear of the rocks');
+    const at = (from) => { const s = from, [y, pi] = aimAt(s, D.c); place(q.g, 'p0', s, y, pi, DEF, 60); q.g.events.length = 0; q.step(120); return q.ev('boom')[0]; };
+    const b = at(X.toWorld(f, l[0], 6, l[2] - 35)); assert.equal(b[7], 'decoy'); assert.ok(P.decoy.hp < X.W.decoy.hp && P.hp === q.g.hm, 'the decoy took it, the core none: ' + P.decoy.hp.toFixed(0));
+    for (let n = 0; n < 6 && P.decoy.hp > 0; n++) { q.g.pl.get('p0').state = 'ready'; at(X.toWorld(f, l[0], 6, l[2] - 35)); }
+    assert.equal(P.decoy.hp, 0, 'destroyed'); assert.ok(q.g.events.some(e => e[1] === 'decoy' && e[3] === 'p1') || q.g.n > 0); assert.equal(q.g.decoyOf(P), null);
+    const row = X.pack(q.g).p.find(a => a[0] === 'p1'); assert.equal(row[20], -1, 'gone in the snapshot');
+    q.g.pl.get('p0').state = 'ready'; assert.notEqual(at(X.toWorld(f, l[0], 6, l[2] - 35))[7], 'decoy', 'and gone for good');
+    // bots can't tell: some of their flights go for it
+    const g = new X.Game([{ id: 'b0', bot: true }, { id: 'b1', bot: true, up: X.upMask('decoy') }], { time: 240 }); g.start(); let fooled = 0, flights = 0;
+    for (const p of g.pl.values()) p.brain = { wait: 0, way: [], k: 0 };
+    for (let i = 0; i < 60 * 90; i++) { g.step(() => null); for (const e of g.events) { if (e[1] === 'launch' && e[3] === 'b0') { flights++; if (g.pl.get('b0').brain.decoy === 'b1') fooled++; } } g.events.length = 0; if (g.result) break; }
+    assert.ok(fooled > 0 && fooled < flights, 'bots go for the decoy sometimes: ' + fooled + ' of ' + flights); g.free();
+  }
+  { // the jammer: the nearest enemy missile within range gets a scrambled camera for a few seconds, then it recharges
+    const q = quiet(3), P = q.g.pl.get('p1'); q.g.give(P, 'jammer'); const o = X.devAt(P.slot, 'jammer'), at = clear(o, 80, 4), at2 = clear(o, 100, 10);
+    const m = pin(q.g, 'p0', at), m2 = pin(q.g, 'p2', at2); run(q, P, 2);
+    assert.equal(q.ev('jam').length, 1); assert.equal(q.ev('jam')[0][4], 'p0', 'the nearest one'); near(m.jam, X.W.jam.time, 1e-9, 'jammed'); assert.ok(!m2.jam);
+    near(P.jcd, X.W.jam.cool, .05, 'recharging'); assert.equal(X.pack(q.g).m.find(a => a[0] === 'p0')[23], X.W.jam.time * 10, 'pages see it');
+    run(q, P, 120); assert.equal(q.ev('jam').length, 1, 'one at a time'); run(q, P, X.W.jam.cool * 60); assert.equal(q.ev('jam').length, 2, 'then the next'); assert.ok(m2.jam > 0);
+    // it wears off as the missile flies
+    const j = m.jam; q.g.stepMissile(m, null, .5); near(m.jam, Math.max(0, j - .5), 1e-9, 'wears off');
+    const far = quiet(2), Q = far.g.pl.get('p1'); far.g.give(Q, 'jammer'); pin(far.g, 'p0', clear(X.devAt(Q.slot, 'jammer'), 160)); run(far, Q, 10); assert.equal(far.ev('jam').length, 0, 'out of range');
+  }
+  { // a new host carries the upgrades, credits, the decoy and the jam on
+    const q = quiet(2), P = q.g.pl.get('p1'); q.g.give(P, 'radar', 'decoy', 'reinforced', 'jammer'); P.cr = 77; P.jcd = 5; P.decoy.hp = 20;
+    const S = JSON.parse(JSON.stringify(X.pack(q.g))), g2 = new X.Game([...q.g.pl.values()].map(p => ({ id: p.id })), { from: S, designs: {} }), Q = g2.pl.get('p1');
+    assert.ok(Q.up === P.up && Q.cr === 77 && Q.mat === 1 && Q.decoy.hp === 20 && Q.decoy.side === P.decoy.side, 'carried over'); near(Q.jcd, 5, .05, 'the jammer recharge');
+    assert.equal(X.bmat(g2.fort.blocks.get(X.seatId(g2.plans, Q.slot, 0)).st), 1); g2.free();
+  }
+  console.log('  shop: prices, requirements, the host\u2019s checks, credits across rounds, walls, radar, autocannon', a50, a120, r120, r190, 'shots, seekers, shells on walls, repair, decoy, jammer');
+}
+
 if (want('bots')) {
   // bots finish rounds: they pick routes, hit bunkers and shoot back
   const random = Math.random; Math.random = LM.rng(20261230);   // the same rounds every run
-  let hits = 0, crashes = 0, close = 0, total = 0, shot = 0, outright = 0, small = 0, rounds = 0, secs = 0;
+  let hits = 0, crashes = 0, close = 0, total = 0, shot = 0, outright = 0, small = 0, rounds = 0, secs = 0, decoys = 0, jams = 0, fixes = 0, bare = 0;
+  const bought = {};
   for (const [n, many] of [[2, 4], [4, 3], [8, 2]]) for (let r = 0; r < many; r++) {
     const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: X.coreHp(n) }); g.start();
     let s = 0; for (; !g.result && s < 60 * 260; s++) {
       g.step(() => null);
       for (const e of g.events) if (e[1] === 'boom') {
         total++; if (e[7] === 'bunker') hits++; if (e[7] === 'shot') shot++;
-        // into the ground right in front of a bunker still breaks its walls; anywhere else it is a crash
-        if (e[7] === 'ground' || e[7] === 'water') { if (Math.min(...[...g.pl.values()].filter(p => p.id !== e[3]).map(p => hyp(p.x - e[4], p.z - e[6]))) < 20) close++; else crashes++; }
+        // into the ground right in front of a bunker (or a decoy) still breaks its walls; anywhere else it is a crash
+        if (e[7] === 'ground' || e[7] === 'water') { const at = [...g.pl.values()].filter(p => p.id !== e[3]).flatMap(p => { const D = g.decoyOf(p); return D ? [[p.x, p.z], [D.c[0], D.c[2]]] : [[p.x, p.z]]; }); if (Math.min(...at.map(([x, z]) => hyp(x - e[4], z - e[6]))) < 20) close++; else crashes++; }
+        if (e[7] === 'decoy') decoys++;
+      }
+      for (const e of g.events) if (e[1] === 'buy') { const p = g.pl.get(e[3]), it = X.SHOP[e[4]]; bought[it.key] = (bought[it.key] || 0) + 1; assert.ok(it.needs.every(k => X.has(p.up, k)), 'what it needs first'); }
+      for (const e of g.events) { if (e[1] === 'jam') jams++; if (e[1] === 'fix') fixes++;
       }
       g.events.length = 0;
     }
     assert.ok(g.result && g.result.winner, n + ' bots finish a round with a winner'); rounds++; secs += s / 60;
+    for (const p of g.pl.values()) if (!p.up) bare++;
     for (const k of g.fort.list()) assert.ok(k.every(Number.isFinite));
     g.free();
     if (n <= 4) { small++; if (g.alive().length <= 1) outright++; }
@@ -485,6 +641,9 @@ if (want('bots')) {
   assert.ok(hits + close > total * .3, 'bots hit bunkers: ' + hits + ' and ' + close + ' just short, of ' + total);
   assert.ok(crashes < total * .12, 'bots rarely crash: ' + crashes + ' of ' + total);
   assert.ok(shot > 0, 'bots shoot missiles down');
+  // they buy for their bunkers, a requirement before what needs it, and what they buy does its work
+  assert.equal(bare, 0, 'every bot bought something'); assert.ok(bought.flak >= rounds && bought.radar > 0 && Object.keys(bought).length >= 5, 'a sensible spread: ' + JSON.stringify(bought));
+  assert.ok(fixes > 0 || !bought.repair, 'repair crews at work');
   // routes: some bots take the canyon, and every route is flyable by the missile chosen for it
   const route = (a, b) => X.routes(X.BUNKERS[a], X.BUNKERS[b]).sort((p, q) => p.score - q.score);
   const ew = route(3, 7); assert.ok(ew[0].way.length && ew[0].score < ew.find(o => !o.way.length).score - 100, 'east to west goes round the massif');
@@ -493,7 +652,7 @@ if (want('bots')) {
   // the game mode with bots and a human who does nothing
   const g = game(1, 3, { rounds: 1 }); assert.ok(g.until(() => g.hs.ph === 'lobby', X.BUILD[0] + 260) > 0, 'a whole match'); assert.equal(g.hs.results.rows.length, 4);
   Math.random = random;
-  console.log('  bots:', hits, 'hits,', close, 'just short,', shot, 'shot down,', crashes, 'crashes of', total, 'missiles; rounds last', (secs / rounds).toFixed(0), 's on average');
+  console.log('  bots:', hits, 'hits,', close, 'just short,', shot, 'shot down,', decoys, 'into decoys,', crashes, 'crashes of', total, 'missiles; rounds last', (secs / rounds).toFixed(0), 's on average; bought', JSON.stringify(bought), '·', fixes, 'repairs,', jams, 'jams');
 }
 
 if (want('size')) {
@@ -501,8 +660,10 @@ if (want('size')) {
   // (4 KB), the whole state stays under what tests/hood.js allows, and what the relay sends each update (only the keys
   // that changed, see physics-rooms.js) stays small
   let big = 0, mm = 0, md = 0, mb = 0, mv = 0, sent = 0, n = 0, prev = null, broke = 0;
-  const g = game(1, 7, { rounds: 1 });
-  g.hs.pl.p0 && (g.ros.get('p0').bi = input({ ready: 1 }, null, 1));
+  // every bunker with every gun, mast and decoy (more on the wire), and concrete walls with no crew to fix them, so
+  // the most blocks come apart
+  const g = game(1, 7, { rounds: 1 }); g.step(); { const m = g.hs._.missile.m; for (const p of m.pl.values()) { m.give(p, 'flak', 'radar', 'auto', 'seeker', 'decoy', 'jammer'); if (p.brain) p.brain.wish = []; } }
+  g.hs.pl.p0 && (g.ros.get('p0').bi = input({ ready: 1 }));
   for (let i = 0; i < 2400; i++) {
     g.step();
     const out = JSON.parse(JSON.stringify(H.pub(g.hs)));
@@ -524,8 +685,9 @@ if (want('size')) {
 }
 
 if (want('cost')) {
-  // what eight bunkers cost the host a physics step: standing still, then all eight hit at once, then a bot round
-  const g = new X.Game(Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, bot: true })), { time: 240, hp: X.coreHp(8) });
+  // what eight bunkers with every upgrade cost the host a physics step: standing still, then all eight hit at once,
+  // then a bot round (their guns, interceptors, jammers, repair crews and decoys all at work)
+  const g = new X.Game(Array.from({ length: 8 }, (_, i) => ({ id: 'b' + i, bot: true, up: X.ALL_UP })), { time: 240, hp: X.coreHp(8) });
   const time = (k, f) => { let t = 0, most = 0; for (let i = 0; i < k; i++) { if (f) f(i); const a = performance.now(); g.step(() => null); const d = performance.now() - a; t += d; most = Math.max(most, d); } return [t / k, most]; };
   time(30); const [quiet] = time(240);
   g.start(); for (const p of g.pl.values()) p.brain = { wait: 1e9, def: 0, way: [], k: 0 };
@@ -533,7 +695,8 @@ if (want('cost')) {
   const [busy, peak] = time(240, i => { if (i === 0) salvo(); });
   const [busy2, peak2] = time(240, i => { if (i === 0) salvo(); });   // again, warmed up, into what is left
   for (const p of g.pl.values()) p.brain = null;
-  const [play] = time(60 * 60);
+  const [play] = time(60 * 60), seen = new Set(g.events.map(e => e[1]));
+  for (const k of ['seeker', 'jam', 'fix']) assert.ok(seen.has(k), 'the upgrades were at work: ' + k);
   console.log('  cost: 8 bunkers quiet', quiet.toFixed(3), 'ms a step; all eight hit at once', busy.toFixed(2), 'ms (worst step', peak.toFixed(1), 'ms), and again', busy2.toFixed(2), 'ms (worst', peak2.toFixed(1), 'ms); a minute of bots', play.toFixed(2), 'ms');
   assert.ok(quiet < .5, 'quiet ' + quiet.toFixed(2)); assert.ok(busy < 4 && busy2 < 4, 'busy ' + busy.toFixed(2)); assert.ok(play < 3, 'bots ' + play.toFixed(2));
   g.free();
