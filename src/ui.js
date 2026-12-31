@@ -240,7 +240,7 @@
   canvas.addEventListener('wheel',e=>{
     if(G.screen!=='room'||!inPlay())return;
     const code=e.deltaY>0?'WheelDown':'WheelUp';
-    if(['ph','trash','brawl','hood'].includes(G.st.mode)){down(code,e);up(code);}
+    if(['ph','trash','brawl','hood','move'].includes(G.st.mode)){down(code,e);up(code);}
     else IN.wheel=e.deltaY>0?1:-1;
   },{passive:false});
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

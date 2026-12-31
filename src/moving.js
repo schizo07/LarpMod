@@ -825,6 +825,9 @@
       return {grip,strap,side};
     });
     E.scene.add(V.rig);
+    V.beams=[];
+    V.beamTube=new T3.CylinderGeometry(1,1,1,8).rotateX(Math.PI/2);
+    V.beamDot=new T3.SphereGeometry(.044,8,6);
     V.club=new T3.Group();V.club.visible=false;E.scene.add(V.club);
     for(const [y,h,r1,r2,color] of [[0,.06,.056,.05,0x201c29],[.16,.27,.034,.032,0x322c40],[.32,.06,.04,.035,0xff5434],[.5,.31,.072,.036,0xe6b063],[.79,.3,.075,.072,0xfad591],[.83,.05,.078,.078,0xe24439],[.94,.036,.062,.074,0x673d30]]){
       const m=new T3.Mesh(new T3.CylinderGeometry(r1,r2,h,12),E.mat(color));m.position.y=y;V.club.add(m);
@@ -852,7 +855,34 @@
     g.traverse(o => { if (o.isMesh) o.material = gold; });
     g.userData.gold = true;
   }
+  // Reuse one beam per remote grip, anchored to the two rendered poses.
+  function remoteBeam(index,hand,load,height,color,t){
+    let beam=V.beams[index];
+    if(!beam){
+      const root=new T3.Group(), tint=new T3.MeshBasicMaterial({transparent:true,opacity:.48,depthWrite:false});
+      root.name='Remote grab beam';
+      const light=new T3.MeshBasicMaterial({color:0xfff8de});
+      const core=new T3.Mesh(V.beamTube,light),halo=new T3.Mesh(V.beamTube,tint);
+      const pulse=new T3.Mesh(V.beamDot,light),tip=new T3.Mesh(V.beamDot,tint);
+      root.add(core,halo,pulse,tip);E.scene.add(root);
+      beam=V.beams[index]={root,core,halo,pulse,tip,tint,end:new T3.Vector3()};
+    }
+    const {root,core,halo,pulse,tip,tint,end}=beam;
+    hand.updateWorldMatrix(true,false);
+    load.updateWorldMatrix(true,false);
+    hand.localToWorld(root.position.set(0,-.39,-.06));
+    load.localToWorld(end.set(0,height*.5,0));
+    const length=root.position.distanceTo(end);
+    root.visible=length>.04;
+    if(!root.visible)return;
+    root.lookAt(end); tint.color.set(color);
+    core.position.z=halo.position.z=length*.5;
+    core.scale.set(.012,.012,length);halo.scale.set(.032,.032,length);
+    pulse.position.z=length*(1-(t*1.55+index*.25)%1);
+    tip.position.z=.02;tip.scale.setScalar(1.65);
+  }
   function hideAll() {
+    for(const b of V.beams)b.root.visible=false;
     for (const g of V.meshes.values()) E.scene.remove(g);
     for(const b of V.bits||[])E.scene.remove(b.o); V.bits=[];
     V.club.visible=false; V.rig.visible=false; V.delivered = undefined;
@@ -932,6 +962,7 @@
     const delivered = s.pl[c.id]?.dv || 0;
     if (delivered > V.delivered && s.ph === 'play') LM.sfx.play('md_till', .75);
     V.delivered = delivered;
+    let beamCount=0;
     const ids = new Set(), t = performance.now() / 1000, pick = c.alive ? near(s, c.m, c.id) : null;
     for (const q of s.goods || []) {
       const g = full(q);
@@ -945,7 +976,7 @@
       }
       if (g[12] && !o.userData.gold) goldify(o);
       const x = g[2], z = g[4], yaw = g[5]; let y = g[3];
-      const local=holders(g).includes(c.id);
+      const grips=holders(g),local=grips.includes(c.id);
       const k = 1-Math.exp(-dt*(local?32:g[8]?22:14));
       if(g[14]){
         const rot=new T3.Quaternion(...g[14]).normalize();
@@ -971,7 +1002,14 @@
       }
       if(g[6]&&!g[14]) o.rotation.z=clamp((g[9]*Math.cos(yaw)-g[11]*Math.sin(yaw))*.022,-.24,.24);
       if (g[12]) o.position.y += Math.sin(t * 3) * .015;
+      for(const id of grips){
+        if(id===c.id)continue;
+        const view=c.views?.get(id), hand=view?.char?.userData.handR;
+        if(!hand || !view.root.visible || !s.pl[id]?.al)continue;
+        remoteBeam(beamCount++,hand,o,sizeOf(g).h,view.charCol??0xffbc31,t);
+      }
     }
+    for(let i=beamCount;i<V.beams.length;i++)V.beams[i].root.visible=false;
     for (const [id, o] of V.meshes) if (!ids.has(id)) { E.scene.remove(o); V.meshes.delete(id); }
     for (let i = V.pops.length - 1; i >= 0; i--) {
       const p = V.pops[i];
@@ -1020,7 +1058,7 @@
       return;
     }
     if (!mine && !IN.fire && m.useCd < -1) m.gripping=false;
-    const grab=!mine && !IN.touch && IN.edge.a;
+    const grab=!mine && !IN.touch && IN.edge.a && !IN.edge.e;
     if ((grab || IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd <= 0) {
       m.gripping=false;
       if (mine) { c.pushAct(['drop']); c.snd.play('md_set', .75); m.useCd = .25; }

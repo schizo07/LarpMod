@@ -165,8 +165,14 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     IN.edge.e=true; walk(4);
     assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
     test.renderHud(true); assert(/F to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
-    IN.edge.b=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
-    assert.equal(me().hd,0,'right click threw it');
+    const tapKey=code=>{
+      for(const type of ['keydown','keyup']){
+        for(const f of win.on[type]||[])f({code,preventDefault:noop});
+        walk(2);
+      }
+    };
+    tapKey('KeyF');
+    assert.equal(me().hd,0,'F threw it');
     const sprites=()=>E.scene.children.filter(o=>o.isSprite && o.visible).length;
     for(let i=0;i<30;i++){test.netStep();test.frame(t+=50);}
     assert(sprites()>=2,'both vans show what they hold');
@@ -177,6 +183,24 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     assert(sprites()>before,'a -$40 floats up');
     Object.assign(G.me,{x:hg[2]+.7,z:hg[4],y:0,yaw:Math.PI/2}); test.renderHud(true);
     assert(/\(was \$/.test(select('#hint').textContent),'the tag shows the damage: '+select('#hint').textContent);
+    // Route real keyboard events through the bindings, including the shop action.
+    Object.assign(G.me,{x:0,z:2,y:0,yaw:0,pitch:0,useCd:0});
+    Object.assign(hg,{2:0,3:0,4:1,6:'',7:'',8:0,9:0,10:0,11:0,13:150});
+    walk(3);tapKey('KeyE');assert.equal(me().hd,hg[0],'E keeps the load until toggled');
+    tapKey('KeyF');assert.equal(me().cash,150);assert(!G.hs.goods.includes(hg));
+    tapKey('KeyF');assert.equal(me().bat,3);assert.equal(me().cash,70);
+    // Several players can grip one load. Beam endpoints follow each animated wrist.
+    const peers=Object.keys(G.st.bots).slice(0,2), views=new Map();
+    for(const [i,id] of peers.entries()){
+      const handR=new THREE.Group();handR.position.set(i+1,1,1);
+      views.set(id,{char:{userData:{handR}},root:handR});
+    }
+    const item=move.full(G.st.goods[0]).slice();item[6]=test.pid;item[7]=peers[0];item[16]=[peers[1]];
+    const render=()=>move.frame({s:{...G.st,goods:[item]},m:G.me,id:test.pid,views,alive:true,dt:.05});
+    const beams=()=>E.scene.children.filter(x=>x.name==='Remote grab beam' && x.visible);
+    render();assert.equal(beams().length,2);
+    views.get(peers[0]).root.position.x=3;render();assert.equal(beams()[0].position.x,3);
+    item[7]='';item[16]=[];render();assert.equal(beams().length,0);
     // free for all: a van of your own, the HUD talks about it, and you wear your own colour
     test.leave(); test.enterRoom('SOLO',true,'move',true); test.netStep(); G.hs.cfg.move.ffa=1;
     H.start(G.hs,G.ros); test.netStep(); test.frame(t+=50); G.hs.rem=0;
