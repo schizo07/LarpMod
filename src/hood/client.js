@@ -114,30 +114,50 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       part(g,new T.CylinderGeometry(.091,.086,.077,10),0xfbb93c,0,-.05,-.89).rotation.x=pi/2;
       part(g, new T.BoxGeometry(.32, .3, .5), 0xe8b52a, 0, 0, .1); part(g, new T.CylinderGeometry(.07, .1, .9, 8), 0x2b2e3a, 0, -.05, -.5).rotation.x = pi / 2; part(g, new T.BoxGeometry(.06, .2, .2), 0x2b2e3a, 0, .2, .15); },
     drone(g) {
-      const ink=0x192236, paint=0xffb72d;
-      const block=(w,h,d,x,y,z,c)=>part(g,new T.BoxGeometry(w,h,d),c,x,y,z);
-      // Underslung rotary cannon, facing down toward the cited resident.
-      block(.48,.22,.5,0,-.21,0,0x465064);
-      for (const x of [-.1,.1]) {
-        part(g,new T.CylinderGeometry(.07,.075,.54,8),ink,x,-.55,0);
-        part(g,new T.CylinderGeometry(.09,.09,.11,8),0xff7029,x,-.8,0);
+      const ink=0x171925, shell=0x454853, brass=0xd89843, ivory=0xffefcf;
+      const box=(w,h,d,x,y,z,c)=>part(g,new T.BoxGeometry(w,h,d),c,x,y,z);
+      const disc=(r,d,z,c)=>{const o=part(g,new T.CylinderGeometry(r,r,d,24),c,0,0,z);o.rotation.x=pi/2;};
+      // Chamfered inspection pod with wraparound racing stripes.
+      for(const [z,len,color] of [[-.59,.13,ink],[-.47,.12,ivory],[0,.82,shell],[.47,.12,ivory],[.6,.14,ink]]){
+        const shape=new T.Shape();
+        shape.moveTo(-.39,-.26);shape.lineTo(-.39,.26);shape.quadraticCurveTo(-.39,.4,-.25,.4);
+        shape.lineTo(.25,.4);shape.quadraticCurveTo(.39,.4,.39,.26);shape.lineTo(.39,-.26);
+        shape.lineTo(.24,-.4);shape.lineTo(-.24,-.4);shape.closePath();
+        part(g,new T.ExtrudeGeometry(shape,{depth:len,bevelEnabled:false,curveSegments:4}),color,0,0,z-len/2);
       }
-      block(.85,.26,.79,0,0,0,ink);
-      block(.91,.142,.84,0,.095,0,paint);
-      block(.59,.135,.51,0,.199,.02,0xdbe0d0);
-      for(const x of [-.64,.64])for(const z of [-.64,.64]){
-        block(.12,.113,.83,x*.62,.059,z*.62,ink).rotation.y=Math.sign(x*z)*pi/4;
-        part(g,new T.CylinderGeometry(.115,.095,.209,8),paint,x,.15,z);
-        const rotor=block(.77,.041,.075,x,.29,z,0xddebf2); rotor.name='rotor';
-        part(g,new T.TorusGeometry(.415,.027,5,18),ink,x,.272,z).rotation.x=pi/2;
+      disc(.377,.12,.694,ink);disc(.33,.088,.778,brass);disc(.29,.085,.83,shell);
+      for(let i=0;i<4;i++)disc(.248-i*.037,.055,.88+i*.04,i%2?ink:0x60606c);
+      disc(.093,.06,1.04,0xff3529);
+      for(let i=0;i<8;i++)part(g,new T.SphereGeometry(.027,8,6),i%2?ivory:ink,.31*Math.cos(i*pi/4),.31*Math.sin(i*pi/4),.831);
+      box(.17,.1,.21,0,.44,-.22,ink);box(.023,.58,.023,0,.73,-.22,ink);
+      part(g,new T.SphereGeometry(.063,10,8),0xff3026,0,1.04,-.22).name='light';
+      const cv=document.createElement('canvas');cv.width=256;cv.height=128;
+      const ctx=cv.getContext('2d');ctx.fillStyle='#343745';ctx.fillRect(0,0,256,128);
+      ctx.font='900 97px Arial';ctx.fillStyle='#ffefcf';ctx.textAlign='center';ctx.fillText('HOA',128,100);
+      const badge=new T.MeshBasicMaterial({map:new T.CanvasTexture(cv)});
+      for(const s of [-1,1]){
+        const label=new T.Mesh(geo(new T.PlaneGeometry(.68,.34)),badge);
+        label.position.set(s*.398,-.035,.04); label.rotation.y=s*pi/2;g.add(label);
+        box(.83,.11,.15,s*.76,.21,-.19,ink);
+        const x=s*1.37;
+        for(const [r,t,y,c] of [[.64,.093,.24,shell],[.62,.036,.326,ivory],[.55,.025,.24,ink]])
+          part(g,new T.TorusGeometry(r,t,6,32),c,x,y,-.19).rotation.x=pi/2;
+        const fan=new T.Group();fan.name='rotor';fan.position.set(x,.25,-.19);g.add(fan);
+        for(let i=0;i<5;i++)part(fan,new T.BoxGeometry(1.11,.027,.082),ink,0,0,0).rotation.y=i*pi/5;
+        LM.Art.bakeParts(fan);
+        part(g,new T.CylinderGeometry(.105,.15,.18,12),brass,x,.27,-.19);
+        box(.29,.11,.13,x,.24,.46,ink);
+        for(const dx of [-.08,.08])box(.048,.05,.04,x+dx,.24,.534,0xffae25);
       }
-      for(const side of [-1,1]){
-        block(.083,.23,.092,side*.31,-.22,0,ink);
-        block(.117,.052,.65,side*.31,-.34,0,paint);
+      const gun=new T.Group();gun.name='turret';gun.position.y=-.48;g.add(gun);
+      part(gun,new T.SphereGeometry(.205,12,8),shell,0,0,0);
+      for(let i=0;i<3;i++){
+        const x=.074*Math.cos(2*pi*i/3), y=.074*Math.sin(2*pi*i/3);
+        part(gun,new T.CylinderGeometry(.048,.048,.93,10),ink,x,y,.52).rotation.x=pi/2;
+        part(gun,new T.CylinderGeometry(.035,.035,.085,10),brass,x,y,.97).rotation.x=pi/2;
       }
-      part(g,new T.CylinderGeometry(.19,.15,.17,12),ink,0,-.077,-.424).rotation.x=pi/2;
-      part(g,new T.SphereGeometry(.116,10,8),0x46ccf1,0,-.077,-.51);
-      part(g,new T.SphereGeometry(.072,8,6),0xff3b2f,0,.32,0).name='light';
+      for(const z of [.21,.31,.82,.89])part(gun,new T.CylinderGeometry(.138,.138,.054,12),z===.31?brass:shell,0,0,z).rotation.x=pi/2;
+      LM.Art.bakeParts(gun);
     },
     speaker(g) { part(g, new T.BoxGeometry(.7, .9, .55), 0x22242e, 0, 0, 0); part(g, new T.CylinderGeometry(.25, .25, .05, 14), 0x5b5f70, 0, .05, -.28).rotation.x = pi / 2; part(g, new T.CylinderGeometry(.09, .09, .06, 10), 0xe04fb5, 0, .05, -.31).rotation.x = pi / 2; },
   };
@@ -499,7 +519,18 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       if (v && v.key !== Lk.key) { dropMan(id); v = null; }
       if (!v) { v = { g: new T.Group(), key: Lk.key, ch: E.makeChar(Lk.color, Lk.opts), tag: E.label(c.name(id), '#' + c.color((pl.cl | 0) % 10).toString(16).padStart(6, '0')), step: 0, kit: {} }; v.tag.position.y = 2.15; v.g.add(v.ch, v.tag); root.add(v.g); men.set(id, v); }
       v.g.position.set(m[0], m[1], m[2]); v.ch.rotation.y = m[3]; const air = !!(m[4] & F.AIR);
-      E.animChar(v.ch, m[5], c.dt, 0, false, { air, vy: m[6], pitch: 0 }); v.ch.rotation.z = m[4] & F.HIT ? Math.sin(t * 16) * .35 : 0;
+      E.animChar(v.ch, m[5], c.dt, 0, false, { air, vy: m[6], pitch: 0 }); // Plant the feet, throw the arms out, then recover through a crouch.
+      const hit=!!(m[4]&F.HIT);
+      if(hit && !v.wasHit){ v.age=0; v.side=Math.cos(m[3])>=0?1:-1; }
+      v.wasHit=hit; v.age=(v.age??1)+c.dt;
+      if(v.age<.82){
+        const u=v.ch.userData, a=v.age/.82, brace=Math.sin(Math.PI*Math.sqrt(a)), dip=Math.sin(Math.PI*a)**2;
+        u.waist.rotation.z=v.side*.38*brace;
+        u.waist.rotation.x=.44*brace-.7*dip;
+        u.armL.rotation.z=-1.3*brace; u.armR.rotation.z=1.3*brace;
+        u.armL.rotation.x=.86*brace; u.armR.rotation.x=.58*brace;
+        u.neck.rotation.x=-.25*brace;
+      }
       v.tag.visible = id !== c.id; v.ch.visible = !(id === c.id && cam && cam.d < .9);
       for (const [flag, name, y] of [[F.PARCEL, 'parcel', 2.35], [F.CROWN, 'crown', 2.05], [F.BLOW, 'blower', 1.1]]) {
         const on = !!(m[4] & flag) || name === 'blower' && !!ev('blower') && !(m[4] & F.ISLE) && pl.al === 1;
@@ -539,10 +570,13 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     // the drone hovers over the street and darts at whoever breaks the rule
     fx.drone.visible = !!hoa; fx.beam.visible = false;
     if (hoa) {
-      const zap = (hoa[4] || []).filter(z => f.t - z[1] < 1.1).pop(), who = zap && people.get(zap[0]), to = who ? [who[0], who[1] + 3.2, who[2]] : [Math.sin(t * .4) * 6, 9, Math.cos(t * .3) * 4];
+      const zap = (hoa[4] || []).filter(z => f.t - z[1] < 1.1).pop(), who = zap && people.get(zap[0]), to = who ? [who[0]+3, who[1] + 4.5, who[2]+3] : [Math.sin(t * .4) * 6, 9, Math.cos(t * .3) * 4];
       const d = fx.drone.position, k = 1 - Math.exp(-c.dt * (who ? 6 : 1.5)); d.set(d.x + (to[0] - d.x) * k, d.y + (to[1] - d.y) * k, d.z + (to[2] - d.z) * k);
-      fx.drone.rotation.y = t * .6; for (const r of fx.drone.children) if (r.name === 'rotor') r.rotation.y = t * 40; const l = fx.drone.getObjectByName('light'); if (l) l.visible = Math.sin(t * 9) > 0;
-      if (who && f.t - zap[1] < .35) { const a = fx.beam.geometry.attributes.position; a.setXYZ(0, d.x, d.y - .84, d.z); a.setXYZ(1, who[0], who[1] + 1.2, who[2]); a.needsUpdate = true; fx.beam.visible = true; }
+      fx.drone.rotation.y = who ? Math.atan2(who[0]-d.x,who[2]-d.z) : t*.6;
+      const turret=fx.drone.getObjectByName('turret');
+      if(who) turret.lookAt(who[0],who[1]+1.2,who[2]); else turret.rotation.set(.5,0,0);
+       for (const r of fx.drone.children) if (r.name === 'rotor') r.rotation.y = t * 40; const l = fx.drone.getObjectByName('light'); if (l) l.visible = Math.sin(t * 9) > 0;
+      if (who && f.t - zap[1] < .35) { const a = fx.beam.geometry.attributes.position; const tip=turret.localToWorld(_v.set(0,0,1)); a.setXYZ(0,tip.x,tip.y,tip.z); a.setXYZ(1, who[0], who[1] + 1.2, who[2]); a.needsUpdate = true; fx.beam.visible = true; }
     }
     fx.crown.visible = !!king;
     if (king && L.plots[king[3]]) { const P = L.plots[king[3]], st = f.plots.get(king[3]); fx.crown.position.set(P.x + 3, (st && st.st >= 2 ? -50 : 4.5) + Math.sin(t * 2) * .3, P.z + P.face * 3); fx.crown.rotation.y = t * 1.5; fx.crown.scale.setScalar(2.2); }
@@ -635,7 +669,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       else if (by === c.id) c.mark(true);
       return true;
     },
-    go: t => t === 'v' ? ['Welcome to the neighbourhood!', '100 HP · Falls cost 25 · Survive the disasters'] : ['Watch from the Motel', 'You move in next round'],
+    go: t => t === 'v' ? ['Welcome to the neighbourhood!', '100 HP · Over the edge means instant elimination'] : ['Watch from the Motel', 'You move in next round'],
     role: (t, touch) => t === 'v' ? ['You have a house', 'Something goes wrong every few seconds. Don’t fall off'] : ['You move in next round', 'Wait at the Motel'],
     over(s, name) {
       const o = Array.isArray(s.ho) ? s.ho : ['none'], nm = id => (s.pl[id] && s.pl[id].nm) || 'Somebody';

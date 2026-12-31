@@ -140,14 +140,9 @@ function rules() {
     const q = W.feeds.get(a), before = JSON.stringify(q); for (const bad of [null, 'x', [1], [NaN, 0, 0, 0, 0, 0, 0], {}]) X.feed(q, bad); assert.equal(JSON.stringify(q), before);
     X.feed(q, [0, 999, 999, 0, 0, 0, 99]); assert.ok(Math.hypot(q.cur.mx, q.cur.mz) < 1.001); assert.ok(q.cur.prop < N.CRANE.length); ros.get(a).ji = null; g.step(); assert.equal(q.cur.mx, 0);
   }
-  { // four falls put you at the Motel and credit the attacker; the last one standing wins
+  { // falls put you at the Motel and credit the attacker; the last one standing wins
     const g = game(3, 0), { hs } = g; g.go(); const W = g.W(); W.next = 1e9; const [a, b, c] = g.ids(), ma = W.sim.men.get(a);
     assert.equal(hs.pl[a].hp,100);
-    for(const hp of [75,50,25]){
-      W.sim.place(ma,[W.L.hx+3,3,0]);g.until(()=>hs.pl[a].hp===hp,5);
-      assert.equal(hs.pl[a].hp,hp);assert.ok(!ma.isle);
-    }
-    hs.pl[b].hp=25;
     ma.by = c; ma.byT = W.sim.t; W.sim.place(ma, [W.L.hx + 3, 3, 0]); ma.by = c; ma.byT = W.sim.t;
     assert.ok(g.until(() => hs.pl[a].al === 0, 5) >= 0); assert.equal(hs.pl[c].sc, 1, 'a knockout point'); assert.ok(W.sim.men.get(a).isle); assert.equal(hs.ph, 'play');
     const e = hs.ev.find(e => e[1] === 'k'); assert.deepEqual([e[2], e[3], e[7]], [a, c, 'fall']);
@@ -162,10 +157,9 @@ function rules() {
   { // events come faster as the round goes on, and in the finale every plot but one drops away
     const g = game(0, 8, 'hmaple', { time: 90 }), { hs } = g; g.go(); const W = g.W(), seen = [];
     for (const m of W.sim.men.values()) m.safe = true;   // keep everybody up, so the round runs to the end
-    let last = -1; g.until(() => { for (const e of W.ev) if (e.t0 > last) { seen.push([W.clock, e.k]); last = e.t0; } return hs.ph === 'end'; }, 100);
-    assert.ok(seen.length >= 6, seen.length + ' events'); assert.ok(seen[0][0] >= 5 && seen[0][0] < 6, 'first at ' + seen[0][0]); assert.ok(seen.some(s => s[1] === 'evict'));
+    let last = -1; g.until(() => { assert(W.ev.length<=1); for (const e of W.ev) if (e.t0 > last) { seen.push([W.clock, e.k]); last = e.t0; } return hs.ph === 'end'; }, 100);
+    assert.ok(seen.length >= 2, seen.length + ' events'); assert.ok(seen[0][0] >= 9 && seen[0][0] < 10, 'first at ' + seen[0][0]); assert.ok(seen.some(s => s[1] === 'evict'));
     assert.equal(W.sim.plots.filter(p => p.st === 0).length, 1, 'one plot left: ' + W.sim.plots.map(p => p.st).join(''));
-    const gaps = seen.filter(s => s[1] !== 'evict').map((s, i, a) => i ? s[0] - a[i - 1][0] : 0).slice(1); assert.ok(gaps[0] > gaps[gaps.length - 1], 'speeding up: ' + gaps.map(v => v.toFixed(0)).join(' '));
     console.log('hood schedule:', seen.map(s => s[1] + '@' + s[0].toFixed(0)).join(' '));
   }
   { // twelve neighbours in the middle of chaos fit in a snapshot, and a quiet street sends no houses

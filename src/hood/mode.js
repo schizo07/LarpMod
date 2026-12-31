@@ -60,7 +60,7 @@
     dispose();
     const w = Array.isArray(hs.hw) ? hs.hw : null, base = N.baseBlocks(L);
     const old = w && typeof hs.hb === 'string' ? { blocks: N.mergeBlocks(N.unpackHood(base, hs.hb), w[10]), shots: N.unpackShots(w[2]) } : null;   // a snapshot from the last host
-    const W = { hs, rd: hs.rd, key: hs.map, L, acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: 5, deck: [], falls: null, crane: null, mods: [1, 1], started: 0, lastKey: '' };
+    const W = { hs, rd: hs.rd, key: hs.map, L, acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: 9, deck: [], falls: null, crane: null, mods: [1, 1], started: 0, lastKey: '' };
     const sim = W.sim = new N.Sim(R, hs.map, L, old);
     if (old) {
       sim.t = +w[0] || 0; W.clock = +w[7] || 0; W.sn = (w[5] || []).reduce((m, s) => Math.max(m, s[0] | 0), 0);
@@ -385,7 +385,7 @@
     return order.map((i, n) => ({ i, warn: from + n * gap, fall: from + n * gap + 3 }));
   }
   const finale = T => Math.max(T * .5, T - 60);
-  const gapAt = (W, T) => { const fin = finale(T); return W.clock >= fin ? 6 : 9 - 4 * clamp(W.clock / fin, 0, 1); };
+  const restTime = 6;
 
   function out(hs, W, id, p) {
     const pl = hs.pl[id], m = W.sim.men.get(id);
@@ -412,19 +412,20 @@
     }
     if (live) {
       W.clock += DT;
-      if (W.clock >= finale(T) && !W.ev.some(e => e.k === 'evict')) { startEvent(W, 'evict', sim.t + Math.max(5, T - W.clock) + 20); W.falls = plan(W); }
+      if (W.clock >= finale(T) && !W.ev.length && W.clock >= W.next) { startEvent(W, 'evict', sim.t + Math.max(5, T - W.clock) + 20); W.falls = plan(W); }
       for (const f of W.falls || []) {
         const p = sim.plots[f.i];
         if (p.st === 0 && W.clock >= f.warn) { p.st = 1; p.t0 = sim.t; sim.cue('creak', [W.L.plots[f.i].x, 1, W.L.plots[f.i].z], 1); }
         if (p.st === 1 && W.clock >= f.fall) sim.drop(f.i);
       }
-      if (W.clock >= W.next) {
-        const n = W.ev.filter(e => e.k !== 'evict').length;
-        W.next = W.clock + (n < 3 && nextEvent(W) ? gapAt(W, T) : 1);
+      if (W.clock >= W.next && !W.ev.length && W.clock < finale(T)-restTime-9) {
+        const event=nextEvent(W);
+        if(event) event.t1=Math.min(event.t1,sim.t+finale(T)-W.clock-restTime);
+        W.next=event ? finale(T) : W.clock+1;
       }
     }
     for (const e of W.ev) if (EV[e.k].tick) EV[e.k].tick(W, e);
-    for (const e of W.ev.filter(e => sim.t >= e.t1 || !live && e.k !== 'evict')) { if (EV[e.k].stop) EV[e.k].stop(W, e); W.ev.splice(W.ev.indexOf(e), 1); }
+    for (const e of W.ev.filter(e => sim.t >= e.t1 || !live && e.k !== 'evict')) { if (EV[e.k].stop) EV[e.k].stop(W, e); W.ev.splice(W.ev.indexOf(e), 1); W.next=W.clock+restTime; }
     const mods = [W.ev.some(e => e.k === 'moon') ? .32 : 1, W.ev.some(e => e.k === 'sprinkler') ? .2 : 1];
     if (mods[0] !== W.mods[0] || mods[1] !== W.mods[1]) { W.mods = mods; sim.tune(mods[0], mods[1]); }
     sim.step();
@@ -438,7 +439,7 @@
       else if (e.t === 'fall') {
         const m = sim.men.get(e.who);
         if (sim.rope && (sim.rope.a === m || sim.rope.b === m)) sim.untie();
-        if (live && !m.isle) hurt(W,m,25);
+        if (live && !m.isle) out(hs,W,e.who,e.p);
         m.out = false; m.by = '';
         if ((live || hs.ph === 'pre') && hs.pl[e.who] && hs.pl[e.who].al === 1) sim.place(m, home(W, e.who, 1), 0); else sim.toIsland(m, sim.men.size);   // before Go you get another try
       }

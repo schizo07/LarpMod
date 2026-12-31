@@ -49,6 +49,26 @@ function playing(n) {
 const hand = (g, id, ...cards) => { g.q(id).h = cards; };
 const find = (g, id, k) => g.q(id).h.indexOf(k);
 
+// A failed vote puts the loser on the spot, with a timing save even with no hand.
+{
+  const g=playing(4),{hs}=g;
+  const social=k=>{X._flip(hs,k,'p0');until(g,'social');return hs.sh.d;};
+  let d=social('draft');
+  g.act('p1','decide',d.i,1);g.act('p1','decide',d.i,2);
+  assert.deepEqual(g.q('p1').h,['glass']);
+  until(g,'show');d=social('ransom');
+  g.act('p1','decide',d.i,0);until(g,'show');
+  assert.equal(g.q('p1').h.length,0);assert.equal(g.q('p1').c,7);
+  d=social('pact');hand(g,'p0','side');
+  g.act(d.pair[1],'decide',d.i,1);g.act('p0','decide',d.i,0);until(g,'show');
+  assert(g.q(d.pair[1]).h.includes('side'));
+  d=social('jury');g.act('p1','decide',d.i,0);g.act('p2','decide',d.i,1);
+  until(g,'show');assert(!hs.sh.q.length);
+  d=social('jury');g.act('p1','decide',d.i,1);until(g,'show');
+  assert.equal(hs.sh.q[0][1],'p0');until(g,'ans');
+  hs.rem=Math.PI/(3.7*.55);g.act('p0','escape',hs.sh.d.i,hs.rem);
+  assert.equal(hs.sh.r.o,'escape');assert(hs.pl.p0.al);
+}
 // Everyone can act at once. A player only commits once and stale inputs do nothing.
 {
   const g=playing(3);
@@ -248,12 +268,14 @@ const find = (g, id, k) => g.q(id).h.indexOf(k);
   g.act(a, 'pass', d.i); assert.equal(hs.sh.pot.h, b); assert.equal(hs.sh.d.t, b);
   for (let i = 0; i < 20; i++) g.step(.05);
   hand(g, b, 'glass'); g.act(b, 'play', d.i, 0, 'glass'); assert.equal(hs.sh.pot.h, a); assert.equal(hs.sh.pot.dir, -1);
-  // a new host takes over mid-cake: the fuse is private, so it gets a fresh one
+  // a new host takes over mid-cake: the new host continues the visible countdown
   const copy = H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
   assert(!copy._.fuse); assert.equal(copy.sh.pot.h, a);
   H.tick(copy, g.ros, .05); assert(copy._.fuse > 0);
   hs._.fuse = .01; g.step(.05);
-  assert.equal(hs.pl[a].al, 0); assert.equal(hs.sh.r.o, 'cake'); assert.equal(hs.sh.pot, null);
+  assert.equal(hs.sh.s,'ans');assert.equal(hs.pl[a].al,1);
+  hs.rem=0;g.step(.05);
+  assert.equal(hs.pl[a].al, 0); assert.equal(hs.sh.r.o,'cake');assert.equal(hs.sh.pot, null);
 }
 // a new host carries on from the published state: the Doom on the table, the hands and the chips
 { const g = playing(3), { hs } = g, [a, b] = X.seatedIds(hs);

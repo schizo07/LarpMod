@@ -115,6 +115,11 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     hs.sh.b=''; for(const id of Object.keys(hs.bots)) hs.pl[id].sq.h=['tray']; step(1);
     assert(select('.q-tags').innerHTML.includes('1 card'),'seat tags count cards'); assert(!select('.q-tags').innerHTML.includes('Silver Tray'),'other hands stay hidden');
     hs.sh.b='open'; step(1); assert(select('.q-tags').innerHTML.includes('Silver Tray'),'Cards on the Table shows every hand'); hs.sh.b='';
+    X._flip(hs,'draft',test.pid);hs.rem=0;step(2);
+    assert(select('.q-act').innerHTML.includes('Ninth Life'));
+    key('Digit2');assert.equal(hs.sh.d.votes[test.pid],1);
+    assert(select('.q-act').innerHTML.includes('Locked in'));
+    me().h=['side','peek'];
     X._flip(hs,'vault',''); hs.rem=0; step(2);
     assert(select('.q-act').innerHTML.includes('Stop'));
     key('Space'); assert(Object.hasOwn(hs.sh.d.answers,test.pid));
@@ -155,7 +160,7 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     assert(!E.scene.getObjectByName('Hauling grips').visible);
     IN.edge.e=true; walk(4);
     assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
-    test.renderHud(true); assert(/RMB to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
+    test.renderHud(true); assert(/F to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
     IN.edge.b=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
     assert.equal(me().hd,0,'right click threw it');
     const sprites=()=>E.scene.children.filter(o=>o.isSprite && o.visible).length;

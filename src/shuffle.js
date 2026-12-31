@@ -2,14 +2,12 @@
 // The map, the host's rules and the drawing for the mode, kept in one file like snow.js. Loads after modes.js
 // (it registers itself with H.addMode) and before ui.js (which calls LM.shuffle).
 //
-// A table is one round. It has three acts. Each act flips Doom cards at seats picked by Heat (the more chips
-// you hold, the likelier you are), and has a boss rule. The target answers with a card, a payment or a duck in
-// time; anyone else may meddle. Between acts there is a shop. The last player seated wins the table.
-//
+// Three acts advance clockwise. Social decisions can queue an extra threat, and a redirected
+// threat keeps its serial. Heat breaks targeting priority for Finger Point.
 // Hands are SECRET ONLY ON SCREEN: the whole state is published to every page (like Murder roles), so an edited
 // page could read them. The page never draws another player's hand unless a boss rule or a Peephole shows it.
 //
-// Published state:  sh  { a act 1-3, s stage ('act' 'flip' 'ans' 'pot' 'show' 'shop'), b boss key, n dooms this act,
+// Published state:  sh  { a act 1-3, s stage ('act' 'flip' 'social' 'trial' 'ans' 'pot' 'show' 'shop'), b boss key, n dooms this act,
 //                         na dooms the act lasts (0: until one is left), sv last doom serial, ns seats at the table,
 //                         d the Doom on the table { i serial, k key, t target ('' for everyone), ch passes, from who
 //                           passed it last, gag 1 if hushed, en 1 if an encore is queued, re 1 if it is an encore,
@@ -17,7 +15,7 @@
 //                         r the last result { i, k, t, o outcome, c card or '', by },
 //                         nx the next Doom key (Glass Eye owners see it), q queued encores [[key, target], ...],
 //                         pot the ticking cake { h holder, dir 1 or -1, held seconds, n passes } }
-//                   rem   seconds left of the current stage (a cake's real fuse is private, hs._.fuse)
+//                   rem   seconds left of the current stage
 // Player fields:    t 's' at the table, al 1 seated / 0 out, sq { st seat, h hand [card keys], c chips, m charms,
 //                         o shop offers [[kind 'c' or 'm', key, price, sold]], rr rerolls, rd ready, b payments made,
 //                         lb Lucky Button used this act, lg Ledger value, bet [serial, 1 someone falls / 0 all live, stake],
@@ -39,9 +37,9 @@
   const S = {
     tableR: 2.55, holeR: .95, seatR: 3.3,       // the ring table and where the chairs stand
     start: { chips: 4, cards: 3 }, hand: 5, charms: 3, draw: 2,
-    window: [6, 6, 5],                           // seconds to answer, by act
-    cue: [1.3, 3], react: 1, lag: .45,           // duck Dooms: wait before it drops, seconds to duck, network slack
-    flip: 1.6, show: 2.2, out: 3.4, intro: 3.4, shop: 16, pre: 5,
+    window: [14, 12, 10],                           // seconds to answer, by act
+    cue: [2.8, 4.6], react: 1.55, lag: .45,           // duck Dooms: wait before it drops, seconds to duck, network slack
+    flip: 3.2, show: 4.4, out: 5, intro: 6, shop: 28, pre: 7,
     pay: [3, 3, 3],                              // paying the Dealer costs pay[0] + pay[1] * act + pay[2] * times paid
     survive: 2, income: 4, interest: { per: 5, max: 5 },
     heat: 4,                                     // every this many chips adds one to your weight
@@ -57,7 +55,7 @@
     side: { n: 'Sidestep', t: 'def', p: 4, w: 4, d: 'Lean out of the way. The Doom misses.' },
     tray: { n: 'Silver Tray', t: 'def', p: 5, w: 3, d: 'Hold it up. The Doom bounces off.' },
     glass: { n: 'Looking Glass', t: 'def', p: 6, w: 2, d: 'Bounce the Doom to the player on your left or right.', arg: 'dir' },
-    point: { n: 'Finger Point', t: 'def', p: 5, w: 2, d: 'Send the Doom to the richest other player.' },
+    point: { n: 'Finger Point', t: 'def', p: 5, w: 2, d: 'Send the Doom to the other player with most Heat.' },
     nine: { n: 'Ninth Life', t: 'pas', p: 11, w: .4, d: 'Keep it. It saves you once, all by itself.' },
     swap: { n: 'Swap Places', t: 'med', p: 5, w: 2, d: 'Move the Doom to a player you pick.', arg: 'who' },
     enc: { n: 'Encore', t: 'med', p: 4, w: 2, d: 'After this Doom, it flips again at the target\'s neighbour.' },
@@ -66,6 +64,7 @@
     peek: { n: 'Peephole', t: 'any', p: 2, w: 2, d: 'Look at one player\'s hand.', arg: 'who' },
   };
   const CHARMS = {
+    seal:{n:'Mayor’s Seal',p:5,d:'Passive · Your pardon vote counts twice.'},
     lucky: { n: 'Lucky Button', p: 7, d: 'The first Doom that would take you out each act misses.' },
     vulture: { n: 'Vulture Ring', p: 5, d: 'When a player beside you goes out, take a card from their hand.' },
     eye: { n: 'Glass Eye', p: 5, d: 'You can see the next Doom card.' },
@@ -83,6 +82,10 @@
   //    'all' and 'gift' touch everyone seated, 'cake' is passed seat to seat until it goes off
   // w: weight in the Doom deck for acts 1, 2 and 3
   const DOOMS = {
+    jury:{n:'The Last Pardon',k:'social',d:'Vote to protect one seat. A tie protects both.'},
+    ransom:{n:'Buy Their Freedom',k:'social',d:'Sacrifice one card each to free the captive.'},
+    pact:{n:'Partners in Crime',k:'social',d:'Both trust for a card each. A lone traitor takes a card. Two traitors pay 3 chips.'},
+    draft:{n:'Choose your insurance',k:'social',d:'Choose a free card. A full hand trades its last card.'},
     vault: { n:'Crack the Vault', k:'trial', w:[3,3,1], d:'Stop the needle in gold for 5 chips. Miss and lose 2.' },
     greed: { n:'Honour Among Thieves', k:'trial', w:[2,3,1], d:'Share for 3 each. A lone thief takes 8. Two thieves lose 3 each.' },
     fusebox: { n:'Cut the Wire', k:'trial', w:[2,2,2], d:'Match the three lights before the lid closes. Fail and lose a card.' },
@@ -106,7 +109,7 @@
     purse: { n: 'Closed Purse', d: 'The Dealer takes no payment.' },
     twice: { n: 'Double Feature', d: 'Every Doom comes back for an encore.' },
   };
-  const BOSS_POOL = [['open', 'purse', 'greed'], ['tarn', 'fuse', 'greed', 'open'], ['twice', 'tarn', 'fuse']];
+  const BOSS_POOL = [['purse'], ['tarn'], ['twice']];
   const GHOST = ['pick', 'enc', 'hush', 'swap'];
   const LETHAL = { kill: 1, duck: 1, cake: 1 };
 
@@ -153,7 +156,7 @@
   function drawDoom(hs) {
     const a = clamp(hs.sh.a, 1, 3) - 1;
     if (hs.sh.a >= 3 && hs.sh.n >= S.sudden) return pickW(Object.keys(SUDDEN), k => SUDDEN[k]);
-    const keys = Object.keys(DOOMS).filter(k => DOOMS[k].w[a] > 0);
+    const keys = Object.keys(DOOMS).filter(k => DOOMS[k].w?.[a] > 0);
     return pickW(keys, k => DOOMS[k].w[a]);
   }
   const price = (q, p) => Math.max(1, p - (has(q, 'coupon') ? 1 : 0));
@@ -179,8 +182,12 @@
   function flip(hs, key, target, encore) {
     const sh = hs.sh;
     sh.sv = (sh.sv | 0) + 1;
-    const lone = DOOMS[key].k === 'trial' || DOOMS[key].k === 'all' || DOOMS[key].k === 'gift';
+    const lone = DOOMS[key].k === 'social' || DOOMS[key].k === 'trial' || DOOMS[key].k === 'all' || DOOMS[key].k === 'gift';
     sh.d = { i: sh.sv, k: key, t: lone ? '' : target, ch: 0, from: '', gag: 0, en: 0, re: encore ? 1 : 0 };
+    if(DOOMS[key].k==='social'){
+      const ids=seatedIds(hs),first=target||ids[0];
+      Object.assign(sh.d,{pair:[first,neighbour(hs,first,1)],votes:{},need:Math.max(1,Math.floor(ids.length/3))});
+    }
     sh.s = 'flip'; hs.rem = S.flip; sh.pot = null;
     for (const id of ghostIds(hs)) { const q = sqOf(hs, id); if (q.bet && q.bet[0] !== sh.sv) q.bet = null; }
     ev(hs, ['sf', sh.sv, key, sh.d.t]);
@@ -188,12 +195,13 @@
   // the target gets a fresh window (a passed Doom starts over for its new target)
   function open(hs) {
     const sh = hs.sh, d = sh.d, doom = DOOMS[d.k];
-    if (doom.k === 'cake') {
+    if (doom.k === 'cake' && !d.ch) {
       sh.s = 'pot'; sh.pot = { h: d.t, dir: Math.random() < .5 ? 1 : -1, held: 0, n: 0 };
-      hs._.fuse = rand(S.pot.fuse[0], S.pot.fuse[1]); hs.rem = 30;
+      hs._.fuse = sh.pot.remaining = rand(S.pot.fuse[0], S.pot.fuse[1]); hs.rem = 30;
       return;
     }
     sh.s = 'ans';
+    if (doom.k === 'cake') {d.w=hs.rem=5;return;}
     if (doom.k === 'duck') {
       const rx = reactFor(hs, d.t, d.k), wait = rand(S.cue[0], S.cue[1]) * (sh.b === 'fuse' ? .6 : 1) + (has(sqOf(hs, d.t), 'cushion') ? .6 : 0);
       d.rx = H.kit.r2(rx); d.cue = H.kit.r2(rx + S.lag); hs.rem = wait + d.cue;
@@ -209,17 +217,24 @@
       if (who) return flip(hs, k, who, true);
     }
     if (sh.a < 3 && sh.n >= sh.na) return shop(hs);
-    const key = sh.nx || drawDoom(hs);
+    const key = sh.nx || 'door';
+    // The chair marker advances clockwise even if a card redirects a threat.
+    const who=seated.find(id=>hs.pl[id].sq.st>(sh.cursor??-1))||seated[0];
+    sh.cursor=hs.pl[who].sq.st;
     sh.n++;
     if (sh.a >= 3 && sh.n === S.sudden + 1) ev(hs, ['sd', sh.a]);
-    sh.nx = drawDoom(hs);
-    flip(hs, key, pickTarget(hs));
+    const circuit=['ransom','chand','jury','door','pact','cake','vault','piano','fusebox','bow','greed','door'];
+    const finale=['chand','door','piano','cake','bow'];
+    const deck=sh.a===3||seated.length===2?finale:circuit;
+    sh.turn=(sh.turn||0)+1;
+    sh.nx=deck[(sh.turn-1)%deck.length];
+    flip(hs,key,who);
   }
   function show(hs, long) { hs.sh.s = 'show'; hs.rem = long ? S.out : S.show; }
   // the Doom passes to someone else, who gets a fresh window
   function redirect(hs, to, by, card) {
     const d = hs.sh.d;
-    d.from = by; d.t = to; d.ch++; d.gag = 0;
+    d.from = by; d.t = to; d.tried=0; d.ch++; d.gag = 0;
     ev(hs, ['sp', by, card, to, d.i]);
     open(hs);
   }
@@ -276,6 +291,7 @@
       const bq = sqOf(hs, by);
       if (bq) { bq.c = Math.max(0, bq.c - 3); takeRandom(bq); }
     }
+    if(hs.sh.out%3===0)for(const survivor of seatedIds(hs))giveCard(sqOf(hs,survivor),drawCard());
     q.h = []; q.bet = null;
     ev(hs, ['so', id, key, by || '']);
   }
@@ -323,7 +339,7 @@
     for (const id of ids) {
       const q = sqOf(hs, id);
       q.lb = 0; q.rd = 0; q.o = [];
-      for (let i = 0; i < S.draw + (has(q, 'sleeve') ? 1 : 0); i++) giveCard(q, drawCard());
+      for (let i = 0; i < (sh.a===1?1:S.draw) + (has(q, 'sleeve') ? 1 : 0); i++) giveCard(q, drawCard());
     }
     sh.n = 0; sh.na = sh.a < 3 ? Math.max(3, ids.length) : 0;
     nextDoom(hs);
@@ -418,8 +434,8 @@
   function richest(hs, id) {
     const ids = seatedIds(hs).filter(k => k !== id);
     if (!ids.length) return '';
-    const top = Math.max(...ids.map(k => hs.pl[k].sq.c));
-    const all = ids.filter(k => hs.pl[k].sq.c === top);
+    const top = Math.max(...ids.map(k => heat(hs,k)));
+    const all = ids.filter(k => heat(hs,k) === top);
     return all[Math.floor(Math.random() * all.length)];
   }
   function passCake(hs, id, to) {
@@ -448,10 +464,65 @@
     }
     everyone(hs);
   }
+  function decide(hs,id,choice){
+    const d=hs.sh.d,q=sqOf(hs,id);
+    if(!q||hs.pl[id].al!==1||d.votes[id]!==undefined||!Number.isInteger(choice))return;
+    if(d.k==='ransom'){
+      if(id===d.pair[0]||!q.h[choice])return;
+      q.h.splice(choice,1);
+    }else if(d.k==='draft'){
+      const k=['nine','glass','pick'][choice];
+      if(!k)return;
+      if(q.h.length>=limit(q))q.h.pop();
+      giveCard(q,k);
+    }else if(![0,1].includes(choice)||d.k==='pact'&&!d.pair.includes(id))return;
+    d.votes[id]=choice;
+  }
+  function resolveSocial(hs){
+    const d=hs.sh.d,[a,b]=d.pair,ids=seatedIds(hs),votes=ids.filter(id=>d.votes[id]!==undefined);
+    let risk='',result='Insurance dealt · Keep your hand secret';
+    if(d.k==='jury'){
+      let left=0,right=0;
+      for(const id of votes){
+        const q=sqOf(hs,id), power=q.m.includes('seal')?2:1;
+        if(d.votes[id]===0)left+=power;else right+=power;
+      }
+      risk=left===right?'':left>right?b:a;
+      result=left+' to '+right+(risk?' · Last chance to escape':' · Both pardoned');
+    }else if(d.k==='ransom'){
+      risk=votes.length<d.need?a:'';
+      result=votes.length+'/'+d.need+(risk?' · Rescue failed':' · Captive freed');
+      if(!risk)for(const id of votes)sqOf(hs,id).c+=3;
+    }else if(d.k==='pact' && ids.includes(a)&&ids.includes(b)){
+      const x=d.votes[a]===1,y=d.votes[b]===1;
+      if(x!==y){
+        const thief=sqOf(hs,x?a:b),victim=sqOf(hs,x?b:a);
+        if(thief.h.length>=limit(thief))thief.h.pop();
+        giveCard(thief,takeRandom(victim)||drawCard());
+        result=(hs.pl[x?a:b].nm||'A traitor')+' took a card';
+      }else{
+        for(const id of d.pair){
+          const q=sqOf(hs,id);
+          if(x)q.c=Math.max(0,q.c-3);else if(!giveCard(q,drawCard()))q.c+=3;
+        }
+        result=x?'Both betrayed · −3 chips each':'Mutual trust · Both rewarded';
+      }
+    }
+    d.result=result;
+    if(risk && ids.includes(risk))hs.sh.q.unshift(['door',risk]);
+    everyone(hs);
+  }
   function act(hs, id, a) {
     const sh = hs.sh, p = hs.pl[id], q = p && p.sq;
     if (!sh || !q || hs.ph !== 'play') return;
     const kind = a[1], d = sh.d;
+    if(kind==='decide' && sh.s==='social' && d.i===a[2] && hs.rem>0)return decide(hs,id,a[3]);
+    if(kind==='escape' && sh.s==='ans' && d.i===a[2] && d.t===id && ['kill','cake'].includes(DOOMS[d.k].k) && hs.rem>0 && !d.tried){
+      d.tried=1;
+      const t=Number.isFinite(a[3])?clamp(a[3],hs.rem,hs.rem+.25):hs.rem;
+      if(Math.abs(needle(t*.55)-.5)<.18)return safe(hs,'escape','',id);
+      return;
+    }
     if (kind === 'trial') {
       if(sh.s!=='trial'||p.al!==1||!d||a[2]!==d.i||hs.rem<=0||![0,1].includes(a[3])) return;
       const prev=d.answers[id];
@@ -537,23 +608,30 @@
       else { sh.r = { i: d.i, k: d.k, t: d.t, o: 'gone', c: '', by: '' }; return show(hs); }
     }
     if (sh.s === 'pot' && sh.pot) {
-      if (!(hs._.fuse > 0)) hs._.fuse = rand(3, 8); // a new host never saw the fuse
+      if (!(hs._.fuse > 0)) hs._.fuse = sh.pot.remaining || 10;
       sh.pot.held = H.kit.r2(sh.pot.held + dt);
-      hs._.fuse -= dt; hs.rem = Math.max(hs.rem, 1);
-      if (hs._.fuse <= 0) { sh.pot = null; return hit(hs, 'cake'); }
+      hs._.fuse -= dt; sh.pot.remaining=H.kit.r2(hs._.fuse); hs.rem = Math.max(hs.rem, 1);
+      if (hs._.fuse <= 0) {
+        // Even a last-frame pass allows one skill save before the blast.
+        sh.pot=null;sh.s='ans';d.w=hs.rem=5;d.tried=0;return;
+      }
       return;
     }
     if (sh.s === 'shop' && hs.rem > 1 && seatedIds(hs).every(id => hs.pl[id].sq.rd)) hs.rem = 1;
     if (hs.rem > 0) return;
     if (sh.s === 'act') return beginAct(hs);
+    if(sh.s==='social')return resolveSocial(hs);
+    if(sh.s==='flip' && DOOMS[d.k].k==='social'){
+      sh.s='social'; d.w=hs.rem=15; return;
+    }
     if (sh.s === 'trial') return closeTrial(hs);
     if (sh.s === 'flip' && DOOMS[d.k].k === 'trial') {
       d.code=Array.from({length:3},()=>Math.random()<.5?0:1);
-      d.answers={}; sh.s='trial'; d.w=hs.rem=5;
+      d.answers={}; sh.s='trial'; d.w=hs.rem=11;
       return;
     }
     if (sh.s === 'flip') { const k = DOOMS[d.k].k; if (k === 'all' || k === 'gift') return everyone(hs); return open(hs); }
-    if (sh.s === 'ans') return hit(hs, DOOMS[d.k].k === 'duck' ? 'late' : 'out');
+    if (sh.s === 'ans') return hit(hs, d.k==='cake'?'cake':DOOMS[d.k].k === 'duck' ? 'late' : 'out');
     if (sh.s === 'show') return nextDoom(hs);
     if (sh.s === 'shop') return closeShop(hs);
   }
@@ -573,8 +651,15 @@
       const want = d && d.t && d.t !== id ? Math.atan2(-(look[0] - x), -(look[1] - z)) : yaw;
       let dy = want - (b.yaw || 0); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw = (b.yaw || 0) + dy * Math.min(1, dt * 4);
       const push = a => act(hs, id, ['', ...a]);
+      if(sh.s==='social'){
+        if(p.al===1 && d.votes[id]===undefined && hs.rem<11 && Math.random()<dt*.6){
+          if(d.k==='ransom' && ai.generous===undefined)ai.generous=Math.random()<.6;
+          if(d.k!=='ransom'||ai.generous)push(['decide',d.i,d.k==='ransom'?0:Math.floor(Math.random()*(d.k==='draft'?3:2))]);
+        }
+        continue;
+      }
       if(sh.s==='trial' && p.al===1){
-        if(hs.rem<4-q.st*.08 && Math.random()<dt*3){
+        if(hs.rem<8-q.st*.08 && Math.random()<dt*3){
           const i=d.answers[id]??0;
           const v=d.k==='fusebox' && Math.random()<.82?d.code[i]:Math.random()<.5?0:1;
           push(['trial',d.i,v,hs.rem]);
@@ -652,7 +737,7 @@
     assign(hs, ids) {
       const n = Math.min(12, ids.length), order = shuffle(ids);
       hs.sh = { a: 1, s: 'deal', b: '', n: 0, na: 0, sv: 0, d: null, r: null, nx: '', q: [], pot: null, ns: n, out: 0, used: [] };
-      hs.sh.b = pickBoss(hs, 1); hs.sh.used.push(hs.sh.b); hs.sh.nx = ['vault','greed','fusebox'][Math.floor(Math.random()*3)];
+      hs.sh.b = pickBoss(hs, 1); hs.sh.used.push(hs.sh.b); hs.sh.nx = 'draft';
       order.forEach((id, i) => {
         const p = hs.pl[id];
         p.t = 's';
@@ -1146,12 +1231,12 @@
     const d = sh.d, rem = c.rem, t = performance.now() / 1000;
     // the Dealer turns to the target and points while a card flips
     const tgt = d && d.t ? seatOf(s, d.t) : null, D = V.dealer, u = D.userData;
-    const trial=d && DOOMS[d.k]?.k==='trial' && (sh.s==='trial'||sh.s==='show');
+    const trial=d && ['social','trial'].includes(DOOMS[d.k]?.k) && ['social','trial','show'].includes(sh.s);
     V.chest.visible=!!trial; D.visible=!trial;
     if(trial){
       V.chest.position.y=1.09+Math.sin(t*3)*.06;
       V.chest.rotation.y=(spot?Math.atan2(spot[0],spot[1]):t)+Math.sin(t*2)*.15;
-      V.lid.rotation.x=sh.s==='trial'?0:-1.55*clamp((S.show-rem)*4,0,1);
+      V.lid.rotation.x=sh.s!=='show'?0:-1.55*clamp((S.show-rem)*4,0,1);
     }
     const want = tgt ? Math.atan2(-tgt[0], -tgt[1]) : Math.sin(t * .3) * 2.5;
     let dy = want - D.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); D.rotation.y += dy * Math.min(1, dt * 3);
@@ -1270,6 +1355,10 @@
 #shuf .q-card.ok{transform:translateY(-10px);box-shadow:0 0 16px #ffd98aaa}#shuf .q-card.no{opacity:.55;cursor:default}
 #shuf .q-me{position:absolute;left:max(12px,env(safe-area-inset-left));top:42%;background:#170a10d8;border:1px solid #c99a4588;border-radius:12px;padding:8px 10px;max-width:28vw}
 #shuf .q-me .q-charm{display:inline-block;margin:2px 3px 0 0;padding:1px 6px;border-radius:9px;background:#c99a4533;border:1px solid #c99a45;font-size:12px}
+#shuf .q-act.q-decision{left:50%;right:auto;transform:translateX(-50%);bottom:6%;width:96%;display:flex;flex-wrap:wrap;justify-content:center}
+#shuf .q-decision button{max-width:30%;white-space:normal;padding:9px}
+#shuf .q-decision svg{display:block;margin:auto;width:clamp(32px,8vw,78px);height:auto}
+#shuf .q-decision small{display:block;max-width:155px;font-size:12px;font-weight:500}
 #shuf .q-act{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:end}
 #shuf button.q-btn{font:700 16px var(--f-cond,sans-serif);padding:10px 16px;border-radius:12px;border:2px solid #c99a45;background:#3b0f1e;color:#ffd98a;cursor:pointer}
 #shuf button.q-btn.hot{background:#c0262d;color:#fff;border-color:#ffd98a;font-size:22px;padding:14px 22px}
@@ -1321,6 +1410,8 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     }
     if (what === 'arg') { const p0 = UI.pick0; UI.pick0 = null; if (p0) send(['play', d ? d.i : 0, p0.i, p0.key, p0.key === 'glass' ? +v : v]); return; }
     if (what === 'cancel') { UI.pick0 = null; return; }
+    if(what==='decide' && d)return send(['decide',d.i,+v]);
+    if(what==='escape' && d)return send(['escape',d.i,C.rem]);
     if (what === 'trial' && d) return send(['trial',d.i,+v,C.rem]);
     if (what === 'pay' && d) return send(['pay', d.i]);
     if (what === 'duck' && d) return send(['duck', d.i, Math.round(C.rem * 1000) / 1000]);
@@ -1346,12 +1437,14 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     const sh = s && s.sh, q = me && me.sq;
     for (let i = 1; i <= 7; i++) if (edge('Digit' + i)) {
       if (UI.pick0) { const b = UI.pick.querySelectorAll ? [...UI.pick.querySelectorAll('[data-q=arg],[data-q=gto]')][i - 1] : null; if (b) press(b.dataset.q, b.dataset.v); }
+      else if(sh?.s==='social')press('decide',i-1);
       else if (sh && sh.s === 'shop') press('buy', i - 1);
       else press('card', i - 1);
     }
     const space = edge('Space') || edge('KeyF');
     if (space && sh && sh.d && q) {
-      if (sh.s==='trial' && sh.d.k==='vault') press('trial',0);
+      if(sh.s==='ans' && sh.d.t===id && ['kill','cake'].includes(DOOMS[sh.d.k].k))press('escape');
+      else if (sh.s==='trial' && sh.d.k==='vault') press('trial',0);
       else if (sh.s === 'pot' && sh.pot && sh.pot.h === id) press('pass');
       else if (sh.s === 'ans' && sh.d.t === id && DOOMS[sh.d.k].k === 'duck') press('duck');
     }
@@ -1380,14 +1473,25 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     else if (sh.s === 'shop') doom = '<b>Intermission</b>The shop closes in ' + Math.ceil(rem) + ' s';
     else if (ofDoom) {
       const you = d.t === id, who = d.t ? (you ? 'YOU' : esc(C.name(d.t))) : 'Everyone';
-      doom = '<b>' + (sh.s === 'flip' ? 'Mortimer Deuce turns a card' + (d.t ? ' for ' + who : '') : esc(ofDoom.n)) + '</b>' + (sh.s === 'flip' ? '<i>“' + esc(QUIPS[d.i % QUIPS.length]) + '”</i>' : who + ' · ' + esc(ofDoom.d));
+      doom = '<b>' + (sh.s==='flip'?'Up next · ':'') + esc(ofDoom.n) + '</b>' + who + ' · ' + esc(ofDoom.d);
       if (d.ch) doom += '<div>Passed ' + d.ch + (d.ch === 1 ? ' time' : ' times') + (d.ch >= 3 ? ' 🔥' : '') + '</div>';
       if (d.gag && sh.s === 'ans') doom += '<div>Hushed: no cards, no paying</div>';
       if (d.en) doom += '<div>Encore coming</div>';
       if (sh.s === 'ans' && ofDoom.k === 'duck' && you) doom += rem <= d.cue ? '<div class="q-now">DUCK!</div>' : '<div>Steady… wait for it</div>';
-      if (sh.s === 'pot') doom = '<b>' + esc(ofDoom.n) + '</b>' + (sh.pot && sh.pot.h === id ? '<div class="q-now">It is ticking in YOUR hands</div>' : 'With ' + esc(C.name(sh.pot && sh.pot.h)) + ' · passed ' + (sh.pot ? sh.pot.n : 0) + ' times');
+      if (sh.s === 'pot') doom = '<b>' + esc(ofDoom.n) + ' · '+Math.ceil(sh.pot.remaining??S.pot.fuse[1])+'s</b>' + (sh.pot && sh.pot.h === id ? '<div class="q-now">It is ticking in YOUR hands</div>' : 'With ' + esc(C.name(sh.pot && sh.pot.h)) + ' · passed ' + (sh.pot ? sh.pot.n : 0) + ' times');
       if (sh.s === 'show' && sh.r) doom = '<b>' + esc(ofDoom.n) + '</b>' + esc(outcome(sh.r, id));
-      if (sh.s === 'ans' && !(ofDoom.k === 'duck')) doom += '<div class="q-bar"><i style="width:' + Math.round(clamp(rem / (d.w || 6), 0, 1) * 100) + '%"></i></div>';
+      if (sh.s === 'ans' && ofDoom.k !== 'duck') doom += '<div class="q-bar"><i style="width:' + Math.round(clamp(rem / (d.w || 6), 0, 1) * 100) + '%"></i></div>';
+    }
+    if(sh.s==='social'){
+      const names=d.pair.map(k=>k===id?'YOU':esc(C.name(k)));
+      const head=d.k==='draft'?'Everyone':d.k==='ransom'?names[0]:names.join(' &amp; ');
+      doom='<b>'+ofDoom.n+' · '+Math.ceil(rem)+'s</b>'+head+'<div>'+ofDoom.d+'</div>';
+      if(d.k==='ransom')doom+='<strong>'+Object.keys(d.votes).length+' / '+d.need+' donated · Donors earn 3 chips if saved</strong>';
+    }
+    if(sh.s==='show' && d?.result)doom='<b>'+ofDoom.n+'</b>'+esc(d.result);
+    if(sh.s==='ans' && d.t===id && ['kill','cake'].includes(ofDoom.k)){
+      if(d.k==='cake')doom='<b>Defuse the cake · '+Math.ceil(rem)+'s</b>';
+      doom+=d.tried?'<div>Missed · Use a card or pay if available</div>':'<div>Stop in gold to escape · One attempt</div><div class="q-dial"><i style="left:'+needle(rem*.55)*100+'%"></i></div>';
     }
     if(sh.s==='trial'){
       doom+='<div>'+Math.max(0,rem).toFixed(1)+'s</div>';
@@ -1427,6 +1531,16 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
       if (!d.gag && sh.b !== 'purse' && LETHAL[ofDoom.k]) { const cost = payCost(s, q); btn += '<button class="q-btn q-on" data-q="pay" ' + (q.c < cost ? 'disabled' : '') + '>Pay the Dealer ' + cost + '¢' + (c.touch ? '' : ' · B') + '</button>'; }
     }
     if (seated && sh.s === 'pot' && sh.pot && sh.pot.h === id) btn += '<button class="q-btn hot q-on" data-q="pass" ' + (sh.pot.held < S.pot.hold ? 'disabled' : '') + '>Pass it ' + (sh.pot.dir > 0 ? 'left' : 'right') + (c.touch ? '' : ' · Space') + '</button>';
+    if(seated && sh.s==='ans' && d.t===id && ['kill','cake'].includes(ofDoom.k) && !d.tried)
+      btn+='<button class="q-btn q-on hot" data-q="escape">Escape · Space</button>';
+    if(seated && sh.s==='social'){
+      const choose=(i,label)=>'<button class="q-on q-btn" data-q="decide" data-v="'+i+'">'+label+'</button>';
+      if(d.votes[id]!==undefined)btn='Locked in';
+      else if(d.k==='jury')btn=d.pair.map((k,i)=>choose(i,'Save '+esc(C.name(k)))).join('');
+      else if(d.k==='draft')btn=['nine','glass','pick'].map((k,i)=>choose(i,sprites[k]+CARDS[k].n+'<small>'+CARDS[k].d+'</small>')).join('');
+      else if(d.k==='pact' && d.pair.includes(id))btn=choose(0,'Trust')+choose(1,'Betray');
+      else if(d.k==='ransom' && d.pair[0]!==id)btn=q.h.map((k,i)=>choose(i,'Donate '+CARDS[k].n)).join('');
+    }
     if(seated && sh.s==='trial'){
       const a=d.answers[id];
       const choice=(v,label)=>'<button class="q-on q-btn hot" data-q="trial" data-v="'+v+'">'+label+'</button>';
@@ -1434,6 +1548,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
       else if(a!==undefined) btn=d.k==='vault'?(a?'Unlocked!':'Jammed!'):'Choice locked';
       else btn=d.k==='vault'?choice(0,c.touch?'Stop':'Stop · Space'):choice(0,'Share')+choice(1,'Steal');
     }
+    UI.act.classList.toggle('q-decision',sh.s==='social');
     set('act', btn);
     // the picker for a card that needs a choice
     let pick = '';
@@ -1452,9 +1567,9 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     UI.pick.style.display = pick ? '' : 'none';
     // my hand (only mine)
     let hand = '';
-    if (seated && sh.s !== 'shop' && sh.s !== 'trial') hand = q.h.map((k, i) => {
+    if (seated && sh.s !== 'shop' && sh.s !== 'trial' && sh.s !== 'social') hand = q.h.map((k, i) => {
       const card = CARDS[k], no = why(s, id, k);
-      return '<div class="q-card q-on ' + card.t + ' ' + (no ? 'no' : 'ok') + '" data-q="card" data-v="' + i + '" title="' + esc(no || card.d) + '">' + sprites[k] + '<b>' + esc(card.n) + '</b><span class="q-suit">' + ({def:'Guard',med:'Trick',pas:'Passive',any:'Scout'})[card.t] + '</span><small>' + esc(card.d) + '</small>' + (c.touch ? '' : '<kbd>' + (i + 1) + '</kbd>') + '</div>';
+      return '<div class="q-card q-on ' + card.t + ' ' + (no ? 'no' : 'ok') + '" data-q="card" data-v="' + i + '" title="' + esc(no || card.d) + '">' + sprites[k] + '<b>' + esc(card.n) + '</b><span class="q-suit">' + ({def:'Guard',med:'Trick',pas:'Automatic',any:'Scout'})[card.t] + '</span><small>' + esc(card.d) + '</small>' + (c.touch ? '' : '<kbd>' + (i + 1) + '</kbd>') + '</div>';
     }).join('');
     set('hand', hand);
     // the shop
@@ -1491,6 +1606,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
   function outcome(r, id) {
     const who = r.t ? (r.t === id ? 'You' : C.name(r.t)) : 'Everyone';
     switch (r.o) {
+      case 'escape': return who+' escaped the trap';
       case 'side': return who + ' sidestepped it';
       case 'tray': return who + ' blocked it with a Silver Tray';
       case 'pay': return who + ' paid the Dealer off';
@@ -1509,9 +1625,6 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     }
   }
   // what Mortimer Deuce says while he turns a card
-  const QUIPS = ['Let us see who the cards like tonight.', 'Nothing personal. Merely probable.', 'Shuffle, shuffle, little Doom.',
-    'Do keep your hands where I can count them.', 'Rich tonight, are we?', 'The house adores a full purse.', 'One more card, and then another.',
-    'Ah. A familiar face.', 'Sit up straight. It helps the aim.', 'I never cheat. I simply never lose.'];
   const SOUND = { vault:'sh_chips', greed:'sh_chips', fusebox:'sh_play', side: 'dash', tray: 'bb_shield', pay: 'sh_chips', duck: 'dash', lucky: 'bb_shine', nine: 'bb_power', prank: 'snow_splat', chairs: 'sh_deal', interval: 'sh_chips' };
   // events from the host; true when this mode handled it
   function event(e, c) {

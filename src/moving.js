@@ -44,7 +44,7 @@
     points: { win: 5, per: 200 }, // round points: for the winning team, and one per this many dollars you delivered
     // rough handling: no loss up to `safe` m/s, the full `loss` share of the price at `full` m/s and over, times the
     // kind's fragility. Knocked out of your hands counts as a `knock` m/s impact. Never below `floor` of the price.
-    fragile: { safe: 3, full: 15, loss: .6, knock: 7, floor: .2, kinds: { fragile: 1, normal: .45, sturdy: .15 } },
+    fragile: { safe: 3, full: 15, loss: .6, knock: 7, floor: 0, kinds: { fragile: 1, normal: .45, sturdy: .15 } },
   };
   // What every kind of thing is worth, and whether it takes two hands (heavy) or can be thrown (light).
   // [prop type from LM.PROPS, dollars, heavy]
@@ -115,6 +115,7 @@
     for (const g of hs.goods) {
       const a = hs.pl[g[6]], b = hs.pl[g[7]];
       if (a) { a.hd = g[0]; a.ld = !heavy(g) ? 1 : b ? 3 : 2; }
+      for(const id of g[16]||[])if(hs.pl[id]){hs.pl[id].hd=g[0];hs.pl[id].ld=2;}
       if (b) { b.hd = g[0]; b.ld = 3; }
     }
   }
@@ -126,20 +127,30 @@
   // Rough handling: a good that hits something at `speed` m/s loses part of its price (never below the floor).
   // Returns the dollars lost and tells every page where it happened.
   function damage(hs, g, speed) {
+    if (speed>3 && speed<100) {
+      const shield=holders(g).map(id=>hs.pl[id]).find(p=>p?.pad>0);
+      if(shield){shield.pad--;return -1;}
+    }
     const F = S.fragile, k = clamp((speed - F.safe) / (F.full - F.safe), 0, 1);
     if (!(k > 0)) return 0;
     const price = priceOf(g), now = valueOf(g), floor = Math.round(price * F.floor);
-    const loss = Math.min(now - floor, Math.round(price * F.loss * F.kinds[fragility(g)] * k));
+    const loss = Math.min(now - floor, speed>=23 ? now : Math.round(price * F.loss * F.kinds[fragility(g)] * k));
     if (!(loss >= 1)) return 0;
     g[13] = now - loss;
-    ev(hs, ['md', g[0], loss, r1(g[2]), r2(g[3]), r1(g[4])]);
+    ev(hs, ['md', g[0], loss, r1(g[2]), r2(g[3]), r1(g[4]), g[13]===0?1:0]);
     return loss;
   }
   // let go of whatever this player holds. A helper takes over a heavy thing when its holder lets go.
   // A put-down is gentle; only a fall well past the height it was carried at costs anything.
   function letGo(hs, ros, id, w) {
-    const g = hs.goods.find(q => q[6] === id || q[7] === id);
+    const g = hs.goods.find(q => holders(q).includes(id));
     if (!g) return null;
+    if (yard?.hs===hs || g[16]?.length) {
+      grips(g,holders(g).filter(k=>k!==id));
+      if(!g[6])hs._.fly[g[0]]=id;
+      else hs._.last[g[0]]=g[6];
+      return g;
+    }
     if (g[7] === id) { g[7] = ''; return g; }
     if (g[7]) { g[6] = g[7]; g[7] = ''; hs._.last[g[0]] = g[6]; return g; }
     w = w || where(hs, ros, id);
@@ -154,7 +165,7 @@
     const p = hs.pl[vic], w = where(hs, ros, vic);
     if (!p || p.al !== 1 || !w) return;
     const g = letGo(hs, ros, vic, w); loads(hs);
-    if (g && !g[6]) damage(hs, g, S.fragile.knock); // it hit the floor
+    if (!yard && g && !g[6]) damage(hs, g, S.fragile.knock); // it hit the floor
     p.rag = down;
     const b = hs.bots[vic];
     if (b) { b.kx = vx; b.kz = vz; b.vy = 3; }
@@ -205,11 +216,139 @@
     return best;
   }
 
+  // The host owns one rigid-body world. Slots 14 and 15 carry quaternion
+  // and angular velocity for guests and host migration, 16 holds extra grips.
+  let R, loading, yard;
+  function prepareCargo(){
+    if(!R && !loading && LM.Brawl?.loadRapier)
+      loading=LM.Brawl.loadRapier().then(lib=>{R=lib;},()=>{loading=null;});
+  }
+  function closeCargo(){
+    if(yard){yard.queue.free();yard.world.free();yard=null;}
+  }
+  const holders=g=>[g[6],g[7],...(g[16]||[])].filter(Boolean);
+  function grips(g,ids){
+    g[6]=ids[0]||'';g[7]=ids[1]||'';g[16]=ids.slice(2);
+  }
+  function cargo(hs,ros,dt){
+    if(!yard || yard.hs!==hs || yard.rd!==hs.rd){
+      closeCargo();
+      const world=new R.World({x:0,y:-14,z:0});
+      yard={hs,rd:hs.rd,world,bodies:new Map(),queue:new R.EventQueue(true),byCollider:new Map(),time:0};
+      for(const b of E.world().col){
+        const w=b.maxx-b.minx,h=b.maxy-b.miny,d=b.maxz-b.minz;
+        if(b.off||!(w>0&&h>0&&d>0))continue;
+        world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(b.minx+w/2,b.miny+h/2,b.minz+d/2));
+      }
+    }
+    const {world,bodies,byCollider,queue}=yard;
+    for(const [id,o] of bodies)if(!hs.goods.includes(o.g)){
+      byCollider.delete(o.handle);world.removeRigidBody(o.body);bodies.delete(id);
+    }
+    for(const g of hs.goods){
+      if(bodies.has(g[0]))continue;
+      const info=sizeOf(g), half=Math.max(.07,info.h*.48), mass=heavy(g)?12:clamp(info.rad*5,1,4);
+      const q=g[14]||[0,Math.sin(g[5]/2),0,Math.cos(g[5]/2)];
+      const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(g[2],g[3]+half+.012,g[4])
+        .setRotation({x:q[0],y:q[1],z:q[2],w:q[3]}).setCcdEnabled(true).setAngularDamping(1.4));
+      body.setLinvel({x:g[9],y:g[10],z:g[11]},true);
+      if(g[15]){const [x,y,z]=g[15];body.setAngvel({x,y,z},true);}
+      const col=world.createCollider(R.ColliderDesc.cuboid(Math.max(.065,info.w*.45),half,Math.max(.065,info.d*.45))
+        .setMass(mass).setFriction(.78).setRestitution(.18).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),body);
+      const o={body,g,mass,half,handle:col.handle,last:-1};bodies.set(g[0],o);byCollider.set(col.handle,o);
+    }
+    const n=Math.max(1,Math.ceil(dt*60)), step=dt/n;
+    world.timestep=step;
+    for(let j=0;j<n;j++){
+      yard.time+=step;
+      for(const o of bodies.values()){
+        const {body:b,g,mass,half}=o;
+        const pos=b.translation(),v=b.linvel();o.v=v;
+        const hands=[],grabbing=holders(g);
+        for(const id of grabbing){
+          const p=hs.pl[id],w=where(hs,ros,id);
+          if(!p?.al||!w||Math.hypot(w[0]-pos.x,w[2]-pos.z)>4.8)continue;
+          hands.push(id);
+          const yaw=w[3]||0, pitch=w[4]||0, depth=p.depth||1.65;
+          const reach=depth*Math.cos(pitch), power=1+(p.lift||0)*.45;
+          const dx=w[0]-Math.sin(yaw)*reach-pos.x, dz=w[2]-Math.cos(yaw)*reach-pos.z;
+          const dy=w[1]+1.3+Math.sin(pitch)*depth-pos.y;
+          const k=mass<5?140:72, drag=Math.sqrt(k)*1.65;
+          const push=(d,s)=>clamp(mass*(k*d-drag*s),-210*power,210*power);
+          // Share gravity compensation at the centre so a still beam cannot spin its load.
+          const weight=mass*14/grabbing.length;
+          const lift=clamp(mass*(k*dy-drag*v.y)+weight,-110,128*power);
+          b.applyImpulse({x:0,y:weight*step,z:0},true);
+          b.applyImpulseAtPoint({x:push(dx,v.x)*step,y:(lift-weight)*step,z:push(dz,v.z)*step},
+            {x:pos.x+.06*Math.cos(yaw),y:pos.y+Math.min(half*.32,.16),z:pos.z-.06*Math.sin(yaw)},true);
+          if(p.twist){
+            const [a,r]=p.twist;
+            b.setAngvel({x:a*Math.cos(yaw),y:r,z:-a*Math.sin(yaw)},true);
+            if(j===n-1)p.twist=null;
+          }
+        }
+        grips(g,hands);
+        b.setAngularDamping(hands.length?5:1.4);
+      }
+      world.step(queue);
+      // Check the thrown load in each physics substep. Avatars use the game controller outside Rapier.
+      for(const {body,g,half} of bodies.values()){
+        const by=hs._.fly[g[0]];
+        if(g[6]||!by)continue;
+        const v=body.linvel(),fast=Math.hypot(v.x,v.z);
+        if(fast<S.hit.speed)continue;
+        const pos=body.translation();
+        for(const id of aliveIds(hs)){
+          const victim=hs.pl[id];
+          if(id===by||victim.t===hs.pl[by]?.t||victim.rag>0)continue;
+          const w=where(hs,ros,id);
+          if(!w||Math.hypot(w[0]-pos.x,w[2]-pos.z)>.55||pos.y+half<w[1]||pos.y-half>w[1]+1.9)continue;
+          knock(hs,ros,id,by,v.x/fast*S.hit.push,v.z/fast*S.hit.push,S.hit.down);
+          damage(hs,g,fast*.7);
+          body.setLinvel({x:v.x*.2,y:v.y,z:v.z*.2},true);
+          break;
+        }
+      }
+      queue.drainCollisionEvents((a,b,start)=>{
+        if(!start)return;
+        const left=byCollider.get(a),right=byCollider.get(b);
+        for(const o of [left,right]){
+          if(!o||yard.time-o.last<.24)continue;
+          const v=o.body.linvel(), speed=Math.hypot(o.v.x-v.x,o.v.y-v.y,o.v.z-v.z);
+          if(speed>3 && damage(hs,o.g,speed)) o.last=yard.time;
+        }
+      });
+    }
+    for(const {body:b,g,half} of bodies.values()){
+      const p=b.translation(),v=b.linvel(),q=b.rotation(),spin=b.angvel();
+      g[2]=p.x;g[3]=p.y-half;g[4]=p.z;
+      g[9]=v.x;g[10]=v.y;g[11]=v.z;
+      g[14]=[q.x,q.y,q.z,q.w];g[15]=[spin.x,spin.y,spin.z].map(r2);
+      g[8]=!g[6] && Math.hypot(v.x,v.y,v.z)>.75?1:0;
+      if(p.y< -10)damage(hs,g,100);
+      if(!g[6]&&!g[8]&&oDelivery(hs,g))delete hs._.fly[g[0]];
+    }
+    cleanup(hs);
+  }
+  function oDelivery(hs,g){
+    const id=hs._.fly[g[0]],p=hs.pl[id];
+    if(!p||vanOf(g)!==p.t)return false;
+    p.dv=(p.dv||0)+valueOf(g);return true;
+  }
+  function cleanup(hs){
+    hs.goods=hs.goods.filter(g=>valueOf(g)>0);loads(hs);totals(hs);
+  }
+  const atShop=w=>Math.hypot(w[0],w[2]-2)<3;
+  const stock=[['Bat',80],['Grip boost',100],['Cushion',60]];
+  const cost=(p,i)=>stock[i][1]+(i===1?(p.lift||0)*50:0);
+
   const RULES = {
+    lobby(){closeCargo();prepareCargo();},
     rounds: hs => hs.cfg.move.rounds, pre: () => 5, play: hs => hs.cfg.move.time,
     // Teams plays on Maple Lane with two vans, free for all on the same street lined with ten
     maps: hs => [hs.cfg.move.ffa ? 'mapleffa' : 'maple'],
     assign(hs, ids) {
+      closeCargo();prepareCargo();
       const def = E.world().def, count = {};
       hs.goods = []; hs.goodN = hs.goodN || 0; hs.mv = def.vans.map(() => 0);
       hs._.home = {}; hs._.last = {}; hs._.fly = {}; hs._.gold = 0;
@@ -221,7 +360,7 @@
       order.forEach((id, i) => {
         const p = hs.pl[id], t = sides[i % sides.length], v = def.vans.find(q => q[4] === t), n = count[t] = (count[t] || 0) + 1, k = n - 1;
         const x = r2((v[0] + v[1]) / 2 + (def.ffa ? [0, -1, 1][k % 3] : (k % 4) - 1.5) * 1.1), z = r2(v[2] - SPAWN_GAP - Math.floor(k / (def.ffa ? 3 : 4)) * 1.2), yaw = 0;
-        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, cd: 0, dv: 0, sp: [x, z, yaw] });
+        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, cd: 0, dv: 0, cash:0,bat:0,lift:0,pad:0,depth:1.65,twist:null, sp: [x, z, yaw] });
         if (hs.bots[id]) Object.assign(hs.bots[id], { x, y: 0, z, yaw, vy: 0, m: '', r: 0, kx: 0, kz: 0 });
       });
       const rr = LM.rng(hs.rd * 7919 + hs.goodN);
@@ -236,33 +375,56 @@
       if (hs.ph !== 'play' || !p || p.al !== 1 || p.rag > 0) return;
       const w = where(hs, ros, id);
       if (!w) return;
+      if(a[1]==='beam'){
+        if(!p.hd || !a.slice(2,5).every(Number.isFinite) || a.length<5)return;
+        p.depth=clamp(a[2],.75,3.3);p.twist=[clamp(a[3],-5,5),clamp(a[4],-5,5)];return;
+      }
+      if(a[1]==='shop'){
+        if(!atShop(w))return;
+        const i=a[2];
+        if(i===-1){
+          const g=hs.goods.find(q=>q[6]===id&&!q[7]);
+          if(!g)return;
+          p.cash+=valueOf(g);hs.goods.splice(hs.goods.indexOf(g),1);loads(hs);
+        }else{
+          if(p.hd||!Number.isInteger(i)||!stock[i]||p.cash<cost(p,i))return;
+          p.cash-=cost(p,i);
+          if(i===0)p.bat+=3;else if(i===1)p.lift++;else p.pad+=3;
+        }
+        ev(hs,['mt',id]);return;
+      }
       if (a[1] === 'grab') {
         if (p.hd) return;
         const g = hs.goods.find(q => q[0] === a[2]);
-        if (!g || g[8] || !canTake(g, w)) return;
+        if (!g || !canTake(g, w)) return;
+        delete hs._.fly[g[0]];
         if (!g[6]) { g[6] = id; hs._.last[g[0]] = id; }
-        else if (heavy(g) && !g[7] && hs.pl[g[6]]?.t === p.t) g[7] = id; // lend a hand
+        else if(!hs.bots[id] || (heavy(g)&&!g[7]&&hs.pl[g[6]]?.t===p.t)) grips(g,[...holders(g),id]);
         else return;
+        g[8]=0; p.depth=1.65; p.twist=null;
         loads(hs);
       } else if (a[1] === 'drop') {
         const g = letGo(hs, ros, id, w);
-        if (g && vanOf(g) === p.t && !g[6]) p.dv = (p.dv || 0) + valueOf(g);
+        if (!yard && g && vanOf(g) === p.t && !g[6]) p.dv = (p.dv || 0) + valueOf(g);
         loads(hs);
       } else if (a[1] === 'toss') {
         const g = hs.goods.find(q => q[6] === id);
-        if (!g || heavy(g) || !isFinite(a[2]) || !isFinite(a[3])) return;
+        if (!g || g[7] || heavy(g) || !isFinite(a[2]) || !isFinite(a[3])) return;
         const yaw = +a[2], pitch = clamp(+a[3], -.6, 1.2), c = Math.cos(pitch), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
         g[6] = ''; g[8] = 1;
         g[2] = r2(w[0] + fx * .5); g[3] = r2(w[1] + 1.25); g[4] = r2(w[2] + fz * .5); g[5] = r2(yaw);
         g[9] = fx * c * S.throwSpeed + clamp(g[9]*.4,-4,4); g[10] = Math.sin(pitch) * S.throwSpeed + S.throwUp; g[11] = fz * c * S.throwSpeed + clamp(g[11]*.4,-4,4);
         if (solidAt(g[2], g[3], g[4])) { g[2] = r2(w[0]); g[4] = r2(w[2]); }
+        const body=yard?.hs===hs && yard.bodies.get(g[0])?.body;
+        if(body)body.setLinvel({x:g[9],y:g[10],z:g[11]},true);
         hs._.fly[g[0]] = id;
         loads(hs);
       } else if (a[1] === 'shove') {
         if (p.cd > 0 || !isFinite(a[2])) return;
         if (p.hd && hs.goods.some(q => q[0] === p.hd && heavy(q))) return; // both hands are full
         const yaw = +a[2], fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-        let best = null, near = S.shove.reach;
+        const bat=p.bat>0&&!p.hd; if(bat)p.bat--;
+        let best = null, near = bat?3:S.shove.reach;
         for (const k of aliveIds(hs)) {
           const q = hs.pl[k], o = k !== id && q.t !== p.t && where(hs, ros, k);
           if (!o || Math.abs(o[1] - w[1]) > 1.4) continue;
@@ -270,7 +432,7 @@
           if (d < near && (dx * fx + dz * fz) / (d || 1) > .35) { near = d; best = k; }
         }
         p.cd = best ? S.shove.cool : S.shove.miss;
-        if (best) knock(hs, ros, best, id, fx * S.shove.push, fz * S.shove.push, S.shove.down);
+        if (best) knock(hs, ros, best, id, fx * (bat?14:S.shove.push), fz * (bat?14:S.shove.push), bat?1.6:S.shove.down);
       }
     },
     tick(hs, ros, dt) {
@@ -285,6 +447,7 @@
         const g = addGood(hs, KIND.kettle, x, z, 0, 0); g[12] = 1; g[13] = S.gold.value;
         ev(hs, ['mg', g[0], r1(x), r1(z)]);
       }
+      prepareCargo(); if(R)return cargo(hs,ros,dt);
       // carried things follow their carriers; a helper who wanders off lets go
       for (const g of hs.goods) {
         if (!g[6]) continue;
@@ -340,8 +503,7 @@
         }
         g[2] = r2(g[2]); g[3] = r2(g[3]); g[4] = r2(g[4]);
       }
-      loads(hs);
-      totals(hs);
+      cleanup(hs);
     },
     check(hs, ros) {
       if (hs.rem > 0) return;
@@ -356,7 +518,7 @@
         if (v && who && who.t === v) who.sc = r1((who.sc || 0) + valueOf(g) / S.points.per);
       }
       for (const id in hs.pl) { const p = hs.pl[id]; if (p.t === win && p.on) p.sc = r1((p.sc || 0) + S.points.win); }
-      for (const g of hs.goods) if (g[6] || g[8]) settle(g);
+      for (const g of hs.goods) if (g[6] || g[8]) { grips(g,[]);settle(g); }
       loads(hs);
       ev(hs, ['mw', ...hs.mv]);
       end(hs, win);
@@ -379,8 +541,8 @@
             continue;
           }
           if (!ai.drop || ai.dropFor !== mine[0]) { ai.drop = [rand(van[0] + .6, van[1] - .6), rand(van[2] + .8, van[3] - 1)]; ai.dropFor = mine[0]; }
-          const c = carried(mine, [b.x, b.y, b.z, b.yaw], null);
-          if (inVan(van, c[0], c[2]) && inVan(van, b.x, b.z)) { RULES.act(hs, id, [0, 'drop'], ros); ai.drop = null; ai.goal = null; continue; }
+          const c = mine[14] ? mine.slice(2,5) : carried(mine, [b.x, b.y, b.z, b.yaw], null);
+          if (inVan(van, c[0], c[2]) && (mine[14] || inVan(van, b.x, b.z))) { RULES.act(hs, id, [0, 'drop'], ros); ai.drop = null; ai.goal = null; continue; }
           // sturdy things get thrown in from the kerb to save the walk (anything not fragile, when time is short);
           // fragile things are always carried
           const kind = fragility(mine);
@@ -436,6 +598,7 @@
     pub(hs, out) {
       if (!hs.goods) return;
       out.goods = hs.goods.map(g => {
+        if(g[14])return [...g.slice(0,14).map(v=>typeof v==='number'?r2(v):v),g[14].map(v=>Math.round(v*1000)/1000),g[15],g[16]||[]];
         const moving = g[6] || g[7] || g[8] || g[12];
         if (moving) return [g[0], g[1], r2(g[2]), r2(g[3]), r2(g[4]), r2(g[5]), g[6], g[7], g[8], r2(g[9]), r2(g[10]), r2(g[11]), g[12], valueOf(g)];
         const out = [g[0], g[1], r1(g[2]), r2(g[3]), r1(g[4]), r2(g[5])];
@@ -554,6 +717,14 @@
   function street(k, ffa) {
     const cream = 0xf6ecd8, oak = 0x6b4a33, ink = 0x2c2a2e;
     LM.Art.treeRing(k, 38, 30);
+    // Open-sided trade arch over the central path.
+    k.box(0,.034,2,3.5,.035,2.1,0x292336,'metal');
+    for(const side of [-1,1]){
+      k.box(side*1.7,1.54,2,.14,3,.15,0xf8b437,'metal');
+      k.box(0,.06,2+side,3.55,.03,.13,0xffbf40,'paint');
+      k.sign(0,2.89,2+side*.16,3.6,.49,'CASH  /  GEAR',0x222334,0xffc642,side>0?0:Math.PI);
+    }
+    k.box(0,2.9,2,3.76,.59,.28,0x212233,'metal');
     k.roof(0, 3.5, -12, 23.2, 17.2, 2.6, 0x8a3f35, 'wood', 0, cream);
     k.box(-6.5, 5.2, -15, .9, 2.2, .9, 0xa85a44, 'brick');
     // Mouldings frame the existing openings without covering the jump routes.
@@ -654,6 +825,10 @@
       return {grip,strap,side};
     });
     E.scene.add(V.rig);
+    V.club=new T3.Group();V.club.visible=false;E.scene.add(V.club);
+    for(const [y,h,r1,r2,color] of [[0,.06,.056,.05,0x201c29],[.16,.27,.034,.032,0x322c40],[.32,.06,.04,.035,0xff5434],[.5,.31,.072,.036,0xe6b063],[.79,.3,.075,.072,0xfad591],[.83,.05,.078,.078,0xe24439],[.94,.036,.062,.074,0x673d30]]){
+      const m=new T3.Mesh(new T3.CylinderGeometry(r1,r2,h,12),E.mat(color));m.position.y=y;V.club.add(m);
+    }
     V.ring = new T3.Mesh(new T3.TorusGeometry(1, .05, 6, 28), new T3.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: .85, depthWrite: false }));
     V.ring.rotation.x = Math.PI / 2; V.ring.visible = false; E.scene.add(V.ring);
   }
@@ -679,7 +854,8 @@
   }
   function hideAll() {
     for (const g of V.meshes.values()) E.scene.remove(g);
-    V.rig.visible=false; V.delivered = undefined;
+    for(const b of V.bits||[])E.scene.remove(b.o); V.bits=[];
+    V.club.visible=false; V.rig.visible=false; V.delivered = undefined;
     V.meshes.clear(); V.ring.visible = false; for (const l of V.labels) { l.sp.visible = false; l.text = ''; }
     for (const p of V.pops) { E.scene.remove(p.o); E.disposeLabel(p.o); }
     V.pops.length = 0;
@@ -722,8 +898,8 @@
     let best = null, score = -1e9;
     for (const q of s.goods) {
       const g = full(q);
-      if (g[8] || !canTake(g, w)) continue;
-      if (g[6] && (!heavy(g) || g[7] || s.pl[g[6]]?.t !== me.t)) continue;
+      if (!canTake(g, w)) continue;
+      if (holders(g).includes(id)) continue;
       const dx = g[2] - m.x, dz = g[4] - m.z, d = Math.hypot(dx, dz) || 1, k = (dx * fx + dz * fz) / d;
       if (k < .15 && d > .65) continue;
       const sc = k * 2 - d * .4 - Math.abs(Math.atan2(g[3]+.35-m.y-1.5,d)-(m.pitch||0));
@@ -734,12 +910,25 @@
   function held(s, id) { const me = s.pl[id]; if (!me || !me.hd || !s.goods) return null; const q = s.goods.find(g => g[0] === me.hd); return q ? full(q) : null; }
   function frame(c) {
     const { s, dt } = c;
-    if (!s || s.mode !== 'move') { if (V && (V.meshes.size || V.labels[0]?.sp.visible)) hideAll(); return; }
+    if (!s || s.mode !== 'move') { if (V && (V.club.visible || V.bits?.length || V.meshes.size || V.labels[0]?.sp.visible)) hideAll(); return; }
     if (!V) build();
     const W = E.world();
     if (V.round !== s.rd + W.name) { V.round = s.rd + W.name; hideAll(); }
     // Announce only a confirmed delivery. A late join or new round starts silently.
     V.rig.visible=false;
+    V.club.visible=!!(c.alive && s.pl[c.id]?.bat && !s.pl[c.id].hd);
+    if(V.club.visible){
+      const cam=E.camera, swing=Math.sin(Math.PI*clamp((performance.now()-shove.at)/350,0,1));
+      V.club.position.set(.33-.48*swing,-.43,-.64).applyQuaternion(cam.quaternion).add(cam.position);
+      V.club.quaternion.copy(cam.quaternion);V.club.rotateZ(-.32+1.52*swing);V.club.rotateX(-.55-swing);
+    }
+    if(V.bits)V.bits=V.bits.filter(b=>{
+      b.v.y-=14*dt;b.o.position.addScaledVector(b.v,dt);
+      b.o.rotation.x+=dt*8;b.o.rotation.z+=dt*4;
+      if(b.o.position.y<.08){b.o.position.y=.08;b.v.y=Math.abs(b.v.y)*.35;}
+      b.t-=dt;b.o.scale.setScalar(Math.min(1,Math.max(0,b.t*3)));
+      if(b.t<=0)E.scene.remove(b.o);return b.t>0;
+    });
     const delivered = s.pl[c.id]?.dv || 0;
     if (delivered > V.delivered && s.ph === 'play') LM.sfx.play('md_till', .75);
     V.delivered = delivered;
@@ -756,12 +945,18 @@
       }
       if (g[12] && !o.userData.gold) goldify(o);
       const x = g[2], z = g[4], yaw = g[5]; let y = g[3];
-      const local=g[6]===c.id || g[7]===c.id;
+      const local=holders(g).includes(c.id);
       const k = 1-Math.exp(-dt*(local?32:g[8]?22:14));
-      if(local) y-=Math.max(0,(sizeOf(g).h||0)-.75)*.65;
+      if(g[14]){
+        const rot=new T3.Quaternion(...g[14]).normalize();
+        const h=Math.max(.07,sizeOf(g).h*.48);
+        const dest=new T3.Vector3(0,-h,0).applyQuaternion(rot).add(new T3.Vector3(x,y+h,z));
+        o.position.lerp(dest,k);o.quaternion.slerp(rot,k);
+      } else {
       o.position.x += (x - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (z - o.position.z) * k;
       let dy = yaw - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.rotation.y += dy * k;
       if (g[8]) { o.rotation.x += dt * 6; o.rotation.z += dt * 4; } else { o.rotation.x *= .7; o.rotation.z *= .7; }
+      }
       if(local && c.alive){
         V.rig.visible=true;
         const cam=E.camera, info=sizeOf(g);
@@ -774,7 +969,7 @@
           strap.lookAt(end);
         }
       }
-      if(g[6]) o.rotation.z=clamp((g[9]*Math.cos(yaw)-g[11]*Math.sin(yaw))*.022,-.24,.24);
+      if(g[6]&&!g[14]) o.rotation.z=clamp((g[9]*Math.cos(yaw)-g[11]*Math.sin(yaw))*.022,-.24,.24);
       if (g[12]) o.position.y += Math.sin(t * 3) * .015;
     }
     for (const [id, o] of V.meshes) if (!ids.has(id)) { E.scene.remove(o); V.meshes.delete(id); }
@@ -802,7 +997,23 @@
   function input(c) {
     const { IN, m, me, s } = c;
     if (s.ph !== 'play' || me.rag > 0) return;
-    const mine = held(s, c.id);
+    const mine = held(s, c.id), shop=atShop([m.x,m.y,m.z]);
+    const wheel=IN.wheel||0; IN.wheel=0;
+    if(shop && !mine && wheel)m.gear=((m.gear||0)+wheel+3)%3;
+    if(shop && IN.touch && IN.edge.b){m.gear=((m.gear||0)+1)%3;return;}
+    if(shop && ((IN.edge.b&&!IN.edge.alt)||(IN.touch && IN.edge.a))){
+      c.pushAct(['shop',mine?-1:m.gear||0]);m.gripping=0;
+      if(c.host)c.netStep(true);return;
+    }
+    if(mine && (wheel || m.turnX || m.turnY || m.rotating)){
+      const rotating=!!(m.turnX||m.turnY);
+      if(wheel || !rotating || performance.now()>(m.beamAt||0)){
+        c.pushAct(['beam',clamp((me.depth||1.65)+wheel*.25,.75,3.3),(m.turnY||0)*.13,(m.turnX||0)*.13]);
+        m.beamAt=performance.now()+50;m.rotating=rotating;
+      }
+    }
+    m.turnX=m.turnY=0;
+    if(mine && IN.edge.alt)return;
     if (m.gripping && !IN.fire && mine && mine[0]===m.gripping) {
       m.gripping=false; c.pushAct(['drop']); c.snd.play('md_set',.75);
       if(c.host)c.netStep(true);
@@ -835,7 +1046,7 @@
   }
   function event(e, c) {
     const k = e[1], s = c.s, mine = s.pl[c.id];
-    if (k === 'go') { c.say('Moving day!', c.touch ? 'Pick things up and load your van' : 'Hold left click to carry · Aim to lift · Right click to throw'); c.snd.play('go', .66); return true; }
+    if (k === 'go') { c.say('Moving day!', c.touch ? 'Pick things up and load your van' : 'Hold left click to carry · Aim to lift · F to throw'); c.snd.play('go', .66); return true; }
     if (k === 'sv') {
       const [, , by, vic, , , , down, vx, vz, x, y, z] = e;
       if (vic === c.id) { c.m.hvx = vx; c.m.hvz = vz; c.m.vy = 4; c.m.og = false; c.shake(.3); }
@@ -843,11 +1054,21 @@
       if (vic === c.id || by === c.id) c.snd.play('thud', .8); else c.snd.at('thud', x, y + 1, z, .9, 'sv' + vic);
       return true;
     }
+    if(k==='mt'){if(e[2]===c.id)c.snd.play('md_till',.9);return true;}
     if (k === 'md') { // a thing was damaged: its loss floats up, with a puff and a crack
       const [, , id, loss, x, y, z] = e, q = (s.goods || []).find(g => g[0] === id), g = q && full(q);
       if (!V) build();
       pop(loss | 0, x, y, z);
-      const bad = g && (fragility(g) === 'fragile' || loss >= priceOf(g) * .15);
+      if(e[7]){
+        V.bits ||= [];
+        V.shard ||= new T3.BoxGeometry(.12,.09,.17);
+        for(let i=0;i<15;i++){
+          const o=new T3.Mesh(V.shard,E.mat([0xffd99b,0x804336,0xb4dff3][i%3]));
+          o.position.set(x,y+.32,z);E.scene.add(o);
+          V.bits.push({o,v:new T3.Vector3(Math.sin(i*4)*3,2+Math.random()*4,Math.cos(i*4)*3),t:1.4});
+        }
+      }
+      const bad = e[7] || g && (fragility(g) === 'fragile' || loss >= priceOf(g) * .15);
       if (bad && E.fx) E.fx('poof', [x, y + .3, z]);
       c.snd.at(bad ? 'md_break' : 'impact_wood', x, y + .4, z, bad ? .75 : .85, 'md' + id);
       return true;
@@ -878,21 +1099,28 @@
   function stats(me, s, id, touch) {
     const g = held(s, id), ffa = solo(me.t);
     let out = `<div class="stat">${ffa ? 'Your van' : me.t === 'red' ? 'Red van' : 'Blue van'}${me.dv ? ' · you loaded ' + money(me.dv) : ''}</div>`;
+    out+='<div class="stat">$'+(me.cash||0)+' cash · Bat '+(me.bat||0)+' · Grip +'+(me.lift||0)+' · Cushions '+(me.pad||0)+'</div>';
     if (g) out += `<div class="stat" style="font-size:13px">${g[7] === id ? 'Helping with' : 'Carrying'} ${nameOf(g)} · ${tag(g)}${heavy(g) && !g[7] ? ' · slow on your own' : ''}</div>`;
+    else if(me.bat) out+='<div class="stat">Swing bat · '+(touch?'Tap Swing':'Right click')+'</div>';
     else out += `<div class="stat" style="font-size:13px">${touch ? 'Tap Shove' : 'Right click to shove'} someone carrying ${ffa ? 'for themselves' : 'for the other team'}</div>`;
     return out;
   }
   function hint(s, me, m, id, touch) {
     if (s.ph !== 'play' || me.rag > 0) return '';
     const g = held(s, id);
+    if(atShop([m.x,m.y,m.z])){
+      const i=m.gear||0, key=touch?'Trade':'F';
+      if(g)return g[7]?'Release other grips before selling':key+' · Sell '+nameOf(g)+' for '+money(valueOf(g))+' cash';
+      return (me.cash<cost(me,i)?'Need $'+(cost(me,i)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i)+(touch?' · Next to cycle':' · Scroll to browse');
+    }
     if (g) {
       const van = (E.world().def.vans || []).find(v => v[4] === me.t);
       const home = van && inVan(van, m.x, m.z);
-      if (g[7] === id) return (touch ? 'Tap Let go' : 'E · let go') + ' · walk with them';
+      if (g[6] !== id) return (touch ? 'Tap Let go' : 'E · let go') + ' · walk with them';
       if (home) return (touch ? 'Tap Put down' : 'Release grip or E · put down') + ' in your van';
       if (heavy(g)) return g[7] ? 'Get it to your van' : solo(me.t) ? 'Heavy and slow on your own. Get it to your van' : 'Heavy. A teammate can press E on it to help';
-      if (fragility(g) === 'fragile') return 'Fragile! Carry it to your van · ' + (touch ? 'Tap Throw' : 'Right click to throw') + ', but it will break';
-      return touch ? 'Tap Throw, or carry it to your van' : 'Right click to throw, or carry it to your van';
+      if (fragility(g) === 'fragile') return 'Fragile! Carry it to your van · ' + (touch ? 'Tap Throw' : 'F to throw') + ', but it will break';
+      return touch ? 'Tap Throw, or carry it to your van' : 'F to throw, or carry it to your van';
     }
     const n = near(s, m, id);
     if (!n) return '';
@@ -902,7 +1130,8 @@
   function buttons(s, me, m, id) {
     if (s.ph !== 'play') return ['', '', ''];
     const g = held(s, id), n = !g && near(s, m, id);
-    return [g ? (heavy(g) ? '' : 'Throw') : 'Shove', '', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
+    if(atShop([m.x,m.y,m.z]))return ['Trade',g?'':'Next',g?'Put down':'Pick up'];
+    return [g ? (heavy(g) ? '' : 'Throw') : me.bat?'Swing':'Shove', '', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
   }
   const carrying = pl => !!(pl && pl.hd);
   const role = (t, touch) => solo(t)

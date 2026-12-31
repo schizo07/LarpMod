@@ -25,7 +25,7 @@ if (process.argv[2]==='paths') {
   }
   return;
 }
-global.window = {THREE:{Raycaster:class {}, MeshLambertMaterial:class {}, MeshBasicMaterial:class {}}};
+global.window = {performance,THREE:{Raycaster:class {}, MeshLambertMaterial:class {}, MeshBasicMaterial:class {}}};
 require('../src/maps.js'); require('../src/maps2.js'); require('../src/core.js');
 const LM = window.LM;
 let world;
@@ -95,7 +95,7 @@ const inside=(team)=>{ const v=van(team); return [(v[0]+v[1])/2,(v[2]+v[3])/2]; 
   const ids=Object.keys(hs.pl), a=ids.find(id=>hs.pl[id].t==='red'), b=ids.find(id=>id!==a && hs.pl[id].t==='red'), foe=ids.find(id=>hs.pl[id].t==='blue');
   put(g,a,sofa[2],sofa[4]+1.2,Math.PI); act(a,'grab',sofa[0]); assert.equal(hs.pl[a].ld,2);
   const alone=H.walkSpeed(hs,hs.pl[a],false);
-  put(g,foe,sofa[2]+1,sofa[4]); act(foe,'grab',sofa[0]); assert.equal(sofa[7],'','the other team cannot help');
+  put(g,foe,sofa[2]+1,sofa[4]); act(foe,'grab',sofa[0]); assert.equal(sofa[7],foe,'rivals can contest cargo');act(foe,'drop');
   put(g,b,sofa[2],sofa[4]-.8); act(b,'grab',sofa[0]); assert.equal(sofa[7],b);
   assert.equal(hs.pl[a].ld,3); assert.equal(hs.pl[b].ld,3); assert.ok(H.walkSpeed(hs,hs.pl[a],false)>alone*1.5,'two carry it faster');
   act(a,'toss',0,0); assert.equal(sofa[6],a,'too heavy to throw');
@@ -190,7 +190,7 @@ function fling(g, id, thing, pitch=.2) {
   const [a,b]=hs.goods.filter(q=>M.KINDS[q[1]][0]==='lamp'); fling(g,'p0',a,-.6); fling(g,'p0',b,.4);
   assert.ok(M.valueOf(a)>M.valueOf(b),'speed matters: '+M.valueOf(a)+' '+M.valueOf(b));
   // it never drops below a fifth of its price
-  for (let i=0;i<6;i++) fling(g,'p0',tv);
+  for (let i=0;i<6 && M.valueOf(tv);i++) fling(g,'p0',tv);assert(!hs.goods.includes(tv));
   assert.equal(M.valueOf(tv),Math.round(250*S.fragile.floor)); }
 // knocked out of your hands, it hits the floor; with a helper, nothing falls
 { const g=playing(4), {hs,act,step}=g, ids=Object.keys(hs.pl);
@@ -248,7 +248,7 @@ function fling(g, id, thing, pitch=.2) {
   assert.ok(hs.pl[a].t!==hs.pl[b].t);
   // nobody helps anybody
   const piano=good(g,'piano'); put(g,a,piano[2],piano[4]+1,Math.PI); act(a,'grab',piano[0]); put(g,b,piano[2],piano[4]-.9); act(b,'grab',piano[0]);
-  assert.equal(piano[7],'','no helping in free for all'); assert.equal(hs.pl[a].ld,2);
+  assert.equal(piano[7],b,'contest in free for all'); act(b,'drop'); assert.equal(hs.pl[a].ld,2);
   // shoves hit anyone
   const tv=good(g,'tv'); put(g,b,tv[2]+.6,tv[4]); act(b,'grab',tv[0]); put(g,c,tv[2]+.6,tv[4]+1.2,0); act(c,'shove',0);
   assert.equal(hs.pl[b].hd,0,'anyone can be shoved');
@@ -294,3 +294,31 @@ for (const ffa of [0,1]) {
   if (r.status!==0) { process.stdout.write(r.stdout); process.stderr.write(r.stderr); assert.fail('paths'); }
   process.stdout.write(r.stdout); }
 console.log('moving ok');
+
+async function physical(){
+  const R=require('@dimforge/rapier3d-compat'); await R.init();
+  LM.Brawl={loadRapier:async()=>R};
+  const g=playing(3,false,true), {hs,step,act}=g; await Promise.resolve();
+  world.col.push({minx:-50,maxx:50,miny:-1,maxy:0,minz:-50,maxz:50});
+  const tv=good(g,'tv');const mug=good(g,'mug');hs.goods=[tv];tv[2]=0;tv[3]=.05;tv[4]=1;
+  for(let i=0;i<3;i++){put(g,'p'+i,0,2);act('p'+i,'grab',tv[0]);}
+  assert.equal(tv[16][0],'p2');
+  act('p0','beam',2,2,1);step();
+  assert(tv[14].every(Number.isFinite));assert(tv[15].some(Math.abs));
+  act('p2','drop');act('p1','drop');act('p0','shop',-1);
+  assert(!hs.goods.includes(tv));assert(hs.pl.p0.cash>0);
+  act('p0','shop',0);assert.equal(hs.pl.p0.bat,3);
+  put(g,'p1',0,1);act('p0','shove',0);
+  assert.equal(hs.pl.p0.bat,2);assert(hs.pl.p1.rag>1);
+  mug[2]=6;mug[3]=4;mug[4]=0;mug[10]=-35;hs.goods.push(mug);
+  for(let i=0;i<15;i++)step();
+  assert(!hs.goods.includes(mug),'high-speed impact destroyed the mug');
+  assert(events(hs,'md').some(e=>e[2]===mug[0] && e.at(-1)===1));
+  const missile=mug.slice();missile[0]=++hs.goodN;missile[13]=100;missile[2]=0;missile[3]=1;missile[4]=0;
+  missile[9]=0;missile[10]=0;missile[11]=-13;hs.goods.push(missile);
+  hs._.fly[missile[0]]='p0';put(g,'p2',0,-2);
+  for(let i=0;i<5;i++)step();
+  assert(hs.pl.p2.rag>0,'physical throw knocks over an opponent');
+  console.log('Rapier contested grip, rotation, sale and bat OK');
+}
+physical().catch(e=>{console.error(e);process.exitCode=1;});

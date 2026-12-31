@@ -99,7 +99,7 @@ const start=(W,k,extra)=>{ const D=N.EVENTS[k], e=Object.assign({k,t0:W.sim.t,t1
     const pi=W.sim.plots.find(q=>q.st===0 && q.i!==G.st.pl[me].pt).i; W.sim.plots[pi].st=1; W.sim.plots[pi].t0=W.sim.t; step(2);
     d=X.debug(); assert(d.fx && d.root.children.length>0); W.sim.drop(pi,.4); step(20); assert(X.debug().shown.plots.get(pi).st>=2);
     // fall, wait at the Motel, watch somebody
-    G.hs.pl[me].hp=25; W.sim.place(W.sim.men.get(me),[L.hx+6,3,0]); step(90); assert.equal(G.st.pl[me].al,0); assert(X.island(me),'at the Motel');
+    G.hs.pl[me].hp=100; W.sim.place(W.sim.men.get(me),[L.hx+6,3,0]); step(90); assert.equal(G.st.pl[me].al,0); assert(X.island(me),'at the Motel');
     if(G.st.ph==='play'){ IN.edge.a=true; step(1); assert(G.specId && G.specId!==me); test.renderHud(true); assert(select('#spec').innerHTML.includes('Watching')); IN.edge.b=true; step(1); assert.equal(G.specId,''); }
     G.board=true; step(1); G.board=false; IN.touch=true; step(3); IN.touch=false;
     // the end of the round

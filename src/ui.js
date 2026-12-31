@@ -57,22 +57,22 @@
       blurb: 'Red van against Blue van (or a van each), one furnished house between them. Carry off the most valuable stuff before the bell.',
       how: ['Hold left click to grab, aim to lift and release to set down. For a toggle, press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
         '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
-        '<b>Light things</b> can be thrown: right click (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
-        '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and nothing drops below a fifth of its price.',
+        '<b>Light things</b> can be thrown: press F (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
+        '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and at $0 the item shatters. Anyone can grab the other end. Hold right click and move the mouse to rotate. Scroll to change reach. At the yellow exchange, F sells your load for spending money instead of van score. Scroll and press F to buy equipment.',
         '<b>Shove:</b> right click with empty hands to push a rival over. They drop whatever they are carrying.',
         'Nothing is safe in a van. Anyone can walk in and take it back out.',
         'Halfway through, a golden kettle worth $1,500 turns up somewhere in the house.',
-        '<b>Free for all</b> (a lobby setting): everyone has their own van on a street lined with them, nobody can help you carry, and you can shove anyone. The player with the most money wins.',
+        '<b>Free for all</b> (a lobby setting): everyone has their own van on a street lined with them, anyone can contest your load, and you can shove anyone. The player with the most money wins.',
         '<b>Points:</b> 5 for every player on the winning team (or the winner), plus 1 for every $200 you loaded that is still in your van at the end.'],
     },
     shuf: {
       blurb: 'Everyone takes a seat. Mortimer Deuce, the Dealer, turns a Doom card at one of you. Answer it, pass it, or pay him off. Last one seated wins.',
-      how: ['<b>Lockbox rounds</b> bring everyone in. Stop the dial in gold, match the three wires or decide whether to share the pot. Alternate three card types to earn five chips and another draw.',
-        'The Dealer flips a <b>Doom</b> at a seat. If it is you, you have a few seconds to play a card (click it, tap it or press <kbd>1</kbd>-<kbd>7</kbd>): <b>Sidestep</b> and <b>Silver Tray</b> save you, <b>Looking Glass</b> bounces it to a neighbour, <b>Finger Point</b> sends it to the richest player. You can also <b>pay the Dealer</b> (<kbd>B</kbd>), and the price goes up each time. Do nothing and you are out.',
+      how: ['The Dealer moves clockwise. Choose a free card, vote to spare a seat, donate a card to rescue a captive or decide whether to betray a partner. A tied vote saves both players.',
+        'Facing a lethal trap? Press <kbd>Space</kbd> once while the needle is in gold. If you miss, play a defence with <kbd>1</kbd>–<kbd>7</kbd> or pay with <kbd>B</kbd> before time runs out. Ninth Life triggers automatically.',
         '<b>Duck Dooms</b> (Chandelier, Grand Piano): wait, then press <kbd>Space</kbd> or <b>Duck</b> the moment it drops. Too early or too late and you are out. The <b>Ticking Cake</b> goes round the table: pass it on (<kbd>Space</kbd>) before it goes off.',
         'Anyone else can meddle while a Doom is on the table: <b>Swap Places</b> moves it, <b>Encore</b> brings it back for a neighbour, <b>Pickpocket</b> steals a card from the target and <b>Hush</b> stops them answering. Hands are hidden, so watch who still has defences.',
-        '<b>Heat:</b> the more chips you hold, the more often the Dealer picks you. Pranks only cost chips or cards. Pass a Doom along three or more times and whoever passed it last gets a combo bonus.',
-        'Three acts, each with a boss rule such as <b>Tarnished Silver</b> (trays fail) or <b>Short Fuse</b> (half the time). Between acts the shop sells cards and charms. Charms are passive, up to three: a Lucky Button, a Glass Eye that shows the next Doom, a Ledger that grows... Unspent chips earn interest.',
+        '<b>Heat:</b> Finger Point redirects danger to the opponent with the most Heat. Holding chips raises it. Pranks only cost chips or cards. Pass a Doom along three or more times and whoever passed it last gets a combo bonus.',
+        'Three acts, each with a boss rule such as <b>Tarnished Silver</b> (trays fail) or <b>Double Feature</b> (repeat threats). Between acts the shop sells cards and charms. Charms are passive, up to three: a Lucky Button, a Glass Eye that shows the next Doom, a Ledger that grows... Unspent chips earn interest.',
         'Out? You still play: bet chips on whether someone falls on each Doom. Two good bets in a row earn a ghost card you can play from beyond.',
         '<b>Points:</b> 2 for every act you survive, 6 for the last one seated, and 1 for every 5 chips you hold at the end.'],
     },
@@ -107,10 +107,10 @@
     hood: {
       blurb: 'A house each on a floating island, and a neighbourhood where something goes wrong every few seconds. Last one standing wins.',
       how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Start with 100 HP. Jump the electric pulses, dodge marked strikes and shelter from acid rain.',
-        '<b>Events</b> hit the neighbourhood every few seconds, faster as the round goes on, and they stack: HOA rules with a drone that shoots rule-breakers, termites, a garage sale from the sky, twisters, leaf blowers for everyone, noisy neighbours, a ticking parcel to throw away, two neighbours tied together, house swaps, a crown that pays points, zero gravity, soaked lawns and cheap renovations.',
+        '<b>Events</b> hit the neighbourhood one at a time, with a breather between disasters: HOA rules with a drone that shoots rule-breakers, termites, a garage sale from the sky, twisters, leaf blowers for everyone, noisy neighbours, a ticking parcel to throw away, two neighbours tied together, house swaps, a crown that pays points, zero gravity, soaked lawns and cheap renovations.',
         '<b>Demolition permit:</b> sometimes one player is put in the crane at the edge. Aim with the mouse, click to fire and <kbd>F</kbd>, <kbd>Q</kbd> or scroll to change what you throw. Three shots, then you go back down.',
         '<b>Eviction:</b> in the last minute the plots drop away one by one. A plot about to go shakes and flashes red.',
-        'Falls cost 25 HP. At zero HP you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
+        'Fall off or lose all 100 HP and you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
     },
     missile: {
       blurb: 'Build a missile, fly it across the bay and into the other bunkers. Shoot theirs down before they reach yours.',
@@ -1092,7 +1092,7 @@
         if(hunter){add('Hold Shift','Aim','Aim');add('LMB','Fire','Shoot');}
         else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
       case 'move':
-        add('E','Pick up / help / put down','Pick up'); add('Hold LMB','Grip / release','Grip'); add('RMB','Throw / shove','Throw'); break;
+        add('E','Pick up / help / put down','Pick up'); add('Hold LMB','Grip / release','Grip'); add('RMB','Rotate / shove','Shove'); add('Wheel','Reach / select gear',''); add('F','Throw / trade at stall','Trade'); break;
       case 'hood': add('LMB / E','Use event item','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
       case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
@@ -1212,7 +1212,9 @@
     gwc.pad(dt);
     // look
     const sens = .0024 * G.sens;
-    m.yaw -= IN.lx * sens; m.pitch -= IN.ly * sens;
+    if(s.mode==='move' && me?.hd && IN.alt){
+      m.turnX=IN.lx; m.turnY=IN.ly;
+    }else {m.yaw -= IN.lx * sens; m.pitch -= IN.ly * sens;}
     IN.lx = IN.ly = 0;
     m.pitch = Math.max(-1.45, Math.min(1.45, m.pitch));
     if (s.mode === 'brawl') {
