@@ -298,6 +298,7 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
   };
   const num = (v, n) => Number.isFinite(v) ? v.toFixed(n === undefined ? 1 : n) : '–';
   // extra: { rem (seconds left), ready, test, touch, shop: { cr, up (owned), dn (out of action), open (can buy now), why (when not) } }
+  // The stats show what the design costs to launch (X.price) against the credits you have.
   Ed.frame = function (extra) {
     if (!st || !st.panel) return;
     // the clock ticks in place, so the panel is only redrawn when something on it changes
@@ -305,12 +306,14 @@ body.touch #mm-edit{top:52px;width:min(250px,48vw);font-size:12px}
     const code = X.encode(st.blocks), key = [code, st.pick, st.sym, st.remove, st.rot, st.note, Ed.saves().length, !!rem, JSON.stringify(Object.assign({}, extra, { rem: 0 }))].join('|');
     if (key === st.panelKey) { if (st.remEl && st.remEl.textContent !== rem) st.remEl.textContent = rem; return; }
     st.panelKey = key;
-    const chk = X.check(st.blocks, st.opts.budget), d = st.design, r = st.raw, E2 = extra || {}, touch = E2.touch;
+    const chk = X.check(st.blocks, st.opts.budget), d = st.design, r = st.raw, E2 = extra || {}, touch = E2.touch, price = X.price(chk.cost);
     const pal = X.BLOCKS.filter(b => b.key !== 'core').map(b => `<button data-k="${b.i}" class="${st.pick === b.i && !st.remove ? 'on' : ''}" title="${esc(b.info)}">${esc(b.name)}<small>${b.cost} pt</small></button>`).join('');
     const K = X.BLOCKS[st.pick];
     const stats = `<div class="mm-st"><span>Mass <b>${num(r.mass)}</b></span><span>Thrust/weight <b>${num(r.tw, 2)}</b></span><span>Burn <b>${num(r.burn)} s</b></span><span>Top speed <b>${num(r.top, 0)} m/s</b></span>
       <span>Turn <b>${d ? num(d.turn * 180 / Math.PI, 0) + '°/s' : '–'}</b></span><span>Hull <b>${r.hp}</b></span><span>Damage <b>${num(r.dmg + r.pierce, 0)}</b></span><span>Flares <b>${r.flares}</b></span>
-      <span>Cost <b>${chk.cost}/${st.opts.budget || X.BUDGET}</b></span><span>Blocks <b>${chk.n}/${X.LIMIT_BLOCKS}</b></span></div>
+      <span>Cost <b>${chk.cost}/${st.opts.budget || X.BUDGET}</b> pt</span><span>Blocks <b>${chk.n}/${X.LIMIT_BLOCKS}</b></span>
+      <span>Launch <b style="color:${price && E2.shop && price > (E2.shop.cr | 0) ? '#ff5b5b' : '#ffd23f'}">${price ? price + ' cr' : 'free'}</b>${E2.shop ? ' of your ' + (E2.shop.cr | 0) : ''}</span></div>
+      <div class="mm-info">Missiles are paid from your credits at launch: the first ${X.PRICE.free} pt are free, every point past that costs ${X.PRICE.rate} cr. Can't afford it? You fly the free Starter.</div>
       <div class="mm-info"><span style="color:#ffd23f">●</span> centre of mass <span style="color:#ff7a2b">●</span> thrust <span style="color:#5bd1ff">●</span> pressure: keep pressure behind mass</div>`;
     const errs = chk.ok ? `<div class="mm-ok">Ready to fly${r.stages.length > 1 ? ' · booster drops after ' + num(r.stages[0].burn) + ' s' : ''}</div>` : `<div class="mm-err">${chk.errs.map(esc).join('<br>')}</div>`;
     const saves = Ed.saves().map(q => `<button data-load="${esc(q.code)}" data-name="${esc(q.name)}">${esc(q.name)}</button><button data-forget="${esc(q.name)}" title="Forget">×</button>`).join('');
