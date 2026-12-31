@@ -187,8 +187,11 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     Object.assign(G.me,{x:0,z:2,y:0,yaw:0,pitch:0,useCd:0});
     Object.assign(hg,{2:0,3:0,4:1,6:'',7:'',8:0,9:0,10:0,11:0,13:150});
     walk(3);tapKey('KeyE');assert.equal(me().hd,hg[0],'E keeps the load until toggled');
+    Object.assign(G.me,{x:4.05,z:2,yaw:Math.PI/2});
+    walk(12);
+    assert(move.hint(G.st,G.st.pl[test.pid],G.me,test.pid,false).includes('Sell'));
     tapKey('KeyF');assert.equal(me().cash,150);assert(!G.hs.goods.includes(hg));
-    tapKey('KeyF');assert.equal(me().bat,3);assert.equal(me().cash,70);
+    Object.assign(G.me,{x:0,z:2});walk(3);tapKey('KeyF');assert.equal(me().bat,3);assert.equal(me().cash,70);
     // Several players can grip one load. Beam endpoints follow each animated wrist.
     const peers=Object.keys(G.st.bots).slice(0,2), views=new Map();
     for(const [i,id] of peers.entries()){

@@ -305,7 +305,13 @@ async function physical(){
   assert.equal(tv[16][0],'p2');
   act('p0','beam',2,2,1);step();
   assert(tv[14].every(Number.isFinite));assert(tv[15].some(Math.abs));
-  act('p2','drop');act('p1','drop');act('p0','shop',-1);
+  act('p0','shop',-1,tv[0]);assert(hs.goods.includes(tv),'another player still has a grip');
+  act('p2','drop');act('p1','drop');
+  act('p0','shop',-1,mug[0]);assert(hs.goods.includes(tv),'stale sale cannot sell a different item');
+  put(g,'p0',4.55,2,Math.PI/2);
+  act('p0','shop',-1,tv[0]); // the load is on the pad, the seller is outside
+  assert.equal(events(hs,'mt').at(-1)[3],hs.pl.p0.cash);
+  put(g,'p0',0,2);
   assert(!hs.goods.includes(tv));assert(hs.pl.p0.cash>0);
   act('p0','shop',0);assert.equal(hs.pl.p0.bat,3);
   put(g,'p1',0,1);act('p0','shove',0);

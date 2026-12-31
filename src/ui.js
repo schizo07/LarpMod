@@ -209,7 +209,7 @@
         if(k==='KeyL')press('bbGrab');
       }
       if (k === 'KeyE') { press('a'); press('e'); }
-      if (k === 'KeyF' && G.st?.mode!=='bomb') press('b');
+      if (k === 'KeyF' && G.st?.mode!=='bomb') press(G.st?.mode==='move'?'moveF':'b');
       if (k === 'KeyG' && !e.repeat) showTaunts(!G.tauntMenu);
 
       if (k === 'KeyR') press('c');

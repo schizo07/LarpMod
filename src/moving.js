@@ -338,7 +338,12 @@
   function cleanup(hs){
     hs.goods=hs.goods.filter(g=>valueOf(g)>0);loads(hs);totals(hs);
   }
-  const atShop=w=>Math.hypot(w[0],w[2]-2)<3;
+  // Count either end of a grab against the rectangular exchange pad.
+  function atShop(w,g,margin=0){
+    const near=(x,z,r)=>Math.hypot(Math.max(0,Math.abs(x)-1.75),Math.max(0,Math.abs(z-2)-1))<=r+margin;
+    return near(w[0],w[2],2) || !!(g && near(g[2],g[4],1+sizeOf(g).rad));
+  }
+  const contested=(s,g,id)=>holders(g).some(k=>k!==id && !s.bots?.[k]);
   const stock=[['Bat',80],['Grip boost',100],['Cushion',60]];
   const cost=(p,i)=>stock[i][1]+(i===1?(p.lift||0)*50:0);
 
@@ -380,12 +385,18 @@
         p.depth=clamp(a[2],.75,3.3);p.twist=[clamp(a[3],-5,5),clamp(a[4],-5,5)];return;
       }
       if(a[1]==='shop'){
-        if(!atShop(w))return;
+        const reject=reason=>ev(hs,['tradeFail',id,reason]);
+        if(a[2]!==-1 && !atShop(w,null,.45))return reject('Move closer to the yellow exchange');
         const i=a[2];
         if(i===-1){
-          const g=hs.goods.find(q=>q[6]===id&&!q[7]);
-          if(!g)return;
-          p.cash+=valueOf(g);hs.goods.splice(hs.goods.indexOf(g),1);loads(hs);
+          const g=hs.goods.find(q=>q[0]===p.hd && holders(q).includes(id));
+          if(!g || (a[3]!==undefined && a[3]!==g[0]))return reject('Grab the item again');
+          // Allow for the difference between predicted and authoritative positions.
+          if(!atShop(w,g,.45))return reject('Move closer to the yellow exchange');
+          if(contested(hs,g,id))return reject('Another player is holding this item');
+          const amount=valueOf(g);
+          p.cash+=amount;hs.goods.splice(hs.goods.indexOf(g),1);loads(hs);
+          ev(hs,['mt',id,amount,p.cash]);return;
         }else{
           if(p.hd||!Number.isInteger(i)||!stock[i]||p.cash<cost(p,i))return;
           p.cash-=cost(p,i);
@@ -1035,12 +1046,13 @@
   function input(c) {
     const { IN, m, me, s } = c;
     if (s.ph !== 'play' || me.rag > 0) return;
-    const mine = held(s, c.id), shop=atShop([m.x,m.y,m.z]);
+    const mine = held(s, c.id), shop=atShop([m.x,m.y,m.z],mine);
     const wheel=IN.wheel||0; IN.wheel=0;
     if(shop && !mine && wheel)m.gear=((m.gear||0)+wheel+3)%3;
-    if(shop && IN.touch && IN.edge.b){m.gear=((m.gear||0)+1)%3;return;}
-    if(shop && ((IN.edge.b&&!IN.edge.alt)||(IN.touch && IN.edge.a))){
-      c.pushAct(['shop',mine?-1:m.gear||0]);m.gripping=0;
+    if(shop && IN.touch && IN.edge.b && !IN.edge.moveF){m.gear=((m.gear||0)+1)%3;return;}
+    if(shop && (IN.edge.moveF || (IN.touch && IN.edge.a && !IN.edge.e))){
+      if(mine && contested(s,mine,c.id))return c.toastNo('Another player is holding this item');
+      c.pushAct(mine?['shop',-1,mine[0]]:['shop',m.gear||0]);
       if(c.host)c.netStep(true);return;
     }
     if(mine && (wheel || m.turnX || m.turnY || m.rotating)){
@@ -1051,7 +1063,7 @@
       }
     }
     m.turnX=m.turnY=0;
-    if(mine && IN.edge.alt)return;
+    if(mine && IN.edge.alt && !IN.edge.moveF)return;
     if (m.gripping && !IN.fire && mine && mine[0]===m.gripping) {
       m.gripping=false; c.pushAct(['drop']); c.snd.play('md_set',.75);
       if(c.host)c.netStep(true);
@@ -1068,7 +1080,7 @@
         else { m.gripping=grab ? g[0] : 0; c.pushAct(['grab', g[0]]); c.snd.play('md_lift', .8); m.useCd = .25; }
       }
       if (c.host) c.netStep(true);
-    } else if ((IN.edge.b || (IN.touch && IN.edge.a) || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
+    } else if ((IN.edge.moveF || IN.edge.b || (IN.touch && IN.edge.a) || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
       if (mine && heavy(mine)) c.toastNo('Too heavy to throw. Press E to put it down');
       else if (mine) { m.gripping=false; c.pushAct(['toss', Math.round(m.yaw * 1e4) / 1e4, Math.round(m.pitch * 1e4) / 1e4]); m.swing = 1; m.cool = .4; c.snd.play('swing', .8); }
       else if (me.cd > 0) return;
@@ -1092,7 +1104,17 @@
       if (vic === c.id || by === c.id) c.snd.play('thud', .8); else c.snd.at('thud', x, y + 1, z, .9, 'sv' + vic);
       return true;
     }
-    if(k==='mt'){if(e[2]===c.id)c.snd.play('md_till',.9);return true;}
+    if(k==='tradeFail'){
+      if(e[2]===c.id)c.feed(e[3]);
+      return true;
+    }
+    if(k==='mt'){
+      if(e[2]===c.id){
+        c.snd.play('md_till',.9);
+        if(e[3]>0){c.m.gripping=0;c.feed('Sold for '+money(e[3])+' | Cash '+money(e[4]));}
+      }
+      return true;
+    }
     if (k === 'md') { // a thing was damaged: its loss floats up, with a puff and a crack
       const [, , id, loss, x, y, z] = e, q = (s.goods || []).find(g => g[0] === id), g = q && full(q);
       if (!V) build();
@@ -1146,9 +1168,9 @@
   function hint(s, me, m, id, touch) {
     if (s.ph !== 'play' || me.rag > 0) return '';
     const g = held(s, id);
-    if(atShop([m.x,m.y,m.z])){
+    if(atShop([m.x,m.y,m.z],g)){
       const i=m.gear||0, key=touch?'Trade':'F';
-      if(g)return g[7]?'Release other grips before selling':key+' · Sell '+nameOf(g)+' for '+money(valueOf(g))+' cash';
+      if(g)return contested(s,g,id)?'Release other grips before selling':key+' · Sell '+nameOf(g)+' for '+money(valueOf(g))+' cash';
       return (me.cash<cost(me,i)?'Need $'+(cost(me,i)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i)+(touch?' · Next to cycle':' · Scroll to browse');
     }
     if (g) {
@@ -1168,7 +1190,7 @@
   function buttons(s, me, m, id) {
     if (s.ph !== 'play') return ['', '', ''];
     const g = held(s, id), n = !g && near(s, m, id);
-    if(atShop([m.x,m.y,m.z]))return ['Trade',g?'':'Next',g?'Put down':'Pick up'];
+    if(atShop([m.x,m.y,m.z],g))return ['Trade',g?'':'Next',g?'Put down':'Pick up'];
     return [g ? (heavy(g) ? '' : 'Throw') : me.bat?'Swing':'Shove', '', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
   }
   const carrying = pl => !!(pl && pl.hd);
