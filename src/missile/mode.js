@@ -9,7 +9,11 @@
 //   md   checked and rebuilt here (X.design); a code that fails the checks is ignored and the last good one stays.
 //   hs.mm  snapshot: X.pack() plus r (round), e (recent events) and a ({ id: [input number, steps run with it] }).
 //   hs.md  the designs of the missiles in the air ({ id: code }), which pages need to draw and fly them.
-//          A new host rebuilds the match from both.
+//   hs.mb  the bunkers' blocks: "mask|moved" (X.packFort) against the starting blocks, which every page builds
+//          itself from the bunkers' slots and materials in hs.mm. Sent again only when a block goes, when many have
+//          moved, or at most every 0.6 s while things move, so it costs nothing while the bunkers stand still.
+//   hs.mv  the blocks that moved since hs.mb (X.packBlocks), every snapshot.
+//          A new host rebuilds the match from all four.
 // Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
 (function () {
   'use strict';
@@ -18,7 +22,15 @@
   const MAX = X.MAX = 8, SHOW = 7;
   X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
   const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer'], EDGES = 3;
-  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl'];
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount'];
+
+  // ---------- the physics engine: the same Rapier the other physics modes use ----------
+  const engine = X.engine;
+  function prepare() {
+    if (engine.R || engine.state === 'loading' || !LM.Brawl || !LM.Brawl.loadRapier) return;
+    engine.state = 'loading';
+    LM.Brawl.loadRapier().then(R => { engine.R = R; engine.state = 'ready'; }, () => { engine.state = 'failed'; engine.at = Date.now(); });
+  }
 
   // ---------- player input ----------
   const blankFeed = () => ({ cur: X.blankInput(), seen: null, pend: [0, 0, 0], was: [0, 0, 0], lag: 0, md: '', design: null });
@@ -54,18 +66,37 @@
   const rest = q => { const keep = q.cur; q.cur = Object.assign(X.blankInput(), { def: keep.def, ay: keep.ay, ap: keep.ap, fy: keep.fy, fp: keep.fp }); q.pend.fill(0); };
 
   // ---------- the host's match ----------
+  function dispose(hs) { const W = hs && hs._ && hs._.missile; if (W && W.m) W.m.free(); if (hs && hs._) hs._.missile = null; }
+  // The bunkers' blocks from a snapshot: the base blocks of its bunkers, the mask and what moved
+  X.snapBlocks = function (mm, mb, mv) {
+    const plans = X.plans((mm && mm.p || []).map(a => [a[1], a[15]]));
+    return X.mergeBlocks(X.unpackFort(X.baseBlocks(plans), mb), mv);
+  };
   function build(hs) {
+    if (!engine.R) return null;
     const old = hs.mm && hs.mm.r === hs.rd ? hs.mm : null;
-    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0 })).sort((a, b) => a.i - b.i);
+    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0, mat: hs.pl[id].bm | 0 })).sort((a, b) => a.i - b.i);
     if (!men.length) return null;
-    // more bunkers means more guns on the way in, so each bunker needs less to bring down
-    const m = new X.Game(men, { time: hs.cfg.missile.time, hp: X.bunkerHp(men.length), from: old, designs: old && hs.md });
-    const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [] };
+    dispose(hs);
+    // more bunkers means more guns on the way in, so each core needs less to destroy
+    const blocks = old && typeof hs.mb === 'string' ? X.snapBlocks(old, hs.mb, hs.mv) : null;
+    const m = new X.Game(men, { R: engine.R, time: hs.cfg.missile.time, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
+    const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [], blocks: '', moved: '', sent: null, sentAt: -9 };
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
     for (const id in hs.pl) if (hs.pl[id].t === 'f' && hs.pl[id].al !== 1) m.leave(id);
     m.events.length = 0;
+    wireBlocks(W, true);
     return (hs._.missile = W);
+  }
+  // The bunkers on the wire: a baseline (hs.mb) and, every snapshot, the blocks that moved since it (hs.mv). The
+  // baseline is sent again when a block goes, when the list of moved ones gets long, or every 0.6 s while anything moves.
+  function wireBlocks(W, now) {
+    const F = W.m.fort, list = F.list(), was = W.sent, diff = [];
+    let gone = !was;
+    if (was) { if (was.size !== list.length) gone = true; for (const k of list) { const o = was.get(k[0]); if (!o) { diff.push(k); continue; } if (o[1] !== k[1] || Math.abs(o[2] - k[2]) + Math.abs(o[3] - k[3]) + Math.abs(o[4] - k[4]) > .005 || Math.abs(o[5] * k[5] + o[6] * k[6] + o[7] * k[7] + o[8] * k[8]) < .99999) diff.push(k); } }
+    if (now || gone || diff.length > 40 || diff.length && F.t - W.sentAt > .6) { W.blocks = X.packFort(F.base, list); W.sent = new Map(list.map(k => [k[0], k])); W.sentAt = F.t; W.moved = ''; }
+    else W.moved = diff.length ? X.packBlocks(diff) : '';
   }
   const world = hs => { const W = hs._ && hs._.missile; return W && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
   const r1 = v => Math.round(v * 10) / 10;
@@ -90,7 +121,9 @@
   function advance(hs, dt, most) {
     const W = world(hs); if (!W) return null;
     W.acc = Math.min(most || .3, W.acc + dt);
-    while (W.acc >= X.DT - .002) { W.acc -= X.DT; step(hs, W); }
+    let n = 0;
+    while (W.acc >= X.DT - .002) { W.acc -= X.DT; step(hs, W); n++; }
+    if (n) wireBlocks(W);
     return W;
   }
   // The host's screen drives the match at the display's pace. When that page is hidden, the game loop takes over (see bots).
@@ -112,8 +145,10 @@
     maps: () => LM.MAP_MODES.missile,
     least: () => 2,
     pre: hs => hs.rd === 1 ? X.BUILD[0] : X.BUILD[1], play: () => 999,
+    lobby(hs) { dispose(hs); if (engine.state === 'idle') prepare(); },
     assign(hs, ids) {
-      delete hs.mm; delete hs.md; hs._.missile = null;
+      dispose(hs); prepare();
+      delete hs.mm; delete hs.md; delete hs.mb; delete hs.mv; hs._.missileWait = 0;
       // eight bunkers; with more people, the ones who sat out longest play first
       const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = shuffle(line.slice(0, MAX));
       for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
@@ -138,22 +173,29 @@
       if (m.result) finish(hs, m);
     },
     bots(hs, ros, dt) {
+      // no physics engine yet: the build clock waits for it (and gives up after a while)
+      if (!engine.R) {
+        hs.rem = Math.max(hs.rem, 3); hs._.missileWait = (hs._.missileWait || 0) + dt;
+        if (engine.state === 'failed') { if (hs._.missileWait > 12) { ev(hs, ['jx']); H.toLobby(hs); return; } if (Date.now() - engine.at > 2500) prepare(); } else prepare();
+        return;
+      }
       const W = world(hs);
       if (W && performance.now() - W.frameAt > 150) { advance(hs, dt); W.at = performance.now(); }
     },
     pub(hs, out) {
-      delete out.mm; delete out.md;
+      delete out.mm; delete out.md; delete out.mb; delete out.mv;
       const W = hs._ && hs._.missile;
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
       const s = X.pack(W.m); s.r = hs.rd; s.e = W.fx.map(e => e.map(v => typeof v === 'number' && !Number.isInteger(v) ? r1(v) : v));
       if (W.m.result) s.w = W.m.result.winner;
       s.a = {}; for (const [id, q] of W.feeds) if (q.applied) s.a[id] = q.applied;
       out.mm = s; if (W.m.missiles.size) out.md = X.designs(W.m);
+      out.mb = W.blocks; if (W.moved) out.mv = W.moved;
     },
   };
   H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 3, time: 240 }, RULES);
 
-  LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS,
+  LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS, prepare, dispose,
     // the host's own keys go straight in, and so do other players' the moment their update arrives
     own(hs, id, a) { const W = hs && hs._ && hs._.missile, q = W && W.feeds.get(id); if (q) feed(q, a); },
     heard(hs, id, a) { this.own(hs, id, a); } });

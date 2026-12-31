@@ -29,7 +29,8 @@
     if (!rivals.length) return false;
     // whoever hit us last, sometimes; otherwise the weakest or the nearest
     const near = rivals.slice().sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z));
-    const weak = rivals.slice().sort((a, c) => a.hp - c.hp);
+    // weakest: the least core left, and the most wall gone
+    const weak = rivals.slice().sort((a, c) => a.hp + a.walls * 40 - c.hp - c.walls * 40);
     const last = p.last && rivals.find(q => q.id === p.last);
     const r = Math.random(), T = last && r < .35 ? last : r < .65 ? weak[0] : near[Math.floor(Math.random() * Math.min(2, near.length))];
     const opts = routes([p.x, p.z], [T.x, T.z]).map(o => Object.assign(o, { score: o.score + Math.random() * 70 })).sort((a, c) => a.score - c.score);
@@ -37,7 +38,7 @@
     // a missile that can get there
     const all = designs(), fits = all.filter(d => d.range * .92 > best.L);
     b.design = fits.length ? fits[Math.floor(Math.random() * fits.length)] : all.slice().sort((a, c) => c.range - a.range)[0];
-    b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9;
+    b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9; b.aim = null;
     return true;
   }
   function fly(g, p, m, b, i, dt) {
@@ -48,11 +49,18 @@
     const dT = hyp(T.x - m.x, T.z - m.z), final = b.k >= way.length && dT < 130 && X.sight(m.x, m.y, m.z, T.x, T.y + 4, T.z);
     let yawT, pitchT;
     if (final) {
-      const dy = T.y + 3.5 - m.y;
-      yawT = Math.atan2(-(T.x - m.x), -(T.z - m.z)); pitchT = clamp(Math.atan2(dy, dT), -1.1, .9);
-      if (m.fuel > 1 && dT < 110) i.boost = 1;
-      const d3 = hyp(T.x - m.x, T.y + 3 - m.y, T.z - m.z);
-      if (d3 < 12 && d3 > b.lastD + .05) i.det = 1;
+      // where to hit it: the core if it can be seen, else a hole in a wall that faces us, else the wall itself
+      b.aimT = (b.aimT || 0) - dt;
+      if (b.aimT <= 0 || !b.aim || b.aimId !== T.id) { b.aim = g.fort.aimAt(T.slot, [m.x, m.y, m.z]) || [T.x, T.y + 2, T.z]; b.aimT = .25; b.aimId = T.id; }
+      // come in at wall height and drop onto the aim only near the end: low over the ground short of the pad is a crash
+      const P = b.aim, dx = P[0] - m.x, dz = P[2] - m.z, dh = hyp(dx, dz), py = dh > 16 && m.y - T.y < 9 ? Math.max(P[1], T.y + 3.4) : P[1];
+      yawT = Math.atan2(-dx, -dz); pitchT = clamp(Math.atan2(py - m.y, dh), -1.1, .9);
+      // high above the way in (it had to clear the rim of the pad): no boost, brakes out, so it can still dive onto it
+      const high = m.y - py > dh * .3;
+      if (m.fuel > 1 && dT < 110 && !high) i.boost = 1;
+      if (high && dh < 70 && m.d.stages[m.stage].brake) i.brake = 1;
+      const d3 = hyp(dx, P[1] - m.y, dz);
+      if (d3 < 8 && d3 > b.lastD + .05) i.det = 1;
       b.lastD = d3;
     } else {
       const wp = b.k < way.length ? way[b.k] : [T.x, T.z];
@@ -75,7 +83,11 @@
     if (need > vp) i.fp = Math.max(i.fp, clamp(need + (m.pitch - vp) + .15, -1.3, 1.3));
     // about to fly into something: pull up
     const L = m.v || 1, f = [m.vx / L, m.vy / L, m.vz / L];
-    for (const s of [10, 22, 36]) { const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s; if (y < X.floor(x, z) + 3.5 && !(final && hyp(x - T.x, z - T.z) < 14)) { i.fp = Math.max(i.fp, .85); break; } }
+    // (skimming the rim of the target's pad on the way in is fine: a missile that pulls up there sails over the bunker)
+    for (const s of [10, 22, 36]) {
+      const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s, dTo = hyp(x - T.x, z - T.z), rim = final && dTo < 45, g = X.floor(x, z) + (rim ? 1.2 : 3.5);
+      if (y < g && !(final && dTo < 14)) { i.fp = Math.max(i.fp, rim ? clamp(Math.atan2(g - m.y, s) + (m.pitch - vp) + .08, -1, .85) : .85); break; }
+    }
     // a rock stack in the way: over it; the bridge over the canyon: over the deck or well under it
     for (const s of [12, 25, 40, 58, 80, 100]) {
       const x = m.x + hx * s * reach, z = m.z + hz * s * reach, y = m.y + f[1] * s, Bq = X.BRIDGE;

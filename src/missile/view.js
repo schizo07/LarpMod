@@ -101,39 +101,29 @@
   };
 
   // ---------- bunkers ----------
+  // The walls and roof are blocks (V.Fort below). What is left is drawn here: the command core inside, a flag on a
+  // pole beside the bunker, and the turret, which sits on the turret mount block wherever that is (client.js moves
+  // userData.mount onto it; userData.turn turns about y and userData.tilt tilts the guns).
   const B = X.BUNKER;
   V.bunker = function (slot, color, def) {
-    const [x, y, z] = X.bunkerAt(slot), g = new T.Group(), box = (new T.BoxGeometry(1, 1, 1)), paint = (lambert(color));
-    const part = (w, h, d, px, py, pz, mat) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(px, py, pz); m.castShadow = true; g.add(m); return m; };
+    const f = X.frame(slot), g = new T.Group(), box = (new T.BoxGeometry(1, 1, 1)), paint = (lambert(color));
+    const part = (w, h, d, px, py, pz, mat, p) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(px, py, pz); m.castShadow = true; (p || g).add(m); return m; };
     const concrete = (lambert(0x9a9b94)), dark = (lambert(0x55574f));
-    part(B.half * 2, B.tall - 1.2, B.half * 2, 0, (B.tall - 1.2) / 2 - .6, 0, concrete);
-    part(B.half * 2 - 2.4, 1.6, B.half * 2 - 2.4, 0, B.tall - 1, 0, concrete);
-    part(B.half * 2 + .3, .9, B.half * 2 + .3, 0, B.tall - 2.6, 0, paint);      // the band in your colour
-    part(4.2, .3, 3.2, -2.6, B.tall - .2 + .05, 2.4, dark);                        // the silo hatch
-    part(6, .6, 1.2, 0, .9, B.half + .5, dark);                                     // the firing slit's sill
-    // Reinforced corner plates, inset observation slots and amber running lights.
     const steel = lambert(0x384656), ivory = lambert(0xe7dcc4), ink = lambert(0x171f30), amber = lambert(0xffad31);
-    for (const side of [-1,1]) {
-      for(const end of [-1,1]){
-        part(1.12,5.8,1.12,side*6,2.15,end*6,steel);
-        part(1.18,.54,1.18,side*6,4.69,end*6,ivory);
-        part(1.02,.24,1.02,side*6,5.11,end*6,amber);
-      }
-      for(const height of [2.1,3.2]) {
-        const h=height===2.1?.34:.86, mat=height===2.1?steel:ink;
-        part(8,h,.17,0,height,side*6.55,mat); part(.17,h,8,side*6.55,height,0,mat);
-      }
-      for(const offset of [-3,0,3]){
-        part(.26,1,.25,offset,3.2,side*6.61,steel);
-        part(.25,1,.26,side*6.61,3.2,offset,steel);
-      }
-      part(4.18,.09,.14,-2.6,7.04,2.4+side*1.4,amber);
-    }
-    // a flag
-    part(.18, 7, .18, B.half - .6, B.tall + 2.4, -B.half + .6, dark);
-    part(2.4, 1.4, .1, B.half - .6 + 1.3, B.tall + 5.1, -B.half + .6, paint);
-    // the turret: turns about y, its guns tilt about x
-    const turn = new T.Group(); turn.position.set(0, B.top - .4, 0); g.add(turn);
+    // the command core: a dark armoured cube in your colour, its lights glowing through the slits
+    const core = new T.Group(); core.position.set(0, X.CORE.y, 0); g.add(core);
+    const c = X.CORE.half * 2;
+    part(c, c, c, 0, 0, 0, ink, core); part(c + .06, .26, c + .06, 0, .18, 0, paint, core); part(c + .04, .1, c + .04, 0, -.62, 0, steel, core);
+    for (const s of [-1, 1]) { part(.5, .14, .04, 0, -.15, s * (c / 2 + .02), amber, core); part(.04, .14, .5, s * (c / 2 + .02), -.15, 0, amber, core); }
+    part(.5, .3, .5, 0, c / 2 + .15, 0, steel, core); part(.12, .9, .12, 0, c / 2 + .7, 0, dark, core); part(.3, .3, .3, 0, c / 2 + 1.2, 0, amber, core);
+    // the floor inside, so a breach shows a room and not grass
+    part(10, .08, 10, 0, .04, 0, dark);
+    // a flag beside it
+    part(.18, 9, .18, B.half + 1.6, 4.5, -B.half + .6, dark);
+    part(2.4, 1.4, .1, B.half + 1.6 + 1.3, 8.2, -B.half + .6, paint);
+    for (const side of [-1, 1]) part(1.38, .21, .13, B.half + 1.6 + 1.3, 8.2, -B.half + .6, ivory).rotation.z = side * .43;
+    // the turret: on its own group, which follows the mount block
+    const mount = new T.Group(), turn = new T.Group(); mount.add(turn); turn.position.y = .45;
     const tilt = new T.Group(); tilt.position.y = .9; turn.add(tilt);
     const add = (p, w, h, d, px, py, pz, mat) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(px, py, pz); p.add(m); return m; };
     add(turn, 3.2, .9, 3.2, 0, 0, 0, dark);
@@ -143,39 +133,65 @@
       add(tilt, 2, 1.6, 2, 0, .2, 0, concrete); add(tilt, .3, .3, 2.8, 0, .2, -2.2, dark);
       const dish = new T.Mesh((new T.CylinderGeometry(.9, .2, .35, 10)), paint); dish.rotation.x = Math.PI / 2 - .4; dish.position.set(0, 1.6, .5); tilt.add(dish);
     } else { add(tilt, 2.6, .5, 2.2, 0, -.2, 0, dark); for (const s of [-.6, .6]) for (const h of [.3, .85]) add(tilt, .45, .45, 2.4, s, h, -.3, paint); }
-    if(kind==='auto'){
-      add(tilt,1.8,.22,.13,0,.65,-1.035,ink);
-      add(tilt,.93,.097,.148,0,.65,-1.04,amber);
-      add(tilt,.43,.43,.62,0,.2,-3.38,steel);
-      add(tilt,.44,.44,.105,0,.2,-3.48,paint);
-      add(tilt,.27,.27,.05,0,.2,-3.704,ink);
-    } else if(kind!=='flak'){
-      for(const side of [-1,1])for(const height of [.3,.85]){
-        const px=side*.6;
-        add(tilt,.505,.505,.28,px,height,-1.416,steel);
-        add(tilt,.38,.38,.063,px,height,-1.57,ink);
-        add(tilt,.19,.19,.087,px,height,-1.59,amber);
-        add(tilt,.47,.47,.195,px,height,.562,ivory);
+    if (kind === 'auto') {
+      add(tilt, 1.8, .22, .13, 0, .65, -1.035, ink);
+      add(tilt, .93, .097, .148, 0, .65, -1.04, amber);
+      add(tilt, .43, .43, .62, 0, .2, -3.38, steel);
+      add(tilt, .44, .44, .105, 0, .2, -3.48, paint);
+      add(tilt, .27, .27, .05, 0, .2, -3.704, ink);
+    } else if (kind !== 'flak') {
+      for (const side of [-1, 1]) for (const height of [.3, .85]) {
+        const px = side * .6;
+        add(tilt, .505, .505, .28, px, height, -1.416, steel);
+        add(tilt, .38, .38, .063, px, height, -1.57, ink);
+        add(tilt, .19, .19, .087, px, height, -1.59, amber);
+        add(tilt, .47, .47, .195, px, height, .562, ivory);
       }
     }
-    for(const side of [-1,1]){
-      part(1.38,.21,.13,B.half-.6+1.3,B.tall+5.1,-B.half+.6,ivory).rotation.z=side*.43;
-      add(turn,.32,1.42,2.46,side*1.37,.64,0,steel);
-      add(turn,.34,.25,2.5,side*1.37,1.12,0,amber);
-      if(kind==='flak'){
-        const px=side*.45;
-        add(tilt,.43,.45,1.78,px,.15,-1.74,steel);
-        add(tilt,.47,.49,.28,px,.15,-2.5,paint);
-        add(tilt,.31,.32,1.25,px,.15,-3.2,ink);
-        add(tilt,.41,.41,.63,px,.15,-4.02,steel);
-        add(tilt,.42,.42,.11,px,.15,-4.17,amber);
-        add(tilt,.27,.27,.035,px,.15,-4.35,ink);
-        for(let j=0;j<4;j++)add(tilt,.24,.024,.09,px,.38,-1.32-j*.24,ink);
+    for (const side of [-1, 1]) {
+      add(turn, .32, 1.42, 2.46, side * 1.37, .64, 0, steel);
+      add(turn, .34, .25, 2.5, side * 1.37, 1.12, 0, amber);
+      if (kind === 'flak') {
+        const px = side * .45;
+        add(tilt, .43, .45, 1.78, px, .15, -1.74, steel);
+        add(tilt, .47, .49, .28, px, .15, -2.5, paint);
+        add(tilt, .31, .32, 1.25, px, .15, -3.2, ink);
+        add(tilt, .41, .41, .63, px, .15, -4.02, steel);
+        add(tilt, .42, .42, .11, px, .15, -4.17, amber);
+        add(tilt, .27, .27, .035, px, .15, -4.35, ink);
+        for (let j = 0; j < 4; j++) add(tilt, .24, .024, .09, px, .38, -1.32 - j * .24, ink);
       }
     }
-    LM.Art.bakeParts(g); LM.Art.bakeParts(turn); LM.Art.bakeParts(tilt);
-    g.position.set(x, y, z);
-    g.userData = { turn, tilt, kind, slot };
+    LM.Art.bakeParts(core); LM.Art.bakeParts(g); LM.Art.bakeParts(turn); LM.Art.bakeParts(tilt);
+    g.position.set(f.x, f.y, f.z); g.rotation.y = f.a;
+    mount.position.set(f.x, f.y + B.mount, f.z);
+    g.userData = { turn, tilt, mount, core, kind, slot };
+    return g;
+  };
+  // Every block of every bunker: one instanced mesh per kind, whole and half, tinted by material, darker when cracked.
+  // set(blocks) draws a list of [id, state, x, y, z, qx, qy, qz, qw].
+  V.Fort = function (cap) {
+    const g = new T.Group(), meshes = [], n = X.BK.length, tex = LM.E && LM.E.surfaceTexture ? LM.E.surfaceTexture('concrete') : null;
+    const mat = keep(LM.E && LM.E.ink ? LM.E.ink(new T.MeshLambertMaterial({ color: 0xffffff, map: tex || null })) : lambert(0xffffff));
+    const m4 = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), sc = new T.Vector3(1, 1, 1), col = new T.Color(), tint = X.MATS.map(m => new T.Color(m.color));
+    for (let i = 0; i < n * 2; i++) {
+      const st = i % n << 2 | (i >= n ? X.HALF : 0), e = X.bext(st), mesh = new T.InstancedMesh(keep(new T.BoxGeometry(e[0] * 2, e[1] * 2, e[2] * 2)), mat, cap);
+      for (let j = 0; j < cap; j++) { mesh.setMatrixAt(j, m4.makeScale(0, 0, 0)); mesh.setColorAt(j, col.set(0xffffff)); }
+      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'Bunker blocks ' + i;
+      g.add(mesh); meshes.push(mesh);
+    }
+    g.userData = { meshes };
+    g.set = function (blocks) {
+      for (const m of meshes) m.count = 0;
+      for (const k of blocks) {
+        const st = k[1], kind = st >> 2 & 15, m = meshes[kind + (st & X.HALF ? n : 0)];
+        if (!m || m.count >= m.instanceMatrix.count) continue;
+        p.set(k[2], k[3], k[4]); q.set(k[5], k[6], k[7], k[8]); m4.compose(p, q, sc); m.setMatrixAt(m.count, m4);
+        const v = .9 + ((k[0] * 37) % 11) / 55;
+        col.copy(tint[st >> 6 & 3] || tint[0]).multiplyScalar(st & 1 ? v * .62 : v); m.setColorAt(m.count, col); m.count++;
+      }
+      for (const m of meshes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    };
     return g;
   };
 

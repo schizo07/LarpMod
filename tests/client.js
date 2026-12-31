@@ -4,6 +4,9 @@
 // Exercise the real script order, lobby, player views, controls and HUD without a browser.
 const fs=require('fs'), vm=require('vm'), assert=require('assert').strict;
 const THREE=require(process.argv[2]||'three'), noop=()=>{};
+// Missile Mania's bunkers are Rapier blocks: the engine is loaded here and handed to the mode, as the server worker does
+const RAPIER=require('@dimforge/rapier3d-compat');
+RAPIER.init().then(()=>{
 const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
   createRadialGradient:()=>({addColorStop:noop}), createLinearGradient:()=>({addColorStop:noop})},
   {get:(obj,k)=>obj[k]||noop});
@@ -31,6 +34,7 @@ for(const [,file] of html.matchAll(/<script src="(src\/[\w\/-]+\.js)/g)){
   vm.runInContext(src,context,{filename:file});
 }
 const {test,G,H,E,IN,sfx}=win.LM;
+Object.assign(win.LM.Missile.engine,{R:RAPIER,state:'ready'});
 {
   const card=select('#round-keys');
   for(const mode of Object.keys(H.MODES)){
@@ -408,14 +412,15 @@ if(want('missile')) {
     let meshes=0; d().root.traverse(o=>{ if(!o.geometry) return; meshes++; for(const at of Object.values(o.geometry.attributes)) assert(at.array.every(Number.isFinite),'finite '+o.name); });
     const ground=d().root.getObjectByName('Missile ground'), P=ground.geometry.attributes.position;
     for(let i=0;i<P.count;i+=997) assert(Math.abs(P.getY(i)-X.ground(P.getX(i),P.getZ(i)))<1e-4);
-    // Static plates are batched. Check the actual hulls and moving gun pivots.
+    // Static plates are batched. Check the core, the moving gun pivots and the blocks the walls are built from.
     assert(meshes >= 3*d().bunkers.size,'missing bunker parts');
     for(const {g} of d().bunkers.values()){
-      const hull=g.children.find(o=>o.isMesh);
-      assert.equal(hull.material.customProgramCacheKey(),'lm-figures','inked metal');
-      assert(hull.geometry.attributes.position.count >= 24*20,'reinforced shell');
+      const core=g.userData.core.children.find(o=>o.isMesh);
+      assert.equal(core.material.customProgramCacheKey(),'lm-figures','inked core');
       assert(g.userData.tilt.children.some(o=>o.isMesh),'turret moves separately');
+      const top=g.userData.mount.position; assert(Math.abs(top.y-(g.position.y+X.BUNKER.mount))<.05,'the turret sits on its mount');
     }
+    const drawn=d().fort.userData.meshes.reduce((n,m)=>n+m.count,0); assert.equal(drawn,X.plan.length*d().bunkers.size,'every block of every bunker');
   }
   // the workshop hangs over your bunker, with the camera on it
   assert(Ed.isOpen() && ed().panel.innerHTML.includes('Workshop'),'the workshop is open');
@@ -497,6 +502,12 @@ if(want('missile')) {
   assert(G.hs._.missile.m.missiles.has(test.pid),'tap Launch'); test.renderHud(true);
   assert.equal(select('#tb-a').textContent,'Boost'); assert.equal(select('#tb-c').textContent,'Detonate'); assert.equal(select('#tb-j').textContent,'Gun');
   IN.touch=false; document.body.classList.contains=()=>false;
+  // a missile into a bot's bunker breaks blocks off it, and the drawn bunker shows the hole
+  { const g=G.hs._.missile.m, bot=[...g.pl.values()].find(p=>p.bot), f=X.frame(bot.slot), from=X.toWorld(f,0,3.3,-15), at=X.toWorld(f,-3,2.1,-6);
+    const n0=d().fort.userData.meshes.reduce((n,m)=>n+m.count,0), q=X.launch(bot.id,bot.slot,X.design(X.PRESETS[2].code)); Object.assign(q,{x:from[0],y:from[1],z:from[2]});
+    const yaw=Math.atan2(-(at[0]-from[0]),-(at[2]-from[2])), pitch=Math.atan2(at[1]-from[1],Math.hypot(at[0]-from[0],at[2]-from[2])); X.setPose(q,yaw,pitch,0,70); q.stage=q.d.stages.length-1; q.fuel=5; q.fy=yaw; q.fp=pitch; q.steer=1; g.missiles.set(bot.id,q); bot.state='fly'; bot.brain={wait:1e9,def:2,way:[],k:0,design:q.d};
+    const other=[...g.pl.values()].find(p=>p.bot && p!==bot); bot.brain.tgt=other.id;
+    step(8); assert(g.fort.missing(bot.slot).length>0,'the wall is broken'); assert(d().chips && d().chips.live.some(Boolean),'chips'); assert(d().fort.userData.meshes.reduce((n,m)=>n+m.count,0)!==n0||g.fort.blocks.size!==n0,'redrawn'); }
   // your bunker goes: you watch
   G.hs._.missile.m.hurtBunker(me,9999,Object.keys(G.hs.bots)[0]); step(4);
   assert.equal(G.hs.pl[test.pid].al,0); test.renderHud(true); assert.match(select('#spec').innerHTML,/Your bunker is gone/);
@@ -523,6 +534,11 @@ if(want('missile')) {
     // the guest's own key turns the drawn missile before the host has it
     for(let i=0;i<6;i++) drive(); drawn=d().shown.m.get(me); const before=drawn.yaw; drive({},{KeyD:true}); drive({},{KeyD:true}); drawn=d().shown.m.get(me); assert(wrapA(drawn.yaw-before)<0,'turns at once');
     assert(d().missiles.has(me) && d().bunkers.size===2);
+    // the bunkers' blocks come with the snapshots: a block that goes on the host bursts into chips on the guest
+    const count=()=>d().fort.userData.meshes.reduce((n,m)=>n+m.count,0);
+    assert.equal(d().shown.b.size,X.plan.length*2); assert.equal(count(),X.plan.length*2,'every block drawn');
+    { const F=hs._.missile.m.fort, k=[...F.blocks.values()].find(b=>X.sideOf(b.id)===1); F.hurt(k,9999,'x'); for(let i=0;i<4;i++) drive();
+      assert(!d().shown.b.has(k.id),'gone on the guest too'); assert(count()<X.plan.length*2+1); assert(d().chips && d().chips.live.some(Boolean),'chips fly'); }
     // the booster drops off as falling blocks
     for(let i=0;i<40 && !d().missiles.get(me).dropped;i++) drive(); assert(d().missiles.get(me).dropped,'booster dropped'); assert(d().bits.length>0,'as loose blocks');
     mc.close(); assert(!d().root);
@@ -1057,3 +1073,4 @@ if(want('brawl')){
   test.leave();
   console.log('Brawl arm controls OK');
 }
+}).catch(e=>{console.error(e);process.exit(1);});
