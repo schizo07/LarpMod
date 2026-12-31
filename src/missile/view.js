@@ -179,59 +179,109 @@
     return g;
   };
 
-  // ---------- missiles ----------
-  // Built along -z, nose first. Bigger than life so they read from a bunker 200 m away.
-  V.missile = function (parts, color, seeker) {
-    const g = new T.Group(), body = g;
-    const paint = (lambert(color)), white = (lambert(0xf2efe6)), dark = (lambert(0x3a3d40)), red = (lambert(0xd9452b));
-    const [b, , f, a, x] = seeker ? [0, 0, 0, 0, -1] : parts;
-    const r = seeker ? .2 : [.36, .46, .56][b], L = seeker ? 1.8 : [3.2, 3.8, 4.4][b];
-    const cyl = (r1, r2, len, z, mat) => { const m = new T.Mesh((new T.CylinderGeometry(r1, r2, len, 10)), mat); m.rotation.x = Math.PI / 2; m.position.z = z; body.add(m); return m; };
-    cyl(r, r, L, 0, seeker ? white : paint);
-    const big = x === 2;
-    cyl(.02, big ? r * 1.25 : r, big ? 1.4 : 1.1, -L / 2 - (big ? .7 : .55), big ? red : seeker ? red : white).rotation.x = -Math.PI / 2;
-    if (a > 0) for (let k = 0; k < a + 1; k++) cyl(r * 1.13, r * 1.13, .32, -L / 2 + .7 + k * (L - 1.4) / Math.max(1, a), dark);
-    if (x === 3) cyl(r * 1.2, r * 1.2, L * .4, .1, white);
-    if (x === 1) { const p = cyl(r * .45, r * .45, L * .5, .3, dark); p.position.y = -r - .2; }
-    if (x === 0) for (const s of [-1, 1]) { const p = new T.Mesh((new T.BoxGeometry(.18, .3, .6)), red); p.position.set(s * (r + .08), 0, .6); body.add(p); }
-    const span = seeker ? .4 : [.55,.8,1.15][f];
-    // Sweep the leading edge and taper the chord, with a raised inset on
-    // each side. These stay in local space until the whole body is batched.
-    function blade(from,to,width,inset) {
-      const shape = new T.BoxGeometry(width,1,1), pos = shape.attributes.position;
-      for(let j=0;j<pos.count;j++) {
-        const t = pos.getY(j)>0 ? to : from;
-        const front = -1.24 + t*.81, rear = -.09 + t*.26;
-        pos.setY(j, r*.91 + span*t);
-        pos.setZ(j, L/2 + (pos.getZ(j)>0 ? rear-inset : front+inset));
+  // ---------- blocks ----------
+  // One block in a cell one unit across, centred on 0. Its direction (a fin's span, a nose cone's point, a motor's
+  // exhaust) is built along +y and turned to the block's d; blocks with no direction lie along the missile, nose -z.
+  const DRAW = V.CELL = .75;   // metres a cell is drawn at in flight: bigger than life, so they read from far away
+  const COL = { dark: 0x30343a, steel: 0x58606b, white: 0xf0ece2, red: 0xd9452b, amber: 0xffb22e, copper: 0xc8743a, blue: 0x3d7bd9, glass: 0x7fe3ff, olive: 0x6f7a4c };
+  const geo = {};
+  const G = (key, make) => geo[key] || (geo[key] = keep(make()));
+  const along = g => g.rotateX(Math.PI / 2);   // cylinders lie along z
+  V.shared = g => own.includes(g);
+  V.block = function (k, d, color) {
+    const K = X.BLOCKS[k], g = new T.Group(), key = K ? K.key : 'tube';
+    const add = (geom, c, x, y, z) => { const m = new T.Mesh(geom, lambert(c)); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
+    const box = (w, h, dd) => G('b' + w + h + dd, () => new T.BoxGeometry(w, h, dd));
+    const cyl = (r1, r2, h, n) => G('c' + r1 + r2 + h, () => along(new T.CylinderGeometry(r1, r2, h, n || 12)));
+    const up = (r1, r2, h, n) => G('u' + r1 + r2 + h, () => new T.CylinderGeometry(r1, r2, h, n || 12));
+    if (key === 'core') {
+      add(box(.86, .86, .86), COL.dark); add(box(.9, .3, .9), color);
+      add(cyl(.2, .2, .1), COL.glass, 0, .12, -.46); add(box(.5, .08, .08), COL.amber, 0, -.25, -.45);
+    } else if (key === 'tube') { add(cyl(.4, .4, 1), color); add(cyl(.42, .42, .1), COL.dark, 0, 0, .44); }
+    else if (key === 'tank') { add(cyl(.45, .45, .96), COL.white); for (const z of [-.3, .3]) add(cyl(.46, .46, .12), color, 0, 0, z); }
+    else if (key === 'motor' || key === 'big' || key === 'booster') {
+      const r = key === 'big' ? .47 : key === 'booster' ? .34 : .38;
+      if (key === 'booster') { add(up(r, r, .7), COL.white, 0, -.12); add(up(r * 1.02, r * 1.02, .12), COL.amber, 0, -.25); add(G('bn', () => new T.ConeGeometry(.34, .25, 12).rotateX(Math.PI)), COL.red, 0, -.55); }
+      else add(up(r, r, .6), COL.dark, 0, -.18);
+      add(up(r * 1.05, r * .5, .32), COL.steel, 0, .3);
+      add(up(r * .6, r * .6, .03), COL.amber, 0, .46);
+    } else if (key === 'fin' || key === 'canard') {
+      const big = key === 'fin', fg = G(key, () => {
+        const b = new T.BoxGeometry(big ? .06 : .05, big ? .9 : .55, big ? .9 : .5), p = b.attributes.position;
+        // sweep the tip back and narrow it
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setZ(i, p.getZ(i) * .5 + (big ? .25 : .12));
+        b.computeVertexNormals(); return b.translate(0, big ? -.05 : -.22, 0);
+      });
+      add(fg, big ? color : COL.amber);
+      if (big) add(box(.08, .12, .3), COL.amber, 0, .36, .38);
+    } else if (key === 'nose') { add(G('nose', () => new T.ConeGeometry(.42, .95, 14)), COL.white); add(G('tip', () => new T.ConeGeometry(.12, .27, 10)), COL.red, 0, .34); }
+    else if (key === 'armour') { add(box(.96, .96, .96), COL.steel); for (const s of [-1, 1]) add(box(1, .12, .12), COL.dark, 0, s * .3, 0); }
+    else if (key === 'he') { add(cyl(.42, .42, .9), COL.red); add(cyl(.43, .43, .12), COL.amber, 0, 0, -.25); }
+    else if (key === 'shaped') { add(cyl(.42, .42, .6), COL.olive, 0, 0, .18); add(G('sh', () => new T.ConeGeometry(.42, .45, 12).rotateX(-Math.PI / 2)), COL.copper, 0, 0, -.3); }
+    else if (key === 'cluster') { add(cyl(.42, .42, .9), COL.olive); const s = G('cs', () => new T.SphereGeometry(.13, 8, 6)); for (const [x, y] of [[.36, .2], [-.36, .2], [0, -.4], [.3, -.3], [-.3, -.3]]) add(s, COL.amber, x, y, 0); }
+    else if (key === 'emp') { add(cyl(.4, .4, .9), COL.blue); add(G('coil', () => new T.TorusGeometry(.42, .07, 6, 16)), COL.amber, 0, 0, -.15); add(G('coil', () => new T.TorusGeometry(.42, .07, 6, 16)), COL.amber, 0, 0, .15); }
+    else if (key === 'flare') { add(box(.5, .3, .7), COL.dark, 0, -.32); for (const x of [-.12, .12]) add(up(.08, .08, .2), COL.amber, x, -.1, 0); }
+    else if (key === 'brake') { add(box(.75, .07, .75), COL.steel, 0, -.42); add(box(.12, .2, .12), COL.dark, 0, -.32, .25); }
+    if (K && (K.face || K.axis) && d !== undefined) g.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...X.DIRS[d]));
+    g.userData = { key, motor: !!(K && K.motor) };
+    return g;
+  };
+  // Move a block's meshes into a parent, cell (x, y, z) scaled by s, so the parent can be baked into one mesh
+  function settle(parent, part, x, y, z, s) {
+    part.position.set(x * s, y * s, z * s); part.scale.setScalar(s); part.updateMatrix();
+    for (const c of part.children.slice()) { c.updateMatrix(); c.matrix.premultiply(part.matrix); c.matrix.decompose(c.position, c.quaternion, c.scale); parent.add(c); }
+  }
+  // A flame behind a motor: a cone of light along the exhaust
+  function flame(r) {
+    const m = new T.Mesh(G('flame', () => new T.ConeGeometry(1, 1, 10, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2)), new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: .9, blending: T.AdditiveBlending, depthWrite: false }));
+    m.scale.set(r, r, 2.4); m.name = 'flame'; return m;
+  }
+  // A whole missile from its design. The model's origin is the centre of mass, so it turns about the right point.
+  // userData: flames (each { m, boost }), stage (the blocks that drop off with the boosters), L (length).
+  V.missile = function (d, color, cell) {
+    const s = cell || DRAW, g = new T.Group(), body = new T.Group(), stage = new T.Group(), com = d.com.map(v => v / X.CELL), drop = new Set(d.drop), flames = [];
+    g.add(body, stage);
+    let lo = 0, hi = 0;
+    d.blocks.forEach((b, i) => {
+      const part = V.block(b.k, b.d, color), K = X.BLOCKS[b.k], x = b.x - com[0], y = b.y - com[1], z = b.z - com[2];
+      if (K.motor) {
+        const f = flame(K.key === 'big' ? .45 : .34), dir = X.DIRS[b.d];
+        f.position.set((x + dir[0] * .5) * s, (y + dir[1] * .5) * s, (z + dir[2] * .5) * s); f.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(...dir)); f.scale.multiplyScalar(s);
+        (drop.has(i) ? stage : body).add(f); flames.push({ m: f, boost: K.key === 'booster', len: f.scale.z });
       }
-      shape.computeVertexNormals();
-      return shape;
-    }
-    const fin=blade(0,1,.076,0), panel=blade(.105,.92,.093,.093), tip=blade(.84,1,.116,.008);
-    if (!seeker && f > 0) for (const s of [-1, 1]) { const p = new T.Mesh((new T.BoxGeometry(span * .8, .05, .5)), dark); p.position.set(s * (r + span * .4), 0, -L / 2 + .9); body.add(p); }
-    // The chase camera sees the tail first. Give each fin a bright end cap
-    // and let the heat shield frame a luminous combustion chamber.
-    const stripe = lambert(0xffb22e), graphite = lambert(0x162434);
-    for(let i=0;i<4;i++){
-      const ang=i*Math.PI/2+Math.PI/4;
-      for (const [geo,mat] of [[fin,graphite],[panel,seeker ? red : paint],[tip,stripe]]) {
-        const wing = new T.Mesh(geo,mat); wing.rotation.z=ang-Math.PI/2; body.add(wing);
-      }
-    }
-    cyl(r*1.06,r*1.06,.15,-L*.4,stripe);
-    cyl(r*1.12,r*1.06,.23,L/2-.05,graphite);
-    cyl(r*.87,r*.95,.15,L/2+.105,white);
-    cyl(r*.78,r*.66,.29,L/2+.28,graphite);
-    cyl(r*.73,r*.74,.055,L/2+.42,stripe);
-    const core = cyl(r*.56,r*.56,.04,L/2+.46,new T.MeshBasicMaterial({color:0xfff2ad}));
-    LM.Art.bakeParts(body);
-    // the flame: a cone of light behind the nozzle
-    const flame = new T.Mesh((new T.ConeGeometry(r * .9, 2.6, 10, 1, true)), (new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: .9, blending: T.AdditiveBlending, depthWrite: false })));
-    flame.rotation.x = Math.PI / 2; flame.position.z = L / 2 + 1.76; body.add(flame);
-    g.userData = { flame, core, L };
+      settle(drop.has(i) ? stage : body, part, x, y, z, s);
+      lo = Math.min(lo, z); hi = Math.max(hi, z);
+    });
+    LM.Art.bakeParts(body); LM.Art.bakeParts(stage);
+    g.userData = { flames, stage, body, L: (hi - lo + 1) * s };
     g.rotation.order = 'YXZ';
     return g;
+  };
+  // An interceptor from a heat-seeker battery
+  V.seeker = function () {
+    const g = new T.Group(), white = lambert(0xf2efe6), red = lambert(0xd9452b);
+    const c = (r1, r2, len, z, mat) => { const m = new T.Mesh(new T.CylinderGeometry(r1, r2, len, 10), mat); m.rotation.x = Math.PI / 2; m.position.z = z; g.add(m); return m; };
+    c(.2, .2, 1.8, 0, white); c(.02, .2, .6, -1.2, red).rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 4; i++) { const f = new T.Mesh(new T.BoxGeometry(.04, .45, .4), red), a = i * Math.PI / 2; f.position.set(Math.cos(a) * .35, Math.sin(a) * .35, .7); f.rotation.z = a - Math.PI / 2; g.add(f); }
+    LM.Art.bakeParts(g);
+    const fl = flame(.18); fl.position.z = .9; g.add(fl);
+    g.userData = { flames: [{ m: fl, boost: false, len: fl.scale.z }], L: 1.8 };
+    g.rotation.order = 'YXZ';
+    return g;
+  };
+  // Loose blocks from a missile that blew up or dropped its booster: a mesh each, at their place in the world.
+  // m: the missile's drawn group. which: indices into d.blocks.
+  V.debris = function (d, color, g, which) {
+    const s = DRAW, com = d.com.map(v => v / X.CELL), out = [], p = new T.Vector3();
+    g.updateMatrixWorld(true);
+    for (const i of which) {
+      const b = d.blocks[i], part = V.block(b.k, b.d, color), o = new T.Group();
+      settle(o, part, 0, 0, 0, s); LM.Art.bakeParts(o);
+      p.set((b.x - com[0]) * s, (b.y - com[1]) * s, (b.z - com[2]) * s).applyMatrix4(g.matrixWorld);
+      o.position.copy(p); o.quaternion.copy(g.quaternion);
+      out.push({ o, rx: (b.x - com[0]), ry: (b.y - com[1]), rz: (b.z - com[2]) });
+    }
+    return out;
   };
 
   // A dot that stays the same size on screen, so a missile can be found from far away
@@ -271,5 +321,5 @@
   V.dispose = function (root) {
     if (root) root.traverse(o => { if (o.geometry && !own.includes(o.geometry)) o.geometry.dispose(); if (o.material && !own.includes(o.material)) { if (o.material.map && o.material.map !== dotTex) o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
   };
-  V.freeAll = function () { for (const x of own) x.dispose(); own.length = 0; };
+  V.freeAll = function () { for (const x of own) x.dispose(); own.length = 0; for (const k in geo) delete geo[k]; };
 })();

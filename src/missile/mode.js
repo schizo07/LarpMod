@@ -1,48 +1,57 @@
 // Missile Mania: rounds, inputs and the match the host runs for everyone.
 //
-// The host steps the match 60 times a second. Players send only their controls (`bi` in their presence):
-//   bi   [buttons, turn ×100, pitch ×100, press counters, gun yaw ×1000, gun pitch ×1000, loadout, input number, match time shown (ms)]
-//        buttons: launch, boost, flare, detonate, fire, at the gun, ready. Counters (3 bits each) for the first four,
-//        so a quick tap between two updates still lands. loadout = X.code(parts) + 324 × defence.
+// The host steps the match 60 times a second. Players send only their controls (`bi` in their presence) and the
+// design of their next missile (`md`, the code from X.encode, at most X.MAX_CODE characters):
+//   bi   [buttons, aim yaw ×1000, aim pitch ×1000, press counters, gun yaw ×1000, gun pitch ×1000, defence, input number, match time shown (ms)]
+//        buttons: launch, flare, detonate, fire, at the gun, boost, ready, brake, steer. The aim is where the
+//        missile's nose should point while steer is held. Counters (3 bits each) for the first three, so a quick
+//        tap between two updates still lands.
+//   md   checked and rebuilt here (X.design); a code that fails the checks is ignored and the last good one stays.
 //   hs.mm  snapshot: X.pack() plus r (round), e (recent events) and a ({ id: [input number, steps run with it] }).
-//          A new host rebuilds the match from it.
+//   hs.md  the designs of the missiles in the air ({ id: code }), which pages need to draw and fly them.
+//          A new host rebuilds the match from both.
 // Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
 (function () {
   'use strict';
   const LM = window.LM, H = LM.H, X = LM.Missile;
   const { ev, end, shuffle } = H.kit;
   const MAX = X.MAX = 8, SHOW = 7;
-  const BUTTONS = X.BUTTONS = ['launch', 'boost', 'flare', 'det', 'fire', 'man', 'ready'], EDGES = 4;
-  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'boost', 'end'];
+  X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
+  const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer'], EDGES = 3;
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl'];
 
   // ---------- player input ----------
-  const blankFeed = () => ({ cur: X.blankInput(), seen: null, pend: [0, 0, 0, 0], was: [0, 0, 0, 0], lag: 0 });
-  function pack(i, counts, loadout) {
-    return [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(X.clamp(i.turn, -1, 1) * 100), Math.round(X.clamp(i.pitch, -1, 1) * 100),
-      counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0), Math.round(X.wrap(i.ay) * 1000), Math.round(X.clamp(i.ap, -1.6, 1.6) * 1000), loadout | 0];
+  const blankFeed = () => ({ cur: X.blankInput(), seen: null, pend: [0, 0, 0], was: [0, 0, 0], lag: 0, md: '', design: null });
+  function pack(i, counts, def) {
+    return [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(X.wrap(i.fy) * 1000), Math.round(X.clamp(i.fp, -1.57, 1.57) * 1000),
+      counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0), Math.round(X.wrap(i.ay) * 1000), Math.round(X.clamp(i.ap, -1.6, 1.6) * 1000), def | 0];
   }
-  const loadout = (parts, def) => X.code(parts) + 324 * (def | 0);
+  // A page's design code: only a new code is looked at, and only one that passes every check replaces the last
+  function design(q, code) {
+    if (typeof code !== 'string' || code === q.md || code.length > X.MAX_CODE) return;
+    q.md = code; const d = X.design(code);
+    if (d) q.design = d;
+  }
   function feed(q, a) {
     if (!Array.isArray(a) || a.length < 7 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
     if (a.length > 7 && a[7] !== q.seq) { q.seq = a[7]; q.age = 0; q.view = a.length > 8 ? a[8] / 1000 : null; q.fresh = true; }
     const c = q.cur, bits = a[0] | 0;
     BUTTONS.forEach((k, b) => { c[k] = bits >> b & 1; });
-    c.turn = X.clamp(a[1] / 100, -1, 1); c.pitch = X.clamp(a[2] / 100, -1, 1);
+    c.fy = X.wrap(a[1] / 1000); c.fp = X.clamp(a[2] / 1000, -1.57, 1.57);
     c.ay = X.wrap(a[4] / 1000); c.ap = X.clamp(a[5] / 1000, -1.6, 1.6);
-    const code = Math.max(0, Math.floor(a[6])) % (324 * X.DEFS.length);
-    c.parts = X.parts(code % 324); c.def = Math.floor(code / 324);
+    c.def = Math.max(0, Math.floor(a[6])) % X.DEFS.length;
     const n = a[3] | 0;
     if (q.seen !== null) for (let b = 0; b < EDGES; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
     q.seen = n;
   }
   // a pending press is let go first if the button still looks held, so two presses are two steps apart
   function read(q) {
-    const i = Object.assign({}, q.cur);
+    const i = Object.assign({}, q.cur); i.design = q.design;
     if (q.seq !== undefined) q.applied = [q.seq, ++q.age];
     for (let b = 0; b < EDGES; b++) { const k = BUTTONS[b]; if (q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } else i[k] = 0; q.was[b] = i[k] ? 1 : 0; }
     return i;
   }
-  const rest = q => { const keep = q.cur; q.cur = Object.assign(X.blankInput(), { parts: keep.parts, def: keep.def, ay: keep.ay, ap: keep.ap }); q.pend.fill(0); };
+  const rest = q => { const keep = q.cur; q.cur = Object.assign(X.blankInput(), { def: keep.def, ay: keep.ay, ap: keep.ap, fy: keep.fy, fp: keep.fp }); q.pend.fill(0); };
 
   // ---------- the host's match ----------
   function build(hs) {
@@ -50,7 +59,7 @@
     const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0 })).sort((a, b) => a.i - b.i);
     if (!men.length) return null;
     // more bunkers means more guns on the way in, so each bunker needs less to bring down
-    const m = new X.Game(men, { time: hs.cfg.missile.time, hp: X.bunkerHp(men.length), from: old });
+    const m = new X.Game(men, { time: hs.cfg.missile.time, hp: X.bunkerHp(men.length), from: old, designs: old && hs.md });
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [] };
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
@@ -102,9 +111,9 @@
     rounds: hs => hs.cfg.missile.rounds,
     maps: () => LM.MAP_MODES.missile,
     least: () => 2,
-    pre: hs => hs.rd === 1 ? 30 : 15, play: () => 999,
+    pre: hs => hs.rd === 1 ? X.BUILD[0] : X.BUILD[1], play: () => 999,
     assign(hs, ids) {
-      delete hs.mm; hs._.missile = null;
+      delete hs.mm; delete hs.md; hs._.missile = null;
       // eight bunkers; with more people, the ones who sat out longest play first
       const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = shuffle(line.slice(0, MAX));
       for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0]; }
@@ -114,7 +123,7 @@
     act() { },
     tick(hs, ros) {
       const W = world(hs); if (!W) return;
-      for (const [id, q] of W.feeds) { const r = ros.get(id); if (r && r.me) continue; if (r && r.bi) feed(q, r.bi); else rest(q); }
+      for (const [id, q] of W.feeds) { const r = ros.get(id); if (r) design(q, r.md); if (r && r.me) continue; if (r && r.bi) feed(q, r.bi); else rest(q); }
       for (const p of W.m.pl.values()) if (!p.out && (!hs.pl[p.id] || hs.pl[p.id].al !== 1)) W.m.leave(p.id);
       // everyone has pressed Ready: no need to wait for the build clock
       if (hs.ph === 'pre') {
@@ -133,18 +142,18 @@
       if (W && performance.now() - W.frameAt > 150) { advance(hs, dt); W.at = performance.now(); }
     },
     pub(hs, out) {
-      delete out.mm;
+      delete out.mm; delete out.md;
       const W = hs._ && hs._.missile;
       if (hs.ph === 'lobby' || !W || W.rd !== hs.rd) return;
       const s = X.pack(W.m); s.r = hs.rd; s.e = W.fx.map(e => e.map(v => typeof v === 'number' && !Number.isInteger(v) ? r1(v) : v));
       if (W.m.result) s.w = W.m.result.winner;
       s.a = {}; for (const [id, q] of W.feeds) if (q.applied) s.a[id] = q.applied;
-      out.mm = s;
+      out.mm = s; if (W.m.missiles.size) out.md = X.designs(W.m);
     },
   };
   H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 3, time: 240 }, RULES);
 
-  LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, restFeed: rest, blankFeed, pack, loadout, KINDS,
+  LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS,
     // the host's own keys go straight in, and so do other players' the moment their update arrives
     own(hs, id, a) { const W = hs && hs._ && hs._.missile, q = W && W.feeds.get(id); if (q) feed(q, a); },
     heard(hs, id, a) { this.own(hs, id, a); } });

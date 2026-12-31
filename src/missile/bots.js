@@ -1,17 +1,10 @@
-// Missile Mania bots: pick a rival, a route and a missile that can fly it, steer it in low over the ground,
-// and man the flak gun between flights. They make the same inputs a player does.
+// Missile Mania bots: pick a rival, a route and one of the preset designs that can fly it, steer it in low over
+// the ground by pointing the nose the way a player's camera would, and man the flak gun between flights. They make
+// the same inputs a player does.
 (function (root) {
   'use strict';
   const X = root.LM.Missile, clamp = X.clamp, wrap = X.wrap, hyp = Math.hypot;
-  // [body, engine, fins, armour, extra]
-  const PRESETS = [
-    [0, 0, 2, 0, 1],   // a dart: quick, twitchy, fragile
-    [1, 1, 1, 1, 0],   // standard with flares
-    [2, 1, 1, 2, 2],   // armoured bruiser with a big warhead
-    [1, 2, 1, 1, 3],   // long range
-    [0, 1, 2, 1, 0],   // nimble with flares
-  ];
-  X.PRESETS = PRESETS;
+  const designs = () => X.PRESETS.map(p => X.design(p.code)).filter(Boolean);
   // How hard a straight leg is: its length plus a penalty for climbing over high ground.
   function leg(a, b) {
     const L = hyp(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 15)); let top = 0;
@@ -42,8 +35,8 @@
     const opts = routes([p.x, p.z], [T.x, T.z]).map(o => Object.assign(o, { score: o.score + Math.random() * 70 })).sort((a, c) => a.score - c.score);
     const best = opts[0];
     // a missile that can get there
-    const fits = PRESETS.filter(k => X.stats(k).range * .92 > best.L);
-    b.parts = (fits.length ? fits : [PRESETS[3]])[Math.floor(Math.random() * (fits.length || 1))].slice();
+    const all = designs(), fits = all.filter(d => d.range * .92 > best.L);
+    b.design = fits.length ? fits[Math.floor(Math.random() * fits.length)] : all.slice().sort((a, c) => c.range - a.range)[0];
     b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9;
     return true;
   }
@@ -57,7 +50,7 @@
     if (final) {
       const dy = T.y + 3.5 - m.y;
       yawT = Math.atan2(-(T.x - m.x), -(T.z - m.z)); pitchT = clamp(Math.atan2(dy, dT), -1.1, .9);
-      if (!m.boosted && dT < 110) i.boost = 1;
+      if (m.fuel > 1 && dT < 110) i.boost = 1;
       const d3 = hyp(T.x - m.x, T.y + 3 - m.y, T.z - m.z);
       if (d3 < 12 && d3 > b.lastD + .05) i.det = 1;
       b.lastD = d3;
@@ -72,11 +65,24 @@
       const want = top + (dT < 170 ? 9 : 13);
       pitchT = clamp(Math.atan2(want - m.y, 30 + m.v * .5), -.55, .8);
     }
-    i.turn = clamp(-wrap(yawT - m.yaw) * 2.4, -1, 1);
-    i.pitch = clamp((pitchT - m.pitch) * 3, -1, 1);
+    // point the nose so the velocity, not the nose, goes where we want: aim past the slip
+    const vy = Math.atan2(-m.vx, -m.vz), vp = Math.atan2(m.vy, hyp(m.vx, m.vz));
+    i.steer = 1; i.fy = wrap(yawT + clamp(wrap(m.yaw - vy), -.5, .5) * .9); i.fp = clamp(pitchT + clamp(m.pitch - vp, -.5, .5) * .9, -1.3, 1.3);
+    // ground coming up along the way we are really going: climb early enough to clear it
+    const hv = hyp(m.vx, m.vz) || 1, hx = m.vx / hv, hz = m.vz / hv, reach = clamp(m.v / 70, .6, 1.5);
+    let need = -2;
+    if (!final) for (const s of [15, 30, 50, 75]) { const k = s * reach, x = m.x + hx * k, z = m.z + hz * k; need = Math.max(need, Math.atan2(X.floor(x, z) + 6 - m.y, k)); }
+    if (need > vp) i.fp = Math.max(i.fp, clamp(need + (m.pitch - vp) + .15, -1.3, 1.3));
     // about to fly into something: pull up
-    const f = X.forward(m.yaw, m.pitch);
-    for (const s of [8, 18, 30]) { const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s; if (y < X.floor(x, z) + 3 && !(final && hyp(x - T.x, z - T.z) < 14)) { i.pitch = 1; break; } }
+    const L = m.v || 1, f = [m.vx / L, m.vy / L, m.vz / L];
+    for (const s of [10, 22, 36]) { const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s; if (y < X.floor(x, z) + 3.5 && !(final && hyp(x - T.x, z - T.z) < 14)) { i.fp = Math.max(i.fp, .85); break; } }
+    // a rock stack in the way: over it; the bridge over the canyon: over the deck or well under it
+    for (const s of [12, 25, 40, 58, 80, 100]) {
+      const x = m.x + hx * s * reach, z = m.z + hz * s * reach, y = m.y + f[1] * s, Bq = X.BRIDGE;
+      if (X.inBox(Bq, x, Bq[1], z, 6)) { const want = m.y > Bq[1] + 2 ? Bq[1] + Bq[4] + 8 : Bq[1] - 12, a = Math.atan2(want - m.y, s * reach); i.fp = clamp(a + (m.pitch - vp), -1, 1); break; }
+      const box = s < 60 && X.BOXES.find(q => q !== Bq && X.inBox(q, x, y, z, 3));
+      if (box) { i.fp = Math.max(i.fp, .9); break; }
+    }
     // a seeker is close: flare
     b.fcd = (b.fcd || 0) - dt;
     if (m.flares > 0 && b.fcd <= 0 && g.seekers.some(s => s.tgt === m.id && !s.flare && hyp(s.x - m.x, s.y - m.y, s.z - m.z) < 55)) { i.flare = 1; b.fcd = .8; }
@@ -96,15 +102,16 @@
   }
   X.Brain = {
     think(g, p, dt) {
-      const b = p.brain || (p.brain = { wait: .8 + Math.random() * 2.2, def: Math.floor(Math.random() * X.DEFS.length), parts: PRESETS[1].slice(), way: [], k: 0 });
-      const i = X.blankInput(); i.def = b.def; i.parts = b.parts; i.ready = 1; i.ay = p.ty; i.ap = p.tp;
+      const b = p.brain || (p.brain = { wait: .8 + Math.random() * 2.2, def: Math.floor(Math.random() * X.DEFS.length), way: [], k: 0 });
+      b.design = b.design || X.design(X.DEFAULT_CODE);
+      const i = X.blankInput(); i.def = b.def; i.design = b.design; i.ready = 1; i.ay = p.ty; i.ap = p.tp;
       if (!g.on) return i;
       const m = g.missiles.get(p.id), flak = X.DEFS[p.def].key === 'flak';
       const busy = flak && p.state !== 'fly' ? gun(g, p, b, i, dt) : null;
       if (p.state === 'ready') {
         b.wait -= dt;
         // hold the launch while something is coming in and we have the gun
-        if (b.wait <= 0 && !(busy && hyp(busy.x - p.x, busy.z - p.z) < 170) && choose(g, p, b)) { i.parts = b.parts; i.launch = 1; b.wait = .5 + Math.random() * 1.5; }
+        if (b.wait <= 0 && !(busy && hyp(busy.x - p.x, busy.z - p.z) < 170) && choose(g, p, b)) { i.design = b.design; i.launch = 1; b.wait = .5 + Math.random() * 1.5; }
       }
       if (m) fly(g, p, m, b, i, dt);
       return i;

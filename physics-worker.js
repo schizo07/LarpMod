@@ -36,7 +36,7 @@ async function start(){
     brawl:['brawl/sim','brawl/BrawlAssetManifest','brawl/arenas','brawl/bots'],
     trash:['brawl/sim','jenga/sim','jenga/maps'],
     hood:['brawl/sim','jenga/sim','hood/sim','hood/maps'],
-    missile:['missile/sim','missile/bots']
+    missile:['missile/sim','missile/blocks','missile/bots']
   };
   const name=mode==='trash'?'jenga':mode;
   for(const file of [...(classic?['prophunt','guesswho','modes','snow','moving','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);

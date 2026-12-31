@@ -114,8 +114,8 @@
     },
     missile: {
       blurb: 'Build a missile, fly it across the bay and into the other bunkers. Shoot theirs down before they reach yours.',
-      how: ['<b>Build:</b> before each round pick one part for every slot: the frame (light, standard or tough), the motor (fast and short or slow and long), fins (wide or tight turns), plating (more hull, but heavier and slower) and an extra: flares, a booster, a bigger warhead or more fuel. Pick your bunker\'s defence too. Change parts between flights with <kbd>1</kbd>-<kbd>5</kbd> or a tap.',
-        '<b>Fly:</b> press <kbd>Space</kbd> or tap <b>Launch</b>. The mouse (or a drag) aims and the missile turns towards it. <kbd>W</kbd> <kbd>S</kbd> climb and dive and <kbd>A</kbd> <kbd>D</kbd> turn, or use the stick. <kbd>Space</kbd> fires the booster, <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up where it is. Fuel runs out, so plan your route: the canyon through the mountain, over the lake, along the coast or over the top.',
+      how: ['<b>Build:</b> you start each game with nothing but a guidance core in the workshop over your bunker. Click a face to add the block picked in the panel, right click takes one off (hold, or <b>Remove</b>, on a phone), <kbd>R</kbd> turns a motor, <kbd>M</kbd> mirrors to the other side or all four, <kbd>Z</kbd> undoes; drag to look round, wheel or pinch to zoom. Every block costs credits from a budget. Motors push away from their nozzle, tanks are fuel, fins behind the centre of mass keep it straight and steer, canards steer harder, a nose cone cuts drag, armour soaks up flak, a booster fires first and drops off. Warheads: high explosive, a shaped charge that hits walls hard, a cluster that scatters bomblets and an EMP that shuts defences down. Thrust off the centre line or fins on one side make it veer and roll. The panel shows mass, thrust to weight, burn, top speed and turn rate, and marks the centres of mass, thrust and pressure. <kbd>V</kbd> or <b>Test flight</b> flies it from your pad; designs save in this browser, and there are presets to start from. Pick your bunker\'s defence too. <kbd>B</kbd> opens the workshop between flights.',
+        '<b>Fly:</b> press <kbd>Space</kbd> or tap <b>Launch</b>. The mouse (or a drag) aims the camera and the nose turns towards it as fast as your build allows; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick push the aim across the screen. It keeps its momentum, so heavy builds carve wide arcs. Hold <kbd>Shift</kbd> to boost (it burns fuel faster) and <kbd>C</kbd> for air brakes, if you built some. <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up where it is. Fuel runs out, so plan your route: the canyon through the mountain, over the lake, along the coast or over the top.',
         '<b>Hit:</b> a missile that hits a bunker does damage by warhead and speed. A near miss still does some. Crashing, the water, running out of fuel or being shot down ends the flight, and the next one is ready after 3 seconds.',
         '<b>Defend:</b> the <b>flak gun</b> is yours to aim and fire (hold click or Fire). It is the strongest, but only while you are at it: <kbd>Q</kbd> or <b>Gun</b> switches from your missile to the gun and back, and the missile flies straight meanwhile. The <b>auto turret</b> shoots by itself but weaker. <b>Heat-seekers</b> launch interceptors every few seconds; flares fool them.',
         'While your missile is in the air your bunker\'s shutters are open and it takes a quarter more damage. A destroyed bunker puts you out. The last bunker standing wins, or the most damage dealt when the clock runs out. Places give 5, 3, 2 and 1 points, and every bunker you finish off gives 1 more.'],
@@ -503,7 +503,7 @@
         if (Array.isArray(q.p) && q.p.length >= 5 && q.p.slice(0, 5).every(fin)) pos = q.p.slice(0, q.p.length === 7 && q.p.slice(5).every(fin) ? 7 : 5);
         m.set(q.pid, {
           pid: q.pid, name: clean(q.nm) || 'Player', cl: ((q.cl | 0) % 10 + 10) % 10, j: +q.j || 0, p: pos, cr: q.cr === 1,
-          m: typeof q.m === 'string' && LM.PROPS[q.m] ? q.m : '', r: fin(q.r) ? q.r : 0, fl: !!q.fl, fb: fin(q.fb) ? Math.max(0, Math.min(100, q.fb)) : 100, si: q.si === 1 || q.si === 2 ? q.si : 0, bi: Array.isArray(q.bi) ? q.bi : null, ji: Array.isArray(q.ji) ? q.ji : null, jv: typeof q.jv === 'string' ? q.jv : '',
+          m: typeof q.m === 'string' && LM.PROPS[q.m] ? q.m : '', r: fin(q.r) ? q.r : 0, fl: !!q.fl, fb: fin(q.fb) ? Math.max(0, Math.min(100, q.fb)) : 100, si: q.si === 1 || q.si === 2 ? q.si : 0, bi: Array.isArray(q.bi) ? q.bi : null, md: typeof q.md === 'string' && q.md.length <= 161 ? q.md : '', ji: Array.isArray(q.ji) ? q.ji : null, jv: typeof q.jv === 'string' ? q.jv : '',
           a: q.a && typeof q.a === 'object' ? q.a : null, ch: q.ch && typeof q.ch === 'object' ? q.ch : null, h: q.h && typeof q.h === 'object' && q.h.v === 1 ? q.h : null, hj: +q.hj || 0, cast: H.castPick(q.cast), at: p.updatedAt,
         });
       }
@@ -511,7 +511,7 @@
     if(G.authority && G.st?.motion)for(const [id,pose] of Object.entries(G.st.motion)){
       if(m.has(id))Object.assign(m.get(id),pose,{a:G.st.fxInputs?.[id]});
     }
-    m.set(pid, { pid, name: G.name || 'Player', cl, j: G.jAt, p: myP(), cr: !!G.me.crouch, m: G.me.m, r: G.me.r, fl: G.me.fl, fb: Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100), si: G.me.sit | 0, a: G.act, h: G.host ? G.st : null, hj: G.hj, cast: G.cast, jv: G.jv || '', me: true, at: Date.now() });
+    m.set(pid, { pid, name: G.name || 'Player', cl, j: G.jAt, p: myP(), cr: !!G.me.crouch, m: G.me.m, r: G.me.r, fl: G.me.fl, fb: Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100), si: G.me.sit | 0, a: G.act, h: G.host ? G.st : null, hj: G.hj, cast: G.cast, jv: G.jv || '', md: G.st?.mode === 'missile' ? LM.missile.code() : '', me: true, at: Date.now() });
     return m;
   }
   function elect(ros) {
@@ -635,6 +635,7 @@
       p: inRoom && !G.authority ? myP() : null, m: inRoom ? G.me.m : null, r: inRoom ? Math.round(G.me.r * 100) / 100 : null,
       fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : inRoom && G.authority===pid ? {mode:G.st.mode,ph:G.st.ph} : null, hj: inRoom && G.host ? G.hj : null,
       bi: inRoom && G.st && (G.st.mode === 'brawl' || G.st.mode === 'bomb' || G.st.mode === 'missile') ? G.bi : null,
+      md: inRoom && G.st && G.st.mode === 'missile' ? LM.missile.code() : null,
       ji: inRoom && G.st && (G.st.mode === 'trash' || G.st.mode === 'hood') ? G.ji : null, jv: inRoom && G.st && G.st.mode === 'trash' ? G.jv : null,
       cast: inRoom && G.st && G.st.mode === 'slash' ? G.cast : null,
     };
@@ -1055,9 +1056,10 @@
     const launcher=mode==='trash' && t==='boss';
     const hunter=mode==='gw' && t==='s';
     if(mode==='missile'){
-      add('Space','Launch / booster','Launch'); add('Mouse / WASD','Steer your missile','Stick / drag');
+      add('Space','Launch','Launch'); add('Mouse','Aim: the nose follows','Drag'); add('WASD','Push the aim','Stick');
+      add('Shift','Boost (burns fuel)','Boost'); add('C','Air brake','Brake');
       add('LMB','Fire the flak gun','Fire'); add('Q','Switch missile / gun','Gun');
-      add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('1-5','Change parts between flights','Tap a part');
+      add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('B','Workshop between flights','Workshop');
     }else if(mode==='shuf'){
       add('1-7','Play a card','Tap a card'); add('Space','Escape / duck / pass','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
     }else if(launcher){

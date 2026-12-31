@@ -2,6 +2,8 @@
 // Run the production relay, transport and physics workers. Neither page steps a world.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {spawn}=require('node:child_process'),{once}=require('node:events'),{setTimeout:pause}=require('node:timers/promises');
+// A Missile Mania design code (the Hornet preset in src/missile/blocks.js)
+const HORNET='1o7aFnzcDH7cBq7cAH8cAnDdCg7eAi7gAuDhCmziDG7iBj7iEG8iAmDjC';
 if(typeof WebSocket!=='function'){console.log('physics integration needs Node 22+');process.exit(0);}
 const child=spawn(process.execPath,['-e',`
   const http=require('http'),listen=http.Server.prototype.listen;
@@ -67,7 +69,7 @@ async function until(predicate,label){
     assert.deepEqual(JSON.stringify(a.frames[0]),JSON.stringify(b.frames[0]));
     for(const p of both){
       // Missile Mania's build phase ends when everyone presses Ready
-      await p.net.presence(mode==='missile'?{h:null,bi:[64,0,0,0,0,300,0,1,0]}:{h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
+      await p.net.presence(mode==='missile'?{h:null,bi:[64,0,0,0,0,300,0,1,0],md:p===a?HORNET:'junk'}:{h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
     }
     await until(()=>both.every(p=>p.frames.at(-1)?.h.ph==='play'),'warmup ends');
     if(mode==='bomb'){
@@ -87,6 +89,8 @@ async function until(predicate,label){
       // the press counter launched both missiles, and the snapshot shows them flying
       await until(()=>a.frames.at(-1).h.mm?.m?.length===2,'both missiles launched');
       assert(JSON.stringify(a.frames.at(-1).h.mm).length<4000);
+      // the server checked and rebuilt the design each page sent: a's is flying, b's junk was ignored for the default
+      const md=a.frames.at(-1).h.md;assert.equal(md[a.pid],HORNET);assert.notEqual(md[b.pid],'junk');assert(/^1[\w-]+$/.test(md[b.pid]));
     }
     if(mode==='bomb'){
       // Every physics step goes out: about 60 snapshots a second, each one step newer than the last.

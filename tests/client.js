@@ -388,20 +388,21 @@ if(want('dodge')) {
   console.log('Dodgeball pickup and throw controls OK');
 }
 
-// ---------- Missile Mania: build, launch, steer, the gun, the HUD and touch ----------
+// ---------- Missile Mania: the workshop, a test flight, launch, steer, the gun, the HUD and touch ----------
 if(want('missile')) {
   const send=(el,k,e={})=>{for(const f of el.on[k]||[]) f({preventDefault:noop,stopPropagation:noop,changedTouches:[],...e});};
   const step=(n=1)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
   const tap=code=>{send(win,'keydown',{code,key:code}); step(); send(win,'keyup',{code,key:code}); step();};
-  const {missile:mc,Missile:X}=win.LM, d=()=>mc.debug();
+  const hold=(code,n)=>{send(win,'keydown',{code,key:code}); step(n); send(win,'keyup',{code,key:code});};
+  const {missile:mc,Missile:X}=win.LM, d=()=>mc.debug(), ed=()=>d().editor, Ed=X.Editor;
   const {play,at}=sfx; sfx.play=sfx.at=noop;
   test.enterRoom('SOLO',true,'missile',true); test.netStep(); H.start(G.hs,G.ros); step(2);
   // the bots stay home and never shoot, so nothing here is luck
-  for(const p of G.hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:2,parts:X.DEFAULT.slice(),way:[],k:0};p.scd=1e9;}
+  const still=()=>{for(const p of G.hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:2,way:[],k:0};p.scd=1e9;}};
+  still();
   assert.equal(G.st.ph,'pre');
   const pad = G.hs._.missile.m.pl.get(test.pid);
   assert(Math.cos(G.me.yaw - Math.atan2(pad.x,pad.z)) > .99,'start facing the bay');
-  assert(d().panel && !d().panel.hidden && d().panel.innerHTML.includes('Build your missile'),'the build panel is up');
   assert.equal(d().bunkers.size,Object.keys(G.hs.pl).length,'every bunker is drawn');
   { // the terrain, rocks, trees and bunkers are real geometry, and the ground mesh follows the height the host collides with
     let meshes=0; d().root.traverse(o=>{ if(!o.geometry) return; meshes++; for(const at of Object.values(o.geometry.attributes)) assert(at.array.every(Number.isFinite),'finite '+o.name); });
@@ -416,72 +417,120 @@ if(want('missile')) {
       assert(g.userData.tilt.children.some(o=>o.isMesh),'turret moves separately');
     }
   }
-  const was=d().parts[0]; tap('Digit1'); assert.equal(d().parts[0],(was+1)%3,'1 changes the frame');
-  const me=G.hs._.missile.m.pl.get(test.pid); step(2);  assert.deepEqual(me.parts,d().parts,'the host has the loadout');
-  // a click on a part works too
-  const b={dataset:{s:'2',v:'2'},closest:()=>b}; d().panel.contains=()=>true; send(d().panel,'click',{target:b}); assert.equal(d().parts[2],2);
+  // the workshop hangs over your bunker, with the camera on it
+  assert(Ed.isOpen() && ed().panel.innerHTML.includes('Workshop'),'the workshop is open');
+  const bench=ed().group.position; assert(Math.hypot(bench.x-pad.x,bench.z-pad.z)<1 && bench.y>pad.y+15,'over your bunker');
+  assert(E.camera.position.distanceTo(bench)<30,'the camera is on the workshop');
+  // start from nothing but the core
+  const panel=ed().panel; panel.contains=()=>true;
+  const button=data=>{const b={dataset:data,closest:()=>b}; send(panel,'click',{target:b}); step();};
+  button({act:'clear'}); assert.equal(ed().blocks.length,1); assert.equal(ed().blocks[0].k,X.KIND.core);
+  assert.match(panel.innerHTML,/Needs at least one motor/);
+  // a click on a face puts the picked block in the cell against it: point at the back of the core
+  const screen=(x,y,z)=>{ E.camera.updateMatrixWorld(); const v=new THREE.Vector3(bench.x+x,bench.y+y,bench.z+z).project(E.camera); return {clientX:(v.x+1)/2*win.innerWidth,clientY:(1-v.y)/2*win.innerHeight}; };
+  const click=(x,y,z,button=0)=>{ const at=screen(x,y,z); send(ed().pad,'pointerdown',{pointerId:1,button,...at}); send(ed().pad,'pointerup',{pointerId:1,button,pointerType:'mouse',...at}); step(); };
+  const turn=(yaw,pitch)=>{ ed().cam.yaw=yaw; ed().cam.pitch=pitch; step(); };
+  turn(0,.2);   // looking at the back of the missile
+  button({k:String(X.KIND.motor)}); click(0,0,.47);
+  assert.equal(JSON.stringify(ed().blocks.map(b=>[b.k,b.x,b.y,b.z,b.d]).sort()),JSON.stringify([[X.KIND.core,0,0,0,0],[X.KIND.motor,0,0,1,4]].sort()),'a motor behind the core, nozzle back');
+  assert(ed().design,'core and motor: it can fly'); assert.match(panel.innerHTML,/Ready to fly/);
+  const code1=d().code; assert.equal(code1,X.encode(ed().blocks),'that is what goes to the host');
+  step(2); const me=G.hs._.missile.m.pl.get(test.pid); assert.equal(me.design.code,code1,'the host has it, rebuilt from the blocks');
+  // four-way symmetry: one click on the side of the motor puts a fin on all four sides
+  button({k:String(X.KIND.fin)}); button({act:'sym'}); assert.equal(ed().sym,2);
+  turn(Math.PI/2,.15); click(.47,0,1);
+  assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).length,4,'four fins'); assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).map(b=>b.d).sort().join(),'0,1,2,3');
+  assert(ed().design.turn>0 && ed().marks.com.visible && ed().marks.cot.visible,'stats and the centre markers');
+  // nothing attaches to a fin; a right click takes it off, with its copies; Z puts them back
+  click(1.05,0,1); assert.equal(ed().blocks.length,6,'no block on a fin');
+  click(1,0,1,2); assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).length,0,'right click removes all four');
+  tap('KeyZ'); assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).length,4,'undo');
+  // R turns a motor
+  { const a=screen(0,0,1); send(ed().pad,'pointermove',{pointerId:9,pointerType:'mouse',...a}); tap('KeyR'); assert.equal(ed().blocks.find(b=>b.k===X.KIND.motor).d,5,'rotated'); tap('KeyZ'); }
+  // a preset, saved designs and the budget
+  button({load:X.PRESETS[1].code,name:X.PRESETS[1].name}); assert.equal(d().code,X.PRESETS[1].code); assert.match(panel.innerHTML,/Ready to fly/);
+  // drag to look round, wheel to zoom
+  { const y0=ed().cam.yaw; send(ed().pad,'pointerdown',{pointerId:2,button:0,clientX:600,clientY:300}); send(ed().pad,'pointermove',{pointerId:2,clientX:700,clientY:300}); send(ed().pad,'pointerup',{pointerId:2,button:0,clientX:700,clientY:300});
+    assert(ed().cam.yaw<y0-.5,'orbit'); const n=ed().blocks.length; assert.equal(n,X.decode(X.PRESETS[1].code).length,'a drag places nothing');
+    const z0=ed().cam.dist; send(ed().pad,'wheel',{deltaY:100}); assert(ed().cam.dist>z0,'zoom'); }
+  // a test flight from your pad: the workshop closes, the camera rides behind, the keys steer, E ends it
+  tap('KeyV'); assert(d().practice,'test flight'); assert(!Ed.isOpen()); step(3);
+  const pm=d().practice.m; assert(d().missiles.has(test.pid),'drawn'); assert(E.camera.position.distanceTo(new THREE.Vector3(pm.x,pm.y,pm.z))<30,'chase camera');
+  assert(!G.hs._.missile.m.missiles.size,'the host knows nothing of it');
+  const py=pm.yaw; hold('KeyD',8); step(); assert(wrapA(pm.yaw-py)<-.15,'D turns it right '+wrapA(pm.yaw-py));
+  tap('KeyE'); step(); assert(d().bits.length>0,'it falls apart into its blocks'); step(40); assert(!d().practice && Ed.isOpen(),'back in the workshop');
+  // the defence, and Ready ends the build
+  button({d:'0'}); assert.equal(d().def,0);
   tap('Space'); step(3); assert.equal(G.hs.ph,'play','ready ends the build');
-  for(const p of G.hs._.missile.m.pl.values()) if(p.bot) p.scd=1e9;
-  assert(d().panel.hidden || d().panel.classList, 'the panel shrinks');
+  still(); assert(!Ed.isOpen(),'the workshop closes for the round');
   test.renderHud(true); assert.match(select('#hint').textContent,/Launch/); assert.match(select('#stats').innerHTML,/Missile ready/);
-  assert(d().mini && !d().mini.hidden,'the map in the corner');
-  // launch: the camera rides behind the missile
+  assert(d().mini && !d().mini.hidden,'the map in the corner'); assert(!d().panel.hidden && d().panel.innerHTML.includes('Hornet'),'what flies next '+d().panel.hidden+d().panel.innerHTML);
+  // B opens the workshop between flights, and again closes it
+  tap('KeyB'); assert(d().editing && Ed.isOpen()); tap('KeyB'); assert(!Ed.isOpen());
+  // launch: the camera rides behind the missile, built from the design
   tap('Space'); step(4);
-  const m=G.hs._.missile.m.missiles.get(test.pid); assert(m,'launched'); assert(d().flying);
+  const m=G.hs._.missile.m.missiles.get(test.pid); assert(m,'launched'); assert(d().flying); assert.equal(m.d.code,X.PRESETS[1].code);
   const cam=E.camera.position; assert(Math.hypot(cam.x-m.x,cam.y-m.y,cam.z-m.z)<25,'missile camera');
-  test.renderHud(true); assert.match(select('#stats').innerHTML,/Fuel/); assert.match(select('#hint').textContent,/steer/);
+  test.renderHud(true); assert.match(select('#stats').innerHTML,/Fuel/); assert.match(select('#hint').textContent,/aims/);
   assert(d().missiles.has(test.pid) && d().missiles.get(test.pid).g.visible!==false);
-  // D turns right (the yaw goes down), W climbs
-  let y=m.yaw; send(win,'keydown',{code:'KeyD',key:'KeyD'}); step(6); send(win,'keyup',{code:'KeyD',key:'KeyD'}); assert(m.yaw<y-.2,'turns right '+(y-m.yaw));
-  y=m.pitch; send(win,'keydown',{code:'KeyW',key:'KeyW'}); step(4); send(win,'keyup',{code:'KeyW',key:'KeyW'}); step(); assert(m.pitch>y,'climbs');
+  // camera-relative: D pushes the aim right and the nose follows; W up
+  step(10); let y=m.yaw; hold('KeyD',6); assert(wrapA(m.yaw-y)<-.2,'turns right '+wrapA(m.yaw-y));
+  y=m.pitch; hold('KeyW',6); step(); assert(m.pitch>y,'climbs');
+  // the mouse aims too
+  const fy=m.fy; G.me.yaw+=.4; step(2); assert(wrapA(m.fy-fy)>.3,'mouse aims');
+  // Shift boosts, C brakes
+  send(win,'keydown',{code:'ShiftLeft',key:'Shift'}); step(2); assert(m.boosting,'boost'); send(win,'keyup',{code:'ShiftLeft',key:'Shift'}); step(2); assert(!m.boosting);
   // Q: to the flak gun and back; the missile holds its course meanwhile
   tap('KeyQ'); assert(d().man,'at the gun'); assert.equal(me.man,1);
   const [bx,by,bz]=X.bunkerAt(me.slot); assert(Math.hypot(cam.x-bx,cam.z-bz)<8 && cam.y>by+8,'gun camera');
-  const yy=m.yaw; send(win,'keydown',{code:'KeyD',key:'KeyD'}); step(4); send(win,'keyup',{code:'KeyD',key:'KeyD'}); assert.equal(m.yaw,yy,'no steering from the gun');
+  const held=m.fy; hold('KeyD',4); assert.equal(m.fy,held,'no steering from the gun');
   const shots=G.hs._.missile.m.n; IN.fire=true; step(1); assert(G.hs._.missile.m.n>shots,'the gun fires'); assert(d().tracers.length>0,'tracers drawn'); IN.fire=false; step();
   tap('KeyQ'); assert(!d().man);
-  // E blows it up; the next one is ready after the cooldown
-  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'cool');
+  // E blows it up into its blocks; the next one is ready after the cooldown
+  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'cool'); assert(d().bits.length>0,'debris');
   assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Rebuilding/);
-  assert(!d().panel.hidden && d().panel.classList,'between flights the parts are there to change');
   step(70); assert.equal(me.state,'ready');
   // phones: the right buttons for each moment
   IN.touch=true; document.body.classList.contains=()=>true; test.renderHud(true);
   assert.equal(select('#tb-a').textContent,'Fire'); assert.equal(select('#tb-j').textContent,'Launch');
   IN.edge.j=true; test.frame(t+=50); step(2);   // the stub page has no jump button to touch
   assert(G.hs._.missile.m.missiles.has(test.pid),'tap Launch'); test.renderHud(true);
-  assert.equal(select('#tb-c').textContent,'Detonate'); assert.equal(select('#tb-j').textContent,'Gun');
+  assert.equal(select('#tb-a').textContent,'Boost'); assert.equal(select('#tb-c').textContent,'Detonate'); assert.equal(select('#tb-j').textContent,'Gun');
   IN.touch=false; document.body.classList.contains=()=>false;
   // your bunker goes: you watch
   G.hs._.missile.m.hurtBunker(me,9999,Object.keys(G.hs.bots)[0]); step(4);
   assert.equal(G.hs.pl[test.pid].al,0); test.renderHud(true); assert.match(select('#spec').innerHTML,/Your bunker is gone/);
-  test.leave(); assert(!d().root,'everything is taken down'); assert.equal(E.camera.far,400);
+  test.leave(); assert(!d().root,'everything is taken down'); assert(!Ed.isOpen()); assert.equal(E.camera.far,400);
   sfx.play=play; sfx.at=at;
   // A guest's page: snapshots from a host elsewhere are played back a moment late, and the guest's own missile
-  // is flown ahead from the newest one with the stick held now.
+  // is flown ahead from the newest one with the aim held now.
   {
-    const hs=H.newState('missile'), ros=new Map(), me='guestaaaaa'; ros.set(me,{pid:me,name:'Guest',cl:3,p:[0,0,0,0,0],a:{s:1,n:0,l:[]},bi:null});
+    const hs=H.newState('missile'), ros=new Map(), me='guestaaaaa'; ros.set(me,{pid:me,name:'Guest',cl:3,p:[0,0,0,0,0],a:{s:1,n:0,l:[]},bi:null,md:''});
     H.tick(hs,ros,.05); H.addBot(hs); H.start(hs,ros);
-    for(const p of hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:1,parts:X.DEFAULT.slice(),way:[],k:0};}
+    for(const p of hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:1,way:[],k:0};}
     const ctx=()=>({G,s:JSON.parse(JSON.stringify(H.pub(hs))),id:me,dt:.05,host:false,hs:null,rem:hs.rem,inPlay:true,touch:false,color:c=>0x405060+c,name:id=>id,say:noop,toast:noop,feed:noop,mark:noop,wheel:0});
     const tick=()=>{H.tick(hs,ros,.05);mc.pump(hs,.05);const c=ctx();mc.frame(c);mc.camera(c,[0,0,0]);};
     const keys=(edge,k={})=>({keys:k,edge,fire:false,jx:0,jy:0,touch:false});
-    const aim={yaw:0,pitch:.3}, drive=(edge,k)=>{const q=mc.control({IN:keys(edge||{},k),dt:.05,m:aim,s:ctx().s,id:me});ros.get(me).bi=q.a;tick();};
+    const aim={yaw:0,pitch:.3}, drive=(edge,k)=>{const q=mc.control({IN:keys(edge||{},k),dt:.05,m:aim,s:ctx().s,id:me});ros.get(me).bi=q.a;ros.get(me).md=mc.code();tick();};
+    mc.setLoadout(X.PRESETS[3].code);
     hs.rem=0; for(let i=0;i<4;i++) drive();
     assert.equal(hs.ph,'play'); assert(d().snaps>0 && d().shown,'playing back snapshots');
     drive({j:true}); drive(); drive();
-    const host=hs._.missile.m.missiles.get(me); assert(host,'launched from the guest page');
+    const host=hs._.missile.m.missiles.get(me); assert(host,'launched from the guest page'); assert.equal(host.d.code,X.PRESETS[3].code,'with the guest\u2019s design');
     for(let i=0;i<4;i++) drive();
-    assert(d().fore,'own missile flown ahead');
+    assert(d().fore,'own missile flown ahead'); assert(d().shown.m.get(me).d.stages.length===2,'the design came with the snapshot');
     let drawn=d().shown.m.get(me); assert(Math.hypot(host.x-drawn.x,host.y-drawn.y,host.z-drawn.z)<12,'close to the host');
     // the guest's own key turns the drawn missile before the host has it
-    const before=drawn.yaw; drive({},{KeyD:true}); drawn=d().shown.m.get(me); assert(drawn.yaw<before,'turns at once');
+    for(let i=0;i<6;i++) drive(); drawn=d().shown.m.get(me); const before=drawn.yaw; drive({},{KeyD:true}); drive({},{KeyD:true}); drawn=d().shown.m.get(me); assert(wrapA(drawn.yaw-before)<0,'turns at once');
     assert(d().missiles.has(me) && d().bunkers.size===2);
+    // the booster drops off as falling blocks
+    for(let i=0;i<40 && !d().missiles.get(me).dropped;i++) drive(); assert(d().missiles.get(me).dropped,'booster dropped'); assert(d().bits.length>0,'as loose blocks');
     mc.close(); assert(!d().root);
   }
-  console.log('Missile Mania guest playback and prediction OK');
-  console.log('Missile Mania build panel, launch, steering, gun, HUD and touch OK');
+  console.log('Missile Mania guest playback, prediction and the booster drop OK');
+  console.log('Missile Mania workshop, test flight, launch, steering, gun, HUD and touch OK');
 }
+function wrapA(a){return Math.atan2(Math.sin(a),Math.cos(a));}
 
 // ---------- Prop Hunt controls ----------
 if(want('ph')) {

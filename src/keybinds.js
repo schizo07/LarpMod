@@ -18,7 +18,8 @@ window.LM.createBindings = function (store, modes) {
     brawl:[['Left arm','Mouse0'],['Right arm','Mouse2'],['Headbutt','KeyE','KeyF']],
     trash:[['Charge / launch','Mouse0'],['Previous prop','KeyQ'],['Next prop','KeyF','Mouse2']],
     hood:[['Shove / blow / throw / fire','Mouse0','KeyE'],['Previous prop on the crane','KeyQ'],['Next prop on the crane','KeyF','Mouse2']],
-    missile:[['Fire flak','Mouse0'],['Flare','KeyF','Mouse2'],['Detonate','KeyE'],['Switch missile / gun','KeyQ'],['Frame','Digit1'],['Motor','Digit2'],['Fins','Digit3'],['Plating','Digit4'],['Extra','Digit5'],['Defence (while building)','Digit6']]
+    missile:[['Fire flak','Mouse0'],['Flare','KeyF','Mouse2'],['Detonate','KeyE'],['Switch missile / gun','KeyQ'],['Air brake','KeyC'],['Workshop between flights','KeyB'],
+      ['Workshop: rotate block','KeyR'],['Workshop: mirror','KeyM'],['Workshop: undo','KeyZ'],['Workshop: remove block','KeyX','Delete'],['Workshop: test flight','KeyV']]
   };
   const names={Mouse0:'LMB',Mouse1:'MMB',Mouse2:'RMB',Mouse3:'Mouse 4',Mouse4:'Mouse 5',
     ShiftLeft:'Shift',ShiftRight:'R Shift',ControlLeft:'Ctrl',ControlRight:'R Ctrl',WheelUp:'Wheel up',WheelDown:'Wheel down'};
@@ -33,10 +34,10 @@ window.LM.createBindings = function (store, modes) {
     if(mode==='ph'||mode==='trash'||mode==='hood')rows.push(['Cycle back','WheelUp'],['Cycle forward','WheelDown']);
     for(const [dir,key] of [['Forward','W'],['Left','A'],['Back','S'],['Right','D']]){
       const arrow={W:'Up',S:'Down',A:'Left',D:'Right'}[key];
-      rows.push([mode==='missile'?{Forward:'Climb',Left:'Turn left',Back:'Dive',Right:'Turn right'}[dir]:dir,'Key'+key,...(mode==='bomb'?['Arrow'+arrow]:[])]);
+      rows.push([mode==='missile'?{Forward:'Aim up',Left:'Aim left',Back:'Aim down',Right:'Aim right'}[dir]:dir,'Key'+key,...(mode==='bomb'?['Arrow'+arrow]:[])]);
     }
-    rows.push([mode==='brawl'?'Jump / lift / climb':mode==='slash'?'Jump / vault / pallet':mode==='missile'?'Launch / booster / ready':'Jump','Space'],
-      [mode==='gw'?'Sprint / aim':mode==='brawl'?'Dropkick':'Sprint','ShiftLeft','ShiftRight']);
+    rows.push([mode==='brawl'?'Jump / lift / climb':mode==='slash'?'Jump / vault / pallet':mode==='missile'?'Launch / ready':'Jump','Space'],
+      [mode==='gw'?'Sprint / aim':mode==='brawl'?'Dropkick':mode==='missile'?'Boost':'Sprint','ShiftLeft','ShiftRight']);
     if(!['bomb','brawl','trash','hood','missile'].includes(mode))rows.push(['Crouch','KeyC','ControlLeft','ControlRight']);
     if(!rows.some(row=>row.includes('Mouse2')))rows.push(['Previous spectator target','Mouse2']);
     rows.push(['Scoreboard','Tab'],['Chat','KeyT','Enter']);
