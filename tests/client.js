@@ -466,14 +466,14 @@ if(want('missile')) {
     const drawn=d().fort.userData.meshes.reduce((n,m)=>n+m.count,0); assert.equal(drawn,X.plan.length*d().bunkers.size,'every block of every bunker');
   }
   // the workshop hangs over your bunker, with the camera on it
-  assert(Ed.isOpen() && ed().panel.innerHTML.includes('Workshop'),'the workshop is open');
-  const bench=ed().group.position; assert(Math.hypot(bench.x-pad.x,bench.z-pad.z)<1 && bench.y>pad.y+15,'over your bunker');
+  assert(Ed.isOpen() && ed().panel.innerHTML.includes('Structure'),'the workshop is open');
+  const bench=ed().group.position; assert(Math.hypot(bench.x-pad.x,bench.z-pad.z)<1 && bench.y>pad.y+100,'over your bunker');
   assert(E.camera.position.distanceTo(bench)<30,'the camera is on the workshop');
   // start from nothing but the core
   const panel=ed().panel; panel.contains=()=>true;
   const button=data=>{const pn=ed().panel; pn.contains=()=>true; const b={dataset:data,closest:()=>b}; send(pn,'click',{target:b}); step();};
   button({act:'clear'}); assert.equal(ed().blocks.length,1); assert.equal(ed().blocks[0].k,X.KIND.core);
-  assert.match(panel.innerHTML,/Needs at least one motor/);
+  const say=()=>ed().say; assert.match(ed().raw && X.check(ed().blocks).errs.join(),/Needs at least one motor/);
   // a click on a face puts the picked block in the cell against it: point at the back of the core
   const screen=(x,y,z)=>{ E.camera.updateMatrixWorld(); const v=new THREE.Vector3(bench.x+x,bench.y+y,bench.z+z).project(E.camera); return {clientX:(v.x+1)/2*win.innerWidth,clientY:(1-v.y)/2*win.innerHeight}; };
   const click=(x,y,z,button=0)=>{ const at=screen(x,y,z); send(ed().pad,'pointerdown',{pointerId:1,button,...at}); send(ed().pad,'pointerup',{pointerId:1,button,pointerType:'mouse',...at}); step(); };
@@ -481,14 +481,14 @@ if(want('missile')) {
   turn(0,.2);   // looking at the back of the missile
   button({k:String(X.KIND.motor)}); click(0,0,.47);
   assert.equal(JSON.stringify(ed().blocks.map(b=>[b.k,b.x,b.y,b.z,b.d]).sort()),JSON.stringify([[X.KIND.core,0,0,0,0],[X.KIND.motor,0,0,1,4]].sort()),'a motor behind the core, nozzle back');
-  assert(ed().design,'core and motor: it can fly'); assert.match(panel.innerHTML,/Ready to fly/);
+  assert(ed().design,'core and motor: it can fly');
   const code1=d().code; assert.equal(code1,X.encode(ed().blocks),'that is what goes to the host');
   step(2); const me=G.hs._.missile.m.pl.get(test.pid); assert.equal(me.design.code,code1,'the host has it, rebuilt from the blocks');
   // four-way symmetry: one click on the side of the motor puts a fin on all four sides
   button({k:String(X.KIND.fin)}); button({act:'sym'}); assert.equal(ed().sym,2);
   turn(Math.PI/2,.15); click(.47,0,1);
   assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).length,4,'four fins'); assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).map(b=>b.d).sort().join(),'0,1,2,3');
-  assert(ed().design.turn>0 && ed().marks.com.visible && ed().marks.cot.visible,'stats and the centre markers');
+  assert(ed().balance && ed().design.turn>0 && ed().marks.com.visible && ed().marks.cot.visible,'the balance tool shows the figures and the centre markers'); assert.match(panel.innerHTML,/Turning/); button({act:'balance'}); assert(!ed().marks.com.visible && !/Turning/.test(panel.innerHTML),'and puts them away'); button({act:'balance'});
   // nothing attaches to a fin; a right click takes it off, with its copies; Z puts them back
   click(1.05,0,1); assert.equal(ed().blocks.length,6,'no block on a fin');
   click(1,0,1,2); assert.equal(ed().blocks.filter(b=>b.k===X.KIND.fin).length,0,'right click removes all four');
@@ -496,7 +496,9 @@ if(want('missile')) {
   // R turns a motor
   { const a=screen(0,0,1); send(ed().pad,'pointermove',{pointerId:9,pointerType:'mouse',...a}); tap('KeyR'); assert.equal(ed().blocks.find(b=>b.k===X.KIND.motor).d,5,'rotated'); tap('KeyZ'); }
   // a preset, saved designs and the budget
-  button({load:X.PRESETS[1].code,name:X.PRESETS[1].name}); assert.equal(d().code,X.PRESETS[1].code); assert.match(panel.innerHTML,/Ready to fly/);
+  button({load:X.PRESETS[1].code,name:X.PRESETS[1].name}); assert.equal(d().code,X.PRESETS[1].code);
+  // the bar at the bottom: a tab for each kind of block, each block with its price
+  for(const cat of ['frame','power','steer','arms']) { button({cat}); assert.equal(ed().cat,cat); assert((panel.innerHTML.match(/data-k=/g)||[]).length>=3,cat+' blocks'); }
   // drag to look round, wheel to zoom
   { const y0=ed().cam.yaw; send(ed().pad,'pointerdown',{pointerId:2,button:0,clientX:600,clientY:300}); send(ed().pad,'pointermove',{pointerId:2,clientX:700,clientY:300}); send(ed().pad,'pointerup',{pointerId:2,button:0,clientX:700,clientY:300});
     assert(ed().cam.yaw<y0-.5,'orbit'); const n=ed().blocks.length; assert.equal(n,X.decode(X.PRESETS[1].code).length,'a drag places nothing');
@@ -507,26 +509,27 @@ if(want('missile')) {
   assert(!G.hs._.missile.m.missiles.size,'the host knows nothing of it');
   const py=pm.yaw; hold('KeyD',8); step(); assert(wrapA(pm.yaw-py)<-.15,'D turns it right '+wrapA(pm.yaw-py));
   tap('KeyE'); step(); assert(d().bits.length>0,'it falls apart into its blocks'); step(40); assert(!d().practice && Ed.isOpen(),'back in the workshop');
-  // the shop: the Upgrades tab lists every upgrade with its price, what it does and what it needs
+  // the shop: the Bunker and Abilities tabs show everything there is with its price; the line above the bar says what it does
   const P0=()=>G.hs._.missile.m.pl.get(test.pid), flakI=X.ITEM.flak.i, radarI=X.ITEM.radar.i, seekI=X.ITEM.seeker.i;
   assert.equal(P0().up,0,'a bare bunker'); assert.equal(P0().cr,X.ECON.start);
   button({tab:'shop'}); assert.equal(Ed.tab(),'shop'); const shopHtml=()=>ed().panel.innerHTML;
-  for(const it of X.SHOP) assert(shopHtml().includes(it.name) && shopHtml().includes(it.price+' cr'),it.key);
-  assert.match(shopHtml(),/Needs Radar/); assert.match(shopHtml(),new RegExp(X.ECON.start+' credits'));
+  const base=shopHtml(); button({cat:'abil'}); const abil=shopHtml(); for(const it of X.SHOP) assert((it.abil?abil:base).includes(it.name) && (it.abil?abil:base).includes('>'+it.price+'<'),it.key);
+  assert.match(base,new RegExp(X.ECON.start+' credits')); button({cat:'base'});
+  { const S={up:0,cr:X.ECON.start,eq:0,dn:0,open:true}; assert.match(ed().offer(X.ITEM.seeker,S)[2],/buy Radar first/); assert.match(ed().offer(X.ITEM.flak,{...S,cr:10})[2],/110 credits short/); assert.equal(ed().offer(X.ITEM.flak,S)[1],true); }
   button({buy:String(seekI)}); step(2); assert.equal(P0().up,0,'heat-seekers need radar first');
   button({buy:String(flakI)}); step(3); assert(X.has(P0().up,'flak'),'bought the flak cannon'); assert.equal(P0().cr,X.ECON.start-X.ITEM.flak.price,'and paid for it');
-  assert(X.has(G.hs.pl[test.pid].up,'flak'),'kept on the player for the next round'); step(2); assert.match(shopHtml(),/Owned/);
+  assert(X.has(G.hs.pl[test.pid].up,'flak'),'kept on the player for the next round'); step(2); assert.match(shopHtml(),/class="own">✓/);
   assert(d().bunkers.get(test.pid).g.userData.tilt.children.length>0,'the flak cannon is drawn on the mount');
   tap('KeyU'); assert.equal(Ed.tab(),'build','U switches back to the workshop');
   tap('Space'); step(3); assert.equal(G.hs.ph,'play','ready ends the build');
   still(); assert(!Ed.isOpen(),'the workshop closes for the round');
   test.renderHud(true); assert.match(select('#hint').textContent,/Launch/); assert.match(select('#stats').innerHTML,/Missile ready/);
-  assert.match(select('#top').innerHTML,/Wave <b>1\/8<\/b> · Flight/,'the wave on the top bar');
+  assert.match(select('#top').innerHTML,/Wave <b>1\/5<\/b> · Flight/,'the wave on the top bar');
   assert(d().mini && !d().mini.hidden,'the map in the corner'); assert(!d().panel.hidden && d().panel.innerHTML.includes('Hornet') && /\d+ cr/.test(d().panel.innerHTML),'what flies next, and its price '+d().panel.hidden+d().panel.innerHTML);
   // B opens the workshop in a flight phase, and again closes it; U opens the shop, but it is shut until the build phase
-  tap('KeyB'); assert(d().editing && Ed.isOpen()); assert.match(ed().panel.innerHTML,/Launch <b[^>]*>\d+ cr/,'the workshop shows the launch price'); tap('KeyB'); assert(!Ed.isOpen());
+  tap('KeyB'); assert(d().editing && Ed.isOpen()); assert.match(ed().panel.innerHTML,/Launch: \d+ cr/,'the workshop shows the launch price'); tap('KeyB'); assert(!Ed.isOpen());
   assert.match(d().panel.innerHTML,/Shop/);
-  tap('KeyU'); assert(Ed.isOpen() && Ed.tab()==='shop','the shop tab'); assert.match(ed().panel.innerHTML,/opens in the next build phase/);
+  tap('KeyU'); assert(Ed.isOpen() && Ed.tab()==='shop','the shop tab'); assert.match(ed().panel.innerHTML,/class="far"|class=" far"/,'greyed out');
   button({buy:String(radarI)}); step(3); assert(!X.has(P0().up,'radar'),'nothing bought in a flight phase'); tap('KeyU'); assert(!Ed.isOpen());
   // radar: a missile coming in that the mast can see sets off the warning and the arrow; an EMP blinds it
   const radarTest=()=>{ const g=G.hs._.missile.m, bot=[...g.pl.values()].find(p=>p.bot), o=X.devAt(me.slot,'radar'); let from=null;
@@ -543,7 +546,7 @@ if(want('missile')) {
   // nobody is at your flak cannon while you fly: the HUD says so, and what covers your bunker instead
   assert(d().cover && !d().cover.hidden && /Flak gun unmanned/.test(d().cover.innerHTML) && /Nothing covers/.test(d().cover.innerHTML),'the cover chip '+(d().cover&&d().cover.innerHTML));
   const cam=E.camera.position; assert(Math.hypot(cam.x-m.x,cam.y-m.y,cam.z-m.z)<25,'missile camera');
-  test.renderHud(true); assert.match(select('#stats').innerHTML,/Fuel/); assert.match(select('#hint').textContent,/aims/);
+  test.renderHud(true); assert.match(select('#stats').innerHTML,/Missile hull/); assert.match(select('#hint').textContent,/Space to burn.*mouse steers.*wheel/);
   assert(d().missiles.has(test.pid) && d().missiles.get(test.pid).g.visible!==false);
   // camera-relative: D pushes the aim right and the nose follows; W up
   step(10); let y=m.yaw; hold('KeyD',6); assert(wrapA(m.yaw-y)<-.2,'turns right '+wrapA(m.yaw-y));
@@ -552,22 +555,31 @@ if(want('missile')) {
   const fy=m.fy; G.me.yaw+=.4; step(2); assert(wrapA(m.fy-fy)>.3,'mouse aims');
   // a jammer's work: the camera feed is scrambled while it lasts
   m.jam=2; step(2); assert(d().jam && !d().jam.hidden,'jammed'); m.jam=0; step(2); assert(d().jam.hidden,'clear again');
-  // Shift boosts, C brakes
-  send(win,'keydown',{code:'ShiftLeft',key:'Shift'}); step(2); assert(m.boosting,'boost'); send(win,'keyup',{code:'ShiftLeft',key:'Shift'}); step(2); assert(!m.boosting);
+  // Space burns, letting go coasts, the wheel sets the engine's power
+  step(8); m.fuel=6; let f0=m.fuel; step(4); assert.equal(m.fuel,f0,'coasting burns nothing'); assert(!m.burning);
+  send(win,'keydown',{code:'Space',key:' '}); step(4); assert(m.burning && m.fuel<f0,'Space burns'); for(let i=0;i<3;i++){IN.wheel=1; step(1);} step(1); assert(m.pow<.95 && m.pow>.5,'the wheel throttles down '+m.pow);
+  for(let i=0;i<3;i++){IN.wheel=-1; step(1);} step(1); assert(m.pow>.99,'and up again'); send(win,'keyup',{code:'Space',key:' '}); step(2); assert(!m.burning,'let go: it coasts');
+  // holding LMB looks round without steering; Ctrl swings the nose back to where the camera looks
+  { const y0=m.fy; IN.fire=true; step(1); G.me.yaw+=1; step(3); assert(Math.abs(wrapA(m.fy-y0))<.05,'free look leaves the nose alone'); IN.fire=false; step(2);
+    m.age=9; m.y=120; G.me.yaw=m.yaw+1.2; send(win,'keydown',{code:'ControlLeft',key:'Control'}); step(12); send(win,'keyup',{code:'ControlLeft',key:'Control'}); assert(Math.abs(wrapA(m.yaw-G.me.yaw))<.4,'Ctrl faces the camera '+wrapA(m.yaw-G.me.yaw)); }
+  // Shift: super boost, only with the ability on board
+  { const shift=()=>{send(win,'keydown',{code:'ShiftLeft',key:'Shift'}); step(2); const on=m.boosting; send(win,'keyup',{code:'ShiftLeft',key:'Shift'}); step(1); return on;};
+    assert(!shift(),'no super boost without the ability'); m.ab=X.upMask('burst','slow'); step(3); assert(shift(),'super boost'); step(20); assert(!m.boosting && m.bc===X.ABIL.burst.uses-1);
+    IN.alt=true; step(2); assert(m.slowing,'right mouse: slow motion'); IN.alt=false; step(2); assert(!m.slowing); }
   // Q: to the flak gun and back; the missile holds its course meanwhile
   tap('KeyQ'); assert(d().man,'at the gun'); assert.equal(me.man,1); assert(d().cover.hidden,'manned again');
   const [bx,by,bz]=X.bunkerAt(me.slot); assert(Math.hypot(cam.x-bx,cam.z-bz)<8 && cam.y>by+8,'gun camera');
   const held=m.fy; hold('KeyD',4); assert.equal(m.fy,held,'no steering from the gun');
   const shots=G.hs._.missile.m.n; IN.fire=true; step(1); assert(G.hs._.missile.m.n>shots,'the gun fires'); assert(d().tracers.length>0,'tracers drawn'); IN.fire=false; step();
   tap('KeyQ'); assert(!d().man);
-  // E blows it up into its blocks; one missile a wave, so that was this wave's
-  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'spent'); assert(d().bits.length>0,'debris');
-  assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Launched this wave/);
-  tap('Space'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid),'no second launch');
+  // E blows it up into its blocks; the next one is on the pad a few seconds later, in the same wave
+  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'cool'); assert(d().bits.length>0,'debris');
+  assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Next missile in/);
+  tap('Space'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid),'not yet'); step(X.WAVE.rearm*20); assert.equal(me.state,'ready','the next one is ready');
   // the flight phase ends (the bots here never launch): the build phase opens the workshop and pays the wave's income
-  { const g=G.hs._.missile.m; g.pt=X.WAVE.launch; step(3); assert.equal(g.phase,'build'); assert.equal(g.wave,2); }
+  { const g=G.hs._.missile.m; g.left=0; step(3); assert.equal(g.phase,'build'); assert.equal(g.wave,2); }
   assert(Ed.isOpen(),'the workshop opens for the build phase'); assert(d().cashList.some(q=>/Wave income/.test(q.el.innerHTML)),'payday on screen');
-  test.renderHud(true); assert.match(select('#top').innerHTML,/Wave <b>2\/8<\/b> · Build/);
+  test.renderHud(true); assert.match(select('#top').innerHTML,/Wave <b>2\/5<\/b> · Build/);
   button({tab:'shop'}); button({buy:String(radarI)}); step(3); assert(X.has(P0().up,'radar'),'radar bought in the build phase');
   assert(d().bunkers.get(test.pid).g.userData.dev.radar,'the radar mast is drawn'); tap('KeyU'); assert.equal(Ed.tab(),'build');
   test.renderHud(true); assert.match(select('#stats').innerHTML,/Flak cannon · Radar/);
@@ -581,7 +593,7 @@ if(want('missile')) {
   assert.equal(select('#tb-a').textContent,'Fire'); assert.equal(select('#tb-j').textContent,'Launch');
   IN.edge.j=true; test.frame(t+=50); step(2);   // the stub page has no jump button to touch
   assert(G.hs._.missile.m.missiles.has(test.pid),'tap Launch'); test.renderHud(true);
-  assert.equal(select('#tb-a').textContent,'Boost'); assert.equal(select('#tb-c').textContent,'Detonate'); assert.equal(select('#tb-j').textContent,'Gun');
+  assert.equal(select('#tb-a').textContent,'Thrust'); assert.equal(select('#tb-c').textContent,'Detonate'); assert.equal(select('#tb-j').textContent,'Gun');
   IN.touch=false; document.body.classList.contains=()=>false;
   // a missile into a bot's bunker breaks blocks off it, and the drawn bunker shows the hole
   { const g=G.hs._.missile.m, bot=[...g.pl.values()].find(p=>p.bot), f=X.frame(bot.slot), from=X.toWorld(f,0,3.3,-15), at=X.toWorld(f,-3,2.1,-6);

@@ -18,7 +18,7 @@
   ];
   // The tunables. Damage is in block hit points; push is the speed a block right at the blast is given.
   X.FORT = {
-    coreHp: 140,                              // the command core; a bunker is out when it is gone
+    coreHp: 360,                              // the command core; a bunker is out when it is gone
     density: 250,                             // kg a cubic metre (before the material)
     hp: [100, 110, 70, 240, 150],             // a whole block of each kind; half blocks have half
     crack: .6,                                // cracked below this share of its hit points

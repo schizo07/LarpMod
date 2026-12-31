@@ -254,7 +254,7 @@ Common desktop controls: WASD move, mouse look, Space jump, Shift sprint, C or C
 | Dodgeball (`dodge`) | Teams throw pies | E take pie at your table, LMB throw | 1 |
 | Snowball Fight (`snow`) | Last one standing in a shrinking zone | E scoop or use lift, hold LMB and release to throw, RMB/F cancel, 1 drink slot, LMB drink | 2 |
 | Wobble Royale (`brawl`) | Physics wrestling on collapsing arenas | Hold LMB/RMB for each arm and flick mouse to swing. Both arms + Space lift, E/F headbutt, Shift in air dropkick | 5 |
-| Worst Neighbours Ever (`hood`) | Last one standing on a floating island while events wreck the houses | LMB/E shove (blow or throw during those events). **Crane:** mouse aim, LMB fire, Q/F or wheel change prop | 3 |
+| Worst Neighbours Ever (`hood`) | Last one standing on a street of floating lots, 17 kinds of street voted for between rounds, about 105 events that pile up | LMB/E use what you hold. **Crane:** mouse aim, LMB fire, Q/F or wheel change prop | 3 |
 | Chaos Jenga (`trash`, hidden) | One attacker knocks everyone off a tower | **Attacker:** A/D slide, W/S height, mouse aim, hold LMB and release, Q/F or wheel change prop. **Survivor:** move, sprint, jump | 4 |
 | Guess Who (`gw`) | Blend in with villagers and do jobs | **Hider:** E job or hideout, Q next job. **Hunter:** hold Shift to aim, LMB fire | 4 |
 

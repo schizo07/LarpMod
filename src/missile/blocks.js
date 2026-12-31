@@ -119,11 +119,16 @@
 
   // ---------- stats ----------
   const F = X.FLY = {
-    kd: .0115,       // drag force per unit of drag at 1 m/s
+    kd: .008,        // drag force per unit of drag at 1 m/s
+    grav: 7.5,       // gentler than the real thing, so a coasting missile glides
+    idle: .2,        // the least the engine can be throttled down to
+    kick: .5,        // seconds off the pad the motor lights by itself
+    rcs: 8,          // turning the core can do by itself, however slow it flies
+    snap: 2.4, snapPush: 2.2,   // how much faster, and harder, the nose swings round when it is snapped to the camera
     Q: 40,           // aerodynamic torque at 60 m/s per unit of fin area and metre of lever
-    stab: 2.4, ctl: 1.6, damp: .9, roll: 1.4, grip: 6.5, tv: .03, base: .25, lag: .07, resp: .08, lop: 3,
+    stab: 1, ctl: 1.8, damp: .9, roll: 1.4, grip: 3.4, tv: .03, base: .25, lag: .07, resp: .08, lop: 3,
     rate: 3.4,       // the fastest the guidance asks the nose to turn, radians a second
-    boost: 1.6, boostUse: 2.6, top: 170,
+    top: 170,
   };
   // One stage's numbers. blocks: the ones still on. live: which motors fire.
   function stage(blocks, live) {
@@ -214,7 +219,7 @@
     if (!X.fly) return 0;
     const m = X.launch('t', 0, d); Object.assign(m, { x: 0, y: 100, z: 0 }); X.setPose(m, 0, 0, 0, 70);
     m.stage = d.stages.length - 1; m.fuel = Math.max(1, m.fuel);
-    const i = Object.assign(X.blankInput(), { steer: 1, fy: -Math.PI / 2, fp: 0 });
+    const i = Object.assign(X.blankInput(), { steer: 1, thrust: 1, fy: -Math.PI / 2, fp: 0 });
     for (let k = 0; k < 60; k++) X.fly(m, i, X.DT);
     return Math.abs(Math.atan2(-m.vx, -m.vz));
   };

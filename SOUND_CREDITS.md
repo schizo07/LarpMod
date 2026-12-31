@@ -173,14 +173,14 @@ The following sources and their edits are credited under [Creative Commons Attri
 
 ## Minigame sound effects
 
-These 17 mono effects were cut, layered, pitched, filtered and level matched from the project owner's two sound collections. The complete source paths and mix settings are in `tools/minigame-audio.py`. No music was added.
+These 44 mono effects were cut, layered, pitched, filtered and level matched from the project owner's two sound collections. The complete source paths and mix settings are in `tools/minigame-audio.py`. No music was added.
 
 | Mode | CTX AUDIO (1) | more_audio_assets |
 | --- | --- | --- |
 | Moving Day | Wood_Norm_Impact2, Explosion Short Glass Debris, coin2short | trashRummage, boxDrop, shatter, cashRegister2 |
 | Death by Shuffle | Paper1, Paper2 | click01, boxDrop, bellHigh |
-| Worst Neighbours Ever | Wood_Crit_Impact1, Wood_Norm_Impact2, Metal Clunk 2 | woodDebrisFall, swip, bellHigh, bellLow |
-| Missile Mania | Explosion Deep Flare, rpgincoming | hiss, activateBeep, explosion03, metalHit, swip |
+| Worst Neighbours Ever | Wood_Crit_Impact1, Wood_Norm_Impact2, Metal Clunk 2, trickysplash, eat1, ChainReel, cliffgrind, Explosion Deep Flare, Electocute | woodDebrisFall, swip, bellHigh, bellLow, alarm, foghorn, ding, dingSmallHigh, bellMed, pop01, corkPop, freeze, shatter, hiss, stickyImpact, raceBeep1, splatter, healthPowerup, shieldUp, swish2, swish3, powerup01, powerdown01, sparkle01, laser, punchSwish |
+| Missile Mania | Explosion Deep Flare, rpgincoming, Chain_throw, Chain_Glide, Paper1 | hiss, activateBeep, explosion03, metalHit, swip, bellLow |
 
 The Gameplay and Interface credit files list these Freesound contributors for the collections as a whole. They do not identify the contributor or licence for each recording.
 

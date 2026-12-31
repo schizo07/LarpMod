@@ -105,22 +105,24 @@
         'Last one standing wins the round. First to the set number of wins takes the match.'],
     },
     hood: {
-      blurb: 'A house each on a floating island, and a neighbourhood where something goes wrong every few seconds. Last one standing wins.',
-      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Start with 100 HP. Jump the electric pulses, dodge marked strikes and shelter from acid rain.',
-        '<b>Events</b> hit the neighbourhood one at a time, with a breather between disasters: HOA rules with a drone that shoots rule-breakers, termites, a garage sale from the sky, twisters, leaf blowers for everyone, noisy neighbours, a ticking parcel to throw away, two neighbours tied together, house swaps, a crown that pays points, zero gravity, soaked lawns and cheap renovations.',
-        '<b>Demolition permit:</b> sometimes one player is put in the crane at the edge. Aim with the mouse, click to fire and <kbd>F</kbd>, <kbd>Q</kbd> or scroll to change what you throw. Three shots, then you go back down.',
-        '<b>Eviction:</b> in the last minute the plots drop away one by one. A plot about to go shakes and flashes red.',
-        'Fall off or lose all 100 HP and you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
+      blurb: 'Your house, your lot, and a street where something terrible is announced every few seconds. Last one standing wins.',
+      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Every gap can be jumped. Falling off is the end of you, and so is losing all 100 HP: health hardly ever comes back.',
+        '<b>Every round is a different street.</b> Seventeen kinds, each with a rule of its own, from Quiet Street and Rush Hour to House Share, Volcano Views, Toll Bridges and Eviction Day. Between rounds everybody votes for the next one. The host can also pick one in the lobby.',
+        '<b>Over 100 events</b> come every few seconds and pile up. They hit one lot (it grows, tips over, turns to ice, takes off), one neighbour (a rocket launcher, a ticking parcel, extremely wide) or everybody (acid rain, a rising sea, low gravity). What happens to a lot or to you usually stays that way.',
+        '<b>Read the banner.</b> It says what is coming and to whom. A white edge means you. A lot about to go shakes and turns red, and circles on the ground show where something lands.',
+        '<b>Gear</b> comes from events and from crates on parachutes. Use what you hold with a click or <kbd>E</kbd>. It barely hurts, but it sends people flying. A roof keeps out acid rain; a room is a bad place to be when the lot tips over.',
+        '<b>Nobody can sit it out.</b> In the last minute the sea comes up and does not stop, so get high or get even. Points: 5 for being the last one standing, 2 for lasting to the end, 1 for each neighbour you knock out.'],
     },
     missile: {
       blurb: 'Build a missile, fly it across the bay and into the other bunkers, wave after wave. Earn credits for every hit and every bit of fancy flying, and spend them on a better missile or a better bunker.',
-      how: ['<b>Build:</b> you start each game with nothing but a guidance core in the workshop over your bunker. Click a face to add the block picked in the panel, right click takes one off (hold, or <b>Remove</b>, on a phone), <kbd>R</kbd> turns a motor, <kbd>M</kbd> mirrors to the other side or all four, <kbd>Z</kbd> undoes; drag to look round, wheel or pinch to zoom. Every block costs points: the first 250 points of a missile are free, every point past that costs 0.6 credits when you launch it, from the same credits as your upgrades. If you cannot afford your design you fly the free Starter. Motors push away from their nozzle, tanks are fuel, fins behind the centre of mass keep it straight and steer, canards steer harder, a nose cone cuts drag, armour soaks up flak, a booster fires first and drops off. Warheads: high explosive, a shaped charge that hits walls hard, a cluster that scatters bomblets and an EMP that shuts defences down. Thrust off the centre line or fins on one side make it veer and roll. The panel shows mass, thrust to weight, burn, top speed and turn rate, and marks the centres of mass, thrust and pressure. <kbd>V</kbd> or <b>Test flight</b> flies it from your pad; designs save in this browser, and there are presets to start from. <kbd>B</kbd> opens the workshop when you are not flying.',
-        '<b>Waves:</b> a round is up to 8 waves. Each starts with a build phase (the shop and the workshop are open; press <kbd>Space</kbd> or <b>Ready</b> to finish early), then a flight phase: every bunker may launch one missile, within 15 seconds, and the phase ends when they are all down. Everyone flies at once, so while you fly nobody is at your flak cannon: your autocannon, heat-seekers, jammer and walls have to cover you. You can also stay home on the gun. Every wave, hits on cores do 25% more.',
-        '<b>Earn:</b> every build phase pays the wave\'s income (60, then 10 more a wave). Blocks you knock off a rival\'s bunker pay 5, 8 or 12 each (concrete, reinforced, steel), damage to a core 1.5 a point and finishing a bunker off 100. Shooting a missile down pays 40 with the flak cannon and 25 with the autocannon or a heat-seeker. Style pays too: flying low (9 every 3 s), the canyon end to end (35), under the bridge (30), a long shot (25), a near miss (6), shaking off a heat-seeker (20) and straight through a slit or a hole onto a core (40). Each award floats up on your screen.',
+      how: ['<b>Build:</b> you start each game with nothing but a guidance core in the workshop over your bunker. Pick a block from the bar along the bottom and click a face to add it, right click takes one off (hold, or the eraser, on a phone), <kbd>R</kbd> turns a motor, <kbd>M</kbd> mirrors to the other side or all four, <kbd>Z</kbd> undoes; drag to look round, wheel or pinch to zoom. Every block costs points: the first 250 points of a missile are free, every point past that costs 0.6 credits when you launch it, from the same credits as your upgrades. If you cannot afford your design you fly the free Starter. Motors push away from their nozzle, tanks are fuel, fins behind the centre of mass keep it straight and steer, canards steer harder, a nose cone cuts drag, armour soaks up flak, a booster fires first and drops off. Warheads: high explosive, a shaped charge that hits walls hard, a cluster that scatters bomblets and an EMP that shuts defences down. Thrust off the centre line or fins on one side make it veer and roll. The balance tool shows the figures and marks the centres of weight, thrust and lift. <kbd>V</kbd> or the play button flies it from your pad; designs save in this browser, and there are presets to start from. <kbd>B</kbd> opens the workshop when you are not flying.',
+        '<b>Waves:</b> a round is up to 5 waves (the host can change that, and how long they last). Each starts with a build phase (the shop and the workshop are open; press <kbd>Space</kbd> or <b>Ready</b> to finish early), then 90 seconds of flying: launch missile after missile, one in the air at a time, the next on the pad 4 seconds after the last. When the time is up the last ones land and the wave is over. Everyone flies at once, so while you fly nobody is at your flak cannon: your autocannon, heat-seekers, jammer and walls have to cover you. You can also stay home on the gun. Every wave, hits on cores do 25% more.',
+        '<b>Earn:</b> every build phase pays the wave\'s income (60, then 10 more a wave). Blocks you knock off a rival\'s bunker pay 5, 8 or 12 each (concrete, reinforced, steel), damage to a core 0.6 a point and finishing a bunker off 100. Shooting a missile down pays 40 with the flak cannon and 25 with the autocannon or a heat-seeker. Style pays too: flying low (9 every 3 s), the canyon end to end (35), under the bridge (30), a long shot (25), a near miss (6), shaking off a heat-seeker (20), skimming a wall (8), scorching a surface with your exhaust (10), holding a turn that pins the G-meter (12), a good swing on the grapple (20) and straight through a hole onto a core (40). Each award floats up on your screen.',
         '<b>Catching up:</b> insurance pays back part of the damage your bunker took (up to 90 a wave), the leader (well ahead in credits and upgrades) carries a bounty that pays half again for hitting them, and the bunker furthest behind gets a comeback bonus (up to 120).',
-        '<b>Upgrade:</b> your bunker starts bare: walls, a roof and its command core. The <b>Upgrades</b> tab of the workshop (<kbd>U</kbd>) in the build phases sells, for credits, a <b>flak cannon</b>, <b>radar</b>, <b>reinforced</b> and then <b>steel-faced walls</b>, an <b>autocannon</b>, <b>heat-seekers</b> (they need radar), a <b>repair crew</b>, a <b>decoy bunker</b> and a <b>jammer</b>. What you buy stays for the rest of the match. You get 300 credits at the start, 150 more each later round, and what you earn in play. Guns and masts stand on the roof: knock their block off and they stop working.',
-        '<b>Fly:</b> press <kbd>Space</kbd> or tap <b>Launch</b>. The mouse (or a drag) aims the camera and the nose turns towards it as fast as your build allows; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick push the aim across the screen. It keeps its momentum, so heavy builds carve wide arcs. Hold <kbd>Shift</kbd> to boost (it burns fuel faster) and <kbd>C</kbd> for air brakes, if you built some. <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up where it is. Fuel runs out, so plan your route: the canyon through the mountain, over the lake, along the coast or over the top.',
-        '<b>Hit:</b> a missile that hits a bunker does damage by warhead and speed. A near miss still does some. Crashing, the water, running out of fuel or being shot down ends the flight; your next missile flies next wave.',
+        '<b>Upgrade:</b> your bunker starts bare: walls, a roof and its command core. The <b>Bunker</b> tab of the workshop (<kbd>U</kbd>) in the build phases sells, for credits, a <b>flak cannon</b>, <b>radar</b>, <b>reinforced</b> and then <b>steel-faced walls</b>, an <b>autocannon</b>, <b>heat-seekers</b> (they need radar), a <b>repair crew</b>, a <b>decoy bunker</b> and a <b>jammer</b>. What you buy stays for the rest of the match. You get 300 credits at the start, 150 more each later round, and what you earn in play. Guns and masts stand on the roof: knock their block off and they stop working.',
+        '<b>Abilities:</b> the next tab sells four for your missiles, and two ride at once. <b>Super boost</b> (<kbd>Shift</kbd>) is a short, hard burn you can barely steer. <b>Grapple hook</b> (<kbd>R</kbd>, hold) bites the rock or ground you aim at and swings you round it; let go to fling yourself on. <b>Slow motion</b> (hold right mouse) slows your own missile while its flight clock runs twice as fast. <b>Drag chute</b> (<kbd>C</kbd>) dumps speed for a corner you would have missed. Click one you own to put it on or take it off.',
+        '<b>Fly:</b> press <kbd>Space</kbd> or tap <b>Launch</b>. The mouse (or a drag) aims the camera and the nose turns towards it as fast as your build allows; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick push the aim across the screen, so left is always left. Hold <kbd>Space</kbd> (or <b>Thrust</b>) to burn; the wheel sets how hard. Let go and it coasts: the faster it is going, the harder it carves towards its nose. Heavy builds carve wide arcs. Hold click to look round without steering, and <kbd>Ctrl</kbd> snaps the nose back to where you look. A flight lasts 45 seconds at most. A controller works too, and the menu has sensitivity, inversion, camera drag, free look and a <b>Rocket car</b> scheme. <kbd>C</kbd> opens air brakes, if you built some. <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up where it is. Fuel runs out, so plan your route: the canyon through the mountain, over the lake, along the coast or over the top.',
+        '<b>Hit:</b> a missile that hits a bunker does damage by warhead and speed. A near miss still does some. Crashing, the water, running out of fuel or being shot down ends the flight; the next missile is ready 4 seconds later.',
         '<b>Defend:</b> the <b>flak cannon</b> is yours to aim and fire (hold click or Fire). It is the strongest, but only while you are at it: <kbd>Q</kbd> or <b>Gun</b> switches from your missile to the gun and back, and the missile flies straight meanwhile. <b>Radar</b> warns you of incoming missiles, points to them and puts them on your map; without it a missile that comes in low over the hills is a surprise. The <b>autocannon</b> shoots by itself but weaker, and only close in unless your radar finds it targets further out. <b>Heat-seekers</b> fire interceptors at what your radar sees; flares fool them. Shells and interceptors burst on walls, rocks and the ground. The <b>repair crew</b> puts broken blocks back from the ground up, the <b>decoy</b> draws fire until it falls, and the <b>jammer</b> scrambles the camera of a missile that comes close.',
         'While your missile is in the air your bunker\'s shutters are open and it takes a quarter more damage. A destroyed bunker puts you out. The last bunker standing wins, or after the last wave the most core left (then the most damage dealt). Places give 5, 3, 2 and 1 points, and every bunker you finish off gives 1 more.'],
     },
@@ -240,7 +242,8 @@
   canvas.addEventListener('wheel',e=>{
     if(G.screen!=='room'||!inPlay())return;
     const code=e.deltaY>0?'WheelDown':'WheelUp';
-    if(['ph','trash','brawl','hood','move'].includes(G.st.mode)){down(code,e);up(code);}
+    if(e.ctrlKey)e.preventDefault(); // Ctrl is a game key: no page zoom with it
+    if(['ph','trash','brawl','hood','move','missile'].includes(G.st.mode)){down(code,e);up(code);}
     else IN.wheel=e.deltaY>0?1:-1;
   },{passive:false});
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -640,7 +643,7 @@
       fl: inRoom ? (G.me.fl ? 1 : 0) : null, fb: inRoom ? Math.round((G.me.bat === undefined ? 1 : G.me.bat) * 100) : null, si: inRoom ? G.me.sit | 0 : 0, cr: inRoom && G.me.crouch ? 1 : 0, a: inRoom ? G.act : null, ch: inRoom && G.chat.n ? G.chat : null, h: inRoom && G.host ? G.st : inRoom && G.authority===pid ? {mode:G.st.mode,ph:G.st.ph} : null, hj: inRoom && G.host ? G.hj : null,
       bi: inRoom && G.st && (G.st.mode === 'brawl' || G.st.mode === 'bomb' || G.st.mode === 'missile') ? G.bi : null,
       md: inRoom && G.st && G.st.mode === 'missile' ? LM.missile.code() : null,
-      ji: inRoom && G.st && (G.st.mode === 'trash' || G.st.mode === 'hood') ? G.ji : null, jv: inRoom && G.st && G.st.mode === 'trash' ? G.jv : null,
+      ji: inRoom && G.st && (G.st.mode === 'trash' || G.st.mode === 'hood') ? G.ji : null, jv: inRoom && G.st && (G.st.mode === 'trash' || G.st.mode === 'hood') ? G.jv : null,
       cast: inRoom && G.st && G.st.mode === 'slash' ? G.cast : null,
     };
     if (G.netKind==='server') return G.net.presence(p);
@@ -825,7 +828,7 @@
       if (s.mode === 'brawl') say('Brawl!', LM.Brawl.ARENAS[s.map].hint, 3000);
       if (s.mode==='snow') say('Snowball fight!',IN.touch?'Scoop snow, then hold Throw':'E to scoop. Hold click to throw. Walk over drinks to pocket them.');
       if (s.mode === 'trash') say(...LM.jenga.go(mine?.t));
-      if (s.mode === 'hood') say(...LM.hood.go(mine?.t));
+      if (s.mode === 'hood') G.msgUntil = 0;   // its street was announced in the warm-up
       if (s.mode === 'bomb') say('Go!', LM.bomb.intro(s)[1], 2600);
     } else if (k === 'sb') {
       // a snowball landed: thrower, victim, stacks, health the thrower got back
@@ -1060,10 +1063,10 @@
     const launcher=mode==='trash' && t==='boss';
     const hunter=mode==='gw' && t==='s';
     if(mode==='missile'){
-      add('Space','Launch','Launch'); add('Mouse','Aim: the nose follows','Drag'); add('WASD','Push the aim','Stick');
-      add('Shift','Boost (burns fuel)','Boost'); add('C','Air brake','Brake');
-      add('LMB','Fire the flak cannon','Fire'); add('Q','Switch missile / gun','Gun');
-      add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('B','Workshop','Workshop'); add('U','Upgrade shop','Shop');
+      add('Space','Launch, then hold to burn','Launch / Thrust'); add('Mouse','Steer: the nose follows','Drag'); add('Wheel','Engine power','');
+      add('LMB','Hold to look round','');  add('Ctrl','Snap the nose to the view',''); add('F / E','Flare / detonate','Flare / Detonate');
+      add('Shift / R','Super boost / grapple',''); add('RMB / C','Slow motion / drag chute','');
+      add('Q','Switch missile / gun','Gun');
     }else if(mode==='shuf'){
       add('1-7','Play a card','Tap a card'); add('Space','Escape / duck / pass','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
     }else if(launcher){
@@ -1099,7 +1102,7 @@
         else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
       case 'move':
         add('E','Pick up / help / put down','Pick up'); add('Hold LMB','Grip / release','Grip'); add('RMB','Rotate / shove','Shove'); add('Wheel','Reach / select gear',''); add('F','Throw / trade at stall','Trade'); break;
-      case 'hood': add('LMB / E','Use event item','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
+      case 'hood': add('LMB / E','Use what you hold','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
       case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
         add('LMB','Duel attack','Attack');break;
@@ -1258,7 +1261,7 @@
     }
     if (s.mode === 'hood') {
       if (!me || !inPlay()) { G.ji = null; return; }
-      const q = LM.hood.control({ IN, m, s, me, spec: G.specId });
+      const q = LM.hood.control({ IN, m, s, me, id: pid, spec: G.specId, vote: jengaVote });
       G.ji = q.a;
       if (G.host) LM.hood.own(G.hs, pid, q.a); else if (q.changed) publish(true); else if (q.aim) publish();
       return;
@@ -2794,10 +2797,10 @@
     }
     else if (mode === 'slash') sets = `<label class="field">Rounds ${sel('rounds', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[300, '5 min'], [420, '7 min'], [540, '9 min']], cfg.time)}</label>`;
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
-    else if (mode === 'hood') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[120, '2 min'], [180, '3 min'], [240, '4 min']], cfg.time)}</label>`;
+    else if (mode === 'hood') sets = `<label class="field">Street ${sel('gm', [[0, 'Drawn each round'], ...LM.Hood.GAMES.map((g, i) => [i + 1, g.n])], cfg.gm || 0)}</label><label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[120, '2 min'], [180, '3 min'], [240, '4 min']], cfg.time)}</label>`;
     else if (mode === 'trash') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min'], [180, '3 min']], cfg.time)}</label>`;
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
-    else if (mode === 'missile') sets = `<label class="field">Rounds ${sel('rounds', [[1, '1'], [2, '2'], [3, '3']], cfg.rounds)}</label><label class="field">Waves ${sel('waves', [[5, '5'], [8, '8'], [12, '12']], cfg.waves || 8)}</label>`;
+    else if (mode === 'missile') sets = `<label class="field">Rounds ${sel('rounds', [[1, '1'], [2, '2'], [3, '3']], cfg.rounds)}</label><label class="field">Waves ${sel('waves', [[3, '3'], [5, '5'], [8, '8'], [12, '12']], cfg.waves || 5)}</label><label class="field">Wave length ${sel('len', [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], cfg.len || 90)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
     else if (mode==='shuf') sets = `<label class="field">Tables ${sel('rounds',[[1,'1'],[2,'2'],[3,'3']],cfg.rounds)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
@@ -2816,8 +2819,8 @@
     const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? (mode==='bomb'?'Instant rematch · ':'Play again · ') : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const helpKeys=text=>IN.touch?text:bindings.hint(mode,text);
     const controls = mode==='missile' ? (IN.touch
-      ? 'Tap Launch in the flight phase, then steer with the stick or drag. Fire, Flare, Boost and Detonate are on the right. In the build phase the workshop changes your missile and the Upgrades tab buys for your bunker; tap Ready when done.'
-      : 'Space launches in the flight phase (and is Ready in the build phase). The mouse aims your missile, or steer with <kbd>WASD</kbd>. <kbd>Shift</kbd> boosts, <kbd>F</kbd> drops a flare, <kbd>E</kbd> detonates, <kbd>Q</kbd> switches to the flak cannon. Hold LMB to fire it. <kbd>B</kbd> opens the workshop and <kbd>U</kbd> the upgrade shop.')
+      ? 'Tap Launch, hold Thrust to burn and steer with a drag or the stick. Flare, Detonate and the abilities on board are on the right. In the build phase the bar along the bottom has every block, your bunker\'s upgrades and the flight abilities; tap Ready when done.'
+      : 'Space launches in the flight phase (and is Ready in the build phase). The mouse steers your missile, or <kbd>WASD</kbd>. Hold <kbd>Space</kbd> to burn; the wheel sets the power. Hold LMB to look round, <kbd>Ctrl</kbd> snaps the nose to the view. <kbd>F</kbd> drops a flare, <kbd>E</kbd> detonates, <kbd>Q</kbd> switches to the flak cannon. <kbd>B</kbd> opens the workshop and <kbd>U</kbd> the shop.')
       : mode==='bomb' ? (IN.touch
       ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Push to the outer edge to sprint. Punch to release what you carry.'
       : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')
@@ -3042,7 +3045,7 @@
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
     he.classList.toggle('carry-hint',mode==='move' || mode==='hood');
     he.classList.toggle('arena-hint',mode==='bomb');
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.crane(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
+    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.aiming(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);
@@ -3113,13 +3116,15 @@
     if (mode === 'missile') { const j = alive ? LM.missile.buttons(s, pid)[3] : ''; J.textContent = j; J.classList.toggle('hide', !j); }
     const duck = $('#tb-duck');
     // Brawl uses the crouch and sprint buttons for the left and right arm
+    const extra = mode === 'missile' && alive ? LM.missile.extra(s, pid) : ['', ''];
     const arms = !!alive && mode === 'brawl', sprint = $('#tb-s');
     duck.textContent = arms ? 'Left arm' : 'Crouch'; if (sprint) sprint.textContent = arms ? 'Right arm' : 'Sprint';
     for (const b of [A, duck, sprint]) if (b) b.classList.toggle('arm', arms);
-    const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || mode === 'bomb' || mode === 'missile' || !!G.me.sit;
+    const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || mode === 'bomb' || mode === 'missile' && !extra[0] || mode === 'hood' || !!G.me.sit;
+    if (mode === 'missile') { duck.textContent = extra[0]; if (sprint) sprint.textContent = extra[1]; }
     duck.classList.toggle('hide', hideDuck);
     if (hideDuck) { IN.crouch = false; duck.classList.remove('on'); }
-    const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k') || mode === 'missile');
+    const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k') || mode === 'missile' && !extra[1]);
   }
   const points = v => Math.round((+v || 0) * 10) / 10; // Snowball Fight gives half points
   function renderBoard() {
@@ -3202,6 +3207,7 @@
       ${MODE_INFO[G.st?.mode] ? `<details class="how"><summary>How to play · ${esc(H.MODES[G.st.mode].name)}</summary><ul>${MODE_INFO[G.st.mode].how.map(h=>'<li>'+h+'</li>').join('')}</ul></details>` : ''}
       <label class="field">${IN.touch ? 'Swipe speed' : 'Look speed'} <select data-a="sens">${[[.5, 'Slow'], [.75, 'Steady'], [1, 'Normal'], [1.4, 'Fast'], [2, 'Very fast']].map(([v, l]) => `<option value="${v}" ${G.sens === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${IN.touch ? '<label class="field">Joystick sprint<select data-a="autoRun"><option value="1" '+(G.autoRun?'selected':'')+'>Push past ring</option><option value="0" '+(!G.autoRun?'selected':'')+'>Button only</option></select></label>' : ''}
+      ${G.st?.mode === 'missile' ? LM.Missile.Pilot.html(IN.touch) : ''}
       <label class="field">Graphics <select data-a="gfx"><option value="high" ${E.high ? 'selected' : ''}>Best (shadows)</option><option value="low" ${E.high ? '' : 'selected'}>Faster</option></select></label>
       <div class="field" style="color:var(--acc)">Sound</div>
       ${[['master', 'Master'], ['sfx', 'Effects'], ['music','Arena music'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
@@ -3317,10 +3323,12 @@
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t && t.dataset && t.dataset.vol) LM.sfx.setVol(t.dataset.vol, +t.value);
+    if (t && t.dataset && t.dataset.mm && t.type === 'range') LM.Missile.Pilot.change(t.dataset.mm, t.value);
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.dataset.map && G.host && G.hs) { H.setMap(G.hs, t.value); netStep(); renderLobby(true); }
+    if (t.dataset.mm) { LM.Missile.Pilot.change(t.dataset.mm, t.value); if (t.dataset.mm === 'scheme') renderMenu(); }
+    else if (t.dataset.map && G.host && G.hs) { H.setMap(G.hs, t.value); netStep(); renderLobby(true); }
     else if (t.dataset.cfg && G.host && G.hs) {
       const v = +t.value;
       G.hs.cfg[G.hs.mode][t.dataset.cfg] = v;

@@ -22,7 +22,7 @@
     box(I.x, I.y + 1.3, I.z - 4.6, 6.6, 2.2, .16, 0x2b2430, 0, 'wood');
     box(I.x - 4, I.y, I.z + 1, .5, .45, 3, 0x9b6b3f, 0, 'wood'); box(I.x + 4, I.y, I.z + 1, .5, .45, 3, 0x9b6b3f, 0, 'wood');
     return {
-      title: N.WORLDS[key].title, boxes, props: [], bounds: [-40, 40, -52, 40], pit: [-60, LOOK[key].snow ? 0xb9cde0 : 0x2c3350, 0],
+      title: N.WORLDS[key].title, boxes, props: [], bounds: [-46, 46, -64, 46], pit: [-60, LOOK[key].snow ? 0xb9cde0 : 0x2c3350, 0],
       spawns: Array.from({ length: S.MAX }, (_, i) => [(i % 4 - 1.5) * 6, (Math.floor(i / 4) - 1) * 6, 0]),
       signs: [], theme: Object.assign({ phong: 1 }, L.theme),
     };
@@ -39,7 +39,7 @@
     // The retired courses supply the landmarks around the playable lots.
     k.backdrop(() => {
       for (let i=0;i<8;i++) {
-        const a=i*pi/4, x=48*Math.cos(a), z=48*Math.sin(a);
+        const a=i*pi/4, x=66*Math.cos(a), z=66*Math.sin(a);
         if (L===LOOK.hmaple) {
           if(i%2) Art.airship(k,x,9+i,z,a,.75);
           else Art.tower(k,x,z,7,16+i,0);
@@ -53,7 +53,7 @@
         }
       }
       for (let i = 0; i < 14; i++) {
-        const a = i / 14 * pi * 2 + k.r() * .3, r = 70 + k.r() * 50, x = Math.cos(a) * r, z = Math.sin(a) * r, y = -14 + k.r() * 26, s = 5 + k.r() * 5;
+        const a = i / 14 * pi * 2 + k.r() * .3, r = 84 + k.r() * 50, x = Math.cos(a) * r, z = Math.sin(a) * r, y = -14 + k.r() * 26, s = 5 + k.r() * 5;
         Art.rock(k, x, y - s * .6, z, s * 1.4, s, s * 1.4, L.rock);
         k.cyl(x, y, z, s * 1.3, .9, L.grass[i % 2], 'paint', 10);
         if (i % 3 !== 1) {

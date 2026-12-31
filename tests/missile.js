@@ -1,10 +1,10 @@
 'use strict';
-// Missile Mania: blocks, design codes and checks, stats from the blocks, flight (a sensible build against lopsided
-// ones, the booster drop), hits and warheads, flak, the autocannon, heat-seekers and flares, rounds and scoring,
+// Missile Mania: blocks, design codes and checks, stats from the blocks, flight (thrust and coasting, engine power, a
+// sensible build against lopsided ones, the booster drop), flight abilities, style, hits and warheads, flak, the autocannon, heat-seekers and flares, rounds and scoring,
 // input and designs over the network, a change of host, the upgrade shop (prices, requirements, the host's checks,
 // walls, radar, the autocannon's range, repair, the decoy and the jammer), bots finishing rounds and buying,
 // snapshot size and the cost of a step.
-// node tests/missile.js [part]   parts: blocks, flight, fort, hits, defence, mode, host, shop, waves, earn, bots, size, cost
+// node tests/missile.js [part]   parts: blocks, flight, abilities, fort, hits, defence, mode, host, shop, waves, earn, bots, size, cost
 const assert = require('assert').strict;
 let R;
 try { R = require('@dimforge/rapier3d-compat'); } catch (e) { console.log('missile: skipped (install @dimforge/rapier3d-compat to run it)'); process.exit(0); }
@@ -47,9 +47,9 @@ function place(g, id, at, yaw, pitch, d, v) {
 const aimAt = (from, to) => [Math.atan2(-(to[0] - from[0]), -(to[2] - from[2])), Math.atan2(to[1] - from[1], hyp(to[0] - from[0], to[2] - from[2]))];
 // Fly a design alone in clear air: { m, err (the worst the velocity strays from the aim), spin }
 function solo(d, aim, t, opts) {
-  const m = X.launch('a', 0, d); Object.assign(m, { x: 0, y: 100, z: 0 }); X.setPose(m, 0, 0, 0, (opts && opts.v) || 60);
+  const m = X.launch('a', 0, d, opts && opts.ab); Object.assign(m, { x: 0, y: 100, z: 0, age: 9 }); X.setPose(m, 0, 0, 0, (opts && opts.v) || 60);
   if (opts && opts.last) { m.stage = d.stages.length - 1; m.fuel = d.stages[m.stage].burn; }
-  const i = Object.assign(X.blankInput(), { steer: 1, fy: aim[0], fp: aim[1] }, opts && opts.i);
+  const i = Object.assign(X.blankInput(), { steer: 1, thrust: 1, fy: aim[0], fp: aim[1] }, opts && opts.i);
   let err = 0, spin = 0;
   for (let k = 0; k < t * 60; k++) {
     X.fly(m, i, X.DT);
@@ -119,8 +119,8 @@ if (want('flight')) {
   // straight and level: a light, fast missile goes further in five seconds than an armoured one
   const run = (d, t = 5) => { const r = solo(d, [0, 0], t, { last: 1 }); return { m: r.m, d: -r.m.z }; };
   const fast = run(D('good')), slow = run(D('heavy'));
-  assert.ok(fast.d > slow.d * 1.1, fast.d + ' vs ' + slow.d);
-  near(fast.m.v, D('good').top, 12, 'gets near its top speed');
+  assert.ok(fast.d > slow.d * 1.05, fast.d + ' vs ' + slow.d);
+  near(run(D('good'), D('good').burn - .05).m.v, D('good').top, 14, 'gets near its top speed');
   // it flies where its nose points: aim right and it turns right, aim up and it climbs
   const right = solo(DEF, [-Math.PI / 2, 0], 1).m, up = solo(DEF, [0, .8], .7).m;
   assert.ok(right.yaw < -.8 && right.x > 5, 'facing north, aiming east turns east');
@@ -136,14 +136,21 @@ if (want('flight')) {
   const sym = solo(D('good'), [0, 0], 3, { v: 40 }), two = solo(D('twoFins'), [0, 0], 3, { v: 40 });
   assert.ok(sym.err < .1 && sym.spin < .05, 'symmetric: on line, no roll');
   assert.ok(two.spin > 1, 'two fins on one side: it rolls ' + two.spin.toFixed(2));
-  const pad = d => { const m = X.launch('a', 0, d); m.y = 80; const i = Object.assign(X.blankInput(), { steer: 1, fy: m.yaw, fp: .3 }); let e = 0;
+  const pad = d => { const m = X.launch('a', 0, d); m.y = 80; const i = Object.assign(X.blankInput(), { steer: 1, thrust: 1, fy: m.yaw, fp: .3 }); let e = 0;
     for (let k = 0; k < 240; k++) { X.fly(m, i, X.DT); if (k > 60) { const n = X.forward(m.yaw, m.pitch), a = X.forward(i.fy, i.fp); e = Math.max(e, Math.acos(Math.min(1, n[0] * a[0] + n[1] * a[1] + n[2] * a[2]))); } } return e; };
   const padGood = pad(D('good')), padOff = pad(D('offMotor'));
-  assert.ok(padGood < .3, 'symmetric launch settles: ' + padGood.toFixed(2)); assert.ok(padOff > 1, 'a motor off the centre line throws it about: ' + padOff.toFixed(2));
-  // fuel burns one second a second, then the motor stops; boosting burns it faster and goes faster
+  assert.ok(padGood < .3, 'symmetric launch settles: ' + padGood.toFixed(2)); assert.ok(padOff > .4 && padOff > padGood * 3, 'a motor off the centre line throws it about: ' + padOff.toFixed(2));
+  // the main motor burns only while thrust is held: a second of fuel a second at full power, less at less
   const f = solo(DEF, [0, 0], 1).m; near(f.fuel, DEF.burn - 1, .02, 'fuel');
-  const nb = solo(DEF, [0, 0], 2).m, bo = solo(DEF, [0, 0], 2, { i: { boost: 1 } }).m;
-  assert.ok(bo.v > nb.v + 5 && bo.fuel < nb.fuel - 2, 'boost');
+  const coast = solo(DEF, [0, 0], 2, { i: { thrust: 0 } }).m, half = solo(DEF, [0, 0], 2, { i: { pow: .5 } }).m, fullP = solo(DEF, [0, 0], 2).m;
+  assert.equal(coast.fuel, DEF.burn, 'coasting burns nothing'); assert.ok(!coast.burning && fullP.burning); near(half.fuel, DEF.burn - 1, .04, 'half power, half the fuel');
+  assert.ok(coast.v < 60 && half.v > coast.v + 5 && fullP.v > half.v + 5, 'power sets the push: ' + [coast, half, fullP].map(m => m.v.toFixed(0)));
+  near(solo(DEF, [0, 0], 1, { i: { pow: 0 } }).m.fuel, DEF.burn - X.FLY.idle, .02, 'never below idle');
+  // coasting, the air still carries the path round towards the nose, by the square of the speed
+  const bend = v => { const m = solo(DEF, [-Math.PI / 2, 0], .8, { v, i: { thrust: 0 } }).m; return wrapA(Math.atan2(-m.vx, -m.vz)); };
+  assert.ok(bend(90) > .35 && bend(90) > bend(30) * 2, 'coasting turns: ' + bend(30).toFixed(2) + ' rad at 30 m/s, ' + bend(90).toFixed(2) + ' at 90');
+  // snapping back to the camera turns the nose faster
+  const nose = snap => wrapA(solo(DEF, [-2.6, 0], .6, { i: { snap } }).m.yaw); assert.ok(nose(1) > nose(0) * 1.4, 'snap ' + nose(1).toFixed(2) + ' against ' + nose(0).toFixed(2));
   const out = solo(DEF, [0, 0], DEF.burn + 1).m; assert.equal(out.fuel, 0); assert.ok(out.dead > .9, 'burnt out');
   // air brakes slow you down, and do nothing on a build without them
   const br = D(LIST.good.concat([B('brake', 0, 1, 1, 2), B('brake', 0, -1, 1, 3)]));
@@ -151,9 +158,10 @@ if (want('flight')) {
   assert.ok(open.v < shut.v - 15, 'brakes ' + open.v.toFixed(0) + ' vs ' + shut.v.toFixed(0));
   near(solo(DEF, [0, 0], 1.5, { i: { brake: 1 }, v: 90 }).m.v, solo(DEF, [0, 0], 1.5, { v: 90 }).m.v, 1e-9, 'no brakes, no braking');
   // the booster stage drops off when its fuel is gone and the main motor takes over
-  const sq = quiet(2), sm = place(sq.g, 'p0', [0, 140, 0], 0, .2, D('staged'), 40); sm.stage = 0; sm.fuel = sm.d.stages[0].burn;
+  // (a booster is solid: it burns with nobody on the thrust, the main motor doesn't)
+  const sq = quiet(2), sm = place(sq.g, 'p0', [0, 120, 0], 0, .2, D('staged'), 40); sm.stage = 0; sm.fuel = sm.d.stages[0].burn;
   sq.step(60); assert.equal(sm.stage, 0); const v0 = sm.v;
-  sq.step(70); assert.equal(sm.stage, 1, 'dropped'); assert.equal(sq.ev('stage').length, 1); assert.equal(sq.ev('stage')[0][3], 'p0');
+  sq.step(70); assert.equal(sm.stage, 1, 'dropped'); assert.equal(sq.ev('stage').length, 1); assert.equal(sq.ev('stage')[0][3], 'p0'); assert.equal(sm.fuel, sm.d.stages[1].burn, 'it waits for thrust'); sq.inp.get('p0').thrust = 1; sq.step(20);
   assert.ok(sm.fuel > 5 && sm.fuel < sm.d.stages[1].burn, 'the main motor burns on'); assert.ok(v0 > 40);
   // the whole thing in a game: launching, out of fuel, the ground, the water and the edge of the range
   const q = quiet(2); q.inp.get('p0').launch = 1; q.step(); q.inp.get('p0').launch = 0;
@@ -164,15 +172,59 @@ if (want('flight')) {
   assert.equal(how([-85, 30, 25], 0, -1.2), 'water', 'the lake');
   assert.equal(how([0, 40, 160], Math.PI, -.6), 'water', 'the sea');
   assert.equal(how([0, 200, 200], Math.PI, .2), 'range');
-  assert.equal(how([-40, 135, -60], 0, 1.2, D([B('core', 0, 0, 0), B('motor', 0, 0, 1), ...fins(1)])), 'fuel', 'burns out high up');
   const t = quiet(2); t.step(); place(t.g, 'p0', [0, 120, 0], 0, 0); t.step(30); assert.equal(t.g.pl.get('p0').state, 'fly');
-  t.g.missiles.get('p0').fuel = 0; t.g.missiles.get('p0').dead = X.W.burnout + 1; t.step(); assert.equal(t.g.pl.get('p0').state, 'spent');
-  t.inp.get('p0').launch = 1; t.step(5); assert.ok(!t.g.missiles.has('p0'), 'one missile a wave'); t.inp.get('p0').launch = 0;
+  t.g.missiles.get('p0').fuel = 0; t.g.missiles.get('p0').dead = X.W.burnout + 1; t.step(); assert.equal(t.g.pl.get('p0').state, 'cool'); assert.equal(t.ev('boom')[0][7], 'fuel', 'burnt out');
+  // the flight clock: nothing flies for ever
+  const ck = quiet(2); place(ck.g, 'p0', [0, 140, 0], 0, 0).run = .02; ck.step(3); assert.equal(ck.ev('boom')[0][7], 'clock');
   // detonate where you are
   const d = quiet(2); place(d.g, 'p0', [0, 120, 0], 0, 0); d.inp.get('p0').det = 1; d.step(); assert.equal(d.ev('boom')[0][7], 'det');
   // the bridge over the canyon is solid
   const BR = X.BRIDGE; assert.ok(X.blocked(BR[0], BR[1], BR[2], 0) && !X.blocked(BR[0], BR[1] + 6, BR[2], 0));
   console.log('  flight: five seconds flies', fast.d.toFixed(0), 'm against', slow.d.toFixed(0), 'm; lopsided fins roll at', two.spin.toFixed(1), 'rad/s; an offset motor strays', padOff.toFixed(2), 'rad');
+}
+
+if (want('abilities')) {
+  const mask = X.upMask, AB = X.ABIL, on = (key, o) => solo(DEF, [0, 0], o.t, { ab: key ? mask(key) : 0, v: o.v, i: Object.assign({ thrust: 0 }, o.i) }).m;
+  // super boost: short, hard, needs no fuel, barely turns, and there are only so many
+  const b0 = on('', { t: .8, v: 60, i: { boost: 1 } }), b1 = on('burst', { t: .8, v: 60, i: { boost: 1 } });
+  assert.ok(b1.v > b0.v + 35 && b1.fuel === DEF.burn && b1.bc === AB.burst.uses - 1 && b1.boosting, 'super boost ' + b1.v.toFixed(0) + ' against ' + b0.v.toFixed(0)); assert.ok(!b0.boosting, 'not without it on board');
+  const turn = boost => solo(DEF, [-Math.PI / 2, 0], .7, { ab: mask('burst'), i: { boost } }).m; assert.ok(Math.abs(turn(1).yaw) < Math.abs(turn(0).yaw) * .6, 'and it commits you to your line');
+  assert.equal(on('burst', { t: 5, v: 60, i: { boost: 1 } }).bc, 0, 'used up');
+  // slow motion: the missile's own time runs slower, the flight clock faster, and it runs out
+  const s0 = on('', { t: 1, v: 80, i: { slow: 1 } }), s1 = on('slow', { t: 1, v: 80, i: { slow: 1 } });
+  near(s1.z / s0.z, AB.slow.rate, .05, 'ground covered'); near(X.WAVE.run - s1.run, AB.slow.run, .02, 'costs the flight clock'); near(X.WAVE.run - s0.run, 1, .02, 'the clock without');
+  assert.equal(on('slow', { t: AB.slow.secs + 1, v: 80, i: { slow: 1 } }).slowing, 0, 'then it is spent');
+  // the drag chute: dumps speed
+  const c0 = on('', { t: 1, v: 110, i: { brake: 1 } }), c1 = on('chute', { t: 1, v: 110, i: { brake: 1 } }); assert.ok(c1.v < c0.v * .6 && c1.chuting && c1.ch < AB.chute.secs, 'chute ' + c1.v.toFixed(0) + ' against ' + c0.v.toFixed(0));
+  // the grapple: bites the bridge or a rock, swings round it at no loss of speed, and lets go
+  { const R0 = X.ROCKS[0], m = X.launch('a', 0, DEF, mask('hook')), i = Object.assign(X.blankInput(), { hook: 1 });
+    const at = [R0[0] - 45, R0[1], R0[2] + 14]; Object.assign(m, { x: at[0], y: at[1], z: at[2], age: 9 }); X.setPose(m, -Math.PI / 2, 0, 0, 70);
+    X.fly(m, i, X.DT); assert.ok(m.hk, 'it bites'); const L0 = m.hl, y0 = Math.atan2(-m.vx, -m.vz); let worst = 0, slow = 70;
+    for (let k = 0; k < 90 && m.hk; k++) { X.fly(m, i, X.DT); worst = Math.max(worst, hyp(m.x - (m.hk || [m.x])[0], m.hk ? m.y - m.hk[1] : 0, m.hk ? m.z - m.hk[2] : 0) - m.hl); slow = Math.min(slow, m.v); }
+    assert.ok(worst < 1.5, 'the rope holds: ' + worst.toFixed(2)); assert.ok(m.hl < L0, 'and reels in'); assert.ok(slow > 45, 'the swing keeps its speed: ' + slow.toFixed(0));
+    const turned = Math.abs(X.wrap(Math.atan2(-m.vx, -m.vz) - y0)); assert.ok(turned > .5, 'it swung round: ' + turned.toFixed(2)); const v = m.v; i.hook = 0; X.fly(m, i, X.DT); assert.ok(!m.hk && m.v > v && m.slung > .5, 'let go: flung on');
+    assert.equal(m.hn, AB.hook.uses - 1); const far = X.launch('a', 0, DEF, mask('hook')); Object.assign(far, { x: 0, y: 145, z: 0 }); X.setPose(far, 0, 1, 0, 60); X.fly(far, Object.assign(X.blankInput(), { hook: 1 }), X.DT); assert.ok(!far.hk && far.hn === AB.hook.uses, 'nothing in reach costs nothing'); }
+  // two ride at once: buying puts them on while there is room; buying one you own takes it off or puts it back, in flight too
+  { const q = quiet(2, { pre: 1 }), P = q.g.pl.get('p0'), I = X.ITEM; P.cr = 999;
+    for (const k of ['burst', 'hook', 'slow']) assert.equal(q.g.buy('p0', I[k].i), '', k); assert.equal(P.eq, mask('burst', 'hook'), 'the first two ride'); assert.ok(X.has(P.up, 'slow'), 'the third is owned');
+    const c = P.cr; q.g.start(); assert.equal(q.g.buy('p0', I.slow.i), 'slots'); assert.equal(q.g.buy('p0', I.hook.i), ''); assert.equal(q.g.buy('p0', I.slow.i), ''); assert.equal(P.eq, mask('burst', 'slow')); assert.equal(P.cr, c, 'swapping is free');
+    assert.equal(q.g.buy('p0', I.chute.i), 'closed', 'a new one waits for the build phase');
+    q.inp.get('p0').launch = 1; q.step(); q.inp.get('p0').launch = 0; const m = q.g.missiles.get('p0'); assert.equal(m.ab, P.eq, 'what rides on the missile');
+    // the snapshot carries it all, and a new host flies on with it
+    Object.assign(q.inp.get('p0'), { thrust: 1, pow: .6, slow: 1 }); q.step(30); const S = JSON.parse(JSON.stringify(X.pack(q.g))), g2 = new X.Game([{ id: 'p0' }, { id: 'p1' }], { from: S, designs: X.designs(q.g) }), n = g2.missiles.get('p0');
+    assert.ok(g2.pl.get('p0').eq === P.eq && n && n.ab === m.ab && n.bc === m.bc && g2.len === q.g.len, 'carried over'); near(n.run, m.run, .1, 'flight clock'); near(n.sl, m.sl, .1, 'slow motion left'); g2.free();
+    assert.equal(X.equip(mask('flak'), mask('burst')), 0, 'nothing you do not own'); assert.equal(X.count(X.equip(X.ALL_UP)), X.SLOTS); }
+  // style: a hard turn held, exhaust over the ground, a rock face skimmed, a swing on the grapple
+  { const q = quiet(2), P = q.g.pl.get('p0'), E = X.EARN, sum = w => q.ev('cr').filter(e => e[3] === 'p0' && X.AWARDS[e[5]] === w).reduce((n, e) => n + e[4], 0), m = place(q.g, 'p0', [0, 120, 0], 0, 0); m.age = 9;
+    for (let i = 0; i < 60; i++) { m.g = E.gturnAt + 3; q.g.style(m, X.DT); } assert.equal(sum('gturn'), E.gturn, 'a hard turn');
+    for (let i = 0; i < 600; i++) { m.g = E.gturnAt + 3; q.g.style(m, X.DT); } assert.equal(sum('gturn'), E.gturn * E.gturnMost, 'up to ' + E.gturnMost); m.g = 0;
+    m.slung = E.slingAt + .1; q.g.style(m, X.DT); q.g.style(m, X.DT); assert.equal(sum('sling'), E.sling);
+    const at = [30, 0, 125], gy = X.ground(at[0], at[2]); void gy; const spot = clearGround(P); Object.assign(m, { x: spot[0], y: X.floor(spot[0], spot[1]) + 9, z: spot[1], burning: 1 }); X.setPose(m, 0, .9, 0, 60); m.burning = 0;
+    for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.equal(sum('scorch'), 0, 'coasting scorches nothing'); m.burning = 1; for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.ok(sum('scorch') >= E.scorch, 'exhaust over the ground');
+    const R0 = X.ROCKS[0]; Object.assign(m, { x: R0[0] - R0[3] - 3, y: R0[1], z: R0[2] }); X.setPose(m, 0, 0, 0, 60); m.burning = 0; for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.ok(sum('skim') >= E.skim, 'a rock face skimmed');
+    Object.assign(m, { x: 0, y: 140, z: 0, sks: 0 }); const c = sum('skim'); for (let i = 0; i < 120; i++) q.g.style(m, X.DT); assert.equal(sum('skim'), c, 'nothing in the open'); }
+  function clearGround(P) { for (let x = -120; x < 120; x += 10) for (let z = -120; z < 80; z += 10) if (X.ground(x, z) > 3 && hyp(x - P.x, z - P.z) > 40 && Math.abs(X.ground(x, z) - X.ground(x, z + 12)) < 1) return [x, z]; return [0, 0]; }
+  console.log('  abilities: super boost', b1.v.toFixed(0), 'm/s against', b0.v.toFixed(0), '· chute', c1.v.toFixed(0), 'against', c0.v.toFixed(0), '· slow, grapple, two slots, style');
 }
 
 if (want('fort')) {
@@ -305,8 +357,8 @@ if (want('hits')) {
   // while the target flies its own missile its core takes a quarter more
   { const e = quiet(2), P = e.g.pl.get('p1'); place(e.g, 'p1', [0, 140, 0], 0, 0); e.g.hurtBunker(P, 20, 'p0'); near(e.g.hm - P.hp, 20 * X.W.exposed, 1e-9, 'exposed'); }
   // after the last wave: the most core left wins, then the most damage dealt
-  const c = quiet(3, { waves: 1 }), [c0, c1, c2] = [...c.g.pl.values()]; c0.hp = c1.hp = 60; c1.dealt = 30; c0.dealt = 10; c2.hp = 50; c2.dealt = 90;
-  c.step(60 * X.WAVE.launch + 30); assert.deepEqual(c.g.result, { winner: 'p1' }); assert.deepEqual(c.g.standing(), ['p1', 'p0', 'p2']);
+  const c = quiet(3, { waves: 1, len: 10 }), [c0, c1, c2] = [...c.g.pl.values()]; c0.hp = c1.hp = 60; c1.dealt = 30; c0.dealt = 10; c2.hp = 50; c2.dealt = 90;
+  c.step(60 * 10 + 30); assert.deepEqual(c.g.result, { winner: 'p1' }); assert.deepEqual(c.g.standing(), ['p1', 'p0', 'p2']);
   // leaving destroys your bunker and your missile
   const l = quiet(3); place(l.g, 'p0', [0, 120, 0], 0, 0); l.g.leave('p0'); assert.ok(l.g.pl.get('p0').out && !l.g.missiles.size);
   console.log('  hits: HE', he.wall, 'blocks and', he.core.toFixed(0), 'core (', slit.core.toFixed(0), 'through the slit) · shaped', dr.gone.length, 'blocks and', dr.core.toFixed(0), 'core · cluster', hurt.length, 'spots over', spread.toFixed(0), 'm · EMP', emp.wall,
@@ -400,13 +452,13 @@ if (want('mode')) {
   }
   { // a quick tap between two updates still counts once, and nonsense is ignored
     const q = M.blankFeed(); M.feed(q, input({})); M.feed(q, input({}, [1, 0, 0])); M.feed(q, input({}, [1, 0, 0]));
-    assert.deepEqual(q.pend, [1, 0, 0]); assert.equal(M.read(q).launch, 1); assert.equal(M.read(q).launch, 0);
+    assert.deepEqual(q.pend, [1, 0, 0, 0]); assert.equal(M.read(q).launch, 1); assert.equal(M.read(q).launch, 0);
     const was = JSON.stringify(q); for (const bad of [null, 'x', [1], [NaN, 0, 0, 0, 0, 0, 0], [0, 0, Infinity, 0, 0, 0, 0], {}]) M.feed(q, bad); assert.equal(JSON.stringify(q), was);
     M.feed(q, [0, 99999, -9999, 0, 99999, 99999, 999999]); const r = M.read(q);
     assert.ok(Math.abs(r.fy) <= Math.PI && r.fp === -1.57 && Math.abs(r.ay) <= Math.PI && r.ap <= 1.6);
-    // held buttons: boost, brake and steer with the aim
-    M.feed(q, input({ boost: 1, brake: 1, steer: 1, fy: -1.2, fp: .4 })); const h = M.read(q);
-    assert.ok(h.boost && h.brake && h.steer); near(h.fy, -1.2, 1e-3, 'aim yaw'); near(h.fp, .4, 1e-3, 'aim pitch');
+    // held buttons, the engine's power, and steer with the aim; a tap of super boost counts like a launch
+    M.feed(q, input({ thrust: 1, pow: .4, hook: 1, slow: 1, snap: 1, brake: 1, steer: 1, fy: -1.2, fp: .4 }, [1, 0, 0, 1])); const h = M.read(q);
+    assert.ok(h.thrust && h.hook && h.slow && h.snap && h.brake && h.steer); near(h.pow, .4, .006, 'power'); assert.equal(h.boost, 1); assert.equal(M.read(q).boost, 0); near(h.fy, -1.2, 1e-3, 'aim yaw'); near(h.fp, .4, 1e-3, 'aim pitch');
   }
   { // a guest launches with a tap, steers, and their page going quiet lets go of the stick
     const g = game(2, 0, { rounds: 1 }), { hs, ros } = g; g.until(() => hs.ph === 'play', X.BUILD[0] + 1);
@@ -470,7 +522,7 @@ if (want('host')) {
 if (want('shop')) {
   const I = X.ITEM, keys = X.SHOP.map(it => it.key), price = k => I[k].price;
   // the price list: every upgrade the plan named, a price, what it does and what it needs
-  assert.deepEqual(keys.slice().sort(), ['auto', 'decoy', 'flak', 'jammer', 'radar', 'reinforced', 'repair', 'seeker', 'steel']);
+  assert.deepEqual(keys.slice().sort(), ['auto', 'burst', 'chute', 'decoy', 'flak', 'hook', 'jammer', 'radar', 'reinforced', 'repair', 'seeker', 'slow', 'steel']);
   for (const it of X.SHOP) { assert.ok(it.price > 0 && it.price <= X.ECON.start && it.info.length > 20 && it.name, it.key); assert.ok(it.needs.every(k => keys.includes(k) && I[k].i !== it.i), it.key + ' needs'); }
   assert.deepEqual(I.seeker.needs, ['radar']); assert.deepEqual(I.steel.needs, ['reinforced']);
   const total = X.SHOP.reduce((n, it) => n + it.price, 0);
@@ -492,7 +544,7 @@ if (want('shop')) {
     q.g.knock(q.g.pl.get('p2'), '', 'test'); q.g.pl.get('p2').cr = 999; assert.equal(q.g.buy('p2', I.radar.i), 'out');
   }
   { // through the network: the page's action, checked by the host and answered with an event; kept on the player
-    const g = game(2, 0), { hs } = g, said = () => hs.ev.filter(e => e[1] === 'mbuy' && e[2] === 'p0').map(e => e[4]); g.step();
+    const g = game(2, 0, { len: 60 }), { hs } = g, said = () => hs.ev.filter(e => e[1] === 'mbuy' && e[2] === 'p0').map(e => e[4]); g.step();
     for (const [k, r] of [['seeker'], [99], ['abc'], ['radar', 7], ['flak'], ['flak'], ['reinforced'], ['radar']]) { buy(g, 'p0', k, r); g.step(); }
     assert.deepEqual(said(), ['needs', 'unknown', 'unknown', 'late', '', 'owned', '', 'credits']);
     const W = hs._.missile.m, P = W.pl.get('p0');
@@ -501,7 +553,7 @@ if (want('shop')) {
     const row = H.pub(hs).mm.p.find(a => a[0] === 'p0'); assert.ok(row[5] === P.up && row[17] === P.cr && row[15] === 1, 'and in the snapshot');
     // income: the next wave's build phase pays it, and the next round adds its bonus; upgrades stay for the match
     g.until(() => hs.ph === 'play', X.BUILD[0] + 1); const was = P.cr; buy(g, 'p0', 'radar'); g.step(); assert.equal(said().pop(), 'closed', 'shut in the flight phase');
-    assert.ok(g.until(() => W.phase === 'build', X.WAVE.launch + 2) > 0, 'nobody launched: the flight phase ends');
+    assert.ok(g.until(() => W.phase === 'build', 62) > 0, 'nobody launched: the flight phase ends');
     assert.equal(P.cr, was + X.EARN.wave); W.end('p0'); g.step();
     const left = hs.pl.p0.cr; g.until(() => hs.rd === 2, 12); const N = hs._.missile.m.pl.get('p0');
     assert.equal(N.cr, left + X.ECON.round, 'paid for the new round'); assert.equal(N.up, X.upMask('flak', 'reinforced'), 'upgrades carried over');
@@ -615,15 +667,17 @@ if (want('shop')) {
 }
 
 if (want('waves')) {
-  // a round is waves: the first flight starts the round, one launch each, a launch window, then a build phase with
-  // its payday, then the next flight; the last wave ends the round
-  const q = quiet(3), g = q.g, [A, Bp, C] = [...g.pl.values()];
+  // a round is waves: in a flight phase everyone launches missile after missile, one in the air at a time, until its
+  // clock runs out and the last are down; then a build phase with its payday; the last wave ends the round
+  const LEN = 12, q = quiet(3, { len: LEN }), g = q.g, [A, Bp, C] = [...g.pl.values()];
   assert.equal(g.wave, 1); assert.equal(g.phase, 'fly'); assert.ok([A, Bp, C].every(p => p.state === 'ready'));
   q.inp.get('p0').launch = 1; q.step(); q.inp.get('p0').launch = 0; assert.ok(g.missiles.has('p0'));
-  g.explode(g.missiles.get('p0'), 'det'); assert.equal(A.state, 'spent');
-  q.inp.get('p0').launch = 1; q.step(3); q.inp.get('p0').launch = 0; assert.ok(!g.missiles.has('p0'), 'one missile a wave');
-  // nobody else launches: the window closes and, with nothing in the air, the flight phase is over
-  q.step(Math.ceil((X.WAVE.launch - g.pt) * 60) - 10); assert.equal(g.phase, 'fly'); assert.equal(Bp.state, 'ready', 'still time to launch');
+  g.explode(g.missiles.get('p0'), 'det'); assert.equal(A.state, 'cool');
+  q.inp.get('p0').launch = 1; q.step(3); q.inp.get('p0').launch = 0; assert.ok(!g.missiles.has('p0'), 'the next one is not on the pad yet');
+  q.step(Math.ceil(X.WAVE.rearm * 60)); assert.equal(A.state, 'ready'); q.inp.get('p0').launch = 1; q.step(); q.inp.get('p0').launch = 0; assert.ok(g.missiles.has('p0'), 'and off again, in the same wave');
+  g.explode(g.missiles.get('p0'), 'det');
+  // nobody else launches: the clock runs out and, with nothing in the air, the flight phase is over
+  q.step(Math.ceil((LEN - g.pt) * 60) - 10); assert.equal(g.phase, 'fly'); assert.equal(Bp.state, 'ready', 'still time to launch');
   q.g.events.length = 0; q.step(20); assert.equal(g.phase, 'build'); assert.equal(g.wave, 2); assert.ok([A, Bp, C].every(p => p.state === 'spent'));
   const pay = q.ev('pay'); assert.equal(pay.length, 3, 'payday for everyone'); assert.ok(pay.every(e => e[4] === X.EARN.wave));
   assert.ok(q.ev('wave').some(e => e[3] === 2 && e[4] === 0), 'pages hear of it');
@@ -634,27 +688,27 @@ if (want('waves')) {
   assert.equal(g.wave, 2); assert.ok([A, Bp, C].every(p => p.state === 'ready'));
   for (const id of ['p0', 'p1', 'p2']) q.inp.get(id).ready = 0;
   const b2 = quiet(2); b2.g.landed(); b2.step(Math.ceil(X.WAVE.build * 60) - 5); assert.equal(b2.g.phase, 'build'); b2.step(10); assert.equal(b2.g.phase, 'fly', 'the build clock runs out');
-  // the longest flight phase: whatever still flies is lost, harmlessly
-  { const t = quiet(2), m = place(t.g, 'p0', [0, 140, 0], 0, .2); m.fuel = 1e9; for (let i = 0; i < X.WAVE.fly * 60 + 2 && t.g.phase === 'fly'; i++) { Object.assign(m, { x: 0, y: 140, z: 0, vx: 0, vy: 0, vz: 0, dead: 0 }); t.step(); }
-    assert.equal(t.g.phase, 'build'); const e = t.ev('boom').find(e => e[3] === 'p0'); assert.ok(e && ['time', 'range'].includes(e[7]), 'lost: ' + (e && e[7])); assert.equal(t.g.pl.get('p1').hp, t.g.hm); }
+  // time up with a missile in the air: nobody launches any more, it gets a while to land, then it is lost, harmlessly
+  { const t = quiet(2, { len: LEN }), m = place(t.g, 'p0', [0, 140, 0], 0, .2); m.fuel = 1e9; let late = 0; for (let i = 0; i < (LEN + X.WAVE.late) * 60 + 2 && t.g.phase === 'fly'; i++) { Object.assign(m, { x: 0, y: 140, z: 0, vx: 0, vy: 0, vz: 0, dead: 0, run: 9 }); t.inp.get('p1').launch = t.g.pt > LEN + .1 ? 1 : 0; t.step(); if (t.g.left <= 0) late++; }
+    assert.ok(late > (X.WAVE.late - 1) * 60, 'time to land'); assert.equal(t.ev('launch').length, 0, 'no launches after time'); assert.equal(t.g.phase, 'build'); const e = t.ev('boom').find(e => e[3] === 'p0'); assert.ok(e && ['time', 'range'].includes(e[7]), 'lost: ' + (e && e[7])); assert.equal(t.g.pl.get('p1').hp, t.g.hm); }
   // cores take more each wave
   { const r = quiet(2), P = r.g.pl.get('p1'); r.g.wave = 4; r.g.hurtBunker(P, 10, 'p0'); near(r.g.hm - P.hp, 10 * X.ramp(4), 1e-9, 'wave 4'); near(X.ramp(1), 1, 1e-9, 'wave 1'); near(X.ramp(8), 1 + 7 * X.WAVE.ramp, 1e-9, 'wave 8'); }
   // the last wave: the round ends there, the most core left winning
-  { const r = quiet(2, { waves: 2 }), [P0, P1] = [...r.g.pl.values()]; P0.hp = 40; r.step(Math.ceil(X.WAVE.launch * 60) + 5); assert.equal(r.g.wave, 2); assert.ok(!r.g.result);
-    r.step(Math.ceil(X.WAVE.build * 60) + Math.ceil(X.WAVE.launch * 60) + 10); assert.deepEqual(r.g.result, { winner: P1.id }); }
+  { const r = quiet(2, { waves: 2, len: LEN }), [P0, P1] = [...r.g.pl.values()]; P0.hp = 40; r.step(LEN * 60 + 5); assert.equal(r.g.wave, 2); assert.ok(!r.g.result);
+    r.step(Math.ceil(X.WAVE.build * 60) + LEN * 60 + 10); assert.deepEqual(r.g.result, { winner: P1.id }); }
   // the snapshot says where the round is, and a new host carries on from it
-  { const S = JSON.parse(JSON.stringify(X.pack(g))); assert.ok(S.wv === 2 && S.wn === X.WAVE.count && S.ph === 1, 'wave ' + S.wv + ' phase ' + S.ph);
+  { const S = JSON.parse(JSON.stringify(X.pack(g))); assert.ok(S.wv === 2 && S.wn === X.WAVE.count && S.ph === 1 && S.wf === LEN, 'wave ' + S.wv + ' phase ' + S.ph);
     Bp.ins = 33; g.lead = 'p2'; const S2 = JSON.parse(JSON.stringify(X.pack(g))), g2 = new X.Game([...g.pl.values()].map(p => ({ id: p.id })), { from: S2, designs: {} });
-    assert.ok(g2.wave === 2 && g2.phase === 'fly' && g2.waves === X.WAVE.count && g2.lead === 'p2' && g2.pl.get('p1').ins === 33, 'carried on'); near(g2.left, g.left, .1, 'phase clock'); g2.free(); }
-  // in the game mode: the lobby's Waves setting, the clock is the phase's, and humans' Ready ends a build phase
-  { const m = game(2, 0, { rounds: 1, waves: 3 }), { hs, ros } = m; m.until(() => hs.ph === 'play', X.BUILD[0] + 1); const W = hs._.missile.m;
-    assert.equal(W.waves, 3); m.until(() => W.phase === 'build', X.WAVE.launch + 2); assert.equal(W.wave, 2); m.step();
+    assert.ok(g2.wave === 2 && g2.phase === 'fly' && g2.waves === X.WAVE.count && g2.lead === 'p2' && g2.pl.get('p1').ins === 33 && g2.len === LEN, 'carried on'); near(g2.left, g.left, .1, 'phase clock'); g2.free(); }
+  // in the game mode: the lobby's Waves and Wave length settings, the clock is the phase's, and humans' Ready ends a build phase
+  { const m = game(2, 0, { rounds: 1, waves: 3, len: 20 }), { hs, ros } = m; m.until(() => hs.ph === 'play', X.BUILD[0] + 1); const W = hs._.missile.m;
+    assert.equal(W.waves, 3); assert.equal(W.len, 20); m.until(() => W.phase === 'build', 22); assert.equal(W.wave, 2); m.step();
     assert.ok(H.pub(hs).rem <= X.WAVE.build && H.pub(hs).rem > X.WAVE.build - 2, 'the build clock: ' + H.pub(hs).rem);
     ros.get('p0').bi = input({ ready: 1 }, [0, 0, 0]); ros.get('p1').bi = input({ ready: 1 }, [0, 0, 0]);
     assert.ok(m.until(() => W.phase === 'fly', X.WAVE.least + 1) > 0, 'both ready'); assert.ok(W.pt < 1);
     ros.get('p0').bi = input({}); ros.get('p1').bi = input({});
-    assert.ok(m.until(() => hs.ph === 'end', 3 * (X.WAVE.launch + X.WAVE.build) + 5) > 0, 'three waves and the round is over'); }
-  console.log('  waves: one launch a wave, a', X.WAVE.launch, 's window, build phases of', X.WAVE.least, 'to', X.WAVE.build, 's, flights of at most', X.WAVE.fly, 's,', X.WAVE.count, 'waves, cores ×' + X.ramp(X.WAVE.count).toFixed(1), 'by the last');
+    assert.ok(m.until(() => hs.ph === 'end', 3 * (20 + X.WAVE.build) + 5) > 0, 'three waves and the round is over'); }
+  console.log('  waves:', X.WAVE.fly, 's of launches, a new missile', X.WAVE.rearm, 's after the last, build phases of', X.WAVE.least, 'to', X.WAVE.build, 's,', X.WAVE.count, 'waves, cores ×' + X.ramp(X.WAVE.count).toFixed(1), 'by the last');
 }
 
 if (want('earn')) {
@@ -730,12 +784,12 @@ if (want('earn')) {
 }
 
 if (want('bots')) {
-  // bots play whole rounds of waves: they shop in the build phases, pay for their missiles, launch once a wave,
+  // bots play whole rounds of waves: they shop in the build phases, pay for their missiles, launch again and again,
   // pick routes, hit bunkers and shoot back, and the round ends with a winner in a sensible time
   const random = Math.random; Math.random = LM.rng(20261230);   // the same rounds every run
   let hits = 0, crashes = 0, close = 0, total = 0, shot = 0, outright = 0, small = 0, rounds = 0, secs = 0, most = 0, decoys = 0, jams = 0, fixes = 0, bare = 0, stalls = 0, launches = 0, slots = 0, waves = 0, kills = 0;
   const bought = {}, earned = {}, spread = [];
-  const cap = X.WAVE.count * (X.WAVE.build + X.WAVE.fly) + 5;
+  const cap = X.WAVE.count * (X.WAVE.build + X.WAVE.fly + X.WAVE.late) + 5;
   for (const [n, many] of [[2, 4], [4, 3], [8, 2]]) for (let r = 0; r < many; r++) {
     const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true, cr: X.ECON.start })), { hp: X.coreHp(n) });
     for (let i = 0; i < 60 * 8; i++) g.step(() => null);   // the round's own build clock: the first shopping
@@ -750,7 +804,7 @@ if (want('bots')) {
         if (e[7] === 'ground' || e[7] === 'water') { const at = [...g.pl.values()].filter(p => p.id !== e[3]).flatMap(p => { const D = g.decoyOf(p); return D ? [[p.x, p.z], [D.c[0], D.c[2]]] : [[p.x, p.z]]; }); if (Math.min(...at.map(([x, z]) => hyp(x - e[4], z - e[6]))) < 20) close++; else crashes++; }
         if (e[7] === 'decoy') decoys++;
       }
-      for (const e of g.events) if (e[1] === 'buy') { const p = g.pl.get(e[3]), it = X.SHOP[e[4]]; bought[it.key] = (bought[it.key] || 0) + 1; assert.ok(it.needs.every(k => X.has(p.up, k)), 'what it needs first'); assert.ok(!g.on || g.phase === 'build', 'only in a build phase'); }
+      for (const e of g.events) if (e[1] === 'buy') { const p = g.pl.get(e[3]), it = X.SHOP[e[4]]; bought[it.key] = (bought[it.key] || 0) + 1; assert.ok(it.needs.every(k => X.has(p.up, k)), 'what it needs first'); assert.ok(!g.on || g.phase === 'build' || it.abil, 'only in a build phase'); }
       for (const e of g.events) {
         if (e[1] === 'jam') jams++; if (e[1] === 'fix') fixes++; if (e[1] === 'launch') flew.add(e[3]);
         if (e[1] === 'cr') { const k = X.AWARDS[e[5]]; earned[k] = (earned[k] || 0) + e[4]; }
@@ -771,7 +825,7 @@ if (want('bots')) {
   }
   // two bunkers usually fight it out to the end; with more, the last wave's tiebreak often decides, but bunkers fall
   assert.ok(outright >= small / 2, 'two-bunker rounds mostly end with one left: ' + outright + ' of ' + small); assert.ok(kills >= rounds, 'bunkers are destroyed: ' + kills + ' in ' + rounds + ' rounds');
-  assert.ok(most < cap && secs / rounds < X.WAVE.count * 25, 'rounds end in a sensible time: ' + (secs / rounds).toFixed(0) + ' s on average, ' + most.toFixed(0) + ' at most');
+  assert.ok(most < cap && secs / rounds < 360 && secs / rounds > 120, 'rounds end in a sensible time: ' + (secs / rounds).toFixed(0) + ' s on average, ' + most.toFixed(0) + ' at most');
   assert.equal(stalls, 0, 'no flight phase without a launch'); assert.ok(launches > slots * .9, 'bots launch every wave: ' + launches + ' of ' + slots);
   assert.ok(hits + close > total * .3, 'bots hit bunkers: ' + hits + ' and ' + close + ' just short, of ' + total);
   assert.ok(crashes < total * .15, 'bots rarely crash: ' + crashes + ' of ' + total);

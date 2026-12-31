@@ -51,3 +51,37 @@ render('mm_lock', .68, (game/'activateBeep.ogg', .55, 1.3, 0, 0), (ctx/'Madness-
 render('mm_flak', .48, (game/'explosion03.ogg', .82, 1.55, 0, 0), (game/'metalHit.ogg', .66, 1.24, .02, 0))
 render('mm_blast', 1.85, (official/'Explosion Deep Flare.wav', 1, .91, 0, 0), (game/'explosion03.ogg', .69, .87, .11, .06))
 render('mm_boost', .85, (game/'hiss.ogg', 1, 1.17, 0, 0), (game/'swip.ogg', .75, .58, .03, 0))
+# Flying the missile: the motor while thrust is held (played over and over, overlapping), the super boost, the
+# grapple's bite and release, the drag chute, slow motion and a wall going past.
+redub = ctx / 'Madness-related/New Official/Deadmos Series Redub'
+render('mm_burn', .75, (game/'hiss.ogg', 1, .5, 0, .12), (official/'Explosion Deep Flare.wav', .5, .8, 0, .35))
+render('mm_burst', 1.35, (official/'Explosion Deep Flare.wav', 1, 1.35, 0, 0), (game/'hiss.ogg', .9, .95, .03, 0), (game/'swip.ogg', .6, .5, 0, 0))
+render('mm_hook', .7, (redub/'Chain_throw.wav', 1, 1.25, 0, 0), (game/'metalHit.ogg', .6, 1.5, .12, 0))
+render('mm_sling', .55, (game/'swip.ogg', 1, .62, 0, 0), (redub/'Chain_Glide.wav', .4, 1.5, .03, 0))
+render('mm_chute', .7, (game/'swip.ogg', .9, .45, 0, 0), (paper/'Paper1.mp3', .8, .8, .06, 0))
+render('mm_slow', .8, (game/'bellLow.ogg', .8, .6, 0, 0), (game/'swip.ogg', .7, .4, .02, 0))
+render('mm_skim', .4, (game/'swip.ogg', 1, .85, 0, 0))
+
+# Worst Neighbours Ever: one short voice per kind of event, and the gear.
+mc11 = ctx / 'Madness-related/New Official/MC11'
+earth = ctx / 'Scrapbook!/Debris & Earthies'
+render('wn_siren', 1.15, (game/'alarm.ogg', 1, 1.12, 0, 0), (game/'foghorn.ogg', .5, 1.6, .02, 0))
+render('wn_good', .8, (ui/'ding.ogg', .9, 1.05, 0, 0), (game/'dingSmallHigh.ogg', .8, 1.2, .13, 0))
+render('wn_you', .7, (game/'bellMed.ogg', 1, 1.35, 0, 0), (ui/'pop01.ogg', .6, .9, 0, 0), (game/'bellMed.ogg', .7, 1.8, .16, 0))
+render('wn_boing', .42, (ui/'corkPop.ogg', .8, .62, 0, 0), (game/'swip.ogg', .55, 1.5, .03, 0))
+render('wn_freeze', 1.05, (game/'freeze.ogg', 1, .95, 0, 0), (game/'shatter.ogg', .3, 1.6, .2, .1))
+render('wn_sizzle', .62, (game/'hiss.ogg', 1, 1.45, 0, 0), (game/'stickyImpact.ogg', .3, 1.2, 0, 0))
+render('wn_tick', .13, (game/'raceBeep1.ogg', 1, 1.5, 0, 0))
+render('wn_splash', .62, (mc11/'trickysplash.wav', 1, 1.1, 0, 0), (game/'splatter.ogg', .5, 1.1, .02, 0))
+render('wn_eat', .75, (ctx/'8bit/eat1.wav', .45, .8, 0, 0), (game/'healthPowerup.ogg', .9, 1.1, .12, 0))
+render('wn_shield', .6, (game/'shieldUp.ogg', 1, 1.05, 0, 0))
+render('wn_slip', .5, (ui/'swish2.ogg', .9, 1.3, 0, 0), (game/'stickyImpact.ogg', .7, 1.35, .2, 0))
+render('wn_grow', .85, (game/'powerup01.ogg', 1, .82, 0, 0))
+render('wn_shrink', .85, (game/'powerdown01.ogg', 1, 1.05, 0, 0))
+render('wn_swap', .6, (game/'sparkle01.ogg', .9, 1.1, 0, 0), (ui/'swish3.ogg', .6, .8, .02, 0))
+render('wn_reel', .6, (ctx/'Madness-related/New Official/Deadmos Other/ChainReel.wav', 1, 1.5, 0, 0), (game/'swip.ogg', .5, .9, 0, 0))
+render('wn_cough', .3, (game/'stickyImpact.ogg', 1, .75, 0, 0), (game/'stickyImpact.ogg', .7, .95, .12, 0))
+render('wn_grind', 1.5, (earth/'cliffgrind.wav', 1, 1, 0, .1))
+render('wn_rocket', 1.0, (game/'hiss.ogg', .9, .8, 0, 0), (official/'Explosion Deep Flare.wav', .55, 1.7, 0, 0))
+render('wn_zap', .5, (game/'laser.ogg', .8, .7, 0, 0), (official/'Electocute.wav', .7, 1.2, .01, 0))
+render('wn_bat', .34, (game/'punchSwish.ogg', 1, 1, 0, 0))

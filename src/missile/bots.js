@@ -72,10 +72,11 @@
       // and clear of the ground short of it: some pads have a rise in front of them
       if (dh > 14) for (const s of [8, 16, 24, 32]) { if (s > dh - 10) break; py = Math.max(py, X.floor(m.x + dx / dh * s, m.z + dz / dh * s) + 1.8); }
       yawT = Math.atan2(-dx, -dz); pitchT = clamp(Math.atan2(py - m.y, dh), -1.1, .9);
-      // high above the way in (it had to clear the rim of the pad): no boost, brakes out, so it can still dive onto it
+      // high above the way in (it had to clear the rim of the pad): brakes out, so it can still dive onto it. Lined
+      // up with nothing in the way: the super boost
       const high = m.y - py > dh * .3;
-      if (m.fuel > 1 && dT < 110 && !high) i.boost = 1;
-      if (high && dh < 70 && m.d.stages[m.stage].brake) i.brake = 1;
+      if (dT < 100 && dT > 45 && !high && m.bc > 0 && Math.abs(wrap(yawT - Math.atan2(-m.vx, -m.vz))) < .07 && Math.abs(pitchT - Math.atan2(m.vy, hyp(m.vx, m.vz))) < .07) i.boost = 1;
+      if (high && dh < 70) i.brake = 1;
       const d3 = hyp(dx, P[1] - m.y, dz);
       if (d3 < 8 && d3 > b.lastD + .05) i.det = 1;
       b.lastD = d3;
@@ -91,25 +92,31 @@
       pitchT = clamp(Math.atan2(want - m.y, 30 + m.v * .5), -.55, .8);
     }
     if (jam) { yawT += Math.sin(m.age * 6.3) * .35; pitchT += Math.cos(m.age * 4.1) * .12; }
-    // point the nose so the velocity, not the nose, goes where we want: aim past the slip
-    const vy = Math.atan2(-m.vx, -m.vz), vp = Math.atan2(m.vy, hyp(m.vx, m.vz));
-    i.steer = 1; i.fy = wrap(yawT + clamp(wrap(m.yaw - vy), -.5, .5) * .9); i.fp = clamp(pitchT + clamp(m.pitch - vp, -.5, .5) * .9, -1.3, 1.3);
+    // the missile goes where its momentum takes it, not where its nose points: aim past the wanted course, on the
+    // far side of the way it is going now, and a little up against gravity
+    const vy = Math.atan2(-m.vx, -m.vz), vp = Math.atan2(m.vy, hyp(m.vx, m.vz)), off = wrap(yawT - vy), up = pitchT - vp;
     // ground coming up along the way we are really going: climb early enough to clear it
-    const hv = hyp(m.vx, m.vz) || 1, hx = m.vx / hv, hz = m.vz / hv, reach = clamp(m.v / 70, .6, 1.5);
+    const hv = hyp(m.vx, m.vz) || 1, hx = m.vx / hv, hz = m.vz / hv, reach = clamp(m.v / 60, .7, 1.8);
     let need = -2;
-    if (!final) for (const s of [15, 30, 50, 75]) { const k = s * reach, x = m.x + hx * k, z = m.z + hz * k; need = Math.max(need, Math.atan2(X.floor(x, z) + 6 - m.y, k)); }
-    if (need > vp) i.fp = Math.max(i.fp, clamp(need + (m.pitch - vp) + .15, -1.3, 1.3));
+    if (!final) for (const s of [15, 30, 50, 75, 105]) { const k = s * reach, x = m.x + hx * k, z = m.z + hz * k; need = Math.max(need, Math.atan2(X.floor(x, z) + 7 - m.y, k)); }
+    const past = (want, now, k) => now + clamp((want - now) * k, -1.15, 1.15);
+    i.steer = 1; i.fy = wrap(past(vy + off, vy, 2.1)); i.fp = clamp(past(vp + up, vp, 2.1) + .07, -1.35, 1.35);
+    if (need > vp - .04) i.fp = Math.max(i.fp, clamp(past(need + .12, vp, 2.6) + .1, -1.3, 1.35));
+    // full engine, but off the throttle while it swings round to a course well off its line, and to save fuel at speed
+    i.thrust = 1; i.pow = final || m.v < 80 ? 1 : .6;
+    if (Math.abs(off) > 1.2 && m.v > 55 && need < vp - .1) i.thrust = Math.abs(wrap(m.yaw - i.fy)) < .7 ? 1 : 0;
+    if (Math.abs(off) > .9 && m.v > 60 && !final && X.has(m.ab, 'chute')) i.brake = 1;
     // about to fly into something: pull up
     const L = m.v || 1, f = [m.vx / L, m.vy / L, m.vz / L];
     // (skimming the rim of the target's pad on the way in is fine: a missile that pulls up there sails over the bunker)
     for (const s of [10, 22, 36]) {
       const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s, dTo = hyp(x - G.x, z - G.z), rim = final && dTo < 45, g = X.floor(x, z) + (rim ? 1.2 : 3.5);
-      if (y < g && !(final && dTo < 14)) { i.fp = Math.max(i.fp, rim ? clamp(Math.atan2(g - m.y, s) + (m.pitch - vp) + .08, -1, .85) : .85); break; }
+      if (y < g && !(final && dTo < 14)) { i.fp = Math.max(i.fp, rim ? clamp(past(Math.atan2(g - m.y, s) + .08, vp, 2), -1, 1) : 1.15); i.thrust = 1; i.pow = 1; break; }
     }
     // a rock stack in the way: over it; the bridge over the canyon: over the deck or well under it
     for (const s of [12, 25, 40, 58, 80, 100]) {
       const x = m.x + hx * s * reach, z = m.z + hz * s * reach, y = m.y + f[1] * s, Bq = X.BRIDGE;
-      if (X.inBox(Bq, x, Bq[1], z, 6)) { const want = m.y > Bq[1] + 2 ? Bq[1] + Bq[4] + 8 : Bq[1] - 12, a = Math.atan2(want - m.y, s * reach); i.fp = clamp(a + (m.pitch - vp), -1, 1); break; }
+      if (X.inBox(Bq, x, Bq[1], z, 6)) { const want = m.y > Bq[1] + 2 ? Bq[1] + Bq[4] + 8 : Bq[1] - 12, a = Math.atan2(want - m.y, s * reach); i.fp = clamp(past(a, vp, 2), -1, 1); break; }
       const box = s < 60 && X.BOXES.find(q => q !== Bq && X.inBox(q, x, y, z, 3));
       if (box) { i.fp = Math.max(i.fp, .9); break; }
     }
@@ -132,7 +139,7 @@
   }
   // What a bot wants for its bunker, roughly in order; each bot shuffles it a little. Something it can't afford yet
   // it saves up for a while, then settles for the next thing it can.
-  const WISH = ['flak', 'radar', 'reinforced', 'auto', 'repair', 'seeker', 'decoy', 'jammer', 'steel'];
+  const WISH = ['flak', 'radar', 'reinforced', 'burst', 'auto', 'repair', 'chute', 'seeker', 'decoy', 'jammer', 'steel'];
   function wishes() { const w = WISH.slice(); for (let i = 1; i < w.length - 1; i++) if (Math.random() < .35) [w[i], w[i + 1]] = [w[i + 1], w[i]]; return w; }
   X.Brain = {
     shop(g, p, b, dt) {

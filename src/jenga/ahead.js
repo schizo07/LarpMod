@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const LM = root.LM, J = LM.Jenga, DT = J.DT;
-  const KEPT = ['coyote', 'buffer', 'held', 'ground', 'og', 'yaw', 'spd'];
+  const KEPT = ['coyote', 'buffer', 'held', 'ground', 'og', 'yaw', 'spd', 'dj'];
 
   class Climber {
     constructor(R, map, id) {

@@ -1,25 +1,32 @@
-// Worst Neighbours Ever: the rules, the events, the bots and the physics world the host runs for everyone. Key `hood`.
+// Worst Neighbours Ever: the rules, the scheduler and the physics world the host runs for everyone. Key `hood`.
 //
-// Everybody gets a log house on a plot of a floating island. Something goes wrong in the neighbourhood every few
-// seconds, more often as the round goes on, and in the last minute the plots are repossessed one by one. Fall off and
-// you are out; the last one standing wins. The host steps the world 60 times a second. Players send only what they
-// press (`ji`, Chaos Jenga's format). The host publishes, next to the usual game state:
-//   hl   { own: [player id per plot, '' for an empty one] }. The grid and every house follow from it (see sim.js)
+// Everybody gets a floating lot of their own, a jump away from the next one. Something goes wrong every few seconds,
+// to one lot, one person or the whole street, and most of it is for good: lots freeze, shrink, spin, sink and vanish,
+// people get bats, curses and new bodies. Events overlap and never wait for each other. Last one standing wins. The
+// kind of street is rolled each round (N.GAMES in sim.js) and everything that can happen is in events.js.
+//
+// The host steps the world 60 times a second. Players send only what they press (`ji`, Chaos Jenga's format). The
+// host publishes, next to the usual game state (each key goes out only when it changes):
+//   hl   { gm, n, seed, own }: the kind of street, who it was built for, its seed, and who owns each lot
+//   hp   { p: lots that differ from new (N.packPlots), s: the rising sea or 0, b: the street sweeper or 0 }
+//   he   events: [key, announced, over, { its data }]. It takes effect `warn` seconds after it is announced
+//   hi   { id: [item, uses left, body, N.ON bits] } for people with anything to show
+//   hk   things on lawns: [id, what, lot, x, z, since] relative to the lot
+//   hf   things in the air (N.FLY)
 //   hb   the houses: "mask|moved" (N.packHood). Sent again only when blocks go missing, or at most every 0.6 s while
 //        things move, so it costs nothing on a quiet street
-//   hw   [world time, { id: person }, props, [[plot, state, since, tip]], events, recent sounds,
-//        { id: [input number, steps run with it] }, seconds of play, [gravity, grip], crane or 0,
-//        blocks that changed since hb (N.packBlocks)]
-//        an event is [key, start, end, ...what it needs] (see `wire` below)
+//   hw   [world time, { id: person }, props, crane or 0, [gravity, grip], recent sounds,
+//        { id: [input number, steps run with it] }, seconds of play, blocks that changed since hb (N.packBlocks)]
+//   hv   the vote for the next street, after a round: { o: [street, ...], n: { street: votes } }. '?' leaves it to luck
 //   ho   how the round ended: ['last', id] | ['time', n] | ['none']
 (function () {
   'use strict';
   const LM = window.LM, H = LM.H, J = LM.Jenga, N = LM.Hood, S = N.S, DT = N.DT, clamp = J.clamp;
   const { ev, end, aliveIds, rand, shuffle } = H.kit;
-  const PRE = 5, SHOW = 9;
-  const POINTS = { survive: 3, last: 2, ko: 1, crown: 1 };
-  const BTN = ['jump', 'act', 'run'];
-  const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+  const PRE = 7, SHOW = 9, FIRST = 3, CALM = 22, TIDE = 52;   // seconds: to read the card, the last look, before the first event, before the ones that can finish you, and how long the tide takes
+  const POINTS = { last: 5, time: 2, ko: 1, crown: 1, bounty: 2 };
+  const BTN = ['jump', 'act', 'run'], KEYS = ['hl', 'hp', 'he', 'hi', 'hk', 'hf', 'hb', 'hw', 'ho', 'hv'];
+  const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
   // ---------- the physics engine: the same Rapier the other physics modes use ----------
@@ -58,395 +65,325 @@
     const R = engine.R, L = N.layoutOf(hs.hl);
     if (!R || !N.WORLDS[hs.map] || !L) return null;
     dispose();
-    const w = Array.isArray(hs.hw) ? hs.hw : null, base = N.baseBlocks(L);
-    const old = w && typeof hs.hb === 'string' ? { blocks: N.mergeBlocks(N.unpackHood(base, hs.hb), w[10]), shots: N.unpackShots(w[2]) } : null;   // a snapshot from the last host
-    const W = { hs, rd: hs.rd, key: hs.map, L, acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: 9, deck: [], falls: null, crane: null, mods: [1, 1], started: 0, lastKey: '' };
+    const w = Array.isArray(hs.hw) ? hs.hw : null, base = N.baseBlocks(L), hp = hs.hp || {};
+    const old = w && typeof hs.hb === 'string' ? { t: +w[0] || 0, plots: N.unpackPlots(hp.p, L.plots.length), blocks: N.mergeBlocks(N.unpackHood(base, hs.hb), w[8]), shots: N.unpackShots(w[2]) } : null;   // a snapshot from the last host
+    const W = { hs, rd: hs.rd, key: hs.map, L, G: N.GAME[L.gm], acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: FIRST, recent: [], lots: 0, falls: [], loot: new Map(), lootId: 1, crane: null, sea: null, bar: null, level: -7, mods: [1, 1, 0, 0], started: 0 };
     const sim = W.sim = new N.Sim(R, hs.map, L, old);
     if (old) {
-      sim.t = +w[0] || 0; W.clock = +w[7] || 0; W.sn = (w[5] || []).reduce((m, s) => Math.max(m, s[0] | 0), 0);
-      for (const p of Array.isArray(w[3]) ? w[3] : []) { const q = sim.plots[p[0]]; if (!q) continue; if (p[1] >= 2) { q.st = 1; sim.drop(p[0], p[3]); q.t0 = +p[2] || sim.t; } else { q.st = p[1]; q.t0 = +p[2] || 0; } }
-      if (Array.isArray(w[8])) W.mods = [+w[8][0] || 1, +w[8][1] || 1];
-      W.next = W.clock + 4;
+      W.clock = +w[7] || 0; W.sn = (w[5] || []).reduce((m, s) => Math.max(m, s[0] | 0), 0); W.next = W.clock + 3;
+      if (Array.isArray(w[4])) W.mods = [+w[4][0] || 1, +w[4][1] || 1, +w[4][2] || 0, +w[4][3] || 0];
+      if (Array.isArray(hp.s)) { W.sea = hp.s.slice(); W.level = N.seaAt(W.sea, 1e9); } if (Array.isArray(hp.b)) W.bar = hp.b.slice();
+      for (const l of Array.isArray(hs.hk) ? hs.hk : []) if (Array.isArray(l) && sim.plots[l[2]]) { W.loot.set(l[0], { id: l[0], k: String(l[1]), p: l[2], x: +l[3] || 0, z: +l[4] || 0, t0: +l[5] || 0, by: String(l[7] || ''), h: +l[6] || 0 }); W.lootId = Math.max(W.lootId, l[0] + 1); }
+      for (const f of Array.isArray(hs.hf) ? hs.hf : []) if (Array.isArray(f) && N.FLY[f[1]]) { sim.fly.set(f[0], f.slice()); sim.nextFly = Math.max(sim.nextFly, f[0] + 1); }
+      sim.plots.forEach(q => { if (q.st === 1) W.falls.push({ i: q.i, at: sim.t + 2 }); });
+    } else {
+      if (L.gm === 'volcano') W.sea = ['lava', 0, -12, 6, W.level];
+      if (L.gm === 'sweeper') W.bar = [0, 0, .62];
     }
     for (const id in hs.pl) {
-      const p = hs.pl[id], m = old && w[1] && J.unpackMan(w[1][id]);
+      const p = hs.pl[id], m = old && w[1] && J.unpackMan(w[1][id]), h = old && hs.hi && Array.isArray(hs.hi[id]) ? hs.hi[id] : null;
       if (p.on === 0) continue;
       if (p.t === 'v' && p.al === 1) W.started++;
       const spot = m ? m.slice(0, 3) : Array.isArray(p.sp) ? [p.sp[0], p.sp[3] || .05, p.sp[1]] : [0, 0, 0];
-      join(W, id, spot, m ? m[3] : 0, p.al !== 1 || !!(m && m[4] & N.FLAGS.ISLE));
+      const o = join(W, id, spot, m ? m[3] : 0, p.al !== 1 || !!(m && m[4] & N.FLAGS.ISLE));
+      if (h && !o.isle) { if (N.ITEMS[h[0]]) { o.it = h[0]; o.n = +h[1] || 0; } sim.morph(o, N.MORPHS[h[2]] ? h[2] : ''); if (h[3] & N.ON.FLU) o.flu = sim.t + 8; if (h[3] & N.ON.SHIELD) o.shield = sim.t + 5; if (h[3] & N.ON.DUEL) o.duel = true; for (const k in N.FX) if (h[3] & N.FX[k].b) o.fx[k] = sim.t + 5; }
     }
-    if (old) for (const d of Array.isArray(w[4]) ? w[4] : []) restore(W, d);
-    sim.tune(W.mods[0], W.mods[1]);
-    delete hs.hw; delete hs.hb;
+    if (old) for (const d of Array.isArray(hs.he) ? hs.he : []) restore(W, d);
+    sim.tune(...W.mods);
+    for (const k of ['hw', 'hb', 'hp', 'he', 'hi', 'hk', 'hf']) delete hs[k];
     wireBlocks(W, true);
     hs._.hood = current = W;
     return W;
   }
   function join(W, id, p, yaw, isle) {
     const m = W.sim.addMan(id, p, yaw);
-    m.zapT = -9; m.still = 0; m.cool = 0;
+    Object.assign(m, { zapT: -9, cool: 0, it: '', n: 0, mo: '', on_: 0, flu: 0, shield: 0, duel: false, at: -1, fx: {} });
     if (isle) W.sim.toIsland(m, W.sim.men.size);
     if (!W.feeds.has(id)) W.feeds.set(id, blankFeed());
     return m;
   }
   const world = hs => { const W = hs._ && hs._.hood; return W && W === current && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
-  // People still in the round and on the island (not on the crane, not at the Motel).
-  const living = W => [...W.sim.men.values()].filter(m => !m.isle && !m.out && W.hs.pl[m.id] && W.hs.pl[m.id].al === 1);
-  const standing = W => W.sim.plots.filter(p => p.st === 0).map(p => p.i);
-  const nameOf = (W, id) => (W.hs.pl[id] && W.hs.pl[id].nm) || 'Somebody';
-  // A spot back in the neighbourhood: your own house if it is still there, else somebody else's.
-  function home(W, id, n) {
-    const pt = W.hs.pl[id] && W.hs.pl[id].pt, ok = standing(W);
-    const i = ok.includes(pt) ? pt : ok.length ? pick(ok) : 0;
-    return N.inside(W.L, i, n || 0);
-  }
 
-  // ---------- the events ----------
-  // Each: ok(W) can it start now, start(W, e), tick(W, e) every step, stop(W, e), wire(e) for the snapshot,
-  // load(W, e, rest) to carry on after a change of host.
-  function hurt(W, m, amount) {
-    const p = W.hs.pl[m.id];
-    if (!p || !p.al || m.isle || W.hs.ph !== 'play') return;
-    p.hp = Math.max(0, p.hp - amount);
-    m.hit = Math.max(m.hit || 0, .28);
-    if (!p.hp) {
-      out(W.hs, W, m.id, W.sim.feet(m));
-      if (W.sim.rope && [W.sim.rope.a,W.sim.rope.b].includes(m)) W.sim.untie();
-      W.sim.toIsland(m, W.sim.men.size);
-    }
-  }
-  const EV = {
-    surge: {
-      start(W,e) { e.beat = 0; },
-      tick(W,e) {
-        const beat = Math.floor((W.sim.t-e.t0)/3);
-        if (beat <= e.beat) return;
-        e.beat = beat;
-        W.sim.cue('thump',[0,1,0],1);
-        for (const m of living(W)) if (m.og) {
-          W.sim.push(m,[0,8,0],.25); hurt(W,m,12);
-        }
-      },
-      wire:e=>[e.beat], load(W,e,d){ e.beat=d[0]||0; }
+  // ---------- the toolbox events and gear are written with ----------
+  const K = {
+    rand, pick, shuffle,
+    // people still in the round (not on the crane, not at the Motel)
+    living: W => [...W.sim.men.values()].filter(m => !m.isle && !m.out && W.hs.pl[m.id] && W.hs.pl[m.id].al === 1),
+    lots: W => W.sim.plots.filter(q => q.st === 0 && (q.P.h > 2 || W.L.kind === 'tiles')).map(q => q.i),   // stepping stones are nobody's lot
+    // how many blocks of a lot's house are still on it
+    housed(W, i) { const o = W.sim.plots[i].pose; let n = 0; for (const k of W.sim.blocks.values()) if (k.plot === i) { const t = k.body.translation(); if (t.y > o.y - .5 && Math.hypot(t.x - o.x, t.z - o.z) < o.h * 1.5) n++; } return n; },
+    // A lot for something to happen to: likelier one with somebody on it, never one that already has something coming.
+    lot(W, test) {
+      const busy = new Set(W.ev.filter(e => e.d.p !== undefined && (!e.done || e.t1 > W.sim.t + 1)).map(e => e.d.p)), here = new Set(K.living(W).map(m => m.at));
+      const all = W.sim.plots.filter(q => q.st === 0 && (q.P.h > 2 || W.L.kind === 'tiles') && !busy.has(q.i) && test(q, W, K)), full = all.filter(q => here.has(q.i));
+      return all.length ? pick(full.length && Math.random() < .68 ? full : all).i : -1;
     },
-    acid: {
-      start(W,e) { e.next=e.t0+4; },
-      tick(W,e) {
-        if (W.sim.t<e.next) return;
-        e.next=W.sim.t+1;
-        for(const m of living(W)) if(!W.sim.roofed(m,W.sim.feet(m))) hurt(W,m,6);
-      },
-      wire:e=>[e.next], load(W,e,d){e.next=d[0];}
+    // A spot back in the street: your own lot if it is still fit to stand on, else somebody else's.
+    home(W, id, n) {
+      const sim = W.sim, sea = N.seaAt(W.sea, sim.t), ok = sim.plots.filter(q => q.st === 0 && q.pose.y > sea), good = ok.filter(q => q.sf !== 'lava' && !(q.fl) && (q.P.h > 2 || W.L.kind === 'tiles')), own = W.hs.pl[id] && W.hs.pl[id].pt, q = good.find(q => q.i === own) || pick(good.length ? good : ok.length ? ok : [sim.plots[0]]);
+      for (let k = 0; k < 9; k++) { const [x, z] = N.lawn(q.P, (n || 0) + k), s = q.pose.h / q.P.h; if (k === 8 || N.onLawn(q, q.pose, x * s, z * s, .5)) return N.fromPlot(q.pose, x * s, q.mt ? 1.6 : .1, z * s); }
     },
-    mortar: {
-      start(W,e) { e.mark=[]; e.next=e.t0+1; },
-      tick(W,e) {
-        const sim=W.sim;
-        if(sim.t<e.next) return;
-        if(e.mark.length) {
-          const [x,z]=e.mark;
-          sim.cue('boom',[x,1,z],1);
-          sim.events.push({t:'boom',x,y:1,z});
-          sim.blast([x,1,z],5,12,'',null,3);
-          for(const m of living(W)){
-            const p=sim.feet(m);
-            if(Math.hypot(x-p[0],z-p[2])<3.5) hurt(W,m,22);
-          }
-        }
-        const targets=living(W);
-        e.mark=[]; e.next=sim.t+2.5;
-        if(targets.length && e.next<e.t1){
-          const p=sim.feet(pick(targets)); e.mark=[r2(p[0]),r2(p[2])];
-        }
-      },
-      wire:e=>[e.next,e.mark], load(W,e,d){[e.next,e.mark]=d;}
+    score(W, id, n) { const p = W.hs.pl[id]; if (p && W.hs.ph === 'play') p.sc = (p.sc || 0) + n; },
+    heal(W, m, n) { const p = W.hs.pl[m.id], top = p && p.mx || 100; if (!p || p.hp >= top) return false; p.hp = Math.min(top, p.hp + n); return true; },
+    // by: who did it. quiet: no stumble (rain, cold, illness)
+    hurt(W, m, n, by, quiet) {
+      const p = W.hs.pl[m.id];
+      if (!p || !p.al || m.isle || m.out || W.hs.ph !== 'play' || m.shield > W.sim.t) return;
+      if (n <= 0) return;
+      p.hp = Math.max(0, Math.round(p.hp - n)); if (m.fx.nap) m.fx.nap = 0;
+      if (by && by !== m.id) { m.by = by; m.byT = W.sim.t; const o = W.sim.men.get(by); if (o && o.mo === 'vamp') K.heal(W, o, Math.round(n * .5)); }
+      if (!quiet) m.hit = Math.max(m.hit || 0, .2);
+      if (!p.hp) K.kill(W, m, 'hp');
     },
-    hoa: {
-      start(W, e) { const ok = Object.keys(N.RULES).filter(r => r !== W.lastRule && (r !== 'stayhome' || standing(W).length > 2)); e.rule = W.lastRule = pick(ok); e.zaps = []; e.say = N.RULES[e.rule]; },
-      tick(W, e) {
-        const sim = W.sim;
-        if (sim.t < e.t0 + 3) return;   // the drone reads the notice out first
-        for (const m of living(W)) {
-          const p = sim.feet(m), i = m.in || N.blank(), pt = W.hs.pl[m.id].pt;
-          m.still = m.spd < .6 && m.og ? m.still + DT : 0;
-          let bad = false;
-          if (e.rule === 'nojump') bad = m.ground > .13;
-          else if (e.rule === 'move') bad = m.still > 1.6;
-          else if (e.rule === 'nosprint') bad = i.run && m.og && m.spd > J.S.walk + .4;
-          else if (e.rule === 'stayhome') bad = m.og && sim.plots[pt] && sim.plots[pt].st === 0 && sim.plotUnder(p) !== pt;
-          else if (e.rule === 'indoors') bad = m.og && sim.t > e.t0 + 5 && !sim.roofed(m, p);
-          if (!bad || sim.t - m.zapT < 2.4) continue;
-          const a = Math.random() * 6.28; m.zapT = sim.t; m.still = 0;
-          sim.push(m, [Math.cos(a) * 7, 6, Math.sin(a) * 7], .6);
-          hurt(W,m,16); sim.cue('zap', [p[0], p[1] + 1, p[2]], 1); e.zaps.push([m.id, r2(sim.t)]); if (e.zaps.length > 4) e.zaps.shift();
-        }
-      },
-      wire: e => [e.rule, e.zaps], load(W, e, d) { e.rule = N.RULES[d[0]] ? d[0] : 'nojump'; e.zaps = Array.isArray(d[1]) ? d[1] : []; e.say = N.RULES[e.rule]; },
+    kill(W, m, cause) {
+      const sim = W.sim, pl = W.hs.pl[m.id];
+      if (m.it === 'totem' && !m.duel && pl && pl.al === 1 && W.hs.ph === 'play') {   // the gnome takes it instead
+        m.it = ''; m.n = 0; m.out = false; pl.hp = Math.max(1, Math.round((pl.mx || 100) * .45)); m.fx = {}; m.shield = sim.t + 2.5; const p = K.home(W, m.id, 1); sim.place(m, p, 0); sim.cue('good', p, 1); sim.cue('break', p, .7); sim.events.push({ t: 'poof', x: p[0], y: p[1], z: p[2] }); return;
+      }
+      if (sim.rope && (sim.rope.a === m || sim.rope.b === m)) sim.untie(); out(W.hs, W, m.id, sim.feet(m), cause); m.out = false; sim.toIsland(m, sim.men.size); m.on_ = 0; },
+    give(W, m, k) { if (!N.ITEMS[k]) return; m.it = k; m.n = N.ITEMS[k].u; m.cool = .3; W.sim.cue('pick', W.sim.feet(m), .9); },
+    // k: a body from N.MORPHS, or '' for the one they came with
+    become(W, m, k) { const p = W.hs.pl[m.id], D = N.MORPHS[k] || (k ? null : { hp: 100 }); if (!p || !D) return; const was = p.mx || 100; W.sim.morph(m, k); if (k) p.mx = D.hp; else delete p.mx; p.hp = Math.max(1, Math.round(p.hp / was * D.hp)); W.sim.cue(k === 'mini' ? 'shrink' : 'grow', W.sim.feet(m), 1); W.sim.events.push({ t: 'poof', x: W.sim.feet(m)[0], y: W.sim.feet(m)[1], z: W.sim.feet(m)[2] }); },
+    // Something that wears off (N.FX)
+    fx(W, m, k, sec) { if (m.isle || m.out || m.shield > W.sim.t && (k === 'frozen' || k === 'burn' || k === 'blind')) return; m.fx[k] = Math.max(m.fx[k] || 0, W.sim.t + sec); },
+    // Along the crosshair: { hit, p, man, block }
+    look(W, m, reach) {
+      const sim = W.sim, f = sim.feet(m), d = J.dir(m.in.yaw, m.in.pitch), o = [f[0], f[1] + 1.5, f[2]], h = sim.world.castRay(new sim.R.Ray({ x: o[0], y: o[1], z: o[2] }, { x: d[0], y: d[1], z: d[2] }), reach, true, undefined, undefined, undefined, m.body), L = h ? h.timeOfImpact === undefined ? h.toi : h.timeOfImpact : reach, w = h && sim.owner.get(h.collider.handle);
+      return { hit: !!h, p: o.map((v, i) => v + d[i] * L), man: w && w.man && !w.man.isle && !!w.man.duel === !!m.duel ? w.man : null, block: w && w.block || null };
     },
-    termites: {
-      start(W, e) { e.every = 0; },
-      tick(W, e) {
-        if ((e.every -= DT) > 0) return; e.every = .33;
-        const sim = W.sim, all = [...sim.blocks.values()].filter(k => !(k.st & N.HALF) && sim.plots[k.plot] && sim.plots[k.plot].st < 2);
-        if (!all.length) return;
-        const near = Math.random() < .5 && living(W).map(m => sim.plotUnder(sim.feet(m))).filter(i => i >= 0), list = near && near.length ? all.filter(k => near.includes(k.plot)) : all;
-        sim.harm(pick(list.length ? list : all));
-      },
+    raze(W, i) { for (const k of [...W.sim.blocks.values()]) if (k.plot === i && k.id !== undefined && !(W.L.spans.length && (k.st >> 2 & 7) === 4 && k.id >= W.sim.base.length - W.L.spans.length * 2 && k.id < W.sim.base.length)) W.sim.dropBlock(k); W.sim.rouse(i); },   // the planks between lots stay
+    fit(W, i, name, par) { W.sim.alter(i, { xt: [N.FITS.indexOf(name), r2(W.sim.t), par || 0] }); },
+    // Tells whatever can be hit near p that it was. n: how hard
+    struck(W, p, r, n, by) {
+      for (const e of [...W.ev]) if (e.D.at) { const c = e.D.at(W, e); if (c && Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) < r + c[3]) e.D.struck(W, e, n, K, by || ''); }
+      for (const q of W.sim.plots) if (q.xt && N.FITS[q.xt[0]] === 'boards' && q.st < 2) { const c = N.fromPlot(q.pose, 0, 1.2, 2 * q.P.face); if (Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) < r + .8) { W.sim.alter(q.i, { xt: null }); W.sim.cue('break', c, 1); W.sim.events.push({ t: 'snap', x: c[0], y: c[1], z: c[2] }); } }
     },
-    sale: {
-      start(W, e) { e.every = .4; },
-      tick(W, e) {
-        if ((e.every -= DT) > 0) return; e.every = .45;
-        const sim = W.sim, men = living(W), L = W.L;
-        let x, z;
-        if (men.length && Math.random() < .65) { const p = sim.feet(pick(men)); x = p[0] + rand(-2.5, 2.5); z = p[2] + rand(-2.5, 2.5); } else { x = rand(-L.hx + 1, L.hx - 1); z = rand(-L.hz + 1, L.hz - 1); }
-        const s = sim.addShot(pick(N.SALE), [x, rand(20, 27), z], [rand(-1, 1), -5, rand(-1, 1)], null, undefined, .4);
-        s.body.setAngvel({ x: rand(-3, 3), y: rand(-3, 3), z: rand(-3, 3) }, true);
-      },
+    put: (W, k, i, x, z, by, h) => put(W, k, i, x, z, by, h), lootAt: (W, l) => lootAt(W, l),
+    // An explosion. o: { r reach, v speed it gives, hurt at the middle, wreck how close logs break, by, skip, big }
+    boom(W, p, o) {
+      const sim = W.sim; sim.blast(p, o.r, o.v, o.by || '', o.skip, o.wreck || 0);
+      for (const m of K.living(W)) { if (m === o.skip || m.duel) continue; const q = sim.feet(m), L = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (L < o.r) K.hurt(W, m, o.hurt * (1 - .75 * L / o.r) * (o.by === m.id ? .4 : 1), o.by); }
+      K.struck(W, p, o.r * .7, 3, o.by); sim.cue(o.big ? 'blast' : 'boom', p, 1); sim.events.push({ t: o.big ? 'big' : 'boom', x: p[0], y: p[1], z: p[2] });
     },
-    tornado: {
-      start(W, e) {
-        const L = W.L, a = Math.random() * 6.28, R = Math.hypot(L.hx, L.hz) + 5, turn = rand(-.7, .7);
-        e.d = [7, r2(Math.cos(a) * R), r2(Math.sin(a) * R), r2(-Math.cos(a + turn) * R), r2(-Math.sin(a + turn) * R), r2(rand(2, 5))];
-        W.sim.cue('wind', [0, 4, 0], 1);
-      },
-      tick(W, e) { const k = (W.sim.t - e.t0) / (e.t1 - e.t0), [x, z] = N.twisterAt(e.d, k); W.sim.twist(x, z, e.d[0] * (k < .1 ? k * 10 : k > .9 ? (1 - k) * 10 : 1)); },
-      wire: e => e.d, load(W, e, d) { e.d = d.slice(0, 6).map(Number); },
+    swing(W, m, C) { const sim = W.sim, p = sim.feet(m); m.swung = sim.t; sim.cue('swing', p, 1); K.struck(W, [p[0] - Math.sin(m.in.yaw) * 1.3, p[1] + 1, p[2] - Math.cos(m.in.yaw) * 1.3], C.reach - 1.4, C.hurt > 20 ? 2 : 1, m.id); const met = sim.swing(m, m.in.yaw, C); for (const o of met) { K.hurt(W, o, C.hurt, m.id); sim.cue('bonk', sim.feet(o), 1); touch(W, m, o); } },
+    throw(W, m, k, up) { const p = W.sim.feet(m), i = m.in, d = J.dir(i.yaw, clamp(i.pitch + up, -1.3, 1.3)), D = N.FLY[k], big = N.MORPHS[m.mo] ? N.MORPHS[m.mo].s[1] : 1; m.swung = W.sim.t; W.sim.cue('throw', p, .9); return W.sim.launch(k, [p[0] + d[0] * .5, p[1] + 1.55 * big, p[2] + d[2] * .5], d.map(v => v * D.v), m.id); },
+    reel(W, m) {
+      const sim = W.sim, o = sim.ahead(m, m.in.yaw, 15, .9), p = sim.feet(m); m.swung = sim.t; sim.cue('reel', p, 1);
+      if (!o) return; const q = sim.feet(o), v = [p[0] - q[0], p[1] - q[1], p[2] - q[2]], L = Math.hypot(v[0], v[2]) || 1, s = Math.min(17, 5 + L * 1.05);
+      sim.push(o, [v[0] / L * s, 5.5 + clamp(v[1], 0, 4) * 1.2, v[2] / L * s], .55, m.id); K.hurt(W, o, 5, m.id); m.hook = [o.id, r2(sim.t)]; touch(W, m, o);
     },
-    blower: { start() { }, tick() { } },   // the act button turns into a blower while this runs (see step)
-    noisy: {
-      ok: W => living(W).length > 1,
-      start(W, e) { e.a = pick(living(W)).id; e.beat = W.sim.t + 1; e.say = N.EVENTS.noisy.say.replace('{a}', nameOf(W, e.a)); },
-      tick(W, e) {
-        const sim = W.sim, m = sim.men.get(e.a);
-        if (!m || m.out || m.isle) { e.t1 = sim.t; return; }
-        if (sim.t < e.beat) return; e.beat = sim.t + 1.6;
-        const p = sim.feet(m); sim.blast([p[0], p[1] + .5, p[2]], 9, 11, e.a, m, 0); sim.cue('thump', p, 1); e.last = r2(sim.t);
-      },
-      wire: e => [e.a, e.last || 0], load(W, e, d) { e.a = String(d[0]); e.last = +d[1] || 0; e.beat = W.sim.t + 1; },
-    },
-    parcel: {
-      ok: W => living(W).length > 1 && !W.crane,
-      start(W, e) { e.holder = pick(living(W)).id; e.shot = -1; e.last = e.holder; e.lastT = W.sim.t; e.say = N.EVENTS.parcel.say.replace('{a}', nameOf(W, e.holder)); },
-      tick(W, e) {
-        const sim = W.sim;
-        if (e.holder) {
-          const m = sim.men.get(e.holder);
-          if (!m || m.out || m.isle) { e.holder = ''; e.t1 = sim.t; return; }
-          if (m.in && m.in.tap && m.in.tap.act && sim.t - e.lastT > .25) {   // throw it where you are looking
-            const p = sim.feet(m), d = J.dir(m.in.yaw, clamp(m.in.pitch, -.2, .7) + .35), v = m.body.linvel();
-            const s = sim.addShot(N.PROP.parcel, [p[0] + d[0] * .7, p[1] + 1.9, p[2] + d[2] * .7], [d[0] * 13 + v.x * .5, d[1] * 13 + 2, d[2] * 13 + v.z * .5]);
-            s.keep = true; s.by = e.holder; e.shot = s.id; e.last = e.holder; e.lastT = sim.t; e.holder = ''; sim.cue('launch', p, .5);
-          }
-        } else {
-          const s = sim.shots.get(e.shot);
-          if (!s) { e.t1 = sim.t; return; }
-          const t = s.body.translation();
-          if (sim.t - e.lastT > .5 && s.v < 7) for (const m of living(W)) { const p = sim.feet(m); if (Math.hypot(p[0] - t.x, p[1] + .8 - t.y, p[2] - t.z) < 1.3 && (m.id !== e.last || sim.t - e.lastT > 1.2)) { sim.dropShot(s); e.holder = m.id; e.shot = -1; e.lastT = sim.t; sim.cue('pick', p, .8); break; } }
-        }
-        if (sim.t >= e.t1 - DT) {   // boom
-          const m = e.holder && sim.men.get(e.holder), s = sim.shots.get(e.shot), t = m ? sim.feet(m) : s ? [s.body.translation().x, s.body.translation().y, s.body.translation().z] : null;
-          if (s) sim.dropShot(s);
-          if (t) { sim.blast([t[0], t[1] + (m ? .8 : 0), t[2]], 6.5, 15, m ? '' : e.last, null, 3.2); sim.cue('boom', t, 1); sim.events.push({ t: 'boom', x: t[0], y: t[1], z: t[2] }); }
-          e.holder = ''; e.shot = -1;
-        }
-      },
-      wire: e => [e.holder || '', e.shot, e.last || ''], load(W, e, d) { e.holder = String(d[0] || ''); e.shot = d[1] | 0; e.last = String(d[2] || ''); e.lastT = W.sim.t; },
-    },
-    feud: {
-      ok: W => living(W).length > 1,
-      start(W, e) { const men = shuffle(living(W)); e.a = men[0].id; e.b = men[1].id; W.sim.tie(men[0], men[1], 4.5); e.say = N.EVENTS.feud.say.replace('{a}', nameOf(W, e.a)).replace('{b}', nameOf(W, e.b)); },
-      tick(W, e) { const a = W.sim.men.get(e.a), b = W.sim.men.get(e.b); if (!a || !b || a.out || b.out || a.isle || b.isle || !W.sim.rope) e.t1 = W.sim.t; },
-      stop(W) { W.sim.untie(); },
-      wire: e => [e.a, e.b], load(W, e, d) { e.a = String(d[0]); e.b = String(d[1]); const a = W.sim.men.get(e.a), b = W.sim.men.get(e.b); if (a && b) W.sim.tie(a, b, 4.5); },
-    },
-    swap: {
-      ok: W => living(W).length > 1 && standing(W).length > 1,
-      start(W) {
-        const sim = W.sim, lots = shuffle(standing(W)), owners = W.L.own.slice();
-        // Rotate deeds as one permutation, including vacant lots.
-        lots.forEach((to,i) => {
-          const id = W.L.own[lots[(i+1)%lots.length]];
-          owners[to] = id;
-          if (!id || !W.hs.pl[id]) return;
-          W.hs.pl[id].pt = to;
-          const m = sim.men.get(id);
-          if (!m || m.isle || m.out) return;
-          const p=N.inside(W.L,to,0);
-          sim.place(m,p,Math.random()*6.28); sim.cue('pick',p,1);
-        });
-        W.L.own = owners;
-        W.hs.hl = {own:owners.slice()};
-      },
-    },
-    king: {
-      start(W, e) { e.plot = pick(standing(W)); e.pts = {}; },
-      tick(W, e) {
-        const sim = W.sim;
-        if (!sim.plots[e.plot] || sim.plots[e.plot].st >= 2) { e.t1 = sim.t; return; }
-        for (const m of living(W)) {
-          m.crown = sim.plotUnder(sim.feet(m)) === e.plot;
-          if (!m.crown) continue;
-          e.pts[m.id] = (e.pts[m.id] || 0) + DT;
-          if (e.pts[m.id] >= 4) { e.pts[m.id] -= 4; const p = W.hs.pl[m.id]; if (p && W.hs.ph === 'play') { p.sc = (p.sc || 0) + POINTS.crown; p.hp=Math.min(100,p.hp+12); } }
-        }
-      },
-      stop(W) { for (const m of W.sim.men.values()) m.crown = false; },
-      wire: e => [e.plot], load(W, e, d) { e.plot = d[0] | 0; e.pts = {}; },
-    },
-    permit: {
-      ok: W => !W.crane && living(W).length > 1,
-      start(W, e) {
-        const sim = W.sim, m = pick(living(W).filter(m => !(sim.rope && (sim.rope.a === m || sim.rope.b === m)))) || pick(living(W));
-        const p = sim.feet(m); sim.dropMan(m);
-        W.crane = { id: m.id, shots: 3, cool: 1, prop: 0, yaw: 0, pitch: -.45, back: p };
-        e.a = m.id; e.say = N.EVENTS.permit.say.replace('{a}', nameOf(W, e.a));
-      },
-      tick(W, e) {
-        const sim = W.sim, C = W.crane, pl = C && W.hs.pl[C.id];
-        if (!C || !pl || pl.al !== 1 || pl.on === 0) { e.t1 = sim.t; return; }
-        const i = C.in || N.blank();
-        C.yaw = clamp(Math.atan2(Math.sin(i.yaw), Math.cos(i.yaw)), -1, 1); C.pitch = clamp(i.pitch, -1, .15); C.prop = clamp(i.prop | 0, 0, N.CRANE.length - 1);
-        C.cool = Math.max(0, C.cool - DT);
-        if (i.tap && i.tap.act && C.cool <= 0 && C.shots > 0 && W.hs.ph === 'play') {
-          const type = N.CRANE[C.prop], d = N.PROPS[type], at = N.aim(sim.list(), W.L, C.yaw, C.pitch), a = [W.L.crane.x, W.L.crane.y - .5, W.L.crane.z - 2.4];
-          const s = sim.addShot(type, a, J.lob(a, at.p, d.v * .8, sim.K.g), null, undefined, .5);
-          s.by = C.id; s.body.setAngvel({ x: rand(-2, 2), y: rand(-2, 2), z: rand(-2, 2) }, true);
-          C.shots--; C.cool = 1.4; sim.cue('launch', a, 1);
-          if (!C.shots) e.t1 = Math.min(e.t1, sim.t + 2.5);
-        }
-      },
-      stop(W) {
-        const C = W.crane; W.crane = null;
-        if (!C || !W.hs.pl[C.id] || W.hs.pl[C.id].on === 0) return;
-        const m = join(W, C.id, home(W, C.id, 2), 0, W.hs.pl[C.id].al !== 1); m.ground = .2;
-      },
-      wire: e => { return [e.a]; }, load(W, e, d) { e.a = String(d[0]); e.t1 = W.sim.t; },   // a new host ends the permit early
-    },
-    reno: {
-      start(W, e) {
-        const sim = W.sim, count = {};
-        for (const k of sim.blocks.values()) if (sim.plots[k.plot].st === 0) count[k.plot] = (count[k.plot] || 0) + 1;
-        const list = Object.keys(count).filter(k => count[k] >= 8).map(Number);
-        e.plot = list.length ? pick(list) : pick(standing(W)); e.at = sim.t + 1.6; e.done = false; sim.cue('creak', [W.L.plots[e.plot].x, 2, W.L.plots[e.plot].z], 1);
-        const own = W.L.own[e.plot]; e.say = own ? N.EVENTS.reno.say.replace('{a}', nameOf(W, own)) : 'The empty house was built on the cheap';
-      },
-      tick(W, e) {
-        const sim = W.sim;
-        if (e.done || sim.t < e.at) return;
-        e.done = true;
-        const h = W.L.plots[e.plot].home;
-        for (const k of [...sim.blocks.values()]) {
-          if (k.plot !== e.plot) continue;
-          if (!(k.st & N.HALF) && (k.st >> 2 & 7) < 4 && Math.random() < .3) { k.st |= 1; sim.snap(k); continue; }
-          const t = k.body.translation(), dx = t.x - h[0], dz = t.z - h[1], L = Math.hypot(dx, dz) || 1, roof = (k.st >> 2 & 7) >= 4;
-          if (!(k.st & N.HALF)) k.st |= 1;
-          sim.kick(k, roof ? [rand(-1.5, 1.5), -2, rand(-1.5, 1.5)] : [dx / L * rand(2.5, 4.5), rand(.5, 2), dz / L * rand(2.5, 4.5)]);
-          k.body.setAngvel({ x: rand(-1.5, 1.5), y: rand(-1, 1), z: rand(-1.5, 1.5) }, true);
-        }
-        sim.cue('rumble', [h[0], 2, h[1]], 1);
-      },
-      wire: e => [e.plot, r2(e.at)], load(W, e, d) { e.plot = d[0] | 0; e.at = +d[1] || 0; e.done = W.sim.t > e.at; },
-    },
-    sprinkler: { start() { }, tick() { } },
-    moon: { start() { }, tick() { } },
-    evict: { start() { }, tick() { } },
+    // Leaves something on the lawn under m.
+    lay(W, m, k) { const q = W.sim.plots[m.at]; if (!q || m.under !== 'lawn') return false; const p = W.sim.feet(m), v = N.toPlot(q.pose, p[0], p[1], p[2]); put(W, k, m.at, v[0] + Math.sin(m.yaw) * .9, v[2] + Math.cos(m.yaw) * .9, m.id); W.sim.cue('splash', p, .5); },
+    scatter(W, k, i) { const q = W.sim.plots[i]; for (let n = 0; n < 12; n++) { const h = q.pose.h - .7, x = rand(-h, h), z = rand(-h, h); if (N.onLawn(q, q.pose, x, z, .6) && clear(W, q, x, z)) return put(W, k, i, x, z, ''); } },
+    crate(W, i) { const q = W.sim.plots[i], h = q.pose.h - .9, f = q.P.homes.length ? q.P.face : 0; for (let n = 0; n < 12; n++) { const x = rand(-h, h), z = f && n < 8 ? f * rand(Math.min(2.6, h), h) : rand(-h, h); if (N.onLawn(q, q.pose, x, z, .8) && clear(W, q, x, z)) return put(W, 'crate', i, x, z, ''); } },
+    trade(W, a, b) { const sim = W.sim, p = sim.feet(a), q = sim.feet(b), v = [a, b].map(m => { const u = m.body.linvel(); return { x: u.x, y: u.y, z: u.z }; }), da = a.duel; a.duel = b.duel; b.duel = da; sim.place(a, q); sim.place(b, p); a.body.setLinvel(v[1], true); b.body.setLinvel(v[0], true); for (const c of [p, q]) { sim.cue('swap', c, 1); sim.events.push({ t: 'poof', x: c[0], y: c[1], z: c[2] }); } },
+    // Off the crane and back on the street.
+    back(W, id, held) { const p = W.hs.pl[id]; if (!p || p.on === 0) return; const m = join(W, id, K.home(W, id, 2), 0, p.al !== 1); m.ground = .2; if (held && !m.isle) { [m.it, m.n] = held; W.sim.morph(m, held[2]); } },
   };
-  // Mild ones first, so the street has a moment to get to know itself.
-  const OPENERS = ['mortar','surge','acid','sale','hoa','tornado'];
-  function startEvent(W, k, t1) {
-    const sim = W.sim, D = N.EVENTS[k], e = { k, t0: sim.t, t1: t1 || sim.t + D.d, say: D.say || '' };
-    EV[k].start(W, e);
-    W.ev.push(e); W.lastKey = k;
-    sim.cue(k === 'evict' ? 'rumble' : 'creak', [0, 6, 0], .7);
+  // Is a spot on a lawn free of house and other things?
+  function clear(W, q, x, z) { for (const l of W.loot.values()) if (l.p === q.i && Math.hypot(l.x - x, l.z - z) < 1.6) return false; const p = N.fromPlot(q.pose, x, 5.5, z), y = W.sim.floor(p[0], p[1], p[2], 5.2); return y === null || q.mt > 0; }
+  function put(W, k, i, x, z, by, h) { const id = W.lootId++; W.loot.set(id, { id, k, p: i, x: r2(x), z: r2(z), t0: r2(W.sim.t), by, h: r2(h || 0) }); if (W.loot.size > 44) for (const l of W.loot.values()) if (!(N.LOOT[l.k] && (N.LOOT[l.k].keep || N.LOOT[l.k].hold))) { W.loot.delete(l.id); break; } return id; }
+  const lootAt = (W, l) => { const q = W.sim.plots[l.p]; return N.fromPlot(q.pose, l.x, N.hillAt(q, l.x, l.z) + (l.h || 0), l.z); };
+  // The parcel changes hands when its holder touches or hits somebody.
+  function touch(W, m, o) { const e = W.ev.find(e => e.k === 'parcel' && e.done); if (e && e.d.a === m.id && !e.d.x && !o.isle && !o.out) N.pass(W, e, m, o); }
+
+  // ---------- events ----------
+  function startEvent(W, k, seed) {
+    const D = N.EVENTS[k]; if (!D) return null;
+    const e = { k, D, t0: r2(W.sim.t), t1: r2(W.sim.t + D.warn + D.d), d: Object.assign({}, seed), _: {}, done: false };
+    if (D.start && D.start(W, e, K) === false) return null;
+    if (seed) Object.assign(e.d, seed);
+    W.ev.push(e); if (D.w) W.recent.push(k); if (W.recent.length > 14) W.recent.shift();
     return e;
   }
-  function nextEvent(W) {
-    const busy = new Set(W.ev.map(e => e.k));
-    if (!W.deck.length) W.deck = shuffle(Object.keys(EV).filter(k => k !== 'evict'));
-    const first = !W.lastKey, ok = k => !busy.has(k) && k !== W.lastKey && (!EV[k].ok || EV[k].ok(W)) && (!first || OPENERS.includes(k));
-    const i = W.deck.findIndex(ok);
-    if (i < 0) return null;
-    const k = W.deck.splice(i, 1)[0];
-    return startEvent(W, k);
-  }
+  N.start = startEvent;
   function restore(W, d) {
-    if (!Array.isArray(d) || !EV[d[0]] || !N.EVENTS[d[0]]) return;
-    const e = { k: d[0], t0: +d[1] || W.sim.t, t1: +d[2] || W.sim.t, say: N.EVENTS[d[0]].say || '' };
-    if (EV[e.k].load) EV[e.k].load(W, e, d.slice(3)); else if (EV[e.k].start && ['termites', 'sale'].includes(e.k)) EV[e.k].start(W, e);
-    if (e.k === 'evict') W.falls = W.falls || plan(W);
+    const D = Array.isArray(d) && N.EVENTS[d[0]]; if (!D) return;
+    const e = { k: d[0], D, t0: +d[1] || W.sim.t, t1: +d[2] || W.sim.t, d: d[3] && typeof d[3] === 'object' ? JSON.parse(JSON.stringify(d[3])) : {}, _: {}, done: false };
+    e.done = W.sim.t >= e.t0 + D.warn;
+    if (e.k === 'permit' || e.k === 'tide') e.t1 = e.k === 'permit' ? W.sim.t : e.t1;   // a new host ends the crane early
+    if (e.k === 'surge') e._.n = Math.floor((W.sim.t - e.t0) / 3);
+    if (e.k === 'feud' && e.done) { const a = W.sim.men.get(e.d.a), b = W.sim.men.get(e.d.b); if (a && b) W.sim.tie(a, b, 8); }
+    if (e.k === 'repo') W.falls = W.falls.filter(f => f.i !== e.d.p);
     W.ev.push(e);
   }
-  const wire = e => [e.k, r2(e.t0), r2(Math.min(e.t1, 9999)), ...(EV[e.k].wire ? EV[e.k].wire(e) : [])];
-  // The finale's order: every plot but one goes, the last a few seconds before the end.
-  function plan(W) {
-    const T = W.hs.cfg.hood.time, fin = finale(T), sim = W.sim, ok = sim.plots.filter(p => p.st === 0).map(p => p.i), order = shuffle(ok).slice(0, Math.max(0, ok.length - 1));
-    const from = Math.max(W.clock + 1, fin + 2), gap = order.length ? Math.max(3.5, (T - 4 - from) / order.length) : 0;
-    return order.map((i, n) => ({ i, warn: from + n * gap, fall: from + n * gap + 3 }));
+  // Rolls what happens next: who it is about first, then what.
+  function roll(W) {
+    const live = W.ev, big = live.filter(e => e.D.s === 'all' && e.D.d > 5).length, most = W.L.gm === 'pile' ? 4 : 3, r = Math.random(), lots = W.L.kind === 'lots' ? .44 : .2;
+    const order = r < lots ? ['lot', 'man', 'all'] : r < lots + .33 ? ['man', 'all', 'lot'] : ['all', 'man', 'lot'];
+    for (const s of order) {
+      if (s === 'all' && big >= most) continue;
+      const list = Object.keys(N.EVENTS).filter(k => { const D = N.EVENTS[k]; return D.s === s && D.w && D.on.includes(W.L.kind) && !(D.hard && W.clock < CALM) && !W.recent.includes(k) && !live.some(e => e.k === k) && (!D.ok || D.ok(W, K)); });
+      for (let n = 0; n < 6 && list.length; n++) {
+        let q = Math.random() * list.reduce((a, k) => a + N.EVENTS[k].w, 0), i = 0; while (i < list.length - 1 && (q -= N.EVENTS[list[i]].w) > 0) i++;
+        const e = startEvent(W, list[i]); if (e) return e; list.splice(i, 1);
+      }
+    }
+    return null;
   }
-  const finale = T => Math.max(T * .5, T - 60);
-  const restTime = 6;
+  const pace = W => { const [a, b] = W.G.every, k = clamp(W.clock / Math.max(60, W.hs.cfg.hood.time - 40), 0, 1); return (a + (b - a) * k) * rand(.8, 1.2) * (W.L.n < 4 ? 1.3 : 1); };   // three people don't get the bad luck of ten
+  // The sea goes to `y` over `take` seconds.
+  function rise(W, kind, y, take) { const t = W.sim.t, now = Math.max(-13, N.seaAt(W.sea, t)); W.sea = [kind, r2(t), r2(now), r2(t + take), r2(y)]; }
 
-  function out(hs, W, id, p, cause='hp') {
-    const pl = hs.pl[id], m = W.sim.men.get(id);
+  function out(hs, W, id, p, cause) {
+    const pl = hs.pl[id], m = W.sim.men.get(id), sim = W.sim;
     if (!pl || pl.al !== 1 || pl.t !== 'v') return;
-    pl.al = 0; pl.hp = 0;
-    const by = m && m.by && W.sim.t - m.byT < 7 && hs.pl[m.by] ? m.by : '';
-    if (by) hs.pl[by].sc = (hs.pl[by].sc || 0) + POINTS.ko;
+    pl.al = 0; pl.hp = 0; delete pl.mx;
+    const by = m && m.by && sim.t - m.byT < 7 && hs.pl[m.by] ? m.by : '';
+    if (by) { K.score(W, by, POINTS.ko); if (W.ev.some(e => e.k === 'bounty' && e.d.a === id)) K.score(W, by, POINTS.bounty); }
     ev(hs, ['k', id, by, r2(p[0]), r2(p[1]), r2(p[2]), cause]);
+    if (m && m.it && N.ITEMS[m.it] && !m.duel && m.at >= 0 && sim.plots[m.at].st < 2) { const q = sim.plots[m.at], v = N.toPlot(q.pose, p[0], p[1], p[2]); put(W, m.it, m.at, v[0], v[2], ''); }
+    if (m) Object.assign(m, { it: '', n: 0, cool: 0, flu: 0, shield: 0, by: '', byT: -9, crown: false, fx: {}, on_: 0, hook: null, line: null, mend: 0, mail: '', swung: -9, zapT: -9, using: false, hit: 0, sick: 0, still: 0, had: 0, parcelBy: '', slab: undefined, dj: 0 });   // nothing follows you to the Motel
+    for (const e of W.ev) if (e.D.s === 'man' && e.d.a === id && e.done && e.k !== 'permit' && e.k !== 'parcel') e.t1 = Math.min(e.t1, sim.t);
+    const tied = W.ev.find(e => e.k === 'link' && e.done && (e.d.a === id || e.d.b === id)), other = tied && sim.men.get(tied.d.a === id ? tied.d.b : tied.d.a);
+    if (other) { tied.t1 = sim.t; W.ev.splice(W.ev.indexOf(tied), 1); if (!other.isle && !other.out && hs.pl[other.id] && hs.pl[other.id].al === 1) { other.by = by; other.byT = sim.t; K.kill(W, other, 'link'); } }
+    // what a knockout does to the street
+    if (W.L.gm === 'volcano' && !W.ev.some(e => e.k === 'tide')) { W.level = Math.min(-1.5, W.level + 5 / Math.max(2, W.started - 1)); rise(W, 'lava', W.level, 4); }
+    if (W.bar) spin(W, 1.1);
+    if (W.L.gm === 'terrace') { const i = W.L.own.indexOf(id); if (i >= 0 && sim.warn(i)) { W.falls.push({ i, at: sim.t + 3.2 }); const o = sim.plots[i].pose; sim.cue('creak', [o.x, o.y, o.z], 1); } }
+  }
+  function spin(W, k) { W.bar = [r3(N.barAt(W.bar, W.sim.t) % (Math.PI * 2)), r3(W.sim.t), r3(Math.min(3.6, W.bar[2] * k))]; }
+
+  // ---------- one step ----------
+  // What everybody can see about somebody, as N.ON bits.
+  function bits(W, m) {
+    if (m.isle) return 0;
+    const F = N.ON, id = m.id, t = W.sim.t; let b = (m.flu > t ? F.FLU : 0) | (m.shield > t ? F.SHIELD : 0) | (m.duel ? F.DUEL : 0);
+    for (const k in m.fx) if (m.fx[k] > t) b |= N.FX[k].b;
+    if (m.dig > t - .2) b |= F.DIG;
+    for (const e of W.ev) if (e.d.a === id || e.d.b === id) b |= e.k === 'link' && e.done ? F.LINK : e.k === 'mystery' && e.done ? e.d.a === id ? F.KILLER : F.DEPUTY : e.k === 'notice' && e.d.a === id ? F.NOTICE : 0;
+    for (const e of W.ev) if (e.d.a === id) b |= e.k === 'parcel' && e.done && !e.d.x ? F.PARCEL : e.k === 'run' && e.done ? F.RUN : e.k === 'fuse' ? F.FUSE : e.k === 'bounty' ? F.BOUNTY : 0;
+    return b;
+  }
+  function hands(W, m) {   // the act button: the parcel first, then whatever you are holding
+    const sim = W.sim, i = m.in, e = m.on_ & N.ON.PARCEL && W.ev.find(e => e.k === 'parcel');
+    if (e) { if (i.tap && i.tap.act && sim.t - (e._.t || e.t0) > .3) { K.throw(W, m, 'parcel', .16); e.d.x = 1; } return; }
+    const D = N.ITEMS[m.it]; if (!D || !D.use || m.cool > 0 || m.on_ & (N.FX.frozen.b | N.FX.nap.b)) return;
+    if (D.hold) { if (!i.act) return; D.use(W, m, K); m.n = Math.max(0, m.n - DT); if (!m.n) m.it = ''; return; }
+    if (!(i.tap && i.tap.act) || m.hit > .3) return;
+    const was = m.it; if (D.use(W, m, K) === false || m.isle || !m.it) return;
+    m.cool = D.cool; if (was === m.it) m.n--; if (m.n <= 0) { m.it = ''; m.n = 0; }
+  }
+  function loot(W, men) {
+    const sim = W.sim;
+    for (const l of [...W.loot.values()]) {
+      const q = sim.plots[l.p], age = sim.t - l.t0;
+      if (!q || q.st >= 2 || !N.onLawn(q, q.pose, l.x, l.z, 0)) { W.loot.delete(l.id); continue; }
+      const T = N.LOOT[l.k];
+      if (T && T.life && age > T.life) { W.loot.delete(l.id); continue; }
+      if (age < (l.k === 'crate' ? 2.6 : .7)) continue;
+      if (l.h && !q.xt && sim.t > (l.look || 0)) { l.look = sim.t + .4; const p = lootAt(W, l), y = sim.floor(p[0], p[1] + .3, p[2], 30); l.h = r2(Math.max(0, y === null ? 0 : l.h + Math.min(0, y - p[1]))); }   // the roof it was on may have gone
+      if (T) {
+        const p = lootAt(W, l); if (l.by_ && !men.some(m => m.id === l.by_)) l.by_ = '';
+        for (const m of men) {
+          if (m.duel || T.only && l.by !== m.id) continue; const f = sim.feet(m); if (Math.hypot(f[0] - p[0], f[2] - p[2]) > T.r || Math.abs(f[1] - p[1]) > 1.2) { if (l.by_ === m.id) l.by_ = ''; continue; }
+          if (T.hold) { if (l.by_ && l.by_ !== m.id) continue; if (!l.by_) { l.by_ = m.id; l.got = 0; } m.dig = sim.t; if ((l.got += DT) < T.hold) { if (Math.floor(l.got * 3) !== Math.floor((l.got - DT) * 3)) sim.cue('tick', p, .5); continue; } }
+          if (T.keep) { const c = l.cool = l.cool || {}; if (sim.t < (c[m.id] || 0)) continue; c[m.id] = sim.t + T.cool; }
+          if (T.touch(W, m, l, K, p) === true) { W.loot.delete(l.id); break; }
+        }
+        continue;
+      }
+      if (l.k === 'crate' && !l.said) { l.said = 1; sim.cue('spawn', lootAt(W, l), .7); }
+      const at = lootAt(W, l);
+      for (const m of men) {
+        if (m.duel) continue; const p = sim.feet(m), D = N.MORPHS[m.mo], w = D ? .35 * D.s[0] : 0;
+        if (Math.hypot(p[0] - at[0], p[2] - at[2]) > (l.k === 'peel' ? .65 : l.k === 'gnome' ? 1.3 : 1.15) + w || Math.abs(p[1] - at[1]) > 1.1) continue;
+        if (l.k === 'peel') { if (l.by === m.id && age < 2.5 || !m.og) continue; const v = m.body.linvel(), L = Math.hypot(v.x, v.z) || 1; m.by = l.by || m.by; m.byT = sim.t; sim.push(m, [v.x / L * 7.5, 3.2, v.z / L * 7.5], .95, l.by); sim.cue('slip', p, 1); }
+        else if (l.k === 'gnome') { sim.cue('beep', at, 1); K.boom(W, at, { r: 4.4, v: 13, hurt: 24, wreck: 2.6 }); }
+        else { const have = N.ITEMS[m.it]; if (have && have.u) continue; if (l.k === 'crate') sim.events.push({ t: 'poof', x: at[0], y: at[1], z: at[2] }); K.give(W, m, l.k === 'crate' ? N.item(Math.random()) : l.k); }
+        W.loot.delete(l.id); break;
+      }
+    }
+  }
+  // Things that hurt just by being where they are: the sea, a lava lawn, the sweeper's bar.
+  function ground(W, men) {
+    const sim = W.sim, t = sim.t, sea = N.seaAt(W.sea, t), Z = W.sea && N.SEAS[W.sea[0]];
+    for (const m of men) {
+      if (m.duel) continue; const p = sim.feet(m), q = m.at >= 0 ? sim.plots[m.at] : null;
+      if (Z && p[1] < sea - .12 && t > (m.wet || 0)) { m.wet = t + Z.every; sim.cue(Z.pop ? 'sizzle' : 'splash', p, .9); if (Z.pop) sim.push(m, [0, Z.pop, 0], .1); K.hurt(W, m, Z.hurt, '', !Z.pop); if (m.isle) continue; }
+      if (q && q.sf === 'lava' && m.og && m.under === 'lawn' && t > (m.burnt || 0)) { m.burnt = t + .55; sim.cue('sizzle', p, .8); K.fx(W, m, 'burn', 2.5); K.hurt(W, m, 8, '', 1); if (m.isle) continue; }
+      if (q && q.sf === 'scorch' && m.og && m.under === 'lawn' && t > (m.burnt || 0)) { m.burnt = t + .9; sim.cue('sizzle', p, .4); K.hurt(W, m, 4, '', 1); if (m.isle) continue; }
+      if (t > (m.half || 0)) {   // twice a second: whatever is wearing them down or helping
+        m.half = t + .5; const f = m.fx; if (Z && p[1] < sea && Z.pop === 0) f.burn = 0;
+        if (f.burn > t) K.hurt(W, m, 3, '', 1); if (!m.isle && f.chili > t) K.hurt(W, m, 1, '', 1);
+        if (!m.isle && m.mo === 'vamp' && !W.ev.some(e => e.k === 'dark' && e.done) && !sim.roofed(m, p)) { K.hurt(W, m, 1, '', 1); }
+        if (!m.isle && (m.it === 'tea' || m.mend > t)) K.heal(W, m, m.mend > t ? 3 : 1);
+        if (!m.isle && f.letter && f.letter <= t) { f.letter = 0; sim.cue('bad', p, 1); sim.push(m, [0, 6, 0], .4, m.mail); K.hurt(W, m, 45, m.mail); }
+        if (m.isle) continue;
+      }
+      if (W.bar && m.at === 0 && t > (m.swept || 0)) {
+        const a = N.barAt(W.bar, t), v = N.toPlot(sim.plots[0].pose, p[0], p[1], p[2]), c = Math.cos(a), s = Math.sin(a), along = v[0] * c + v[2] * s, off = -v[0] * s + v[2] * c;
+        if (Math.abs(along) > .9 && Math.abs(along) < 12.6 && Math.abs(off) < .62 && v[1] < .95 && v[1] > -.5) { m.swept = t + .6; const f = Math.sign(along) * Math.sign(W.bar[2]), k = Math.min(16, 4.5 + Math.abs(along * W.bar[2]) * .75); sim.push(m, [-s * f * k, 5.5, c * f * k], .6); sim.cue('bonk', p, 1); K.hurt(W, m, 10); }
+      }
+    }
+  }
+  function landed(W, e) {   // something thrown came down
+    const sim = W.sim, [, k, , , , , , , , by] = e.f, m = e.man, from = sim.men.get(by), p = e.p;
+    if (k !== 'potion' && k !== 'parcel') K.struck(W, p, .7, k === 'coal' ? 2 : 1, by);
+    if (k === 'coco' || k === 'coal') { sim.cue('bonk', p, .8); if (m) { sim.push(m, [e.d[0] * 8, 3, e.d[2] * 8], .35, by); K.hurt(W, m, 11, by); } else if (e.block) { sim.kick(e.block, [e.d[0], .2, e.d[2]]); if (Math.random() < .3) sim.harm(e.block); } }
+    else if (k === 'rocket') K.boom(W, p, { r: 5, v: 14, hurt: 26, wreck: 3.2, by });
+    else if (k === 'snow') { sim.cue('splash', p, .6); if (m) { sim.push(m, [e.d[0] * 6.5, 2.6, e.d[2] * 6.5], .3, by); K.hurt(W, m, 5, by); } else if (e.block) sim.kick(e.block, [e.d[0] * .5, 0, e.d[2] * .5]); }
+    else if (k === 'potion') { sim.cue('break', p, .5); if (from && !from.isle && !from.out) { if (m && !m.isle && !m.out) { K.trade(W, from, m); m.by = by; m.byT = sim.t; } else if (!from.duel && sim.plotUnder([p[0], p[1] + .5, p[2]], .2) >= 0) { sim.place(from, [p[0], p[1] + .15, p[2]]); sim.cue('swap', p, 1); } } }
+    else if (k === 'parcel') { const o = W.ev.find(o => o.k === 'parcel' && o.d.x); if (!o) return; o.d.x = 0; if (m && from && !m.isle && !m.out) { sim.push(m, [e.d[0] * 4, 2, e.d[2] * 4], .2, by); N.pass(W, o, from, m); } else { o._.t = sim.t; sim.cue('pick', p, .7); } }   // return to sender
   }
   function step(hs, W) {
     const sim = W.sim, live = hs.ph === 'play', T = hs.cfg.hood.time;
     for (const [id, m] of [...sim.men]) {
       const p = hs.pl[id];
       if (!p || p.on === 0) { if (!hs.bots[id]) { sim.dropMan(m); W.feeds.delete(id); } continue; }
-      m.in = hs.bots[id] ? think(hs, W, id, m) : read(W.feeds.get(id));
+      m.in = hs.bots[id] ? N.think(hs, W, id, m, K) : read(W.feeds.get(id));
+      m.on_ = bits(W, m); m.safe = m.shield > sim.t; m.cool = Math.max(0, m.cool - DT); m.using = false;
+      if (live && !m.isle && !m.out && p.al === 1 && !(m.duel && m.it !== 'bat')) hands(W, m);
     }
-    if (W.crane) W.crane.in = hs.bots[W.crane.id] ? operate(hs, W, W.crane) : W.feeds.get(W.crane.id) ? read(W.feeds.get(W.crane.id)) : N.blank();
-    // the act button: a leaf blower while that event runs, or a throw while you hold the parcel
-    const blowing = W.ev.some(e => e.k === 'blower'), parcel = W.ev.find(e => e.k === 'parcel');
-    for (const m of sim.men.values()) {
-      m.cool = Math.max(0, m.cool - DT); m.blowing = false;
-      if (m.isle || m.out || !live || !m.in || (parcel && parcel.holder === m.id)) continue;
-      if (blowing) { if (m.in.act) { sim.blow(m, m.in.yaw); m.blowing = true; if (sim.t - (m.blewSay || -9) > .6) { m.blewSay = sim.t; sim.cue('blow', sim.feet(m), .7); } } }
-    }
+    if (W.crane) W.crane.in = hs.bots[W.crane.id] ? N.operate(hs, W, W.crane, K) : W.feeds.get(W.crane.id) ? read(W.feeds.get(W.crane.id)) : N.blank();
     if (live) {
       W.clock += DT;
-      if (W.clock >= finale(T) && !W.ev.length && W.clock >= W.next) { startEvent(W, 'evict', sim.t + Math.max(5, T - W.clock) + 20); W.falls = plan(W); }
-      for (const f of W.falls || []) {
-        const p = sim.plots[f.i];
-        if (p.st === 0 && W.clock >= f.warn) { p.st = 1; p.t0 = sim.t; sim.cue('creak', [W.L.plots[f.i].x, 1, W.L.plots[f.i].z], 1); }
-        if (p.st === 1 && W.clock >= f.fall) sim.drop(f.i);
+      const tide = W.ev.some(e => e.k === 'tide');
+      if (!tide && W.clock > T - TIDE) { const top = Math.max(...sim.plots.filter(q => q.st < 2).map(q => q.pose.y), 0); startEvent(W, 'tide').t1 = 9999; W.ev = W.ev.filter(e => e.k !== 'flood' && e.k !== 'flash'); rise(W, W.L.gm === 'volcano' ? 'lava' : 'tide', Math.min(top, 14) + 5.5, TIDE - 4); }
+      if (W.clock >= W.next) { const [a, b] = W.G.many || [1, 1], n = a + Math.floor(Math.random() * (b - a + 1)); for (let i = 0; i < n; i++) roll(W); W.next = W.clock + pace(W); }
+      // paving: the first step on a slab cracks it, the next one (or standing about) drops it
+      if (W.L.kind === 'tiles' && W.clock > 1.5) for (const m of K.living(W)) {
+        if (!m.og || m.under !== 'lawn' || m.duel || m.at < 0 || sim.feet(m)[1] < sim.plots[m.at].pose.y - .5 || sim.feet(m)[1] > sim.plots[m.at].pose.y + .5) continue;   // really on it, not falling towards it
+        const q = sim.plots[m.at], fresh = m.slab !== m.at; if (fresh) { m.slab = m.at; m.since = sim.t; }
+        if (q.st || q.sf !== 'worn') { if (!q.st && !q.sf) { q.sf = 'worn'; sim.cue('crack', sim.feet(m), .4); } continue; }
+        if ((fresh || sim.t - m.since > 1.1) && sim.warn(m.at)) W.falls.push({ i: m.at, at: sim.t + (W.clock > 75 ? .5 : .8) });
       }
-      if (W.clock >= W.next && !W.ev.length && W.clock < finale(T)-restTime-9) {
-        const event=nextEvent(W);
-        if(event) event.t1=Math.min(event.t1,sim.t+finale(T)-W.clock-restTime);
-        W.next=event ? finale(T) : W.clock+1;
-      }
+      house(W, tide);
+      if (W.bar && W.clock > (W.spun || 20)) { W.spun = W.clock + 20; spin(W, 1.07); }
+      if (W.L.gm === 'volcano' && !tide && W.clock > (W.bumped || 18)) { W.bumped = W.clock + 18; W.level = Math.min(-1.5, W.level + .5); rise(W, 'lava', W.level, 8); }
+      for (const f of W.falls.filter(f => sim.t >= f.at)) { W.falls.splice(W.falls.indexOf(f), 1); sim.drop(f.i); }
     }
-    for (const e of W.ev) if (EV[e.k].tick) EV[e.k].tick(W, e);
-    for (const e of W.ev.filter(e => sim.t >= e.t1 || !live && e.k !== 'evict')) { if (EV[e.k].stop) EV[e.k].stop(W, e); W.ev.splice(W.ev.indexOf(e), 1); W.next=W.clock+restTime; }
-    const mods = [W.ev.some(e => e.k === 'moon') ? .32 : 1, W.ev.some(e => e.k === 'sprinkler') ? .2 : 1];
-    if (mods[0] !== W.mods[0] || mods[1] !== W.mods[1]) { W.mods = mods; sim.tune(mods[0], mods[1]); }
+    for (const e of [...W.ev]) {
+      const go = e.t0 + e.D.warn; if (!live || sim.t < go) continue;
+      if (!e.done) { e.done = true; if (e.D.go) e.D.go(W, e, K); }
+      if (e.D.tick && sim.t < e.t1 + DT) e.D.tick(W, e, K, sim.t - go);
+    }
+    for (const e of W.ev.filter(e => sim.t >= e.t1 && e.done || !live && e.k !== 'tide')) { W.ev.splice(W.ev.indexOf(e), 1); if (e.D.stop) e.D.stop(W, e, K); }
+    const mods = [1, 1, 0, 0]; for (const e of W.ev) if (e.D.mods && e.done) { mods[0] *= e.D.mods[0]; mods[1] *= e.D.mods[1]; if (e.d.wind) { mods[2] += +e.d.wind[0] || 0; mods[3] += +e.d.wind[1] || 0; } }
+    if (mods.some((v, i) => v !== W.mods[i])) { W.mods = mods; sim.tune(...mods); }
     sim.step();
+    if (live) { const men = K.living(W); loot(W, men); ground(W, men); }
     for (const e of sim.events) {
-      if (e.t === 'cue') W.sounds.push({ time: sim.t, cue: [++W.sn, e.k, r2(e.x), r2(e.y), r2(e.z), r2(e.v)] });
-      else if (e.t === 'snap' || e.t === 'boom' || e.t === 'poof') W.sounds.push({ time: sim.t, cue: [++W.sn, { snap: 99, boom: 98, poof: 97 }[e.t], r2(e.x), r2(e.y), r2(e.z), 1] });
-      else if (e.t === 'hit') {
-        const m=sim.men.get(e.who);
-        if(m && sim.t-(m.bonkAt ?? -10)>.85){m.bonkAt=sim.t;hurt(W,m,14);}
-      }
+      if (e.t === 'cue') W.sounds.push({ time: sim.t, cue: [++W.sn, e.k, r1(e.x), r1(e.y), r1(e.z), r2(e.v)] });
+      else if (e.t === 'snap' || e.t === 'boom' || e.t === 'poof' || e.t === 'big' || e.t === 'bolt') W.sounds.push({ time: sim.t, cue: [++W.sn, { snap: 99, boom: 98, poof: 97, big: 96, bolt: 95 }[e.t], r1(e.x), r1(e.y), r1(e.z), 1] });
+      else if (e.t === 'land') landed(W, e);
+      else if (e.t === 'hit') { const m = sim.men.get(e.who); if (m && sim.t - (m.bonkAt ?? -10) > .85) { m.bonkAt = sim.t; K.hurt(W, m, 14, m.byT === sim.t ? m.by : ''); } }
       else if (e.t === 'fall') {
-        const m = sim.men.get(e.who);
-        if (sim.rope && (sim.rope.a === m || sim.rope.b === m)) sim.untie();
-        if (live && !m.isle) out(hs,W,e.who,e.p,'fall');
-        m.out = false; m.by = '';
-        if ((live || hs.ph === 'pre') && hs.pl[e.who] && hs.pl[e.who].al === 1) sim.place(m, home(W, e.who, 1), 0); else sim.toIsland(m, sim.men.size);   // before Go you get another try
+        const m = sim.men.get(e.who); if (!m) continue;
+        if (live && !m.isle) K.kill(W, m, 'fall');
+        else { m.out = false; if ((live || hs.ph === 'pre') && hs.pl[e.who] && hs.pl[e.who].al === 1) sim.place(m, K.home(W, e.who, 1), 0); else sim.toIsland(m, sim.men.size); }   // before Go you get another try
       }
     }
     sim.events.length = 0;
-    while (W.sounds.length && (sim.t - W.sounds[0].time > .5 || W.sounds.length > 20)) W.sounds.shift();
+    while (W.sounds.length && (sim.t - W.sounds[0].time > .5 || W.sounds.length > 26)) W.sounds.shift();
     for (const id in hs.bots) { const m = sim.men.get(id), q = hs.bots[id]; if (m) { [q.x, q.y, q.z] = sim.feet(m); q.yaw = m.yaw; q.vy = 0; } }
+  }
+  // What some streets do by themselves.
+  function house(W, tide) {
+    const k = W.L.gm, c = W.clock;
+    if (k === 'party' && c > (W.extra || 0)) { if (!W.extra && c < 1) for (const m of K.living(W)) K.give(W, m, N.item(Math.random())); if (c > 1) startEvent(W, 'crates'); W.extra = c < 1 ? 13 : c + 15; }
+    else if (k === 'plain' && !tide && c > (W.extra || 15)) { if (!W.sea) startEvent(W, 'flood'); W.extra = c + 33; }
+    else if (k === 'evict' && c > (W.extra || 12)) { if (K.lots(W).length > Math.max(2, K.living(W).length * .6)) startEvent(W, 'repo'); W.extra = c + Math.max(6, 12 - c / 20); }
   }
   function advance(hs, dt, most) {
     const W = world(hs);
@@ -457,7 +394,7 @@
     if (n) wireBlocks(W);
     return W;
   }
-  // The houses on the wire: a baseline (hb) and, every snapshot, the blocks that moved since it (hw[10]). The baseline
+  // The houses on the wire: a baseline (hb) and, every snapshot, the blocks that moved since it (hw[8]). The baseline
   // is sent again when a block goes, when the list of moved ones gets long, or every 0.6 s while anything moves.
   function wireBlocks(W, now) {
     const list = W.sim.list(), was = W.sent, diff = [];
@@ -473,125 +410,31 @@
     return W;
   }
 
-  // ---------- bots ----------
-  // They keep to solid ground away from the edges, go indoors or stay home when the HOA says so, get away from
-  // twisters and plots that are about to go, throw the parcel at somebody, and use the leaf blower.
-  const safeAt = (W, x, z, edge) => { for (const [dx, dz] of [[0, 0], [edge, 0], [-edge, 0], [0, edge], [0, -edge]]) { const i = N.plotAt(W.L, x + dx, z + dz); if (i < 0 || W.sim.plots[i].st !== 0) return false; } return true; };
-  const inHouse = (W, i, p) => { const h = W.L.plots[i] && W.L.plots[i].home; return !!h && Math.abs(p[0] - h[0]) < S.A - .2 && Math.abs(p[2] - h[1]) < S.A - .2; };
-  const near = (W, m, list) => { const p = W.sim.feet(m); let best = null, bd = 1e9; for (const o of list) { if (o === m) continue; const q = W.sim.feet(o), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d < bd) { bd = d; best = o; } } return best ? { m: best, d: bd } : null; };
-  const face = (p, q) => Math.atan2(-(q[0] - p[0]), -(q[2] - p[2]));
-  function think(hs, W, id, m) {
-    const sim = W.sim, i = N.blank(); i.yaw = m.yaw; i.tap = {};
-    let a = W.minds.get(id);
-    if (!a) W.minds.set(id, a = { wait: rand(0, .4), goal: null, aggro: rand(.15, .6), greed: Math.random(), stuck: 0, hold: 0, nerve: rand(.4, .9) });
-    const p = sim.feet(m);
-    if (m.isle || hs.ph !== 'play' && hs.ph !== 'pre') { if ((a.wait -= DT) < 0) { a.wait = rand(1, 3); a.idle = Math.random() < .5 ? rand(-3, 3) : null; } if (a.idle != null) { i.mx = Math.cos(a.idle) * .4; i.mz = Math.sin(a.idle) * .4; if (Math.hypot(p[0] - S.isle.x, p[2] - S.isle.z) > 3.5) { i.mx = (S.isle.x - p[0]) * .15; i.mz = (S.isle.z - p[2]) * .15; } } return i; }
-    if (hs.ph === 'pre') return i;
-    const men = living(W), hoa = W.ev.find(e => e.k === 'hoa' && sim.t > e.t0 + 1), rule = hoa && hoa.rule, tw = W.ev.find(e => e.k === 'tornado');
-    const parcel = W.ev.find(e => e.k === 'parcel'), king = W.ev.find(e => e.k === 'king'), blowing = W.ev.some(e => e.k === 'blower');
-    const here = sim.plotUnder(p), pt = hs.pl[id].pt;
-    a.wait -= DT;
-    if (a.wait <= 0) {
-      a.wait = rand(.2, .35);
-      const ok = standing(W), my = ok.includes(pt) ? pt : -1;
-      let goal = null, why = '';
-      // 1. the ground is going: get to the nearest solid plot
-      if (here < 0 || sim.plots[here].st !== 0) { let bd = 1e9; for (const j of ok) { const P = W.L.plots[j], d = Math.hypot(P.x - p[0], P.z - p[2]); if (d < bd) { bd = d; goal = [P.x + (p[0] - P.x) * .3, P.z + (p[2] - P.z) * .3]; } } why = 'flee'; }
-      // 2. a twister nearby: run from it
-      if (!goal && tw) { const [x, z] = N.twisterAt(tw.d, (sim.t - tw.t0) / (tw.t1 - tw.t0)), d = Math.hypot(p[0] - x, p[2] - z); if (d < 12) { const L = d || 1; goal = [p[0] + (p[0] - x) / L * 6, p[2] + (p[2] - z) / L * 6]; why = 'twister'; } }
-      const strike=W.ev.find(e=>e.k==='mortar' && e.mark.length);
-      if (!goal && strike && Math.hypot(p[0]-strike.mark[0],p[2]-strike.mark[1])<4) {
-        // Try escape routes away from the impact, avoiding missing plots.
-        for(let n=0;n<8;n++){
-          const angle=n*Math.PI/4, x=p[0]+Math.cos(angle)*5,z=p[2]+Math.sin(angle)*5;
-          if(Math.hypot(x-strike.mark[0],z-strike.mark[1])>4 && safeAt(W,x,z,.8)){
-            goal=[x,z]; why='dodge'; break;
-          }
-        }
-      }
-      // 3. what the HOA wants
-      if (!goal && (rule === 'indoors' || W.ev.some(e=>e.k==='acid'))) { let bd = 1e9; for (const j of ok) { const h = W.L.plots[j].home, d = Math.hypot(h[0] - p[0], h[1] - p[2]); if (d < bd && sim.roofed(m, [h[0], p[1], h[1]])) { bd = d; goal = [h[0], h[1], j]; } } why = 'house'; }
-      if (!goal && rule === 'stayhome' && my >= 0 && here !== my) { goal = [W.L.plots[my].home[0], W.L.plots[my].home[1] + W.L.plots[my].face * 4]; why = 'home'; }
-      // 4. the crown
-      if (!goal && king && ok.includes(king.plot) && a.greed > .4) { const P = W.L.plots[king.plot]; goal = [P.x + rand(-2, 2), P.z + W.L.plots[king.plot].face * 3 + rand(-1, 1)]; why = 'crown'; }
-      // 5. otherwise potter about on this plot, mostly indoors
-      if (!goal) {
-        const at = here >= 0 ? here : my >= 0 ? my : ok[0];
-        if (a.goal && a.why === 'potter' && Math.random() < .85 && !(rule === 'move' && Math.hypot(a.goal[0] - p[0], a.goal[1] - p[2]) < .8)) goal = a.goal;
-        else if (at !== undefined) { const P = W.L.plots[at], inside = Math.random() < .6; goal = inside ? [P.home[0] + rand(-1.6, 1.6), P.home[1] + rand(-1.6, 1.6), at] : [P.x + rand(-4, 4), P.z + P.face * rand(2.5, 4.5)]; }
-        why = 'potter';
-      }
-      a.goal = goal; a.why = why;
-    }
-    // walking there, through the door when the goal is inside a house
-    const g = a.goal;
-    if (g) {
-      let tx = g[0], tz = g[1];
-      const j = g[2] !== undefined ? g[2] : -1, Pj = j >= 0 && W.L.plots[j];
-      if (Pj && inHouse(W, j, [tx, 0, tz]) && !inHouse(W, j, p)) { const door = [Pj.home[0], Pj.home[1] + Pj.face * (S.A + 1.1)]; if (Math.hypot(door[0] - p[0], door[1] - p[2]) > .9 && Math.abs(p[0] - Pj.home[0]) > .5) { tx = door[0]; tz = door[1]; } else { tx = Pj.home[0]; tz = Pj.home[1]; } }
-      else if (here >= 0 && inHouse(W, here, p) && !(j === here && inHouse(W, j, [g[0], 0, g[1]]))) { const P = W.L.plots[here]; if (Math.abs(p[0] - P.home[0]) > .45) { tx = P.home[0]; tz = p[2]; } else { tx = P.home[0]; tz = P.home[1] + P.face * (S.A + 1.5); } }
-      const dx = tx - p[0], dz = tz - p[2], L = Math.hypot(dx, dz);
-      if (L > .4) {
-        i.mx = dx / L; i.mz = dz / L; i.run = L > 3 && a.why !== 'potter' ? 1 : 0;
-        // never walk off an edge: check half a stride ahead
-        if (a.why !== 'flee' && !safeAt(W, p[0] + i.mx * 1.1, p[2] + i.mz * 1.1, .9)) { i.mx = i.mz = 0; a.goal = null; }
-        if (m.og && m.spd < .35 && (i.mx || i.mz)) { if ((a.stuck += DT) > .7) { a.stuck = 0; if (rule !== 'nojump') i.jump = 1; if (Math.random() < .5) a.goal = null; } } else a.stuck = 0;
-      }
-    }
-    // the edge itself: if the ground ahead is gone, back off whatever else is going on
-    const v = m.body.linvel(), sp = Math.hypot(v.x, v.z);
-    if (m.og && sp > 1 && !safeAt(W, p[0] + v.x * .35, p[2] + v.z * .35, .4) && safeAt(W, p[0] - v.x * .3, p[2] - v.z * .3, .4)) { i.mx = -v.x / sp; i.mz = -v.z / sp; i.run = 1; }
-    if (!m.og && here < 0) { const P = W.L.plots[standing(W)[0]]; if (P) { const dx = P.x - p[0], dz = P.z - p[2], L = Math.hypot(dx, dz) || 1; i.mx = dx / L; i.mz = dz / L; } }
-    if (rule === 'nosprint') i.run = 0;
-    const grid=W.ev.find(e=>e.k==='surge');
-    if(grid && (sim.t-grid.t0)%3>2.72 && m.og && a.nerve>.52) i.jump=1;
-    if (rule === 'nojump') i.jump = 0;
-    if (rule === 'move' && !i.mx && !i.mz) { const t = sim.t * .9 + id.length; i.mx = Math.cos(t) * .6; i.mz = Math.sin(t) * .6; if (!safeAt(W, p[0] + i.mx * 1.2, p[2] + i.mz * 1.2, .9)) { i.mx = -i.mx; i.mz = -i.mz; } }
-    // hands: throw the parcel, or use the blower
-    const o = near(W, m, men);
-    if (parcel && parcel.holder === id) { if ((a.hold += DT) > rand(1, 2.5) && o) { i.yaw = face(p, sim.feet(o.m)); i.pitch = clamp((o.d - 6) / 30, -.1, .4); i.act = 1; i.tap.act = 1; a.hold = 0; } }
-    else if (blowing) { if (o && o.d < 8) { i.yaw = face(p, sim.feet(o.m)); i.act = Math.random() < .9 ? 1 : 0; } }
-    if (!i.act) a.hold = parcel && parcel.holder === id ? a.hold : 0;
-    if (i.mx || i.mz) { if (!i.act) i.yaw = Math.atan2(-i.mx, -i.mz); }
-    return i;
-  }
-  // A bot with a demolition permit: aims at the busiest house and fires.
-  function operate(hs, W, C) {
-    const sim = W.sim, i = N.blank(); i.tap = {};
-    let a = W.minds.get('crane:' + C.id);
-    if (!a || a.round !== C) { a = { round: C, wait: rand(1, 2), target: null }; W.minds.set('crane:' + C.id, a); }
-    if (!a.target || (a.wait -= DT) < -2) {
-      const count = {}; for (const m of living(W)) { const j = sim.plotUnder(sim.feet(m)); if (j >= 0) count[j] = (count[j] || 0) + 1; }
-      const best = Object.keys(count).sort((x, y) => count[y] - count[x])[0], P = W.L.plots[best !== undefined ? +best : pick(standing(W)) || 0];
-      a.target = [P.home[0] + rand(-1.5, 1.5), 1.2 + rand(0, 1.5), P.home[1] + rand(-1.5, 1.5)]; a.prop = Math.floor(Math.random() * N.CRANE.length);
-      if (a.wait < -2) a.wait = rand(.8, 1.6);
-    }
-    const o = W.L.crane.eye, d = a.target.map((v, k) => v - o[k]);
-    i.yaw = Math.atan2(-d[0], -d[2]); i.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])); i.prop = a.prop;
-    if (a.wait <= 0 && C.cool <= 0) { i.act = 1; i.tap.act = 1; a.target = null; a.wait = rand(.5, 1.2); }
-    return i;
-  }
-
   // ---------- the rules ----------
   const RULES = {
     rounds: hs => hs.cfg.hood.rounds, pre: () => PRE, play: hs => hs.cfg.hood.time,
     lobby() { if (current) dispose(); if (engine.state === 'idle') prepare(); },
     assign(hs, ids) {
-      dispose(); prepare();
-      delete hs.hw; delete hs.hb; delete hs.ho;
+      dispose(); prepare(); const set = N.GAMES[(hs.cfg.hood.gm | 0) - 1], won = !set && elect(hs);
+      for (const k of KEYS) delete hs[k];
       hs._.hoodWait = 0;
       // Past twelve the rest watch from the Motel, and the places move along each round.
       const n = hs.order.length, turn = hs.order.map((_, i) => hs.order[(hs.rd - 1 + i) % n]).filter(id => ids.includes(id)), play = turn.slice(0, S.MAX);
-      const L = N.layout(play.length), plots = shuffle(L.plots.map(p => p.i)), own = L.plots.map(() => '');
-      play.forEach((id, k) => { own[plots[k]] = id; });
-      hs.hl = { own };
+      const last = hs._.hoodGames = hs._.hoodGames || [], gm = (set || won || pick(N.GAMES.filter(g => !last.includes(g.k)))).k;
+      last.push(gm); if (last.length > 6) last.shift();
+      const seed = 1 + Math.floor(Math.random() * 9999), L = N.layout(gm, Math.max(1, play.length), seed), own = L.plots.map(() => ''), shared = L.kind !== 'lots' || gm === 'share' || gm === 'ring', lawns = L.plots.filter(p => p.h > 2 || L.kind === 'tiles').map(p => p.i);
+      const lots = shared ? play.map((_, k) => L.kind === 'tiles' ? Math.floor((k + .5) * L.plots.length / 3 / play.length) : k % L.plots.length) : shuffle(lawns);
+      if (!shared) play.forEach((id, k) => { own[lots[k]] = id; });
+      hs.hl = { gm, n: Math.max(1, play.length), seed, own: L.kind === 'tiles' ? [] : own };
       turn.forEach((id, k) => {
-        const p = hs.pl[id];
+        const p = hs.pl[id]; delete p.mx;
         if (k >= S.MAX) { p.t = ''; p.al = 0; delete p.sp; delete p.pt; return; }
-        p.t = 'v'; p.hp = 100; p.pt = plots[k];
-        const s = N.inside(L, plots[k], 0);
-        p.sp = [r2(s[0]), r2(s[2]), 0, r2(s[1])];
-        if (hs.bots[id]) Object.assign(hs.bots[id], { x: s[0], y: s[1], z: s[2], yaw: 0, vy: 0, m: '', r: 0 });
+        const P = L.plots[lots[k]], v = L.kind === 'tiles' ? [0, 0] : N.lawn(P, shared ? Math.floor(k / L.plots.length) + (L.kind === 'disc' ? 1 : 0) : 0);
+        p.t = 'v'; p.hp = 100; p.pt = lots[k];
+        // look along the street, not at a wall: a house close behind would push the camera into your back
+        const dx = P.homes.length ? P.x > .1 ? -1 : P.x < -.1 ? 1 : Math.random() < .5 ? -1 : 1 : -P.x - v[0], dz = P.homes.length ? P.face * .3 : -P.z - v[1];
+        p.sp = [r2(P.x + v[0]), r2(P.z + v[1]), r2(Math.atan2(-dx, -dz)), r2(P.y + .05)];
+        if (hs.bots[id]) Object.assign(hs.bots[id], { x: p.sp[0], y: p.sp[3], z: p.sp[1], yaw: p.sp[2], vy: 0, m: '', r: 0 });
       });
     },
     act() { },
@@ -605,10 +448,10 @@
       else if (!left.length) how = 'none';
       else if (hs.rem <= 0) how = 'time';
       if (!how) return;
-      for (const id of left) hs.pl[id].sc = (hs.pl[id].sc || 0) + POINTS.survive + (how === 'last' ? POINTS.last : 0);
+      for (const id of left) hs.pl[id].sc = (hs.pl[id].sc || 0) + (how === 'last' ? POINTS.last : POINTS.time);
       hs.ho = how === 'last' ? ['last', left[0]] : how === 'time' ? ['time', left.length] : ['none'];
       end(hs, how === 'none' ? '' : 'v');
-      hs.rem = SHOW;
+      ballot(hs); hs.rem = hs.hv ? SHOW + 4 : SHOW;   // long enough to read three streets
     },
     bots(hs, ros, dt) {
       if (!engine.R) {
@@ -618,25 +461,40 @@
       }
       const W = world(hs);
       if (!W) return;
-      if (hs.ph === 'end') inputs(hs, ros);
+      if (hs.ph === 'end') { inputs(hs, ros); count(hs, ros); }
       if (performance.now() - W.frameAt > 150) { advance(hs, dt); W.at = performance.now(); }
     },
     pub(hs, o) {
-      for (const k of ['hw', 'hb', 'ho', 'hl']) delete o[k];
+      for (const k of KEYS) delete o[k];
       if (hs.ph === 'lobby') return;
       o.hl = hs.hl;
-      if (hs.ph === 'end') o.ho = hs.ho;
+      if (hs.ph === 'end') { o.ho = hs.ho; if (hs.hv) o.hv = hs.hv; }
       const W = hs._ && hs._.hood;
       if (!W || W.rd !== hs.rd) return;
-      const F = N.FLAGS, men = {}, acks = {}, sim = W.sim, parcel = W.ev.find(e => e.k === 'parcel'), rope = sim.rope;
+      const men = {}, acks = {}, sim = W.sim, C = W.crane;
       for (const [id, q] of W.feeds) if (q.applied) acks[id] = q.applied;
-      for (const [id, m] of sim.men) men[id] = J.packMan([...sim.feet(m), m.yaw, (m.og ? 0 : F.AIR) | (m.hit > 0 ? F.HIT : 0) | (m.isle ? F.ISLE : 0) | (m.blowing ? F.BLOW : 0) | (m.crown ? F.CROWN : 0) | (parcel && parcel.holder === id ? F.PARCEL : 0) | (rope && (rope.a === m || rope.b === m) ? F.TIED : 0) | (sim.t - m.zapT < .5 ? F.ZAP : 0), m.spd, m.vy]);
-      const plots = sim.plots.filter(p => p.st > 0).map(p => [p.i, p.st, r2(p.t0), r2(p.ax)]);
-      const C = W.crane, crane = C ? [C.id, C.shots, r2(C.cool), C.prop, r3(C.yaw), r3(C.pitch)] : 0;
-      o.hw = [r3(sim.t), men, N.packShots(sim.shotList()), plots, W.ev.map(wire), W.sounds.map(s => s.cue), acks, r2(W.clock), W.mods, crane, W.moved || ''];
+      for (const [id, m] of sim.men) men[id] = J.packMan([...sim.feet(m), m.yaw, flags(W, m), m.spd, m.vy]);
+      o.hw = [r3(sim.t), men, N.packShots(sim.shotList()), C ? [C.id, C.shots, r2(C.cool), C.prop, r3(C.yaw), r3(C.pitch)] : 0, W.mods, W.sounds.map(s => s.cue), acks, r2(W.clock), W.moved || ''];
       o.hb = W.blocks;
+      Object.assign(o, slow(W));
     },
   };
+  // ---------- the vote for the next street ----------
+  // Three streets not seen lately and a wild card, while the result is up. Everybody has one vote and can change it. A
+  // tie is drawn. Bots leave it to the people. With no votes, or one kind of street set in the lobby, there is none.
+  function ballot(hs) {
+    delete hs.hv; if (hs.cfg.hood.gm | 0 || hs.rd >= hs.cfg.hood.rounds) return;
+    const last = hs._.hoodGames || []; hs.hv = { o: shuffle(N.GAMES.filter(g => !last.includes(g.k) && g.k !== (hs.hl && hs.hl.gm))).slice(0, 3).map(g => g.k).concat('?'), n: {} };
+  }
+  function count(hs, ros) { if (!hs.hv) return; const n = {}; for (const [, r] of ros) if (hs.hv.o.includes(r.jv)) n[r.jv] = (n[r.jv] || 0) + 1; if (JSON.stringify(n) !== JSON.stringify(hs.hv.n)) hs.hv = { o: hs.hv.o, n }; }
+  function elect(hs) { const v = hs.hv; if (!v || !v.n || !Array.isArray(v.o)) return null; const top = Math.max(0, ...v.o.map(k => v.n[k] | 0)); return top ? N.GAME[pick(v.o.filter(k => (v.n[k] | 0) === top))] || null : null; }
+  // What a moment of the world looks like, apart from where everybody is.
+  const slow = W => ({
+    hp: { p: N.packPlots(W.sim.plots), s: W.sea || 0, b: W.bar || 0 }, he: W.ev.map(e => [e.k, e.t0, e.t1, Object.assign({}, e.d)]),
+    hi: people(W), hk: [...W.loot.values()].map(l => [l.id, l.k, l.p, l.x, l.z, l.t0, l.h || 0, N.LOOT[l.k] && N.LOOT[l.k].only ? l.by : '']), hf: [...W.sim.fly.values()],
+  });
+  function people(W) { const o = {}; for (const [id, m] of W.sim.men) { if (m.isle) continue; const t = W.sim.t, h = m.hook && t - m.hook[1] < .5 ? m.hook[0] : m.line && t - m.line[3] < .35 ? m.line.slice(0, 3) : ''; if (m.it || m.mo || m.on_ || h) o[id] = h ? [m.it, Math.ceil(m.n), m.mo, m.on_, h] : [m.it, Math.ceil(m.n), m.mo, m.on_]; } return o; }
+  function flags(W, m) { const F = N.FLAGS, rope = W.sim.rope, t = W.sim.t; return (m.og ? 0 : F.AIR) | (m.hit > 0 ? F.HIT : 0) | (m.isle ? F.ISLE : 0) | (m.using ? F.BLOW : 0) | (m.crown ? F.CROWN : 0) | (t - (m.swung ?? -9) < .3 ? F.SWING : 0) | (rope && (rope.a === m || rope.b === m) ? F.TIED : 0) | (t - m.zapT < .5 ? F.ZAP : 0); }
   function inputs(hs, ros) {
     const W = world(hs);
     if (!W) return;
@@ -647,8 +505,8 @@
     }
   }
 
-  H.addMode('hood', { name: 'Worst Neighbours Ever', map: N.MAPS[0], min: 2 }, { rounds: 5, time: 180 }, RULES);
-  LM.hood = Object.assign(LM.hood || {}, { prepare, pump, feed, read, blankFeed, packInput, dispose, BTN, POINTS, PRE, SHOW, EV,
+  H.addMode('hood', { name: 'Worst Neighbours Ever', map: N.MAPS[0], min: 2 }, { rounds: 5, time: 180, gm: 0 }, RULES);
+  LM.hood = Object.assign(LM.hood || {}, { prepare, pump, step1: hs => { const W = world(hs); if (W) step(hs, W); return W; }, feed, read, blankFeed, packInput, dispose, BTN, POINTS, PRE, SHOW, KEYS, slow, flags, startEvent, roll, kit: K,
     own(hs, id, a) { const W = hs && hs._ && hs._.hood, q = W && W.feeds.get(id); if (q) feed(q, a); },
     world: hs => hs && hs._ && hs._.hood });
 })();

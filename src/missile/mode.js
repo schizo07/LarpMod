@@ -2,10 +2,9 @@
 //
 // The host steps the match 60 times a second. Players send only their controls (`bi` in their presence) and the
 // design of their next missile (`md`, the code from X.encode, at most X.MAX_CODE characters):
-//   bi   [buttons, aim yaw ×1000, aim pitch ×1000, press counters, gun yaw ×1000, gun pitch ×1000, 0 (unused), input number, match time shown (ms)]
-//        buttons: launch, flare, detonate, fire, at the gun, boost, ready, brake, steer. The aim is where the
-//        missile's nose should point while steer is held. Counters (3 bits each) for the first three, so a quick
-//        tap between two updates still lands.
+//   bi   [buttons, aim yaw ×1000, aim pitch ×1000, press counters, gun yaw ×1000, gun pitch ×1000, engine power %, input number, match time shown (ms)]
+//        buttons: X.BUTTONS. The aim is where the missile's nose should point while steer is held. Counters
+//        (3 bits each) for X.EDGE (launch, flare, detonate, super boost), so a quick tap between two updates still lands.
 //   md   checked and rebuilt here (X.design); a code that fails the checks is ignored and the last good one stays.
 //   hs.mm  snapshot: X.pack() plus r (round), e (recent events) and a ({ id: [input number, steps run with it] }).
 //   hs.md  the designs of the missiles in the air ({ id: code }), which pages need to draw and fly them.
@@ -28,7 +27,7 @@
   const { ev, end, shuffle } = H.kit;
   const MAX = X.MAX = 8, SHOW = 7;
   X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
-  const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer'], EDGES = 3;
+  const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer', 'thrust', 'hook', 'slow', 'snap'], EDGE = X.EDGE = ['launch', 'flare', 'det', 'boost'], EDGES = EDGE.length;
   const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy', 'cr', 'wave'];
 
   // ---------- the physics engine: the same Rapier the other physics modes use ----------
@@ -40,10 +39,10 @@
   }
 
   // ---------- player input ----------
-  const blankFeed = () => ({ cur: X.blankInput(), seen: null, pend: [0, 0, 0], was: [0, 0, 0], lag: 0, md: '', design: null });
-  function pack(i, counts, def) {
+  const blankFeed = () => ({ cur: X.blankInput(), seen: null, pend: EDGE.map(() => 0), was: EDGE.map(() => 0), lag: 0, md: '', design: null });
+  function pack(i, counts) {
     return [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(X.wrap(i.fy) * 1000), Math.round(X.clamp(i.fp, -1.57, 1.57) * 1000),
-      counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0), Math.round(X.wrap(i.ay) * 1000), Math.round(X.clamp(i.ap, -1.6, 1.6) * 1000), def | 0];
+      counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0), Math.round(X.wrap(i.ay) * 1000), Math.round(X.clamp(i.ap, -1.6, 1.6) * 1000), Math.round(X.clamp(i.pow === undefined ? 1 : i.pow, 0, 1) * 100)];
   }
   // A page's design code: only a new code is looked at, and only one that passes every check replaces the last
   function design(q, code) {
@@ -57,6 +56,7 @@
     const c = q.cur, bits = a[0] | 0;
     BUTTONS.forEach((k, b) => { c[k] = bits >> b & 1; });
     c.fy = X.wrap(a[1] / 1000); c.fp = X.clamp(a[2] / 1000, -1.57, 1.57);
+    c.pow = a[6] > 0 ? X.clamp(a[6] / 100, X.FLY.idle, 1) : 1;
     c.ay = X.wrap(a[4] / 1000); c.ap = X.clamp(a[5] / 1000, -1.6, 1.6);
     const n = a[3] | 0;
     if (q.seen !== null) for (let b = 0; b < EDGES; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
@@ -66,10 +66,10 @@
   function read(q) {
     const i = Object.assign({}, q.cur); i.design = q.design;
     if (q.seq !== undefined) q.applied = [q.seq, ++q.age];
-    for (let b = 0; b < EDGES; b++) { const k = BUTTONS[b]; if (q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } else i[k] = 0; q.was[b] = i[k] ? 1 : 0; }
+    for (let b = 0; b < EDGES; b++) { const k = EDGE[b]; if (q.pend[b] > 0) { if (q.was[b]) i[k] = 0; else { i[k] = 1; q.pend[b]--; } } else i[k] = 0; q.was[b] = i[k] ? 1 : 0; }
     return i;
   }
-  const rest = q => { const keep = q.cur; q.cur = Object.assign(X.blankInput(), { def: keep.def, ay: keep.ay, ap: keep.ap, fy: keep.fy, fp: keep.fp }); q.pend.fill(0); };
+  const rest = q => { const keep = q.cur; q.cur = Object.assign(X.blankInput(), { pow: keep.pow, ay: keep.ay, ap: keep.ap, fy: keep.fy, fp: keep.fp }); q.pend.fill(0); };
 
   // ---------- the host's match ----------
   function dispose(hs) { const W = hs && hs._ && hs._.missile; if (W && W.m) W.m.free(); if (hs && hs._) hs._.missile = null; }
@@ -81,12 +81,12 @@
   function build(hs) {
     if (!engine.R) return null;
     const old = hs.mm && hs.mm.r === hs.rd ? hs.mm : null;
-    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0, cr: hs.pl[id].cr, up: hs.pl[id].up | 0 })).sort((a, b) => a.i - b.i);
+    const men = Object.keys(hs.pl).filter(id => hs.pl[id].t === 'f').map(id => ({ id, bot: !!hs.bots[id], i: hs.pl[id].i | 0, cr: hs.pl[id].cr, up: hs.pl[id].up | 0, eq: hs.pl[id].eq })).sort((a, b) => a.i - b.i);
     if (!men.length) return null;
     dispose(hs);
     // more bunkers means more guns on the way in, so each core needs less to destroy
     const blocks = old && typeof hs.mb === 'string' ? X.snapBlocks(old, hs.mb, hs.mv) : null;
-    const m = new X.Game(men, { R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
+    const m = new X.Game(men, { R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, len: hs.cfg.missile.len || X.WAVE.fly, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [], blocks: '', moved: '', sent: null, sentAt: -9 };
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
@@ -105,7 +105,7 @@
     else W.moved = diff.length ? X.packBlocks(diff) : '';
   }
   // Credits and upgrades are kept on the players between rounds (and the walls' material, bm, for the bunkers)
-  function wallet(hs, m) { for (const p of m.pl.values()) { const q = hs.pl[p.id]; if (q) { q.cr = p.cr; q.up = p.up; q.bm = X.matOf(p.up); } } }
+  function wallet(hs, m) { for (const p of m.pl.values()) { const q = hs.pl[p.id]; if (q) { q.cr = p.cr; q.up = p.up; q.eq = p.eq; q.bm = X.matOf(p.up); } } }
   const world = hs => { const W = hs._ && hs._.missile; return W && W.rd === hs.rd && W.key === hs.map ? W : build(hs); };
   const r1 = v => Math.round(v * 10) / 10;
   function step(hs, W) {
@@ -162,7 +162,7 @@
       // the wallet: a fresh start each match, and a bonus each later round on top of what was earned (X.ECON)
       for (const id of ids) {
         const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0];
-        if (hs.rd === 1 || !Number.isFinite(p.cr)) { p.cr = X.ECON.start; p.up = 0; p.bm = 0; } else p.cr += X.ECON.round;
+        if (hs.rd === 1 || !Number.isFinite(p.cr)) { p.cr = X.ECON.start; p.up = 0; p.bm = 0; p.eq = 0; } else p.cr += X.ECON.round;
       }
       men.forEach((id, i) => { const p = hs.pl[id]; p.t = 'f'; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
       build(hs);
@@ -187,7 +187,7 @@
     check(hs) {
       const W = world(hs); if (!W) return;
       const m = W.m;
-      hs.rem = Math.max(0, m.left);
+      hs.rem = Math.max(0, m.left > 0 || m.phase !== 'fly' ? m.left : m.len + X.WAVE.late - m.pt);
       if (m.result) finish(hs, m);
     },
     bots(hs, ros, dt) {
@@ -211,7 +211,7 @@
       out.mb = W.blocks; if (W.moved) out.mv = W.moved;
     },
   };
-  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: X.WAVE.count }, RULES);
+  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: X.WAVE.count, len: X.WAVE.fly }, RULES);
 
   LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS, prepare, dispose,
     // the host's own keys go straight in, and so do other players' the moment their update arrives
