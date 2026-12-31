@@ -60,7 +60,7 @@
     dispose();
     const w = Array.isArray(hs.hw) ? hs.hw : null, base = N.baseBlocks(L);
     const old = w && typeof hs.hb === 'string' ? { blocks: N.mergeBlocks(N.unpackHood(base, hs.hb), w[10]), shots: N.unpackShots(w[2]) } : null;   // a snapshot from the last host
-    const W = { hs, rd: hs.rd, key: hs.map, L, acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: 8, deck: [], falls: null, crane: null, mods: [1, 1], started: 0, lastKey: '' };
+    const W = { hs, rd: hs.rd, key: hs.map, L, acc: 0, feeds: new Map(), minds: new Map(), sounds: [], sn: 0, at: 0, frameAt: 0, clock: 0, ev: [], next: 5, deck: [], falls: null, crane: null, mods: [1, 1], started: 0, lastKey: '' };
     const sim = W.sim = new N.Sim(R, hs.map, L, old);
     if (old) {
       sim.t = +w[0] || 0; W.clock = +w[7] || 0; W.sn = (w[5] || []).reduce((m, s) => Math.max(m, s[0] | 0), 0);
@@ -104,7 +104,63 @@
   // ---------- the events ----------
   // Each: ok(W) can it start now, start(W, e), tick(W, e) every step, stop(W, e), wire(e) for the snapshot,
   // load(W, e, rest) to carry on after a change of host.
+  function hurt(W, m, amount) {
+    const p = W.hs.pl[m.id];
+    if (!p || !p.al || m.isle || W.hs.ph !== 'play') return;
+    p.hp = Math.max(0, p.hp - amount);
+    m.hit = Math.max(m.hit || 0, .28);
+    if (!p.hp) {
+      out(W.hs, W, m.id, W.sim.feet(m));
+      if (W.sim.rope && [W.sim.rope.a,W.sim.rope.b].includes(m)) W.sim.untie();
+      W.sim.toIsland(m, W.sim.men.size);
+    }
+  }
   const EV = {
+    surge: {
+      start(W,e) { e.beat = 0; },
+      tick(W,e) {
+        const beat = Math.floor((W.sim.t-e.t0)/3);
+        if (beat <= e.beat) return;
+        e.beat = beat;
+        W.sim.cue('thump',[0,1,0],1);
+        for (const m of living(W)) if (m.og) {
+          W.sim.push(m,[0,8,0],.25); hurt(W,m,12);
+        }
+      },
+      wire:e=>[e.beat], load(W,e,d){ e.beat=d[0]||0; }
+    },
+    acid: {
+      start(W,e) { e.next=e.t0+4; },
+      tick(W,e) {
+        if (W.sim.t<e.next) return;
+        e.next=W.sim.t+1;
+        for(const m of living(W)) if(!W.sim.roofed(m,W.sim.feet(m))) hurt(W,m,6);
+      },
+      wire:e=>[e.next], load(W,e,d){e.next=d[0];}
+    },
+    mortar: {
+      start(W,e) { e.mark=[]; e.next=e.t0+1; },
+      tick(W,e) {
+        const sim=W.sim;
+        if(sim.t<e.next) return;
+        if(e.mark.length) {
+          const [x,z]=e.mark;
+          sim.cue('boom',[x,1,z],1);
+          sim.events.push({t:'boom',x,y:1,z});
+          sim.blast([x,1,z],5,12,'',null,3);
+          for(const m of living(W)){
+            const p=sim.feet(m);
+            if(Math.hypot(x-p[0],z-p[2])<3.5) hurt(W,m,22);
+          }
+        }
+        const targets=living(W);
+        e.mark=[]; e.next=sim.t+2.5;
+        if(targets.length && e.next<e.t1){
+          const p=sim.feet(pick(targets)); e.mark=[r2(p[0]),r2(p[2])];
+        }
+      },
+      wire:e=>[e.next,e.mark], load(W,e,d){[e.next,e.mark]=d;}
+    },
     hoa: {
       start(W, e) { const ok = Object.keys(N.RULES).filter(r => r !== W.lastRule && (r !== 'stayhome' || standing(W).length > 2)); e.rule = W.lastRule = pick(ok); e.zaps = []; e.say = N.RULES[e.rule]; },
       tick(W, e) {
@@ -122,7 +178,7 @@
           if (!bad || sim.t - m.zapT < 2.4) continue;
           const a = Math.random() * 6.28; m.zapT = sim.t; m.still = 0;
           sim.push(m, [Math.cos(a) * 7, 6, Math.sin(a) * 7], .6);
-          sim.cue('zap', [p[0], p[1] + 1, p[2]], 1); e.zaps.push([m.id, r2(sim.t)]); if (e.zaps.length > 4) e.zaps.shift();
+          hurt(W,m,16); sim.cue('zap', [p[0], p[1] + 1, p[2]], 1); e.zaps.push([m.id, r2(sim.t)]); if (e.zaps.length > 4) e.zaps.shift();
         }
       },
       wire: e => [e.rule, e.zaps], load(W, e, d) { e.rule = N.RULES[d[0]] ? d[0] : 'nojump'; e.zaps = Array.isArray(d[1]) ? d[1] : []; e.say = N.RULES[e.rule]; },
@@ -207,14 +263,20 @@
     swap: {
       ok: W => living(W).length > 1 && standing(W).length > 1,
       start(W) {
-        const sim = W.sim, ok = standing(W), seats = {};
-        for (const m of shuffle(living(W))) {
-          const was = sim.plotUnder(sim.feet(m)), to = shuffle(ok.filter(i => i !== was))[0];
-          if (to === undefined) continue;
-          seats[to] = (seats[to] || 0) + 1; const p = N.inside(W.L, to, seats[to] - 1);
-          sim.events.push({ t: 'poof', x: sim.feet(m)[0], y: sim.feet(m)[1], z: sim.feet(m)[2] });
-          sim.place(m, p, Math.random() * 6.28); sim.cue('pick', p, 1);
-        }
+        const sim = W.sim, lots = shuffle(standing(W)), owners = W.L.own.slice();
+        // Rotate deeds as one permutation, including vacant lots.
+        lots.forEach((to,i) => {
+          const id = W.L.own[lots[(i+1)%lots.length]];
+          owners[to] = id;
+          if (!id || !W.hs.pl[id]) return;
+          W.hs.pl[id].pt = to;
+          const m = sim.men.get(id);
+          if (!m || m.isle || m.out) return;
+          const p=N.inside(W.L,to,0);
+          sim.place(m,p,Math.random()*6.28); sim.cue('pick',p,1);
+        });
+        W.L.own = owners;
+        W.hs.hl = {own:owners.slice()};
       },
     },
     king: {
@@ -226,7 +288,7 @@
           m.crown = sim.plotUnder(sim.feet(m)) === e.plot;
           if (!m.crown) continue;
           e.pts[m.id] = (e.pts[m.id] || 0) + DT;
-          if (e.pts[m.id] >= 4) { e.pts[m.id] -= 4; const p = W.hs.pl[m.id]; if (p && W.hs.ph === 'play') p.sc = (p.sc || 0) + POINTS.crown; }
+          if (e.pts[m.id] >= 4) { e.pts[m.id] -= 4; const p = W.hs.pl[m.id]; if (p && W.hs.ph === 'play') { p.sc = (p.sc || 0) + POINTS.crown; p.hp=Math.min(100,p.hp+12); } }
         }
       },
       stop(W) { for (const m of W.sim.men.values()) m.crown = false; },
@@ -291,7 +353,7 @@
     evict: { start() { }, tick() { } },
   };
   // Mild ones first, so the street has a moment to get to know itself.
-  const OPENERS = ['termites', 'sale', 'hoa', 'king', 'sprinkler', 'noisy'];
+  const OPENERS = ['mortar','surge','acid','sale','hoa','tornado'];
   function startEvent(W, k, t1) {
     const sim = W.sim, D = N.EVENTS[k], e = { k, t0: sim.t, t1: t1 || sim.t + D.d, say: D.say || '' };
     EV[k].start(W, e);
@@ -302,7 +364,7 @@
   function nextEvent(W) {
     const busy = new Set(W.ev.map(e => e.k));
     if (!W.deck.length) W.deck = shuffle(Object.keys(EV).filter(k => k !== 'evict'));
-    const first = W.clock < 12, ok = k => !busy.has(k) && k !== W.lastKey && (!EV[k].ok || EV[k].ok(W)) && (!first || OPENERS.includes(k));
+    const first = !W.lastKey, ok = k => !busy.has(k) && k !== W.lastKey && (!EV[k].ok || EV[k].ok(W)) && (!first || OPENERS.includes(k));
     const i = W.deck.findIndex(ok);
     if (i < 0) return null;
     const k = W.deck.splice(i, 1)[0];
@@ -323,7 +385,7 @@
     return order.map((i, n) => ({ i, warn: from + n * gap, fall: from + n * gap + 3 }));
   }
   const finale = T => Math.max(T * .5, T - 60);
-  const gapAt = (W, T) => { const fin = finale(T); return W.clock >= fin ? 6 : 15 - 8 * clamp(W.clock / fin, 0, 1); };
+  const gapAt = (W, T) => { const fin = finale(T); return W.clock >= fin ? 6 : 9 - 4 * clamp(W.clock / fin, 0, 1); };
 
   function out(hs, W, id, p) {
     const pl = hs.pl[id], m = W.sim.men.get(id);
@@ -341,13 +403,12 @@
       m.in = hs.bots[id] ? think(hs, W, id, m) : read(W.feeds.get(id));
     }
     if (W.crane) W.crane.in = hs.bots[W.crane.id] ? operate(hs, W, W.crane) : W.feeds.get(W.crane.id) ? read(W.feeds.get(W.crane.id)) : N.blank();
-    // the act button: a shove, a leaf blower while that event runs, or a throw while you hold the parcel
-    const blowing = W.ev.some(e => e.k === 'blower'), parcel = W.ev.find(e => e.k === 'parcel'), king = W.ev.find(e => e.k === 'king');
+    // the act button: a leaf blower while that event runs, or a throw while you hold the parcel
+    const blowing = W.ev.some(e => e.k === 'blower'), parcel = W.ev.find(e => e.k === 'parcel');
     for (const m of sim.men.values()) {
       m.cool = Math.max(0, m.cool - DT); m.blowing = false;
       if (m.isle || m.out || !live || !m.in || (parcel && parcel.holder === m.id)) continue;
       if (blowing) { if (m.in.act) { sim.blow(m, m.in.yaw); m.blowing = true; if (sim.t - (m.blewSay || -9) > .6) { m.blewSay = sim.t; sim.cue('blow', sim.feet(m), .7); } } }
-      else if (m.in.tap && m.in.tap.act && m.cool <= 0) { const big = king && m.crown; sim.shove(m, m.in.yaw, big ? 2.2 : 1); m.cool = big ? .5 : S.shove.cool; m.yaw = m.in.yaw; m.shoved = sim.t; }
     }
     if (live) {
       W.clock += DT;
@@ -370,12 +431,16 @@
     for (const e of sim.events) {
       if (e.t === 'cue') W.sounds.push({ time: sim.t, cue: [++W.sn, e.k, r2(e.x), r2(e.y), r2(e.z), r2(e.v)] });
       else if (e.t === 'snap' || e.t === 'boom' || e.t === 'poof') W.sounds.push({ time: sim.t, cue: [++W.sn, { snap: 99, boom: 98, poof: 97 }[e.t], r2(e.x), r2(e.y), r2(e.z), 1] });
+      else if (e.t === 'hit') {
+        const m=sim.men.get(e.who);
+        if(m && sim.t-(m.bonkAt ?? -10)>.85){m.bonkAt=sim.t;hurt(W,m,14);}
+      }
       else if (e.t === 'fall') {
         const m = sim.men.get(e.who);
         if (sim.rope && (sim.rope.a === m || sim.rope.b === m)) sim.untie();
-        if (live) out(hs, W, e.who, e.p);
+        if (live && !m.isle) hurt(W,m,25);
         m.out = false; m.by = '';
-        if (hs.ph === 'pre' && hs.pl[e.who] && hs.pl[e.who].al === 1) sim.place(m, home(W, e.who, 1), 0); else sim.toIsland(m, sim.men.size);   // before Go you get another try
+        if ((live || hs.ph === 'pre') && hs.pl[e.who] && hs.pl[e.who].al === 1) sim.place(m, home(W, e.who, 1), 0); else sim.toIsland(m, sim.men.size);   // before Go you get another try
       }
     }
     sim.events.length = 0;
@@ -409,7 +474,7 @@
 
   // ---------- bots ----------
   // They keep to solid ground away from the edges, go indoors or stay home when the HOA says so, get away from
-  // twisters and plots that are about to go, throw the parcel at somebody, blow people about and shove the odd one.
+  // twisters and plots that are about to go, throw the parcel at somebody, and use the leaf blower.
   const safeAt = (W, x, z, edge) => { for (const [dx, dz] of [[0, 0], [edge, 0], [-edge, 0], [0, edge], [0, -edge]]) { const i = N.plotAt(W.L, x + dx, z + dz); if (i < 0 || W.sim.plots[i].st !== 0) return false; } return true; };
   const inHouse = (W, i, p) => { const h = W.L.plots[i] && W.L.plots[i].home; return !!h && Math.abs(p[0] - h[0]) < S.A - .2 && Math.abs(p[2] - h[1]) < S.A - .2; };
   const near = (W, m, list) => { const p = W.sim.feet(m); let best = null, bd = 1e9; for (const o of list) { if (o === m) continue; const q = W.sim.feet(o), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d < bd) { bd = d; best = o; } } return best ? { m: best, d: bd } : null; };
@@ -433,8 +498,18 @@
       if (here < 0 || sim.plots[here].st !== 0) { let bd = 1e9; for (const j of ok) { const P = W.L.plots[j], d = Math.hypot(P.x - p[0], P.z - p[2]); if (d < bd) { bd = d; goal = [P.x + (p[0] - P.x) * .3, P.z + (p[2] - P.z) * .3]; } } why = 'flee'; }
       // 2. a twister nearby: run from it
       if (!goal && tw) { const [x, z] = N.twisterAt(tw.d, (sim.t - tw.t0) / (tw.t1 - tw.t0)), d = Math.hypot(p[0] - x, p[2] - z); if (d < 12) { const L = d || 1; goal = [p[0] + (p[0] - x) / L * 6, p[2] + (p[2] - z) / L * 6]; why = 'twister'; } }
+      const strike=W.ev.find(e=>e.k==='mortar' && e.mark.length);
+      if (!goal && strike && Math.hypot(p[0]-strike.mark[0],p[2]-strike.mark[1])<4) {
+        // Try escape routes away from the impact, avoiding missing plots.
+        for(let n=0;n<8;n++){
+          const angle=n*Math.PI/4, x=p[0]+Math.cos(angle)*5,z=p[2]+Math.sin(angle)*5;
+          if(Math.hypot(x-strike.mark[0],z-strike.mark[1])>4 && safeAt(W,x,z,.8)){
+            goal=[x,z]; why='dodge'; break;
+          }
+        }
+      }
       // 3. what the HOA wants
-      if (!goal && rule === 'indoors') { let bd = 1e9; for (const j of ok) { const h = W.L.plots[j].home, d = Math.hypot(h[0] - p[0], h[1] - p[2]); if (d < bd && sim.roofed(m, [h[0], p[1], h[1]])) { bd = d; goal = [h[0], h[1], j]; } } why = 'house'; }
+      if (!goal && (rule === 'indoors' || W.ev.some(e=>e.k==='acid'))) { let bd = 1e9; for (const j of ok) { const h = W.L.plots[j].home, d = Math.hypot(h[0] - p[0], h[1] - p[2]); if (d < bd && sim.roofed(m, [h[0], p[1], h[1]])) { bd = d; goal = [h[0], h[1], j]; } } why = 'house'; }
       if (!goal && rule === 'stayhome' && my >= 0 && here !== my) { goal = [W.L.plots[my].home[0], W.L.plots[my].home[1] + W.L.plots[my].face * 4]; why = 'home'; }
       // 4. the crown
       if (!goal && king && ok.includes(king.plot) && a.greed > .4) { const P = W.L.plots[king.plot]; goal = [P.x + rand(-2, 2), P.z + W.L.plots[king.plot].face * 3 + rand(-1, 1)]; why = 'crown'; }
@@ -467,13 +542,14 @@
     if (m.og && sp > 1 && !safeAt(W, p[0] + v.x * .35, p[2] + v.z * .35, .4) && safeAt(W, p[0] - v.x * .3, p[2] - v.z * .3, .4)) { i.mx = -v.x / sp; i.mz = -v.z / sp; i.run = 1; }
     if (!m.og && here < 0) { const P = W.L.plots[standing(W)[0]]; if (P) { const dx = P.x - p[0], dz = P.z - p[2], L = Math.hypot(dx, dz) || 1; i.mx = dx / L; i.mz = dz / L; } }
     if (rule === 'nosprint') i.run = 0;
+    const grid=W.ev.find(e=>e.k==='surge');
+    if(grid && (sim.t-grid.t0)%3>2.72 && m.og && a.nerve>.52) i.jump=1;
     if (rule === 'nojump') i.jump = 0;
     if (rule === 'move' && !i.mx && !i.mz) { const t = sim.t * .9 + id.length; i.mx = Math.cos(t) * .6; i.mz = Math.sin(t) * .6; if (!safeAt(W, p[0] + i.mx * 1.2, p[2] + i.mz * 1.2, .9)) { i.mx = -i.mx; i.mz = -i.mz; } }
-    // hands: throw the parcel, blow somebody away, or shove whoever is in reach
+    // hands: throw the parcel, or use the blower
     const o = near(W, m, men);
     if (parcel && parcel.holder === id) { if ((a.hold += DT) > rand(1, 2.5) && o) { i.yaw = face(p, sim.feet(o.m)); i.pitch = clamp((o.d - 6) / 30, -.1, .4); i.act = 1; i.tap.act = 1; a.hold = 0; } }
     else if (blowing) { if (o && o.d < 8) { i.yaw = face(p, sim.feet(o.m)); i.act = Math.random() < .9 ? 1 : 0; } }
-    else if (o && o.d < 2 && m.cool <= 0 && Math.random() < a.aggro * .06) { i.yaw = face(p, sim.feet(o.m)); i.act = 1; i.tap.act = 1; }
     if (!i.act) a.hold = parcel && parcel.holder === id ? a.hold : 0;
     if (i.mx || i.mz) { if (!i.act) i.yaw = Math.atan2(-i.mx, -i.mz); }
     return i;
@@ -511,7 +587,7 @@
       turn.forEach((id, k) => {
         const p = hs.pl[id];
         if (k >= S.MAX) { p.t = ''; p.al = 0; delete p.sp; delete p.pt; return; }
-        p.t = 'v'; p.pt = plots[k];
+        p.t = 'v'; p.hp = 100; p.pt = plots[k];
         const s = N.inside(L, plots[k], 0);
         p.sp = [r2(s[0]), r2(s[2]), 0, r2(s[1])];
         if (hs.bots[id]) Object.assign(hs.bots[id], { x: s[0], y: s[1], z: s[2], yaw: 0, vy: 0, m: '', r: 0 });

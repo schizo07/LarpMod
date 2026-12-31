@@ -36,7 +36,22 @@
   const pi = Math.PI;
   // far-off floating lots with other people's houses on them, at peace
   function skyline(k, L) {
+    // The retired courses supply the landmarks around the playable lots.
     k.backdrop(() => {
+      for (let i=0;i<8;i++) {
+        const a=i*pi/4, x=48*Math.cos(a), z=48*Math.sin(a);
+        if (L===LOOK.hmaple) {
+          if(i%2) Art.airship(k,x,9+i,z,a,.75);
+          else Art.tower(k,x,z,7,16+i,0);
+        } else if (L===LOOK.hfrost) {
+          Art.rock(k,x,-9,z,8,14+i,8,0x8ac7ee,'snow');
+          Art.rock(k,x,1+i,z,6,6,6,0xecfaff,'snow');
+          if(i%2) Art.dish(k,x,6+i,z,a,1.65);
+        } else {
+          Art.tank(k,x,-12,z,4,18+i,0x494468,0xff763d,true);
+          Art.stack(k,x+5,-12,z,25+i,1.4,0x86445b);
+        }
+      }
       for (let i = 0; i < 14; i++) {
         const a = i / 14 * pi * 2 + k.r() * .3, r = 70 + k.r() * 50, x = Math.cos(a) * r, z = Math.sin(a) * r, y = -14 + k.r() * 26, s = 5 + k.r() * 5;
         Art.rock(k, x, y - s * .6, z, s * 1.4, s, s * 1.4, L.rock);

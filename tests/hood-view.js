@@ -58,9 +58,14 @@ const start=(W,k,extra)=>{ const D=N.EVENTS[k], e=Object.assign({k,t0:W.sim.t,t1
     const at=()=>X.debug().shown.men.get(me).slice(0,3), a=at();
     IN.keys.KeyW=true; step(8); IN.keys={}; step(2); const b=at(); assert(Math.hypot(a[0]-b[0],a[2]-b[2])>.6,'W walks');
     test.renderHud(true); assert(select('#top').innerHTML.includes('neighbours left')); assert(select('#stats').innerHTML.includes('lawn') || select('#stats').innerHTML.includes('lot'));
-    // a shove: the button and the counter reach the host
+    assert(select('#stats').innerHTML.includes('100 HP'));
+    const oldLot=G.st.pl[me].pt;
+    start(W,'swap'); step(4);
+    assert.notEqual(G.st.pl[me].pt,oldLot);
+    assert.equal(X.debug().L.own[G.st.pl[me].pt],me);
+    // Ordinary clicks have no combat effect.
     const other=[...W.sim.men.values()].find(m=>m.id!==me), mine=W.sim.men.get(me), p=W.sim.feet(mine); W.sim.place(other,[p[0],.05,p[2]-1.3]); G.me.yaw=0; mine.cool=0;
-    IN.fire=true; IN.edge.a=true; step(1); IN.fire=false; step(1); assert(other.hit>0 || heard.includes('shove'),'the shove lands');
+    IN.fire=true; IN.edge.a=true; step(1); IN.fire=false; step(1); assert(!heard.includes('shove'),'no shove action');
     // events: a banner each, and their effects on screen
     heard.length=0;
     const tw=start(W,'tornado'), hoa=start(W,'hoa'), king=start(W,'king'), feud=start(W,'feud'); step(3);
@@ -94,7 +99,7 @@ const start=(W,k,extra)=>{ const D=N.EVENTS[k], e=Object.assign({k,t0:W.sim.t,t1
     const pi=W.sim.plots.find(q=>q.st===0 && q.i!==G.st.pl[me].pt).i; W.sim.plots[pi].st=1; W.sim.plots[pi].t0=W.sim.t; step(2);
     d=X.debug(); assert(d.fx && d.root.children.length>0); W.sim.drop(pi,.4); step(20); assert(X.debug().shown.plots.get(pi).st>=2);
     // fall, wait at the Motel, watch somebody
-    W.sim.place(W.sim.men.get(me),[L.hx+6,3,0]); step(90); assert.equal(G.st.pl[me].al,0); assert(X.island(me),'at the Motel');
+    G.hs.pl[me].hp=25; W.sim.place(W.sim.men.get(me),[L.hx+6,3,0]); step(90); assert.equal(G.st.pl[me].al,0); assert(X.island(me),'at the Motel');
     if(G.st.ph==='play'){ IN.edge.a=true; step(1); assert(G.specId && G.specId!==me); test.renderHud(true); assert(select('#spec').innerHTML.includes('Watching')); IN.edge.b=true; step(1); assert.equal(G.specId,''); }
     G.board=true; step(1); G.board=false; IN.touch=true; step(3); IN.touch=false;
     // the end of the round

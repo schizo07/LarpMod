@@ -99,7 +99,7 @@ function events() { // each event starts, does its thing and ends cleanly, on a 
     const g = game(0, 6, 'hmaple', { time: 180 }), { hs } = g; g.go(); const W = g.W(); W.next = 1e9;
     for (let i = 0; i < 20; i++) g.step();
     const e = X.EV[k] && W.ev.length === 0 && (() => { const fn = W.ev; return null; })();
-    const startT = W.sim.t; const blocks0 = W.sim.list(); let zaps = 0, moved = 0, maxUp = 0;
+    const deeds=hs.hl.own.slice(); const startT = W.sim.t; const blocks0 = W.sim.list(); let zaps = 0, moved = 0, maxUp = 0;
     // start it the way the scheduler does
     const ev = (() => { const D = N.EVENTS[k], ex = { k, t0: W.sim.t, t1: W.sim.t + Math.min(D.d, 25), say: D.say || '' }; X.EV[k].start(W, ex); W.ev.push(ex); return ex; })();
     const pub0 = H.pub(hs); assert.ok(pub0.hw[4].some(d => d[0] === k), k + ' is published');
@@ -111,7 +111,10 @@ function events() { // each event starts, does its thing and ends cleanly, on a 
     did[k] = moved;
     for (const b of W.sim.list()) assert.ok(b.every(Number.isFinite), k + ' blocks finite');
     if (['termites', 'tornado', 'reno', 'sale'].includes(k)) assert.ok(moved > 0 || [...W.sim.blocks.values()].some(b => b.st & 1), k + ' does damage');
-    if (k === 'swap') assert.ok(Object.keys(hs.bots).some(id => { const m = W.sim.men.get(id); return m && W.sim.plotUnder(W.sim.feet(m)) !== hs.pl[id].pt; }), 'swapped houses');
+    if (k === 'swap') {
+      assert.notDeepEqual(hs.hl.own,deeds);
+      for (const id in hs.bots) assert.equal(hs.hl.own[hs.pl[id].pt],id);
+    }
     if (k === 'feud') assert.equal(W.sim.rope, null, 'untied');
     if (k === 'permit') { assert.equal(W.crane, null, 'back down'); assert.ok(Object.keys(hs.pl).every(id => hs.pl[id].al !== 1 || W.sim.men.has(id)), 'the operator is back'); }
     if (k === 'moon' || k === 'sprinkler') { g.step(); near(W.sim.K.g, N.WORLDS.hmaple.g, .01, 'gravity back'); near(W.sim.K.foot, N.WORLDS.hmaple.foot, .01, 'grip back'); }
@@ -121,24 +124,30 @@ function events() { // each event starts, does its thing and ends cleanly, on a 
     ros.get(a).ji = keys({ act: 1, yaw: 0 }, [0, 1, 0]); g.step(); ros.get(a).ji = keys({}, [0, 1, 0]); g.step(); assert.equal(ex.holder, '', 'thrown'); assert.ok(W.sim.shots.has(ex.shot));
     let boom = false; g.until(() => { boom = boom || (hs.hw || H.pub(hs).hw)[5].some(c => c[1] === 98); return boom; }, 5); assert.ok(boom, 'it went off'); }
   { const g = game(2, 0), { hs, ros } = g; g.go(); const W = g.W(); W.next = 1e9; const [a] = g.ids(), ex = { k: 'hoa', t0: W.sim.t - 4, t1: W.sim.t + 8 }; X.EV.hoa.start(W, ex); ex.rule = 'nojump'; W.ev.push(ex);
-    ros.get(a).ji = keys({ jump: 1 }, [1, 0, 0]); g.step(); ros.get(a).ji = keys({}, [1, 0, 0]); g.step(); g.step(); assert.ok(W.sim.men.get(a).zapT > 0, 'zapped for jumping'); assert.ok(ex.zaps.some(z => z[0] === a)); }
+    ros.get(a).ji = keys({ jump: 1 }, [1, 0, 0]); g.step(); ros.get(a).ji = keys({}, [1, 0, 0]); g.step(); g.step(); assert.ok(W.sim.men.get(a).zapT > 0, 'zapped for jumping'); assert.equal(hs.pl[a].hp,84); assert.ok(ex.zaps.some(z => z[0] === a)); }
   console.log('hood events OK:', Object.entries(did).map(([k, n]) => k + ' ' + n).join(', '));
 }
 
 function rules() {
-  { // everybody gets a house, shoves only after Go, and nonsense from the network is ignored
+  { // everybody gets a house, no shoves before or after Go, and nonsense from the network is ignored
     const g = game(5, 0), { hs, ros } = g; g.step(); assert.equal(H.MODES.hood.name, 'Worst Neighbours Ever');
     const ids = g.ids(); assert.equal(ids.length, 5); assert.equal(hs.hl.own.length, 6); assert.equal(new Set(ids.map(id => hs.pl[id].pt)).size, 5);
     for (const id of ids) assert.equal(hs.hl.own[hs.pl[id].pt], id);
     const W = g.W(); for (const id of ids) { const p = W.sim.feet(W.sim.men.get(id)); assert.equal(W.sim.plotUnder(p), hs.pl[id].pt, 'spawns at home'); }
     const [a, b] = ids; W.sim.place(W.sim.men.get(b), [W.sim.feet(W.sim.men.get(a))[0], .05, W.sim.feet(W.sim.men.get(a))[2] - 1.4]);
     ros.get(a).ji = keys({ act: 1, yaw: 0 }, [0, 1, 0]); g.step(); assert.equal(W.sim.men.get(b).hit, 0, 'no shoving in the countdown');
-    hs.rem = 0; g.step(); assert.equal(hs.ph, 'play'); ros.get(a).ji = keys({ act: 1, yaw: 0 }, [0, 2, 0]); g.step(); assert.ok(W.sim.men.get(b).hit > 0, 'a shove after Go');
+    hs.rem = 0; g.step(); assert.equal(hs.ph, 'play'); ros.get(a).ji = keys({ act: 1, yaw: 0 }, [0, 2, 0]); g.step(); assert.equal(W.sim.men.get(b).hit,0,'no shove after Go');
     const q = W.feeds.get(a), before = JSON.stringify(q); for (const bad of [null, 'x', [1], [NaN, 0, 0, 0, 0, 0, 0], {}]) X.feed(q, bad); assert.equal(JSON.stringify(q), before);
     X.feed(q, [0, 999, 999, 0, 0, 0, 99]); assert.ok(Math.hypot(q.cur.mx, q.cur.mz) < 1.001); assert.ok(q.cur.prop < N.CRANE.length); ros.get(a).ji = null; g.step(); assert.equal(q.cur.mx, 0);
   }
-  { // falling puts you out at the Motel and pays whoever shoved you; the last one standing wins
+  { // four falls put you at the Motel and credit the attacker; the last one standing wins
     const g = game(3, 0), { hs } = g; g.go(); const W = g.W(); W.next = 1e9; const [a, b, c] = g.ids(), ma = W.sim.men.get(a);
+    assert.equal(hs.pl[a].hp,100);
+    for(const hp of [75,50,25]){
+      W.sim.place(ma,[W.L.hx+3,3,0]);g.until(()=>hs.pl[a].hp===hp,5);
+      assert.equal(hs.pl[a].hp,hp);assert.ok(!ma.isle);
+    }
+    hs.pl[b].hp=25;
     ma.by = c; ma.byT = W.sim.t; W.sim.place(ma, [W.L.hx + 3, 3, 0]); ma.by = c; ma.byT = W.sim.t;
     assert.ok(g.until(() => hs.pl[a].al === 0, 5) >= 0); assert.equal(hs.pl[c].sc, 1, 'a knockout point'); assert.ok(W.sim.men.get(a).isle); assert.equal(hs.ph, 'play');
     const e = hs.ev.find(e => e[1] === 'k'); assert.deepEqual([e[2], e[3], e[7]], [a, c, 'fall']);
@@ -154,7 +163,7 @@ function rules() {
     const g = game(0, 8, 'hmaple', { time: 90 }), { hs } = g; g.go(); const W = g.W(), seen = [];
     for (const m of W.sim.men.values()) m.safe = true;   // keep everybody up, so the round runs to the end
     let last = -1; g.until(() => { for (const e of W.ev) if (e.t0 > last) { seen.push([W.clock, e.k]); last = e.t0; } return hs.ph === 'end'; }, 100);
-    assert.ok(seen.length >= 6, seen.length + ' events'); assert.ok(seen[0][0] > 6 && seen[0][0] < 10, 'first at ' + seen[0][0]); assert.ok(seen.some(s => s[1] === 'evict'));
+    assert.ok(seen.length >= 6, seen.length + ' events'); assert.ok(seen[0][0] >= 5 && seen[0][0] < 6, 'first at ' + seen[0][0]); assert.ok(seen.some(s => s[1] === 'evict'));
     assert.equal(W.sim.plots.filter(p => p.st === 0).length, 1, 'one plot left: ' + W.sim.plots.map(p => p.st).join(''));
     const gaps = seen.filter(s => s[1] !== 'evict').map((s, i, a) => i ? s[0] - a[i - 1][0] : 0).slice(1); assert.ok(gaps[0] > gaps[gaps.length - 1], 'speeding up: ' + gaps.map(v => v.toFixed(0)).join(' '));
     console.log('hood schedule:', seen.map(s => s[1] + '@' + s[0].toFixed(0)).join(' '));

@@ -49,6 +49,32 @@ function playing(n) {
 const hand = (g, id, ...cards) => { g.q(id).h = cards; };
 const find = (g, id, k) => g.q(id).h.indexOf(k);
 
+// Everyone can act at once. A player only commits once and stale inputs do nothing.
+{
+  const g=playing(3);
+  const trial=k=>{X._flip(g.hs,k,'');g.hs.rem=0;g.step(.01);return g.sh().d;};
+  const d=trial('greed');
+  g.act('p0','trial',d.i-1,0); assert.equal(d.answers.p0,undefined);
+  g.act('p0','trial',d.i,1); g.act('p0','trial',d.i,0);
+  g.act('p1','trial',d.i,0); until(g,'show');
+  assert.equal(g.q('p0').c,12); assert.equal(g.q('p1').c,4);
+  const wire=trial('fusebox');
+  for(const v of wire.code) g.act('p1','trial',wire.i,v);
+  g.act('p0','trial',wire.i,1-wire.code[0]);
+  assert.equal(wire.answers.p0,-1); until(g,'show');assert.equal(g.q('p1').c,8);
+  const safe=trial('vault');g.hs.rem=Math.PI/3.7;
+  g.act('p0','trial',safe.i,0,g.hs.rem);until(g,'show');assert.equal(g.q('p0').c,17);
+}
+{
+  const g=playing(3);
+  hand(g,'p0','side','peek','tray');
+  for(const k of ['side','peek','tray']){
+    const d=force(g,'door','p0');g.act('p0','play',d.i,0,k,'p1');
+  }
+  assert.equal(g.q('p0').h.length,1); assert.equal(g.q('p0').run,0);
+  assert.ok(g.hs.ev.some(e=>e[1]==='run'));
+}
+
 // The sightline between two players must clear the Dealer in the middle.
 { const [x,z] = X.seat(0,2), [u,v] = X.seat(1,2);
   assert(Math.hypot(x+u,z+v)/2 > S.holeR);

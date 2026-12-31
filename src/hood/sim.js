@@ -22,7 +22,7 @@
   // Three neighbourhoods, each with its own physics (borrowed from the Jenga worlds).
   N.WORLDS = {
     hmaple: Object.assign({}, J.WORLDS.jclassic, { title: 'Maple Rise', slip: .6, note: 'A tidy street with a long way down' }),
-    hcrater: Object.assign({}, J.WORLDS.jmoon, { title: 'Crater Close', note: 'Low gravity. Shoves send people further' }),
+    hcrater: Object.assign({}, J.WORLDS.jmoon, { title: 'Crater Close', note: 'Low gravity. Jump the surges early' }),
     hfrost: Object.assign({}, J.WORLDS.jwinter, { title: 'Frostbite Grove', slip: .45, note: 'Icy lawns. Hard to stop at the edge' }),
   };
   for (const k in N.WORLDS) N.WORLDS[k].killY = S.killY;
@@ -62,6 +62,9 @@
   // ---------- what can happen to the neighbourhood ----------
   // n: the banner, c: its colour, d: how long it lasts. Every name and line here is LarpMod's own.
   N.EVENTS = {
+    surge: {n:'Live wires',c:'#ffe63c',d:12.3,say:'Jump each time the electric grid fires!'},
+    acid: {n:'Acid rain',c:'#a8f52f',d:12,say:'Get under a roof! Exposed neighbours lose 6 HP a second'},
+    mortar: {n:'Special delivery',c:'#ff6040',d:15,say:'Leave the red circle before impact!'},
     hoa: { n: 'HOA Notice', c: '#2bb3a3', d: 15 },
     termites: { n: 'Termite Season', c: '#a8743a', d: 8, say: 'Something is eating the walls' },
     sale: { n: 'Garage Sale', c: '#4fbf52', d: 10, say: 'Everything must go. From a great height' },
@@ -71,7 +74,7 @@
     parcel: { n: 'Parcel Delivery', c: '#f2c230', d: 10, say: '{a} signed for a ticking box. Throw it away!' },
     feud: { n: 'Neighbour Feud', c: '#e8473c', d: 20, say: '{a} and {b} are tied together' },
     swap: { n: 'House Swap', c: '#3f8de0', d: 3, say: 'Nobody lives where they did a second ago' },
-    king: { n: 'King of the Lawn', c: '#ffc534', d: 18, say: 'Stand on the crowned lawn for points and a mighty shove' },
+    king: { n: 'King of the Lawn', c: '#ffc534', d: 18, say: 'Stand on the crowned lawn for points and +12 HP every four seconds' },
     permit: { n: 'Demolition Permit', c: '#ff7a2e', d: 15, say: '{a} got a permit for the launcher. Three shots' },
     reno: { n: 'Cheap Renovation', c: '#ff9a4a', d: 4, say: '{a}’s builder cut corners' },
     sprinkler: { n: 'Sprinkler Malfunction', c: '#44c4f0', d: 12, say: 'Every lawn is soaked and slippery' },

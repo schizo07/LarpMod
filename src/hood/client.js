@@ -116,6 +116,12 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     drone(g) {
       const ink=0x192236, paint=0xffb72d;
       const block=(w,h,d,x,y,z,c)=>part(g,new T.BoxGeometry(w,h,d),c,x,y,z);
+      // Underslung rotary cannon, facing down toward the cited resident.
+      block(.48,.22,.5,0,-.21,0,0x465064);
+      for (const x of [-.1,.1]) {
+        part(g,new T.CylinderGeometry(.07,.075,.54,8),ink,x,-.55,0);
+        part(g,new T.CylinderGeometry(.09,.09,.11,8),0xff7029,x,-.8,0);
+      }
       block(.85,.26,.79,0,0,0,ink);
       block(.91,.142,.84,0,.095,0,paint);
       block(.59,.135,.51,0,.199,.02,0xdbe0d0);
@@ -188,7 +194,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
   // Builds the plots, houses and the rest once the layout is known.
   // Trim is part of each destructible piece, so it travels with debris.
   // Build one indexed mesh per shape, reused by the existing instanced renderer.
-  function timber(kind, e) {
+  function timber(kind, e, windows) {
     const b = new LM.Art.Batch('wood',false), block = new T.BoxGeometry(), m = new T.Matrix4();
     const [x,y,z] = e, shadow = 0x494353, edge = 0x282735, light = 0xfff4d3;
     const box = (w,h,d,px,py,pz,tint) => b.add(block,m.makeScale(w,h,d).setPosition(px,py,pz),tint);
@@ -206,6 +212,17 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       }
     } else {
       for(const s of [-1,1]){
+        // Clerestory windows and their frames travel with the wall block.
+        if(windows){
+          for(const side of [-1,1]){
+            const mid=side*x*.48;
+            box(1.58,.66,.085,mid,0,s*(z+.064),edge);
+            box(1.4,.51,.04,mid,0,s*(z+.13),key==='hfrost'?0xffc34a:0x68bede);
+            for(const offset of [-.34,.34]) box(.053,.54,.046,mid+offset,0,s*(z+.16),edge);
+            box(1.72,.09,.19,mid,-.312,s*(z+.16),light);
+            box(1.71,.095,.18,mid,.317,s*(z+.16),shadow);
+          }
+        }
         box(2*x,.046,.035,0,y-.024,s*(z+.019),shadow);
         box(2*x,.026,.04,0,y-.058,s*(z+.019),light);
         box(2*x,.022,.025,0,-.026,s*(z+.017),0x88828a);
@@ -259,6 +276,11 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       for (let i = 0; i < cap; i++) { m.setMatrixAt(i, _m.makeScale(0, 0, 0)); m.setColorAt(i, _c.set(0xffffff)); }   // colours exist before the first draw, so the shader has them
       m.castShadow = m.receiveShadow = true; m.count = 0; m.frustumCulled = false; root.add(m); inst.push(m);
     }
+    for(const kind of [0,1]){
+      const m=new T.InstancedMesh(timber(kind,N.ext(kind<<2),true),wood,64);
+      m.castShadow=m.receiveShadow=true; m.frustumCulled=false; m.count=0;
+      root.add(m);inst.push(m);
+    }
     fx = { crane: crane(look), drone: model('drone'), crown: model('crown'), twister: new T.Group(), rope: null, beam: null, rings: [], ring: null, chips: null, speaker: model('speaker') };
     root.add(fx.crane, fx.drone, fx.crown, fx.twister, fx.speaker); fx.drone.visible = fx.crown.visible = fx.twister.visible = fx.speaker.visible = false; fx.drone.position.set(0, 12, 0);
     const mist = new T.MeshLambertMaterial({ color: key === 'hfrost' ? 0xdfe9f2 : 0x8d8a9e, transparent: true, opacity: .45, side: T.DoubleSide, depthWrite: false });
@@ -267,8 +289,12 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     const lineMat = new T.LineBasicMaterial({ color: 0x8a5a2a }), rope = new T.BufferGeometry(); rope.setAttribute('position', new T.BufferAttribute(new Float32Array(13 * 3), 3));
     fx.rope = new T.Line(geo(rope), lineMat); fx.rope.frustumCulled = false; fx.rope.visible = false; root.add(fx.rope);
     const beam = new T.BufferGeometry(); beam.setAttribute('position', new T.BufferAttribute(new Float32Array(6), 3));
-    fx.beam = new T.Line(geo(beam), new T.LineBasicMaterial({ color: 0x9ff7ff })); fx.beam.frustumCulled = false; fx.beam.visible = false; root.add(fx.beam);
+    fx.beam = new T.Line(geo(beam), new T.LineBasicMaterial({ color: 0xffb526 })); fx.beam.frustumCulled = false; fx.beam.visible = false; root.add(fx.beam);
     for (let i = 0; i < 4; i++) { const r = new T.Mesh(geo(new T.RingGeometry(.8, 1, 40)), new T.MeshBasicMaterial({ color: 0xe04fb5, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })); r.rotation.x = -pi / 2; r.visible = false; root.add(r); fx.rings.push({ m: r, t: -9 }); }
+    fx.target = new T.Mesh(geo(new T.RingGeometry(3.18,3.5,48)), new T.MeshBasicMaterial({color:0xff2424,side:T.DoubleSide,transparent:true,depthTest:false,depthWrite:false}));
+    fx.target.rotation.x=-pi/2; fx.target.visible=false; root.add(fx.target);
+    fx.rain=new T.InstancedMesh(geo(new T.BoxGeometry(.045,.74,.045)),new T.MeshBasicMaterial({color:0xaaff32}),360);
+    fx.rain.frustumCulled=false; fx.rain.visible=false; root.add(fx.rain);
     fx.ring = new T.Mesh(geo(new T.RingGeometry(.55, .8, 32)), new T.MeshBasicMaterial({ color: 0xffda55, side: T.DoubleSide, transparent: true, opacity: .9, depthTest: false })); fx.ring.renderOrder = 5; fx.ring.visible = false; root.add(fx.ring);
   }
   function reset() { if (own) own.free(); own = null; led = false; drawn = null; snaps = []; lastWire = null; lastBlocks = ''; decoded = new Map(); offset = null; heard = -1; shown = null; cam = null; said = new Set(); queue = []; }
@@ -277,7 +303,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     for (const p of plots) { E.disposeLabel(p.tag); root.remove(p.g); } plots = [];
     for (const m of inst) { root.remove(m); m.dispose(); } inst = [];
     for (const [, g] of shots) root.remove(g); shots.clear();
-    if (fx) { for (const o of [fx.crane, fx.drone, fx.crown, fx.twister, fx.rope, fx.beam, fx.ring, fx.speaker, ...fx.rings.map(r => r.m)]) root.remove(o); if (fx.chips) { root.remove(fx.chips.mesh); fx.chips.mesh.material.dispose(); } fx = null; }
+    if (fx) { fx.rain.dispose(); fx.rain.material.dispose(); fx.target.material.dispose(); for (const o of [fx.rain, fx.target, fx.crane, fx.drone, fx.crown, fx.twister, fx.rope, fx.beam, fx.ring, fx.speaker, ...fx.rings.map(r => r.m)]) root.remove(o); if (fx.chips) { root.remove(fx.chips.mesh); fx.chips.mesh.material.dispose(); } fx = null; }
   }
   function close() {
     if (banner) { banner.remove(); banner = null; }
@@ -309,7 +335,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
 
   // ---------- sounds ----------
   const SOUND = { wood: [['impact_wood', 1], ['thud', .8]], crack: [['wn_split', .92]], break: [['wn_fall', 1]], launch: [['wn_crane', 1]], bonk: [['impact_flesh', .8], ['shove', 1]], metal: [['impact_metal', 1], ['gate', .45]], quack: [['bounce', 1]], rumble: [['blast', .6], ['gate', .6]],
-    shove: [['shove', 1], ['swing', .5]], zap: [['gen_fault', 1], ['bb_light', .7]], boom: [['boom', 1], ['bb_blast', .8]], thump: [['bb_thud', 1], ['thud', .9]], wind: [['bb_steam', .9], ['smoke', .6]], creak: [['gate', .8], ['trap_crush', .3]], blow: [['bb_steam', .45]], pick: [['pick', .9]] };
+    shove: [['shove', 1], ['swing', .5]], zap: [['smg', 1], ['impact_metal', .5]], boom: [['boom', 1], ['bb_blast', .8]], thump: [['bb_thud', 1], ['thud', .9]], wind: [['bb_steam', .9], ['smoke', .6]], creak: [['gate', .8], ['trap_crush', .3]], blow: [['bb_steam', .45]], pick: [['pick', .9]] };
   function playCues(list) {
     if (!Array.isArray(list)) return;
     const top = list.reduce((m, s) => Math.max(m, s[0] | 0), 0);
@@ -415,20 +441,35 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     const look = N.LOOK[key], t = performance.now() / 1000, g0 = N.WORLDS[key].g;
     const ev = k => f.ev.find(d => d[0] === k);
     const reno = ev('reno'), king = ev('king');
+    const health=c.s.pl[c.id]?.hp;
+    if(health!==undefined && health<fx.health && c.s.ph==='play'){
+      G.shake=Math.max(G.shake||0,.32);
+      LM.sfx.play('impact_flesh',.5);
+    }
+    fx.health=health;
     // plots: shaking before they go, then down along the shared path
     for (let i = 0; i < plots.length; i++) {
       const P = L.plots[i], v = plots[i], st = f.plots.get(i) || { st: 0 }, warn = st.st === 1;
       if (st.st >= 2) { const a = N.fallAt(st, f.t - st.t0, g0), q = N.quatXZ(a.rx, a.rz); v.g.position.set(P.x, a.y, P.z); v.g.quaternion.set(q[0], q[1], q[2], q[3]); v.g.visible = a.y > -120; }
       else { v.g.position.set(P.x + (warn ? Math.sin(t * 47 + i) * .05 : 0), -v.top, P.z); v.g.quaternion.set(0, 0, 0, 1); v.g.visible = true; }
-      v.frame.visible = warn || !!(king && king[3] === i);
-      for (const m of v.frame.children) { m.material.color.setHex(warn ? 0xff3b3b : 0xffc534); m.material.opacity = warn ? .5 + .45 * Math.sin(t * 14) : .9; }
+      const surge=f.ev.find(d=>d[0]==='surge');
+      const charged=surge && (f.t-surge[1])%3>2;
+      v.frame.visible = charged || warn || !!(king && king[3] === i);
+      for (const m of v.frame.children) { m.material.color.setHex(warn ? 0xff3b3b : charged ? 0x27ffff : 0xffc534); m.material.opacity = warn ? .5 + .45 * Math.sin(t * 14) : .9; }
+      if (v.owner !== L.own[i]) {
+        const old=v.tag, id=L.own[i], p=c.s.pl[id];
+        v.owner=id;
+        v.tag=E.label(p ? p.nm+'’s' : 'For sale', p ? '#'+G.colorOf((p.cl|0)%10).toString(16).padStart(6,'0') : '#ccc');
+        v.tag.position.copy(old.position); v.g.remove(old); E.disposeLabel(old); v.g.add(v.tag);
+      }
+      v.tag.scale.set(3.6,.9,1); v.tag.position.y=v.top+5;
       v.tag.visible = st.st < 2 && !!v.owner;
     }
     // houses
     for (const m of inst) m.count = 0;
     const owners = L.own;
     for (const [, k] of f.blocks) {
-      const kd = k[1] >> 2 & 7, half = k[1] & N.HALF ? 1 : 0, m = inst[kd + half * KINDS]; if (!m || m.count >= m.instanceMatrix.count) continue;
+      const kd = k[1] >> 2 & 7, half = k[1] & N.HALF ? 1 : 0, windows = !half && kd<2 && base[k[0]] && Math.abs(base[k[0]][3]-S.LH*2.5)<.01, m = inst[windows?2*KINDS+kd:kd + half * KINDS]; if (!m || m.count >= m.instanceMatrix.count) continue;
       const pl = k[1] >> 5 & 15, owner = owners[pl], who = owner && c.s.pl[owner];
       const wall = who ? pastel(c.color((who.cl | 0) % 10), .5) : [0xf2d8a8, 0xd9e6f2, 0xf0c9c0, 0xdde8c8][pl % 4];
       let col = kd === 4 ? look.roofs[pl % look.roofs.length] : kd === 5 ? look.chimney : wall;
@@ -466,7 +507,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
         if (o) { o.visible = on; o.position.set(name === 'blower' ? Math.cos(m[3]) * .35 : 0, y, name === 'blower' ? -Math.sin(m[3]) * .35 : 0); o.rotation.y = m[3]; if (name === 'parcel') { const l = o.getObjectByName('light'); if (l) l.visible = Math.sin(t * 18) > 0; } }
       }
       if (m[4] & F.BLOW && Math.random() < c.dt * 14) { const d = J.dir(m[3], 0); burst([m[0] - d[0] * 1.2, m[1] + 1, m[2] - d[2] * 1.2], [0xc98b2a, 0x9fbf3a, 0xd9a441], 2, 5, .22); }
-      if (m[4] & F.ZAP && Math.random() < c.dt * 20) burst([m[0], m[1] + 1, m[2]], [0x9ff7ff, 0xffffff], 2, 4, .15);
+      if (m[4] & F.ZAP && Math.random() < c.dt * 20) burst([m[0], m[1] + 1, m[2]], [0xffb526, 0xffffff], 2, 4, .15);
       if (!air) { if (v.air > .35) LM.sfx.at('land', m[0], m[1], m[2], .8, 'hl' + id); v.air = 0; v.step += m[5] * c.dt; if (v.step > 2.1) { v.step = 0; LM.sfx.at(key === 'hcrater' ? 'step_concrete' : 'step_grass', m[0], m[1], m[2], id === c.id ? .45 : .75, 'hs' + id); } } else v.air = (v.air || 0) + c.dt;
     }
     for (const id of [...men.keys()]) if (!people.has(id)) dropMan(id);
@@ -482,13 +523,26 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       fx.twister.position.set(x, 0, z); fx.twister.scale.set(sc, 1, sc); fx.twister.rotation.y = t * 5;
       for (const m of fx.twister.children) if (m.name === 'debris') { const a = m.userData.a + t * 3; m.position.set(Math.cos(a) * m.userData.r, m.userData.y + Math.sin(t * 2 + a) * .5, Math.sin(a) * m.userData.r); m.rotation.set(a, a * .7, 0); }
     }
+    const shell=ev('mortar'), mark=shell && shell[4];
+    fx.target.visible=!!(mark && mark.length);
+    if(fx.target.visible){
+      fx.target.position.set(mark[0],.1,mark[1]);
+      fx.target.material.opacity=.7+.3*Math.sin(t*19);
+    }
+    fx.rain.visible=!!ev('acid');
+    if(fx.rain.visible){
+      const mat=new T.Matrix4();
+      for(let i=0;i<360;i++) fx.rain.setMatrixAt(i,mat.makeTranslation(
+        ((i*.61803399)%1-.5)*2*L.hx,16-(i*5.71+t*18)%16,((i*.41157)%1-.5)*2*L.hz));
+      fx.rain.instanceMatrix.needsUpdate=true;
+    }
     // the drone hovers over the street and darts at whoever breaks the rule
     fx.drone.visible = !!hoa; fx.beam.visible = false;
     if (hoa) {
       const zap = (hoa[4] || []).filter(z => f.t - z[1] < 1.1).pop(), who = zap && people.get(zap[0]), to = who ? [who[0], who[1] + 3.2, who[2]] : [Math.sin(t * .4) * 6, 9, Math.cos(t * .3) * 4];
       const d = fx.drone.position, k = 1 - Math.exp(-c.dt * (who ? 6 : 1.5)); d.set(d.x + (to[0] - d.x) * k, d.y + (to[1] - d.y) * k, d.z + (to[2] - d.z) * k);
       fx.drone.rotation.y = t * .6; for (const r of fx.drone.children) if (r.name === 'rotor') r.rotation.y = t * 40; const l = fx.drone.getObjectByName('light'); if (l) l.visible = Math.sin(t * 9) > 0;
-      if (who && f.t - zap[1] < .35) { const a = fx.beam.geometry.attributes.position; a.setXYZ(0, d.x, d.y - .2, d.z); a.setXYZ(1, who[0], who[1] + 1.2, who[2]); a.needsUpdate = true; fx.beam.visible = true; }
+      if (who && f.t - zap[1] < .35) { const a = fx.beam.geometry.attributes.position; a.setXYZ(0, d.x, d.y - .84, d.z); a.setXYZ(1, who[0], who[1] + 1.2, who[2]); a.needsUpdate = true; fx.beam.visible = true; }
     }
     fx.crown.visible = !!king;
     if (king && L.plots[king[3]]) { const P = L.plots[king[3]], st = f.plots.get(king[3]); fx.crown.position.set(P.x + 3, (st && st.st >= 2 ? -50 : 4.5) + Math.sin(t * 2) * .3, P.z + P.face * 3); fx.crown.rotation.y = t * 1.5; fx.crown.scale.setScalar(2.2); }
@@ -575,13 +629,13 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       if (k === 'jx') { c.toast('Couldn’t load the physics engine. Check the connection and try again.'); return true; }
       if (k !== 'k') return false;
       const [, , vic, by, x, y, z] = e, me = vic === c.id;
-      c.feed(by ? c.name(by) + ' sent ' + c.name(vic) + ' off the island' : c.name(vic) + ' fell off the island');
+      c.feed(by ? c.name(by) + ' knocked out ' + c.name(vic) : c.name(vic) + ' ran out of HP');
       if (key) E.fx('poof', [x, y, z]);
-      if (me) { c.say('You fell', 'You are at the Motel. ' + (c.touch ? 'Tap Watch to follow the others' : 'Click to watch the others')); if (G) G.shake = .5; }
+      if (me) { c.say('Out of HP', 'You are at the Motel. ' + (c.touch ? 'Tap Watch to follow the others' : 'Click to watch the others')); if (G) G.shake = .5; }
       else if (by === c.id) c.mark(true);
       return true;
     },
-    go: t => t === 'v' ? ['Welcome to the neighbourhood!', 'Last one standing wins. Click or E shoves'] : ['Watch from the Motel', 'You move in next round'],
+    go: t => t === 'v' ? ['Welcome to the neighbourhood!', '100 HP · Falls cost 25 · Survive the disasters'] : ['Watch from the Motel', 'You move in next round'],
     role: (t, touch) => t === 'v' ? ['You have a house', 'Something goes wrong every few seconds. Don’t fall off'] : ['You move in next round', 'Wait at the Motel'],
     over(s, name) {
       const o = Array.isArray(s.ho) ? s.ho : ['none'], nm = id => (s.pl[id] && s.pl[id].nm) || 'Somebody';
@@ -601,20 +655,26 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       const m = shown.men.get(id); if (!m) return chips;
       const i = N.plotAt(L, m[0], m[2]), mine = me.pt === i, owner = i >= 0 && L.own[i], st = i >= 0 && shown.plots.get(i);
       const where = m[4] & F.ISLE ? 'At the Motel' : i < 0 ? 'Over the edge!' : mine ? 'On your own lawn' : owner ? 'On ' + esc((G && G.st && G.st.pl[owner] && G.st.pl[owner].nm) || 'a neighbour') + '’s lawn' : 'On an empty lot';
-      return `<div class="stat">${where}</div>` + (st && st.st === 1 ? '<div class="stat" style="color:#ff9d8a">This plot is about to drop. Move!</div>' : m[4] & F.HIT ? '<div class="stat" style="color:#ff9d8a">Knocked off balance</div>' : '') + (chips ? `<div class="stat">${chips}</div>` : '');
+      const hp=Math.max(0,me.hp??100);
+      return `<div class="stat"><b>${hp} HP</b> · ${where}<div style="height:6px;background:#171a26"><div style="height:100%;width:${hp}%;background:${hp>30?'#57e7bd':'#ff5141'}"></div></div></div>` + (st && st.st === 1 ? '<div class="stat" style="color:#ff9d8a">This plot is about to drop. Move!</div>' : m[4] & F.HIT ? '<div class="stat" style="color:#ff9d8a">Knocked off balance</div>' : '') + (chips ? `<div class="stat">${chips}</div>` : '');
     },
     hint(me, id, s) {
       if (!shown || s.ph !== 'play') return '';
       const m = shown.men.get(id), C = shown.crane;
       if (C && C[0] === id) return C[1] ? 'Aim at a house and click to fire' : '';
       if (!m || m[4] & F.ISLE) return '';
+      const surge=evList().find(d=>d[0]==='surge');
+      if(surge && surge[2]-shown.t>.3) {
+        const left=3-(shown.t-surge[1])%3;
+        return left<.48?'JUMP NOW!':'Jump in '+left.toFixed(1)+'s';
+      }
       if (m[4] & F.PARCEL) return 'It’s ticking! Click to throw it away';
       if (evList().some(d => d[0] === 'blower')) return 'Hold click to blow people away';
       if (m[4] & F.TIED) return 'You are tied to somebody. Pull together, or drag them off';
-      if (m[4] & F.CROWN) return 'You are on the crowned lawn: points, and a mighty shove';
+      if (m[4] & F.CROWN) return 'You are on the crowned lawn: points and healing';
       return '';
     },
-    buttons(id, s, alive) { if (!alive) return s.ph === 'play' ? ['Watch', G && G.specId ? 'Island' : ''] : ['', '']; if (s.ph === 'end') return ['', '']; if (onCrane(s, id)) return ['Fire', 'Next prop']; const m = shown && shown.men.get(id); return [m && m[4] & F.PARCEL ? 'Throw' : evList().some(d => d[0] === 'blower') ? 'Blow' : 'Shove', '']; },
+    buttons(id, s, alive) { if (!alive) return s.ph === 'play' ? ['Watch', G && G.specId ? 'Island' : ''] : ['', '']; if (s.ph === 'end') return ['', '']; if (onCrane(s, id)) return ['Fire', 'Next prop']; const m = shown && shown.men.get(id); return [m && m[4] & F.PARCEL ? 'Throw' : evList().some(d => d[0] === 'blower') ? 'Blow' : '', '']; },
     crane: (s, id) => onCrane(s, id),
     island: id => !!(shown && shown.men.get(id) && shown.men.get(id)[4] & F.ISLE),
     debug: () => ({ root, key, shown, snaps: snaps.length, blocks: inst.reduce((n, m) => n + m.count, 0), shots: shots.size, men: men.size, plots: plots.length, fx, cam, prop, banner, L, own }),

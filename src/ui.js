@@ -55,11 +55,11 @@
     },
     move: {
       blurb: 'Red van against Blue van (or a van each), one furnished house between them. Carry off the most valuable stuff before the bell.',
-      how: ['Walk up to something and press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
+      how: ['Hold left click to grab, aim to lift and release to set down. For a toggle, press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
         '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
-        '<b>Light things</b> can be thrown: click (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
+        '<b>Light things</b> can be thrown: right click (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
         '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and nothing drops below a fifth of its price.',
-        '<b>Shove:</b> click with empty hands to push a rival over. They drop whatever they are carrying.',
+        '<b>Shove:</b> right click with empty hands to push a rival over. They drop whatever they are carrying.',
         'Nothing is safe in a van. Anyone can walk in and take it back out.',
         'Halfway through, a golden kettle worth $1,500 turns up somewhere in the house.',
         '<b>Free for all</b> (a lobby setting): everyone has their own van on a street lined with them, nobody can help you carry, and you can shove anyone. The player with the most money wins.',
@@ -67,7 +67,8 @@
     },
     shuf: {
       blurb: 'Everyone takes a seat. Mortimer Deuce, the Dealer, turns a Doom card at one of you. Answer it, pass it, or pay him off. Last one seated wins.',
-      how: ['The Dealer flips a <b>Doom</b> at a seat. If it is you, you have a few seconds to play a card (click it, tap it or press <kbd>1</kbd>-<kbd>7</kbd>): <b>Sidestep</b> and <b>Silver Tray</b> save you, <b>Looking Glass</b> bounces it to a neighbour, <b>Finger Point</b> sends it to the richest player. You can also <b>pay the Dealer</b> (<kbd>B</kbd>), and the price goes up each time. Do nothing and you are out.',
+      how: ['<b>Lockbox rounds</b> bring everyone in. Stop the dial in gold, match the three wires or decide whether to share the pot. Alternate three card types to earn five chips and another draw.',
+        'The Dealer flips a <b>Doom</b> at a seat. If it is you, you have a few seconds to play a card (click it, tap it or press <kbd>1</kbd>-<kbd>7</kbd>): <b>Sidestep</b> and <b>Silver Tray</b> save you, <b>Looking Glass</b> bounces it to a neighbour, <b>Finger Point</b> sends it to the richest player. You can also <b>pay the Dealer</b> (<kbd>B</kbd>), and the price goes up each time. Do nothing and you are out.',
         '<b>Duck Dooms</b> (Chandelier, Grand Piano): wait, then press <kbd>Space</kbd> or <b>Duck</b> the moment it drops. Too early or too late and you are out. The <b>Ticking Cake</b> goes round the table: pass it on (<kbd>Space</kbd>) before it goes off.',
         'Anyone else can meddle while a Doom is on the table: <b>Swap Places</b> moves it, <b>Encore</b> brings it back for a neighbour, <b>Pickpocket</b> steals a card from the target and <b>Hush</b> stops them answering. Hands are hidden, so watch who still has defences.',
         '<b>Heat:</b> the more chips you hold, the more often the Dealer picks you. Pranks only cost chips or cards. Pass a Doom along three or more times and whoever passed it last gets a combo bonus.',
@@ -105,11 +106,11 @@
     },
     hood: {
       blurb: 'A house each on a floating island, and a neighbourhood where something goes wrong every few seconds. Last one standing wins.',
-      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Click, <kbd>E</kbd> or <b>Shove</b> pushes whoever is in front of you, and a hard shove moves a wall.',
-        '<b>Events</b> hit the neighbourhood every few seconds, faster as the round goes on, and they stack: HOA rules with a drone that zaps rule-breakers, termites, a garage sale from the sky, twisters, leaf blowers for everyone, noisy neighbours, a ticking parcel to throw away, two neighbours tied together, house swaps, a crown that pays points, zero gravity, soaked lawns and cheap renovations.',
+      how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Start with 100 HP. Jump the electric pulses, dodge marked strikes and shelter from acid rain.',
+        '<b>Events</b> hit the neighbourhood every few seconds, faster as the round goes on, and they stack: HOA rules with a drone that shoots rule-breakers, termites, a garage sale from the sky, twisters, leaf blowers for everyone, noisy neighbours, a ticking parcel to throw away, two neighbours tied together, house swaps, a crown that pays points, zero gravity, soaked lawns and cheap renovations.',
         '<b>Demolition permit:</b> sometimes one player is put in the crane at the edge. Aim with the mouse, click to fire and <kbd>F</kbd>, <kbd>Q</kbd> or scroll to change what you throw. Three shots, then you go back down.',
         '<b>Eviction:</b> in the last minute the plots drop away one by one. A plot about to go shakes and flashes red.',
-        'Fall off and you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
+        'Falls cost 25 HP. At zero HP you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
     },
     missile: {
       blurb: 'Build a missile, fly it across the bay and into the other bunkers. Shoot theirs down before they reach yours.',
@@ -1091,8 +1092,8 @@
         if(hunter){add('Hold Shift','Aim','Aim');add('LMB','Fire','Shoot');}
         else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
       case 'move':
-        add('E','Pick up / help / put down','Pick up'); add('LMB','Shove / throw','Throw'); break;
-      case 'hood': add('LMB / E','Shove / blow / throw','Shove'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
+        add('E','Pick up / help / put down','Pick up'); add('Hold LMB','Grip / release','Grip'); add('RMB','Throw / shove','Throw'); break;
+      case 'hood': add('LMB / E','Use event item','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
       case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
         add('LMB','Duel attack','Attack');break;
@@ -1174,7 +1175,7 @@
   // the waiting lift you are standing on, or -1
   function snowLift(m,s) { const L=LM.snow.lifts(LM.snow.roundTime(s,remLeft()),s.lifts), i=LM.snow.liftUnder(m,L); return i>=0 && !L[i].busy ? i : -1; }
   // Third person sits over the right shoulder; walls pull it in. A thin wall never comes between you and the view.
-  const thirdOn = () => (G.st?.mode === 'move' || (G.st?.mode === 'slash' && meP()?.t === 's')) && meP()?.al === 1 && inPlay();
+  const thirdOn = () => (G.st?.mode === 'slash' && meP()?.t === 's') && meP()?.al === 1 && inPlay();
   function shoulder() {
     const m = G.me, cp = Math.cos(m.pitch), head = new T.Vector3(m.x, (G.eyeY ?? m.y) + 1.6 - .6 * (G.crK || 0), m.z);
     const dir = new T.Vector3(-Math.sin(m.yaw) * cp, Math.sin(m.pitch), -Math.cos(m.yaw) * cp);
@@ -1808,6 +1809,7 @@
   function jengaVote(k) { if ((G.jv || null) === k) return; G.jv = k; if (k) SND.play('ui_confirm', .7); publish(true); }
   function shufCtx(dt, more) {
     return Object.assign({ s: G.st, id: pid, dt, rem: remLeft(), touch: IN.touch, snd: SND, push: pushAct, say, feed, no: toastNo, name: plName,
+      look: id => charLook({id,cl:G.st.pl[id]?.cl|0},G.st.pl[id],G.st),
       shake: v => { G.shake = Math.max(G.shake || 0, v); } }, more);
   }
   function jengaCtx(dt) {
@@ -2243,12 +2245,6 @@
     const back = c.arm.clone().normalize(), world = E.world();
     const h = E.ray(c.head, back, c.full + .25, world.solid);
     let dist = h ? Math.max(.1, h.distance - .25) : c.full;
-    // The van's decorative header hangs below the collision roof. Keep the
-    // shoulder camera clear of it without changing player or cargo clearance.
-    if (s.mode === 'move' && c.head.z > 6 && c.head.z < 13 && back.y > 0) {
-      const roof = E.ray(c.head.clone().setY(c.head.y + .4), back, c.full + .25, world.solid);
-      if (roof) dist = Math.min(dist, Math.max(.1, roof.distance - .25));
-    }
     if (G.boom3 === undefined || dist < G.boom3) G.boom3 = dist;
     else G.boom3 += (dist - G.boom3) * (1 - Math.exp(-dt * 6));
     cam.position.copy(c.head).addScaledVector(c.arm, G.boom3 / c.full);

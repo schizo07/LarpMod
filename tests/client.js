@@ -107,14 +107,17 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     const key=(k,n=3)=>{IN.keys[k]=true;step(1);IN.keys[k]=false;step(n);};
     assert(me(),'a seat at the table'); step();
     const [sx,sz]=X.seat(me().st,hs.sh.ns);
-    assert.equal(G.me.sit,1); assert(Math.hypot(E.camera.position.x-sx,E.camera.position.z-sz)<.6,'the camera sits in your chair');
+    assert.equal(G.me.sit,1); assert(Math.hypot(E.camera.position.x-sx,E.camera.position.z-sz)>2 && E.camera.position.y>2,'third-person table view');
     assert(Object.values(G.st.bots).every(b=>b[8]===1),'bots sit down');
     assert(E.scene.getObjectByName('Shuffle table').visible);
     me().h=['side','peek']; step();
-    assert(select('.q-hand').innerHTML.includes('Sidestep'),'your hand is drawn');
+    assert(select('.q-hand').innerHTML.includes('q-print') && select('.q-hand').innerHTML.includes('Sidestep'),'your hand is drawn');
     hs.sh.b=''; for(const id of Object.keys(hs.bots)) hs.pl[id].sq.h=['tray']; step(1);
     assert(select('.q-tags').innerHTML.includes('1 card'),'seat tags count cards'); assert(!select('.q-tags').innerHTML.includes('Silver Tray'),'other hands stay hidden');
     hs.sh.b='open'; step(1); assert(select('.q-tags').innerHTML.includes('Silver Tray'),'Cards on the Table shows every hand'); hs.sh.b='';
+    X._flip(hs,'vault',''); hs.rem=0; step(2);
+    assert(select('.q-act').innerHTML.includes('Stop'));
+    key('Space'); assert(Object.hasOwn(hs.sh.d.answers,test.pid));
     X._flip(hs,'door',test.pid); step(1);
     const card=E.scene.getObjectByName('Doom card');
     assert.equal(hs.sh.s,'flip');
@@ -139,16 +142,22 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     test.renderHud(true); test.renderLobby(true);
   }
   if(mode==='move'){
-    // walk up to a light thing, pick it up with E, carry it, throw it with a click
+    // Both grip styles share the same host inventory.
     const {move}=win.LM, me=()=>G.hs.pl[test.pid];
     const g=G.hs.goods.find(q=>!move.heavy(move.full(q)) && !q[6]);
     Object.assign(G.me,{x:g[2]+.7,z:g[4],y:g[3],vy:0,yaw:Math.PI/2,pitch:0});
     assert(move.near(G.st,G.me,test.pid),'E would pick it up');
-    IN.edge.e=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    const walk=n=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
+    IN.fire=true; IN.edge.a=true; walk(7);
+    assert.equal(me().hd,g[0]);assert(E.scene.getObjectByName('Hauling grips').visible);
+    assert(Math.hypot(E.camera.position.x-G.me.x,E.camera.position.z-G.me.z)<.2,'first person');
+    IN.fire=false; walk(7); assert.equal(me().hd,0);
+    assert(!E.scene.getObjectByName('Hauling grips').visible);
+    IN.edge.e=true; walk(4);
     assert.equal(me().hd,g[0],'E picked it up'); assert(me().ld===1);
-    test.renderHud(true); assert(/Click to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
-    IN.edge.a=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
-    assert.equal(me().hd,0,'a click threw it');
+    test.renderHud(true); assert(/RMB to throw/.test(select('#hint').textContent),'the hint says what to do: '+select('#hint').textContent);
+    IN.edge.b=true; for(let i=0;i<4;i++){test.netStep();test.frame(t+=50);}
+    assert.equal(me().hd,0,'right click threw it');
     const sprites=()=>E.scene.children.filter(o=>o.isSprite && o.visible).length;
     for(let i=0;i<30;i++){test.netStep();test.frame(t+=50);}
     assert(sprites()>=2,'both vans show what they hold');

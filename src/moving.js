@@ -2,8 +2,8 @@
 // drawing for the mode, kept in one file like snow.js. Loads after modes.js (it registers itself with H.addMode)
 // and before ui.js (which calls LM.move).
 //
-// It replaced Deathrun in the mode list. It uses the walking movement every first-person mode shares, so nothing
-// here is floppy: a carried thing rides in front of you and slows you down.
+// The host integrates held cargo on a spring and publishes position, yaw
+// and velocity. Camera pitch sets the height of the grip.
 //
 // Two settings (cfg.move.ffa): Teams, Red against Blue on the map `maple`, or Free for all on `mapleffa`, the same
 // house with ten white vans along the kerb. In free for all every player's side (t) is the key of their own van, so
@@ -28,7 +28,7 @@
 //                   ['mg', goodId, x, z]   the golden kettle turned up      ['mw', ...mv]   the vans at the bell
 (function () {
   'use strict';
-  const SPAWN_GAP = 3.9; // Keep the 3.3 m shoulder camera in front of the cargo doors.
+  const SPAWN_GAP = 3.9; // Leave a clear run to the loading step.
   const LM = window.LM, E = LM.E, H = LM.H;
 
   // ---------- numbers to tune ----------
@@ -93,9 +93,10 @@
   // The host and every page use this, so a carried sofa is drawn where its carriers are on your screen.
   function carried(g, w, h) {
     const info = sizeOf(g), yaw = w[3] || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    if (!heavy(g)) return [w[0] + fx * (.45 + info.rad), w[1] + .78, w[2] + fz * (.45 + info.rad), yaw];
-    if (h) return [(w[0] + h[0]) / 2, (w[1] + h[1]) / 2 + .55, (w[2] + h[2]) / 2, yaw];
-    return [w[0] + fx * (.3 + info.rad), w[1] + .22, w[2] + fz * (.3 + info.rad), yaw];
+    const lift=clamp(Math.sin(w[4]||0)*1.65,-.63,1.2);
+    if (!heavy(g)) return [w[0] + fx * (1.02 + info.rad), w[1] + .78 + lift, w[2] + fz * (1.02 + info.rad), yaw];
+    if (h) return [(w[0] + h[0]) / 2, (w[1] + h[1]) / 2 + .55 + (lift + Math.sin(h[4]||0)*.9)*.3, (w[2] + h[2]) / 2, yaw];
+    return [w[0] + fx * (1 + info.rad), w[1] + Math.max(.08,.2+lift*.5), w[2] + fz * (1 + info.rad), yaw];
   }
   // how far a body standing at w is from the near edge of a good
   const gap = (g, w) => Math.max(0, Math.hypot(w[0] - g[2], w[2] - g[4]) - sizeOf(g).rad);
@@ -144,7 +145,7 @@
     w = w || where(hs, ros, id);
     // never leave it inside a wall: step it back toward the carrier until it is clear
     if (w) for (let k = 0; k < 6 && solidAt(g[2], g[3] + .3, g[4]); k++) { g[2] = r2(g[2] + (w[0] - g[2]) * .35); g[4] = r2(g[4] + (w[2] - g[4]) * .35); }
-    const from = g[3] - (heavy(g) ? .55 : .78);
+    const from = Math.max(w ? w[1] : 0, g[3] - (heavy(g) ? .55 : .78));
     settle(g, (w ? w[1] : g[3]) + .5);
     if (from - g[3] > .5) damage(hs, g, Math.sqrt(2 * S.gravity * (from - g[3])));
     return g;
@@ -253,7 +254,7 @@
         const yaw = +a[2], pitch = clamp(+a[3], -.6, 1.2), c = Math.cos(pitch), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
         g[6] = ''; g[8] = 1;
         g[2] = r2(w[0] + fx * .5); g[3] = r2(w[1] + 1.25); g[4] = r2(w[2] + fz * .5); g[5] = r2(yaw);
-        g[9] = fx * c * S.throwSpeed; g[10] = Math.sin(pitch) * S.throwSpeed + S.throwUp; g[11] = fz * c * S.throwSpeed;
+        g[9] = fx * c * S.throwSpeed + clamp(g[9]*.4,-4,4); g[10] = Math.sin(pitch) * S.throwSpeed + S.throwUp; g[11] = fz * c * S.throwSpeed + clamp(g[11]*.4,-4,4);
         if (solidAt(g[2], g[3], g[4])) { g[2] = r2(w[0]); g[4] = r2(w[2]); }
         hs._.fly[g[0]] = id;
         loads(hs);
@@ -292,7 +293,22 @@
         let h = g[7] ? where(hs, ros, g[7]) : null;
         if (g[7] && (!h || hs.pl[g[7]]?.al !== 1 || gap(g, h) > S.helpGap)) { g[7] = ''; h = null; }
         const c = carried(g, w, h);
-        g[2] = r2(c[0]); g[3] = r2(c[1]); g[4] = r2(c[2]); g[5] = r2(c[3]);
+        // Tether velocity rides in the same snapshot slots as thrown velocity.
+        const spring=heavy(g) && !h ? 12 : 19;
+        const steps=Math.max(1,Math.ceil(dt*90)), delta=dt/steps;
+        if (Math.hypot(c[0]-g[2],c[2]-g[4])>5) {
+          for(let i=0;i<3;i++){g[2+i]=c[i];g[9+i]=0;}
+        }
+        for(let j=0;j<steps;j++) for(const axis of [1,0,2]){
+          const v=9+axis, pos=2+axis, old=g[pos];
+          g[v]=clamp(g[v]+((c[axis]-old)*spring*spring-g[v]*spring*1.55)*delta,-18,18);
+          g[pos]+=g[v]*delta;
+          if(solidAt(g[2],g[3]+.15,g[4])){
+            if(Math.abs(g[v])>7) damage(hs,g,Math.abs(g[v])*.8);
+            g[pos]=old;g[v]*=-.28;
+          }
+        }
+        g[5]+=Math.atan2(Math.sin(c[3]-g[5]),Math.cos(c[3]-g[5]))*(1-Math.exp(-dt*spring*.55));
       }
       // thrown things fly, stop at walls, knock over whoever they reach and land
       const steps = Math.max(1, Math.ceil(dt / .01)), h = dt / steps;
@@ -302,7 +318,10 @@
         for (let i = 0; i < steps && g[8]; i++) {
           const ox = g[2], oy = g[3], oz = g[4];
           g[2] += g[9] * h; g[3] += g[10] * h; g[4] += g[11] * h; g[10] -= S.gravity * h;
-          if (solidAt(g[2], g[3] + .15, g[4])) { g[2] = ox; g[4] = oz; damage(hs, g, Math.hypot(g[9], g[11])); g[9] = g[11] = 0; } // hit a wall
+          if (solidAt(g[2], g[3] + .15, g[4])) { g[2] = ox; g[4] = oz; damage(hs, g, Math.hypot(g[9], g[11])); // Ricochet off the blocked axis, retaining tangential momentum.
+            const blockedX=solidAt(ox+g[9]*h,g[3]+.15,oz);
+            g[9] *= blockedX ? -.38 : .68; g[11] *= blockedX ? .68 : -.38;
+          }
           if (solidAt(g[2], g[3] + .15, g[4]) && g[10] > 0) { g[3] = oy; g[10] = 0; } // under a ceiling
           const fast = Math.hypot(g[9], g[11]);
           if (fast >= S.hit.speed) for (const k of ids) {
@@ -618,6 +637,23 @@
   const shove = { at: 0 };
   function build() {
     V = { meshes: new Map(), round: '', ring: null, labels: [], pops: [] };
+    // Ratchet straps link the first-person grips to the actual moving load.
+    V.rig=new T3.Group(); V.rig.name='Hauling grips'; V.rig.visible=false;
+    V.hands=[-1,1].map(side=>{
+      const grip=new T3.Group(), strap=new T3.Mesh(new T3.BoxGeometry(.014,.009,1),new T3.MeshBasicMaterial({color:0xffba30}));
+      const pad=(w,h,d,x,y,z,color)=>{
+        const mesh=new T3.Mesh(new T3.BoxGeometry(w,h,d),new T3.MeshLambertMaterial({color}));
+        mesh.position.set(x,y,z);grip.add(mesh);
+      };
+      pad(.126,.12,.29,side*.016,-.037,.14,0x27354c);
+      pad(.139,.13,.065,0,0,.044,0xffab27);
+      pad(.125,.115,.14,0,0,-.046,0x172334);
+      pad(.053,.083,.09,-side*.058,.035,-.051,0xf0a34b);
+      for(let i=0;i<3;i++)pad(.034,.081,.073,(i-1)*.039,.028,-.101,0xffc458);
+      V.rig.add(grip,strap);
+      return {grip,strap,side};
+    });
+    E.scene.add(V.rig);
     V.ring = new T3.Mesh(new T3.TorusGeometry(1, .05, 6, 28), new T3.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: .85, depthWrite: false }));
     V.ring.rotation.x = Math.PI / 2; V.ring.visible = false; E.scene.add(V.ring);
   }
@@ -643,7 +679,7 @@
   }
   function hideAll() {
     for (const g of V.meshes.values()) E.scene.remove(g);
-    V.delivered = undefined;
+    V.rig.visible=false; V.delivered = undefined;
     V.meshes.clear(); V.ring.visible = false; for (const l of V.labels) { l.sp.visible = false; l.text = ''; }
     for (const p of V.pops) { E.scene.remove(p.o); E.disposeLabel(p.o); }
     V.pops.length = 0;
@@ -678,11 +714,6 @@
     E.scene.add(o); V.pops.push({ o, t: 0 });
   }
   // where someone stands on this page: you, or the character drawn for them
-  function poseOf(c, id) {
-    if (id === c.id) return [c.m.x, c.m.y, c.m.z, c.m.yaw];
-    const v = c.views.get(id);
-    return v && v.init ? [v.cur.x, v.cur.y, v.cur.z, v.cur.yaw] : null;
-  }
   // the good you would take hold of with E, or null
   function near(s, m, id) {
     const me = s.pl[id];
@@ -694,7 +725,8 @@
       if (g[8] || !canTake(g, w)) continue;
       if (g[6] && (!heavy(g) || g[7] || s.pl[g[6]]?.t !== me.t)) continue;
       const dx = g[2] - m.x, dz = g[4] - m.z, d = Math.hypot(dx, dz) || 1, k = (dx * fx + dz * fz) / d;
-      const sc = k * 2 - d * .4;
+      if (k < .15 && d > .65) continue;
+      const sc = k * 2 - d * .4 - Math.abs(Math.atan2(g[3]+.35-m.y-1.5,d)-(m.pitch||0));
       if (sc > score) { score = sc; best = g; }
     }
     return best;
@@ -702,11 +734,12 @@
   function held(s, id) { const me = s.pl[id]; if (!me || !me.hd || !s.goods) return null; const q = s.goods.find(g => g[0] === me.hd); return q ? full(q) : null; }
   function frame(c) {
     const { s, dt } = c;
-    if (!s || s.mode !== 'move') { if (V && (V.meshes.size || V.labels[0].sp.visible)) hideAll(); return; }
+    if (!s || s.mode !== 'move') { if (V && (V.meshes.size || V.labels[0]?.sp.visible)) hideAll(); return; }
     if (!V) build();
     const W = E.world();
     if (V.round !== s.rd + W.name) { V.round = s.rd + W.name; hideAll(); }
     // Announce only a confirmed delivery. A late join or new round starts silently.
+    V.rig.visible=false;
     const delivered = s.pl[c.id]?.dv || 0;
     if (delivered > V.delivered && s.ph === 'play') LM.sfx.play('md_till', .75);
     V.delivered = delivered;
@@ -722,13 +755,26 @@
         V.meshes.set(g[0], o); E.scene.add(o);
       }
       if (g[12] && !o.userData.gold) goldify(o);
-      let x = g[2], y = g[3], z = g[4], yaw = g[5], snap = false;
-      const w = g[6] && poseOf(c, g[6]);
-      if (w) { const h = g[7] ? poseOf(c, g[7]) : null; [x, y, z, yaw] = carried(g, w, h); snap = g[6] === c.id || g[7] === c.id; }
-      const k = snap ? 1 : Math.min(1, dt * (g[8] ? 22 : 14));
+      const x = g[2], z = g[4], yaw = g[5]; let y = g[3];
+      const local=g[6]===c.id || g[7]===c.id;
+      const k = 1-Math.exp(-dt*(local?32:g[8]?22:14));
+      if(local) y-=Math.max(0,(sizeOf(g).h||0)-.75)*.65;
       o.position.x += (x - o.position.x) * k; o.position.y += (y - o.position.y) * k; o.position.z += (z - o.position.z) * k;
       let dy = yaw - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); o.rotation.y += dy * k;
       if (g[8]) { o.rotation.x += dt * 6; o.rotation.z += dt * 4; } else { o.rotation.x *= .7; o.rotation.z *= .7; }
+      if(local && c.alive){
+        V.rig.visible=true;
+        const cam=E.camera, info=sizeOf(g);
+        for(const {grip,strap,side} of V.hands){
+          grip.position.set(side*.31,-.24,-.53).applyQuaternion(cam.quaternion).add(cam.position);
+          grip.quaternion.copy(cam.quaternion);
+          const end=new T3.Vector3(side*info.rad*.6,Math.min(info.h*.55,.65),0).applyQuaternion(o.quaternion).add(o.position);
+          strap.position.lerpVectors(grip.position,end,.5);
+          strap.scale.z=grip.position.distanceTo(end);
+          strap.lookAt(end);
+        }
+      }
+      if(g[6]) o.rotation.z=clamp((g[9]*Math.cos(yaw)-g[11]*Math.sin(yaw))*.022,-.24,.24);
       if (g[12]) o.position.y += Math.sin(t * 3) * .015;
     }
     for (const [id, o] of V.meshes) if (!ids.has(id)) { E.scene.remove(o); V.meshes.delete(id); }
@@ -752,22 +798,30 @@
     });
     for (let i = vs.length; i < V.labels.length; i++) V.labels[i].sp.visible = false;
   }
-  // E picks up and puts down; click throws a light thing, or shoves with empty hands
+  // Hold the trigger to grip or toggle with E. Secondary fire throws or shoves.
   function input(c) {
     const { IN, m, me, s } = c;
     if (s.ph !== 'play' || me.rag > 0) return;
     const mine = held(s, c.id);
-    if ((IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd <= 0) {
+    if (m.gripping && !IN.fire && mine && mine[0]===m.gripping) {
+      m.gripping=false; c.pushAct(['drop']); c.snd.play('md_set',.75);
+      if(c.host)c.netStep(true);
+      return;
+    }
+    if (!mine && !IN.fire && m.useCd < -1) m.gripping=false;
+    const grab=!mine && !IN.touch && IN.edge.a;
+    if ((grab || IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd <= 0) {
+      m.gripping=false;
       if (mine) { c.pushAct(['drop']); c.snd.play('md_set', .75); m.useCd = .25; }
       else {
         const g = near(s, m, c.id);
         if (!g) c.toastNo('Walk up to something and press E');
-        else { c.pushAct(['grab', g[0]]); c.snd.play('md_lift', .8); m.useCd = .25; }
+        else { m.gripping=grab ? g[0] : 0; c.pushAct(['grab', g[0]]); c.snd.play('md_lift', .8); m.useCd = .25; }
       }
       if (c.host) c.netStep(true);
-    } else if ((IN.edge.a || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
+    } else if ((IN.edge.b || (IN.touch && IN.edge.a) || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
       if (mine && heavy(mine)) c.toastNo('Too heavy to throw. Press E to put it down');
-      else if (mine) { c.pushAct(['toss', Math.round(m.yaw * 1e4) / 1e4, Math.round(m.pitch * 1e4) / 1e4]); m.swing = 1; m.cool = .4; c.snd.play('swing', .8); }
+      else if (mine) { m.gripping=false; c.pushAct(['toss', Math.round(m.yaw * 1e4) / 1e4, Math.round(m.pitch * 1e4) / 1e4]); m.swing = 1; m.cool = .4; c.snd.play('swing', .8); }
       else if (me.cd > 0) return;
       else { c.pushAct(['shove', Math.round(m.yaw * 1e4) / 1e4]); m.swing = 1; m.cool = S.shove.miss; shove.at = performance.now(); c.snd.play('swing', .7); }
       if (c.host) c.netStep(true);
@@ -781,7 +835,7 @@
   }
   function event(e, c) {
     const k = e[1], s = c.s, mine = s.pl[c.id];
-    if (k === 'go') { c.say('Moving day!', c.touch ? 'Pick things up and load your van' : 'E to pick up, E to put down. Click to throw or shove'); c.snd.play('go', .66); return true; }
+    if (k === 'go') { c.say('Moving day!', c.touch ? 'Pick things up and load your van' : 'Hold left click to carry · Aim to lift · Right click to throw'); c.snd.play('go', .66); return true; }
     if (k === 'sv') {
       const [, , by, vic, , , , down, vx, vz, x, y, z] = e;
       if (vic === c.id) { c.m.hvx = vx; c.m.hvz = vz; c.m.vy = 4; c.m.og = false; c.shake(.3); }
@@ -825,7 +879,7 @@
     const g = held(s, id), ffa = solo(me.t);
     let out = `<div class="stat">${ffa ? 'Your van' : me.t === 'red' ? 'Red van' : 'Blue van'}${me.dv ? ' · you loaded ' + money(me.dv) : ''}</div>`;
     if (g) out += `<div class="stat" style="font-size:13px">${g[7] === id ? 'Helping with' : 'Carrying'} ${nameOf(g)} · ${tag(g)}${heavy(g) && !g[7] ? ' · slow on your own' : ''}</div>`;
-    else out += `<div class="stat" style="font-size:13px">${touch ? 'Tap Shove' : 'Click to shove'} someone carrying ${ffa ? 'for themselves' : 'for the other team'}</div>`;
+    else out += `<div class="stat" style="font-size:13px">${touch ? 'Tap Shove' : 'Right click to shove'} someone carrying ${ffa ? 'for themselves' : 'for the other team'}</div>`;
     return out;
   }
   function hint(s, me, m, id, touch) {
@@ -835,15 +889,15 @@
       const van = (E.world().def.vans || []).find(v => v[4] === me.t);
       const home = van && inVan(van, m.x, m.z);
       if (g[7] === id) return (touch ? 'Tap Let go' : 'E · let go') + ' · walk with them';
-      if (home) return (touch ? 'Tap Put down' : 'E · put it down') + ' in your van';
+      if (home) return (touch ? 'Tap Put down' : 'Release grip or E · put down') + ' in your van';
       if (heavy(g)) return g[7] ? 'Get it to your van' : solo(me.t) ? 'Heavy and slow on your own. Get it to your van' : 'Heavy. A teammate can press E on it to help';
-      if (fragility(g) === 'fragile') return 'Fragile! Carry it to your van · ' + (touch ? 'Tap Throw' : 'Click to throw') + ', but it will break';
-      return touch ? 'Tap Throw, or carry it to your van' : 'Click to throw, or carry it to your van';
+      if (fragility(g) === 'fragile') return 'Fragile! Carry it to your van · ' + (touch ? 'Tap Throw' : 'Right click to throw') + ', but it will break';
+      return touch ? 'Tap Throw, or carry it to your van' : 'Right click to throw, or carry it to your van';
     }
     const n = near(s, m, id);
     if (!n) return '';
-    if (n[6]) return (touch ? 'Tap Help' : 'E · help carry') + ' ' + nameOf(n);
-    return (touch ? 'Tap Pick up' : 'E · pick up') + ' ' + nameOf(n) + ' · ' + tag(n) + (heavy(n) ? ' · heavy' : '');
+    if (n[6]) return (touch ? 'Tap Help' : 'Hold LMB or E · help carry') + ' ' + nameOf(n);
+    return (touch ? 'Tap Pick up' : 'Hold LMB or E · pick up') + ' ' + nameOf(n) + ' · ' + tag(n) + (heavy(n) ? ' · heavy' : '');
   }
   function buttons(s, me, m, id) {
     if (s.ph !== 'play') return ['', '', ''];
@@ -852,8 +906,8 @@
   }
   const carrying = pl => !!(pl && pl.hd);
   const role = (t, touch) => solo(t)
-    ? ['Free for all', 'Fill your own van with the most valuable things. ' + (touch ? 'Shove' : 'Click to shove') + ' anyone carrying to make them drop it. Rough handling breaks things.']
-    : [t === 'red' ? 'Red team' : 'Blue team', 'Load your van with the most valuable things in the house. ' + (touch ? 'Shove' : 'Click to shove') + ' the other team to make them drop theirs. Rough handling breaks things.'];
+    ? ['Free for all', 'Fill your own van with the most valuable things. ' + (touch ? 'Shove' : 'Right click to shove') + ' anyone carrying to make them drop it. Rough handling breaks things.']
+    : [t === 'red' ? 'Red team' : 'Blue team', 'Load your van with the most valuable things in the house. ' + (touch ? 'Shove' : 'Right click to shove') + ' the other team to make them drop theirs. Rough handling breaks things.'];
   function result(w, s, id) {
     const mine = s.pl[id];
     if (isFfa(s)) {
