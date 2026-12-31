@@ -68,10 +68,15 @@ async function until(predicate,label){
     assert.equal(a.frames[0].h.map,map);
     assert.deepEqual(JSON.stringify(a.frames[0]),JSON.stringify(b.frames[0]));
     for(const p of both){
-      // Missile Mania's build phase ends when everyone presses Ready
-      await p.net.presence(mode==='missile'?{h:null,bi:[64,0,0,0,0,300,0,1,0],md:p===a?HORNET:'junk'}:{h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
+      // Missile Mania's build phase ends when everyone presses Ready; a buys the flak cannon (item 0) on the way,
+      // b sends a purchase the relay drops
+      await p.net.presence(mode==='missile'?{h:null,bi:[64,0,0,0,0,300,0,1,0],md:p===a?HORNET:'junk',a:{s:'1',n:1,l:[[1,'buy',p===a?0:'flak',1]]}}:{h:null,a:{s:'1',n:1,l:[[1,'pickHero',1,6]]}});
     }
     await until(()=>both.every(p=>p.frames.at(-1)?.h.ph==='play'),'warmup ends');
+    if(mode==='missile'){
+      await until(()=>a.frames.at(-1).h.mm?.p?.find(r=>r[0]===a.pid)?.[5]===1,'the server sold a the flak cannon');
+      assert.equal(a.frames.at(-1).h.mm.p.find(r=>r[0]===b.pid)[5],0,'and nothing to b');
+    }
     if(mode==='bomb'){
       assert.equal(a.frames.at(-1).h.pl[a.pid].fighter,6);
       for(const p of both)assert.equal(p.frames.at(-1).h.bb.g.mod,1);
