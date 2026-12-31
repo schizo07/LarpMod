@@ -199,6 +199,7 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     for(const id of [test.pid,rival])Object.assign(G.hs.pl[id],{rag:15,blow:[5,1]});
     walk(5);
     assert(E.ragdolls.has(test.pid) && E.ragdolls.has(rival),'both players tumble');
+    assert(E.scene.getObjectByName('Dizzy stars'),'stars follow knockdown state');
     assert(!E.scene.getObjectByName('Rival bat').visible);
     for(let j=0;j<185;j++)E.ragdolls.update(.05);
     assert(E.ragdolls.at(test.pid)?.toArray().every(Number.isFinite),'body lasts beyond normal despawn');
@@ -208,6 +209,7 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     H.tick(G.hs,G.ros,.05);
     walk(2);
     assert(!E.ragdolls.has(test.pid) && !E.ragdolls.has(rival),'recovery removes bodies');
+    assert(!E.scene.getObjectByName('Dizzy stars'),'stars follow knockdown state');
     // Several players can grip one load. Beam endpoints follow each animated wrist.
     const peers=Object.keys(G.st.bots).slice(0,2), views=new Map();
     for(const [i,id] of peers.entries()){

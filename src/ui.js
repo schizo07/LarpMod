@@ -815,7 +815,7 @@
     if (s.mode === 'missile' && LM.missile.event(e, brawlCtx(0))) return;
     if (s.mode === 'trash' && LM.jenga.event(e, jengaCtx(0))) return;
     if (s.mode === 'hood' && LM.hood.event(e, jengaCtx(0))) return;
-    if (s.mode === 'move' && LM.move.event(e, { s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
+    if (s.mode === 'move' && LM.move.event(e, { hitMark, s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
     if (s.mode === 'shuf' && LM.shuffle.event(e, shufCtx(0))) return;
     if (k === 'r') { /* handled by the round change */ }
     else if (k === 'go') {
@@ -1314,7 +1314,7 @@
     }
     if (!m.og && !wasAir && m.vy > 6) SND.play(STEP_OF[E.surfaceAt(m.x, m.z, m.y)] || 'step_concrete', .18);
     // your own footsteps (quiet, 2D)
-    feet(G.feet.me || (G.feet.me = {}), dt, m.x, m.y, m.z, Math.hypot(m.hvx, m.hvz), m.og, { own: true, crouch: m.crouch, vy: m.vy, vol: t === 'p' ? .6 : 1 });
+    if(!me.blow)feet(G.feet.me || (G.feet.me = {}), dt, m.x, m.y, m.z, Math.hypot(m.hvx, m.hvz), m.og, { own: true, crouch: m.crouch, vy: m.vy, vol: t === 'p' ? .6 : 1 });
     // timers
     m.cool -= dt; m.tauntCd -= dt; m.useCd -= dt; m.stabCd -= dt; m.swing = Math.max(0, m.swing - dt * 3);
     if (mode === 'slash' && t === 's') battery(dt);
@@ -1865,7 +1865,7 @@
       const oy = v.lastY ?? v.cur.y; v.vy = (v.vy || 0) * .7 + ((v.cur.y - oy) / Math.max(dt, .001)) * .3; v.lastY = v.cur.y;
       const air = v.cur.y - E.groundAt(v.cur.x, v.cur.z, .3, v.cur.y + .05) > .12;
       // footsteps (and landings) for everyone else, from where they are and how fast they move
-      feet(G.feet[e.id] || (G.feet[e.id] = {}), dt, v.cur.x, v.cur.y, v.cur.z, v.spd, !air, { key: 'f' + e.id, crouch: !!e.cr && !isProp, vy: v.vy, vol: isProp ? .45 : 1 });
+      if(!pl.blow)feet(G.feet[e.id] || (G.feet[e.id] = {}), dt, v.cur.x, v.cur.y, v.cur.z, v.spd, !air, { key: 'f' + e.id, crouch: !!e.cr && !isProp, vy: v.vy, vol: isProp ? .45 : 1 });
       const fp = G.fpId === e.id; // seen from their own eyes while spectating
       v.sit = e.si | 0;
       if (isProp) {
@@ -2388,7 +2388,7 @@
     // Let the victim orbit the tumble. Use the same camera collision and recovery as the other modes.
     const down=alive && s.mode==='move' && me.blow && E.ragdolls.at(pid);
     if(down){
-      const target=down.clone();target.y+=.45;
+      const target=down.clone();target.y+=.18;
       const offset=new T.Vector3(Math.sin(m.yaw),Math.min(1.5,Math.max(.18,.55-m.pitch)),Math.cos(m.yaw)).normalize();
       const hit=E.ray(target,offset,3.6,W.solid);
       cam.position.copy(target).addScaledVector(offset,hit?Math.max(.12,hit.distance-.2):3.4);
@@ -3045,7 +3045,7 @@
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
     he.classList.toggle('carry-hint',mode==='move' || mode==='hood');
     he.classList.toggle('arena-hint',mode==='bomb');
-    $('#cross').classList.toggle('hide', !(me && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.aiming(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
+    $('#cross').classList.toggle('hide', !(me && !me.blow && me.al === 1 && (mode === 'ph' || mode==='dr' || mode==='dodge' || mode==='snow' || mode==='move' || (mode === 'trash' && me.t === 'boss') || (mode === 'hood' && LM.hood.aiming(s, pid)) || me.t === 'k' || mode === 'mur' || (mode === 'gw' && m.aim))));
     // blind
     const blind = s.ph === 'pre' && me && ((mode === 'ph' && me.t === 'h') || (mode === 'slash' && me.t === 'k'));
     $('#blind').classList.toggle('hide', !blind);

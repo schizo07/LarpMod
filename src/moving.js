@@ -403,12 +403,13 @@
           p.cash+=amount;hs.goods.splice(hs.goods.indexOf(g),1);loads(hs);
           ev(hs,['mt',id,amount,p.cash]);return;
         }else{
-          if(p.hd||!Number.isInteger(i)||!stock[i]||p.cash<cost(p,i))return;
+          if(p.hd||!Number.isInteger(i)||!stock[i])return;
           if(fullStock(p,i))return reject('Use your current gear first');
+          if(p.cash<cost(p,i))return reject('Need $'+(cost(p,i)-p.cash)+' more');
           p.cash-=cost(p,i);
           p[stock[i][2]]+=stock[i][3];
         }
-        ev(hs,['mt',id]);return;
+        ev(hs,['mt',id,0,p.cash,i]);return;
       }
       if (a[1] === 'grab') {
         if (p.hd) return;
@@ -967,12 +968,33 @@
   function held(s, id) { const me = s.pl[id]; if (!me || !me.hd || !s.goods) return null; const q = s.goods.find(g => g[0] === me.hd); return q ? full(q) : null; }
   // The server moves the player capsule. Clients simulate the joints and reconcile
   // the pelvis to that player so everyone sees them stand up in the same place.
-  const fallen=new Set();
+  // Reuse the same star meshes for every knockdown. The first turn bursts out from the impact.
+  const fallen=new Map(), spareStars=[];
+  function dizzyStars(){
+    if(spareStars.length)return spareStars.pop();
+    const group=new T3.Group();
+    group.name='Dizzy stars';
+    const star=new T3.Shape();
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI/5, r=i%2 ? .43 : 1;
+      star[i?'lineTo':'moveTo'](Math.sin(a)*r,Math.cos(a)*r);
+    }
+    star.closePath();
+    const geo=new T3.ShapeGeometry(star);
+    for(let i=0;i<3;i++){
+      const outline=new T3.Mesh(geo,new T3.MeshBasicMaterial({color:0x85330d,side:T3.DoubleSide}));
+      const face=new T3.Mesh(geo,new T3.MeshBasicMaterial({color:0xffdf35,side:T3.DoubleSide}));
+      face.scale.setScalar(.76);face.position.z=.055;outline.add(face);group.add(outline);
+    }
+    return group;
+  }
   function falls(c){
     const active=c.s?.mode==='move' && c.s.ph==='play';
-    for(const id of fallen){
+    for(const [id,stars] of fallen){
       if(active && c.s.pl[id]?.blow && c.s.pl[id].al===1)continue;
+      E.scene.remove(stars);spareStars.push(stars);
       E.ragdolls.remove(id);fallen.delete(id);
+      if(active && id===c.id && c.s.pl[id]?.guard>0)LM.sfx.play('bb_shine',.75);
     }
     if(!active)return;
     for(const [id,p] of Object.entries(c.s.pl)){
@@ -982,12 +1004,21 @@
       if(!E.ragdolls.has(id)){
         E.ragdolls.spawn(id,c.look(id),[pos.x,pos.y,pos.z],pos.yaw||0,null,'bat',true,view?.char);
         if(p.rag>S.bat.down-1)E.ragdolls.push(id,p.blow[0],4,p.blow[1]);
-        fallen.add(id);
       }
       const pelvis=E.ragdolls.at(id);
       if(!pelvis)continue;
       const a=1-Math.exp(-c.dt*(p.rag<1?16:4));
       E.ragdolls.shift(id,(pos.x-pelvis.x)*a,(pos.z-pelvis.z)*a);
+      if(!fallen.has(id)){const stars=dizzyStars();fallen.set(id,stars);E.scene.add(stars);}
+      const stars=fallen.get(id), elapsed=S.bat.down-p.rag;
+      const burst=Math.max(0,1-elapsed/.6);
+      stars.position.copy(E.ragdolls.model(id).userData.neck.position);
+      stars.children.forEach((star,i)=>{
+        const a=elapsed*3.6+i*2*Math.PI/3, r=.36+burst*.55;
+        star.position.set(r*Math.cos(a),.49+.065*Math.sin(a*2),r*Math.sin(a));
+        star.quaternion.copy(E.camera.quaternion);star.rotateZ(.3*Math.sin(2*a));
+        star.scale.setScalar((.117+.15*burst)*Math.min(1,p.rag*3));
+      });
       if(view)view.root.visible=false;
     }
   }
@@ -1013,7 +1044,7 @@
       const swing=Math.sin(Math.PI*clamp((S.bat.cool-p.cd)/.35,0,1));
       club.visible=true;hand.updateWorldMatrix(true,false);
       hand.localToWorld(club.position.set(0,-.37,-.06));
-      club.rotation.set(-.48-swing,view.cur.yaw,.45-1.65*swing,'YXZ');
+      club.rotation.set(-.48-swing,view.cur.yaw,-.36+1.65*swing,'YXZ');
     }
     for(let i=count;i<V.clubs.length;i++)V.clubs[i].visible=false;
     V.club.visible=!!(c.alive && armed(s.pl[c.id]));
@@ -1143,7 +1174,7 @@
       if (mine && heavy(mine)) c.toastNo('Too heavy to throw. Press E to put it down');
       else if (mine) { m.gripping=false; c.pushAct(['toss', Math.round(m.yaw * 1e4) / 1e4, Math.round(m.pitch * 1e4) / 1e4]); m.swing = 1; m.cool = .4; c.snd.play('swing', .8); }
       else if (me.cd > 0) return;
-      else { c.pushAct(['shove', Math.round(m.yaw * 1e4) / 1e4]); m.swing = 1; m.cool = S.shove.miss; shove.at = performance.now(); c.snd.play('swing', .7); }
+      else { c.pushAct(['shove', Math.round(m.yaw * 1e4) / 1e4]); m.swing = 1; m.cool = S.shove.miss; shove.at = performance.now(); c.snd.play(me.bat && !mine?'wn_bat':'swing', .85); }
       if (c.host) c.netStep(true);
     }
   }
@@ -1160,7 +1191,12 @@
       const [, , by, vic, , , , down, vx, vz, x, y, z] = e;
       if (vic === c.id) { c.m.hvx = vx; c.m.hvz = vz; c.m.vy = 4; c.m.og = false; c.shake(.3); }
       if (by === c.id) c.feed('You knocked over ' + c.name(vic)+(down===S.bat.down?' for 15s':''));
-      if (vic === c.id || by === c.id) c.snd.play('thud', .8); else c.snd.at('thud', x, y + 1, z, .9, 'sv' + vic);
+      if(down===S.bat.down){
+        if(by===c.id)c.hitMark?.(false);
+        c.snd.at('impact_wood',x,y+1,z,1,'bat'+vic);
+        c.snd.at('bb_thud',x,y+1,z,.9,'body'+vic);
+      }else if (vic === c.id || by === c.id) c.snd.play('thud', .8);
+      else c.snd.at('thud', x, y + 1, z, .9, 'sv' + vic);
       return true;
     }
     if(k==='pad'){
@@ -1168,12 +1204,13 @@
       return true;
     }
     if(k==='tradeFail'){
-      if(e[2]===c.id)c.feed(e[3]);
+      if(e[2]===c.id){c.feed(e[3]);c.snd.play('ui_error',.55);}
       return true;
     }
     if(k==='mt'){
       if(e[2]===c.id){
         c.snd.play('md_till',.9);
+        if(stock[e[5]])c.feed(stock[e[5]][0]+' purchased | Cash '+money(e[4]));
         if(e[3]>0){c.m.gripping=0;c.feed('Sold for '+money(e[3])+' | Cash '+money(e[4]));}
       }
       return true;
@@ -1238,7 +1275,7 @@
     if(atShop([m.x,m.y,m.z],g)){
       const i=m.gear||0, key=touch?'Trade':'F';
       if(g)return contested(s,g,id)?'Release other grips before selling':key+' · Sell '+nameOf(g)+' for '+money(valueOf(g))+' cash';
-      if(fullStock(me,i))return stock[i][0]+' | At capacity | '+(touch?'Next':'Scroll to browse');
+      if(fullStock(me,i))return (i===0?'Bat | '+me.bat+(me.bat===1?' swing':' swings')+' left':i===1?'Grip fully upgraded':'Cushions | '+me.pad+' left')+' | '+(touch?'Next':'Scroll to browse');
       return (me.cash<cost(me,i)?'Need $'+(cost(me,i)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i)+' | '+stock[i][5]+(touch?' · Next to cycle':' · Scroll to browse');
     }
     if (g) {
