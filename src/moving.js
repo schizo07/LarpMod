@@ -280,7 +280,7 @@
           const lift=clamp(mass*(k*dy-drag*v.y)+weight,-110,128*power);
           b.applyImpulse({x:0,y:weight*step,z:0},true);
           b.applyImpulseAtPoint({x:push(dx,v.x)*step,y:(lift-weight)*step,z:push(dz,v.z)*step},
-            {x:pos.x+.06*Math.cos(yaw),y:pos.y+Math.min(half*.32,.16),z:pos.z-.06*Math.sin(yaw)},true);
+            {x:pos.x,y:pos.y+Math.min(half*.32,.16),z:pos.z},true);
           if(p.twist){
             const [a,r]=p.twist;
             b.setAngvel({x:a*Math.cos(yaw),y:r,z:-a*Math.sin(yaw)},true);
@@ -707,7 +707,7 @@
   LM.MAP_TITLES.maple = LM.MAP_TITLES.mapleffa = 'Maple Lane';
   LM.MAP_MODES.move = ['maple']; // the pool RULES.maps picks from the setting; mapleffa is only ever reached that way
 
-  LM.move = { S, KINDS, full, carried, heavy, valueOf, priceOf, fragility, nameOf, vanOf, speed, canTake };
+  LM.move = { setRapier(lib){R=lib;}, S, KINDS, full, carried, heavy, valueOf, priceOf, fragility, nameOf, vanOf, speed, canTake };
 
   // ---------- drawing and controls (only used by the page, never by the tests) ----------
   const T3 = window.THREE;

@@ -37,6 +37,7 @@ async function until(predicate,label){
     await until(()=>a.net.peers().some(q=>q.presence.pid===b.pid),'joined');
     a.net.physicsCommand('start');
     await until(()=>both.every(p=>p.frames[0]?.h?.mode===mode),'start '+mode);
+    if(mode==='move')await until(()=>both.every(p=>p.frames.at(-1).h.goods?.[0]?.[14]?.length===4),'multiplayer cargo rotation');
     const first=a.frames[0].h;
     for(const p of both){
       assert(first.motion[p.pid],mode+' missing spawn');

@@ -225,7 +225,8 @@
     if (sh.a >= 3 && sh.n === S.sudden + 1) ev(hs, ['sd', sh.a]);
     const circuit=['ransom','chand','jury','door','pact','cake','vault','piano','fusebox','bow','greed','door'];
     const finale=['chand','door','piano','cake','bow'];
-    const deck=sh.a===3||seated.length===2?finale:circuit;
+    const duel=['pact','chand','vault','door','cake','piano','fusebox','bow'];
+    const deck=sh.a===3?finale:seated.length===2?duel:circuit;
     sh.turn=(sh.turn||0)+1;
     sh.nx=deck[(sh.turn-1)%deck.length];
     flip(hs,key,who);
@@ -477,6 +478,8 @@
       giveCard(q,k);
     }else if(![0,1].includes(choice)||d.k==='pact'&&!d.pair.includes(id))return;
     d.votes[id]=choice;
+    const eligible=d.k==='pact'?d.pair:seatedIds(hs).filter(k=>d.k!=='ransom'||k!==d.pair[0]);
+    if(eligible.every(k=>d.votes[k]!==undefined))hs.rem=Math.min(hs.rem,2);
   }
   function resolveSocial(hs){
     const d=hs.sh.d,[a,b]=d.pair,ids=seatedIds(hs),votes=ids.filter(id=>d.votes[id]!==undefined);
@@ -1252,7 +1255,7 @@
       cd.visible = true;
       if (sh.s === 'flip') {
         const k = 1 - clamp(rem / S.flip, 0, 1);
-        const hand = new T3.Vector3(Math.sin(D.rotation.y) * -.6, 2.3 + k * .4, Math.cos(D.rotation.y) * -.6);
+        const hand = new T3.Vector3(-.78, 2.05 + k * .32, -.91).applyAxisAngle(new T3.Vector3(0,1,0),D.rotation.y);
         cd.position.copy(hand); cd.rotation.set(0, D.rotation.y + k * k * 18, 0);
       } else {
         const to = tgt ? new T3.Vector3(tgt[0] * .62, .86, tgt[1] * .62) : new T3.Vector3(0, 2.6, 0);
@@ -1535,7 +1538,10 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
       btn+='<button class="q-btn q-on hot" data-q="escape">Escape · Space</button>';
     if(seated && sh.s==='social'){
       const choose=(i,label)=>'<button class="q-on q-btn" data-q="decide" data-v="'+i+'">'+label+'</button>';
-      if(d.votes[id]!==undefined)btn='Locked in';
+      if(d.votes[id]!==undefined){
+        const v=d.votes[id],choice=d.k==='draft'?CARDS[['nine','glass','pick'][v]].n:d.k==='jury'?'Save '+esc(C.name(d.pair[v])):d.k==='pact'?(v?'Betray':'Trust'):'Card donated';
+        btn='<div class="q-btn">Locked in &middot; '+choice+'</div>';
+      }
       else if(d.k==='jury')btn=d.pair.map((k,i)=>choose(i,'Save '+esc(C.name(k)))).join('');
       else if(d.k==='draft')btn=['nine','glass','pick'].map((k,i)=>choose(i,sprites[k]+CARDS[k].n+'<small>'+CARDS[k].d+'</small>')).join('');
       else if(d.k==='pact' && d.pair.includes(id))btn=choose(0,'Trust')+choose(1,'Betray');

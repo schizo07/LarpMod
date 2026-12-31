@@ -317,7 +317,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     fx.rain.frustumCulled=false; fx.rain.visible=false; root.add(fx.rain);
     fx.ring = new T.Mesh(geo(new T.RingGeometry(.55, .8, 32)), new T.MeshBasicMaterial({ color: 0xffda55, side: T.DoubleSide, transparent: true, opacity: .9, depthTest: false })); fx.ring.renderOrder = 5; fx.ring.visible = false; root.add(fx.ring);
   }
-  function reset() { if (own) own.free(); own = null; led = false; drawn = null; snaps = []; lastWire = null; lastBlocks = ''; decoded = new Map(); offset = null; heard = -1; shown = null; cam = null; said = new Set(); queue = []; }
+  function reset() { if (own) own.free(); own = null; led = false; drawn = null; snaps = []; lastWire = null; lastBlocks = ''; decoded = new Map(); offset = null; heard = -1; shown = null; cam = null; said = new Set(); queue = []; showing = 0; if(banner)banner.classList.add('hide'); }
   function dropMan(id) { const v = men.get(id); if (!v) return; root.remove(v.g); E.disposeLabel(v.tag); men.delete(id); }
   function unfurnish() {
     for (const p of plots) { E.disposeLabel(p.tag); root.remove(p.g); } plots = [];
@@ -596,7 +596,15 @@ body.touch #hood-banner{top:max(11%,98px)}`;
 
   // ---------- camera ----------
   function solid(from, dir, want) {
-    let d = want; const hit = shown && N.rayBlocks(shown.blocks.values(), from, dir, want + .3); if (hit) d = hit.t - .3;
+    // Looking up at the drone must not pull the camera underneath the lawn.
+    let d = dir[1]<0 && from[1]>.3 ? Math.min(want,(from[1]-.3)/-dir[1]) : want;
+    const hit = shown && N.rayBlocks(shown.blocks.values(), from, dir, want + .3); if (hit) d = Math.min(d,hit.t-.3);
+    // Keep the chase camera from looking through a narrow doorway from across the room.
+    for(const side of [-1,1]){
+      const w=side*(S.gap+.14);
+      const edge=N.rayBlocks(shown.blocks.values(),[from[0]+dir[2]*w,from[1],from[2]-dir[0]*w],dir,d);
+      if(edge && edge.t>1.2)d=Math.min(d,edge.t-.24);
+    }
     return Math.max(.4, d);
   }
   const onCrane = (s, id) => !!(shown && shown.crane && shown.crane[0] === id && s.ph !== 'end');
@@ -619,7 +627,7 @@ body.touch #hood-banner{top:max(11%,98px)}`;
     if (!f) { cm.position.set(26, 20, 30); cm.lookAt(0, 0, 0); return; }
     m.x = f[0]; m.y = f[1]; m.z = f[2];
     if (!cam || Math.hypot(f[0] - cam.x, f[1] + 1.7 - cam.y, f[2] - cam.z) > 8) { cam = { x: f[0], y: f[1] + 1.7, z: f[2], d: dist }; }
-    const k = 1 - Math.exp(-dt * 16); cam.x += (f[0] - cam.x) * k; cam.y += (f[1] + 1.7 - cam.y) * k; cam.z += (f[2] - cam.z) * k;
+    const k = 1 - Math.exp(-dt * 16); cam.x += (f[0] - cam.x) * k; cam.y += (f[1] + 1.7 + clamp(m.pitch*1.5,0,.84) - cam.y) * k; cam.z += (f[2] - cam.z) * k;
     const yaw = m.yaw + sh[0], pitch = clamp(m.pitch, -1.35, 1.1) + sh[1], d = J.dir(yaw, pitch).map(v => -v), room = solid([cam.x, cam.y, cam.z], d, dist);
     cam.d = room < cam.d ? room : cam.d + (Math.min(room, dist) - cam.d) * (1 - Math.exp(-dt * 6));
     cm.position.set(cam.x + d[0] * cam.d, cam.y + d[1] * cam.d, cam.z + d[2] * cam.d); cm.rotation.set(pitch, yaw, sh[2], 'YXZ');
@@ -663,9 +671,9 @@ body.touch #hood-banner{top:max(11%,98px)}`;
       if (k === 'jx') { c.toast('Couldn’t load the physics engine. Check the connection and try again.'); return true; }
       if (k !== 'k') return false;
       const [, , vic, by, x, y, z] = e, me = vic === c.id;
-      c.feed(by ? c.name(by) + ' knocked out ' + c.name(vic) : c.name(vic) + ' ran out of HP');
+      c.feed(by ? c.name(by) + ' knocked out ' + c.name(vic) : c.name(vic) + (e[7]==='fall'?' fell off the map':' ran out of HP'));
       if (key) E.fx('poof', [x, y, z]);
-      if (me) { c.say('Out of HP', 'You are at the Motel. ' + (c.touch ? 'Tap Watch to follow the others' : 'Click to watch the others')); if (G) G.shake = .5; }
+      if (me) { c.say(e[7]==='fall'?'Over the edge':'Out of HP', 'You are at the Motel. ' + (c.touch ? 'Tap Watch to follow the others' : 'Click to watch the others')); if (G) G.shake = .5; }
       else if (by === c.id) c.mark(true);
       return true;
     },

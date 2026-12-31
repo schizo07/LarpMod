@@ -5,7 +5,7 @@ const {parentPort,workerData}=require('node:worker_threads');
 const {mode,config,map,bots,players}=workerData;
 async function start(){
   const classic=!['bomb','brawl','trash','hood','missile'].includes(mode);
-  const R=['brawl','trash','hood'].includes(mode)?require('@dimforge/rapier3d-compat'):null;
+  const R=['brawl','trash','hood','move'].includes(mode)?require('@dimforge/rapier3d-compat'):null;
   if(R)await R.init();
   global.window={performance,RAPIER:R,THREE:classic?require("three"):{Raycaster:class{},MeshLambertMaterial:class{},MeshBasicMaterial:class{}}};
   for(const file of ['maps','maps2','maps3','core'])require('./src/'+file);
@@ -40,7 +40,8 @@ async function start(){
   };
   const name=mode==='trash'?'jenga':mode;
   for(const file of [...(classic?['prophunt','guesswho','modes','snow','moving','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
-  if(R)Object.assign((mode==='trash'?LM.Jenga:mode==='hood'?LM.Hood:LM.Brawl).engine,{R,state:'ready'});
+  if(mode==='move') LM.move.setRapier(R);
+  else if(R)Object.assign((mode==='trash'?LM.Jenga:mode==='hood'?LM.Hood:LM.Brawl).engine,{R,state:'ready'});
   const H=LM.H, hs=H.newState(mode), roster=new Map(players.map(p=>[p.pid,p]));
   for(const k of Object.keys(hs.cfg[mode])){
     const limit={time:classic?600:300,blind:60,auto:1,rounds:10,len:2,list:2,game:20,ffa:1,mod:mode==='bomb'?LM.Bomb.MODS.length-1:0}[k];

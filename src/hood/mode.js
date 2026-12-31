@@ -387,13 +387,13 @@
   const finale = T => Math.max(T * .5, T - 60);
   const restTime = 6;
 
-  function out(hs, W, id, p) {
+  function out(hs, W, id, p, cause='hp') {
     const pl = hs.pl[id], m = W.sim.men.get(id);
     if (!pl || pl.al !== 1 || pl.t !== 'v') return;
     pl.al = 0; pl.hp = 0;
     const by = m && m.by && W.sim.t - m.byT < 7 && hs.pl[m.by] ? m.by : '';
     if (by) hs.pl[by].sc = (hs.pl[by].sc || 0) + POINTS.ko;
-    ev(hs, ['k', id, by, r2(p[0]), r2(p[1]), r2(p[2]), 'fall']);
+    ev(hs, ['k', id, by, r2(p[0]), r2(p[1]), r2(p[2]), cause]);
   }
   function step(hs, W) {
     const sim = W.sim, live = hs.ph === 'play', T = hs.cfg.hood.time;
@@ -439,7 +439,7 @@
       else if (e.t === 'fall') {
         const m = sim.men.get(e.who);
         if (sim.rope && (sim.rope.a === m || sim.rope.b === m)) sim.untie();
-        if (live && !m.isle) out(hs,W,e.who,e.p);
+        if (live && !m.isle) out(hs,W,e.who,e.p,'fall');
         m.out = false; m.by = '';
         if ((live || hs.ph === 'pre') && hs.pl[e.who] && hs.pl[e.who].al === 1) sim.place(m, home(W, e.who, 1), 0); else sim.toIsland(m, sim.men.size);   // before Go you get another try
       }

@@ -1059,7 +1059,7 @@
       add('LMB','Fire the flak gun','Fire'); add('Q','Switch missile / gun','Gun');
       add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('1-5','Change parts between flights','Tap a part');
     }else if(mode==='shuf'){
-      add('1-7','Play a card','Tap a card'); add('Space','Duck / pass the cake','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
+      add('1-7','Play a card','Tap a card'); add('Space','Escape / duck / pass','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
     }else if(launcher){
       add('A D','Slide','Stick X'); add('W S','Raise or lower','Stick Y');
       add('Mouse','Aim','Drag'); add('Hold LMB','Release to launch','Hold to fire');
