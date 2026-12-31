@@ -27,6 +27,13 @@ body.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 186px)}
 #mm-jam b{margin-top:30vh;font:800 clamp(18px,3.6vw,30px)/1 var(--f-cond,system-ui);color:#d7ffd0;letter-spacing:.12em;text-shadow:0 0 6px #3f3}
 @keyframes mmjam{0%{background-position:0 0,0 0}50%{background-position:0 3px,0 0}100%{background-position:0 -2px,0 0}}
 body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
+#mm-cash{position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column-reverse;align-items:center;gap:3px}
+#mm-cash div{font:800 clamp(14px,2.6vw,19px)/1.1 var(--f-cond,system-ui);color:#9df27a;text-shadow:0 2px 0 #000,0 0 6px rgba(0,0,0,.6);white-space:nowrap;animation:mmcash 2.8s ease-out forwards}
+#mm-cash div.neg{color:#ff8a6b}#mm-cash div.gold{color:#ffd23f}#mm-cash div small{font-weight:600;color:#f4efe2;margin-left:6px;font-size:.78em}
+@keyframes mmcash{0%{opacity:0;transform:translateY(10px)}8%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}
+#mm-cover{position:fixed;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 48px);transform:translateX(-50%);z-index:5;pointer-events:none;font:700 13px/1.25 var(--f-cond,system-ui);color:#f4efe2;background:rgba(18,24,30,.7);border:1px solid rgba(244,239,226,.5);border-radius:8px;padding:4px 9px;text-align:center;max-width:80vw}
+#mm-cover b{color:#ffb35c}#mm-cover i{font-style:normal;color:#7ed957}#mm-cover s{color:#ff5b5b;text-decoration:none}
+body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-size:12px}
 .mm-bar{height:7px;background:rgba(0,0,0,.45);border-radius:4px;overflow:hidden;margin:2px 0 5px;width:180px;max-width:42vw}.mm-bar>i{display:block;height:100%}`;
 
   // ---------- state ----------
@@ -39,6 +46,9 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   let gunRound = -1, zoom = 0, watchId = '', watchT = 0, warned = 0, lockBeep = 0, readyPre = false, panelKey = '';
   const counts = [0, 0, 0], keysWas = {}, bits = [];
   let editing = false, practice = null, ring = null, lastC = null, sentCode = '', work = '', tab = 'build', dirEl = null, jamEl = null, seen = new Set();
+  // the floating lines that say what paid, the chip that says what covers your bunker while you fly, and the build
+  // phase the Ready button was last pressed for
+  let cashEl = null, coverEl = null, readyKey = '';
   // the bunkers' blocks: the drawn set, the base blocks they are measured against and the last baseline decoded
   let fortMesh = null, baseKey = '', bases = [], mbSeen = null, mbList = null, drawnBlocks = new Map(), chips = null;
   // the design your next missile is built to: the last good one from the workshop
@@ -53,9 +63,10 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     return new Map(X.mergeBlocks(mbList, mv).map(k => [k[0], k]));
   }
   function decode(s, designs, mb, mv) {
-    const f = { t: (s.t || 0) / 1000, left: (s.l || 0) / 10, on: !!s.on, hm: s.hm || X.FORT.coreHp, w: s.w, p: new Map(), m: new Map(), s: new Map(), f: new Map(), b: null };
+    const f = { t: (s.t || 0) / 1000, left: (s.l || 0) / 10, on: !!s.on, hm: s.hm || X.FORT.coreHp, w: s.w, p: new Map(), m: new Map(), s: new Map(), f: new Map(), b: null,
+      wave: s.wv | 0, waves: s.wn | 0 || X.WAVE.count, phase: s.on && !s.ph ? 'build' : 'fly', lead: s.ld || '' };
     for (const a of s.p || []) f.p.set(a[0], { id: a[0], slot: a[1], state: a[2], cool: a[3] / 10, hp: a[4], up: a[5] | 0, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, firing: a[11] & 1, man: a[11] & 2, mount: !(a[11] & 4), afire: a[11] & 8,
-      last: a[12], emp: (a[13] || 0) / 10, walls: a[14] === undefined ? 1 : a[14] / 100, mat: a[15] | 0, dn: a[16] | 0, cr: a[17] | 0, aty: (a[18] || 0) / 100, atp: (a[19] || 0) / 100, decoy: a[20] | 0, side: a[21] < 0 ? -1 : 1, jcd: (a[22] || 0) / 10, sy: (a[23] || 0) / 100 });
+      last: a[12], emp: (a[13] || 0) / 10, walls: a[14] === undefined ? 1 : a[14] / 100, mat: a[15] | 0, dn: a[16] | 0, cr: a[17] | 0, aty: (a[18] || 0) / 100, atp: (a[19] || 0) / 100, decoy: a[20] | 0, side: a[21] < 0 ? -1 : 1, jcd: (a[22] || 0) / 10, sy: (a[23] || 0) / 100, ins: a[24] | 0 });
     if (mb !== undefined) f.b = blocksOf(s, mb, mv);
     for (const a of s.m || []) { const d = designs && typeof designs[a[0]] === 'string' && X.design(designs[a[0]]); if (d && a.length >= 23) f.m.set(a[0], X.unpackMissile(a, d)); }
     for (const a of s.s || []) f.s.set(a[0], { n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, tgt: a[7] });
@@ -189,7 +200,8 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   }
   function close() {
     if (mini) { mini.remove(); mini = null; } if (document.body && document.body.classList) document.body.classList.remove('mm-on');
-    Ed.close(); if (panel) { panel.remove(); panel = null; } if (warnEl) { warnEl.remove(); warnEl = null; } if (dirEl) { dirEl.remove(); dirEl = null; } jammed(false); if (jamEl) { jamEl.remove(); jamEl = null; } seen.clear(); if (reticle) { reticle.remove(); reticle = null; } if (nose) { nose.remove(); nose = null; }
+    Ed.close(); if (panel) { panel.remove(); panel = null; } if (warnEl) { warnEl.remove(); warnEl = null; }
+    if (cashEl) { cashEl.remove(); cashEl = null; } cashList.length = 0; if (coverEl) { coverEl.remove(); coverEl = null; } if (dirEl) { dirEl.remove(); dirEl = null; } jammed(false); if (jamEl) { jamEl.remove(); jamEl = null; } seen.clear(); if (reticle) { reticle.remove(); reticle = null; } if (nose) { nose.remove(); nose = null; }
     if (!root) return;
     clear(); V.dispose(leadMark); E.scene.remove(root); V.dispose(world); V.freeAll(); root = world = leadMark = null; round = -1; reset();
     const cm = E.camera; if (cm) { cm.far = 400; cm.updateProjectionMatrix(); }
@@ -257,8 +269,8 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         if (how !== 'lost' && how !== 'range') SND.at(how === 'water' ? 'snow_splat' : 'mm_blast', x, y, z, how === 'bunker' ? 1 : .8, blastKey(x, y, z, 'mmx' + id));
         if (id === me) {
           G.shake = Math.max(G.shake || 0, .4);
-          const why = { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', decoy: by === me ? 'You hit your own decoy' : 'Hit a decoy', shot: 'Shot down', fuel: 'Out of fuel', det: 'Detonated', range: 'Left the range' }[how];
-          if (why) c.say(why, how === 'shot' && by && c.s.pl[by] ? 'by ' + c.name(by) : 'Building the next one', 1600);
+          const why = { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', decoy: by === me ? 'You hit your own decoy' : 'Hit a decoy', shot: 'Shot down', fuel: 'Out of fuel', det: 'Detonated', range: 'Left the range', time: 'Out of time' }[how];
+          if (why) c.say(why, how === 'shot' && by && c.s.pl[by] ? 'by ' + c.name(by) : 'Back on your gun until the wave is over', 1600);
         } else if (how === 'shot' && by === me) { c.feed('You shot down ' + c.name(id) + '’s missile'); c.mark(false); }
       } else if (k === 'hit') {
         const [, , , vic, dmg, by] = e, b = bunkers.get(vic);
@@ -305,8 +317,18 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         const [, , , id] = e, b = bunkers.get(id);
         if (b && id !== me) SND.at('install', b.g.position.x, b.g.position.y + 6, b.g.position.z, .5, 'mmu' + id);
       } else if (k === 'pay') {
-        const [, , , n] = e, mp = shown && shown.p.get(me);
-        if (mp && mp.state !== 3) c.feed('+' + n + ' credits for the shop');
+        // payday at a build phase: the wave's income, insurance and the comeback bonus, one line each
+        const [, , , id, base, ins, back] = e;
+        if (id === me) { cash(base, 'Wave income'); if (ins) cash(ins, 'Insurance for the damage you took'); if (back) cash(back, 'Comeback bonus', 'gold'); }
+      } else if (k === 'cr') {
+        const [, , , id, amt, code, a1, a2] = e;
+        if (id === me) award(c, amt, X.AWARDS[code], a1, a2);
+      } else if (k === 'wave') {
+        const [, , , n, fly, lead] = e;
+        readyPre = false; readyKey = '';
+        if (fly && n > 1) { SND.play('go', .55); c.say('Wave ' + n + ' · Launch!', (c.touch ? 'Tap Launch' : 'Space launches') + ' · one missile each. Your flak gun is unmanned while you fly' + (X.ramp(n) > 1 ? ' · cores take ×' + X.ramp(n).toFixed(1) : ''), 2400); }
+        else if (!fly) { SND.play('ui_confirm', .5); c.say('Wave ' + n + ' of ' + ((shown && shown.waves) || X.WAVE.count) + ' · Build', 'Spend your credits, change your missile, then Ready', 2000); }
+        if (fly && lead) c.feed(lead === me ? 'You lead: there is a bounty on your bunker' : 'Bounty on ' + c.name(lead) + ': hits on them pay half again');
       } else if (k === 'fix') {
         const [, , , own, id] = e, kb = shown && shown.b && shown.b.get(id), b = bunkers.get(own);
         if (b) b.fixT = 1.2;
@@ -365,7 +387,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     const mine = W ? shown.m.get(c.id) : ahead(c, newest, fresh);
     if (mine) { shown = Object.assign({}, shown, { m: new Map(shown.m) }); shown.m.set(c.id, mine); }
     flying = !!mine; if (!flying) man = false;
-    if (practice && (s.ph !== 'pre' || flying)) endPractice();
+    if (practice && (!building(s, shown) || flying)) endPractice();
     if (practice) { stepPractice(c); if (practice) { shown = Object.assign({}, shown, { m: new Map(shown.m) }); shown.m.set(c.id, practice.m); } }
     play(c, shown.t);
     draw(c, now);
@@ -414,11 +436,11 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       if (dead !== !!b.dead) { b.dead = dead; u.core.traverse(o => { if (o.material && o.material.color) o.material.color.multiplyScalar(dead ? .3 : 1 / .3); }); if (dead) u.core.rotation.set(.25, .4, -.18); }
       b.flash = Math.max(0, (b.flash || 0) - dt);
       // the label over a rival bunker, and the same over its decoy: from out there you can't tell which is real
-      const key = (dead ? 'x' : Math.ceil(p.hp)) + '|' + c.name(id);
+      const bounty = !dead && shown.lead === id, key = (dead ? 'x' : Math.ceil(p.hp)) + '|' + c.name(id) + (bounty ? '|$' : '');
       const tag = words => { const l = E.label(words, dead ? '#9aa0a6' : text(cl), true); l.material.depthTest = false; l.renderOrder = 8; root.add(l); return l; };
-      if (id !== c.id && b.key !== key) { if (b.label) { root.remove(b.label); E.disposeLabel(b.label); } b.key = key; b.label = tag(dead ? c.name(id) + ' · out' : c.name(id) + ' · ' + Math.ceil(p.hp)); }
+      if (id !== c.id && b.key !== key) { if (b.label) { root.remove(b.label); E.disposeLabel(b.label); } b.key = key; b.label = tag(dead ? c.name(id) + ' · out' : c.name(id) + ' · ' + Math.ceil(p.hp) + (bounty ? ' · bounty' : '')); }
       const fake = id !== c.id && b.decoy && b.decoy.visible, dk = fake ? key : '';
-      if (b.dkey !== dk) { if (b.dlabel) { root.remove(b.dlabel); E.disposeLabel(b.dlabel); b.dlabel = null; } b.dkey = dk; if (fake) b.dlabel = tag(c.name(id) + ' · ' + Math.ceil(p.hp)); }
+      if (b.dkey !== dk) { if (b.dlabel) { root.remove(b.dlabel); E.disposeLabel(b.dlabel); b.dlabel = null; } b.dkey = dk; if (fake) b.dlabel = tag(c.name(id) + ' · ' + Math.ceil(p.hp) + (bounty ? ' · bounty' : '')); }
       const place = (l, x, y, z) => { if (!l) return; const d = hyp(x - E.camera.position.x, z - E.camera.position.z); l.position.set(x, y + 16 + d * .02, z); const k = clamp(d * .045, 3, 22); l.scale.set(4 * k, k, 1); l.visible = !(flying && !man && d < 30); };
       place(b.label, b.g.position.x, b.g.position.y, b.g.position.z);
       if (b.dlabel) place(b.dlabel, b.decoy.position.x, b.decoy.position.y, b.decoy.position.z);
@@ -481,6 +503,47 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     }
   }
 
+  // ---------- what paid ----------
+  // Every credit the host awards you floats up for a moment with what it was for, so you learn what earns
+  const cashList = [];
+  function cash(amt, words, kind) {
+    if (!amt && !kind) return;
+    if (!cashEl) { cashEl = document.createElement('div'); cashEl.id = 'mm-cash'; document.body.appendChild(cashEl); }
+    const el = document.createElement('div'); el.className = kind || (amt < 0 ? 'neg' : '');
+    el.innerHTML = (amt ? (amt > 0 ? '+' : '\u2212') + Math.abs(amt) + ' cr' : '') + '<small>' + esc(words) + '</small>';
+    cashEl.appendChild(el); cashList.push({ el, t: performance.now() });
+    while (cashList.length > 6) cashList.shift().el.remove();
+    if (amt > 0) SND.play('ui_tick', .25);
+  }
+  function pruneCash() { const now = performance.now(); while (cashList.length && now - cashList[0].t > 2800) cashList.shift().el.remove(); }
+  // the words for each kind of award (X.AWARDS); a1 and a2 are the event's extra numbers or ids
+  function award(c, amt, what, a1, a2) {
+    const who = id => c.name(id), W = {
+      blocks: () => a2 + (a2 === 1 ? ' block off ' : ' blocks off ') + who(a1) + '\u2019s bunker', core: () => a2 + ' on ' + who(a1) + '\u2019s core', kill: () => 'Finished off ' + who(a1),
+      flak: () => 'Flak kill: ' + who(a1) + '\u2019s missile', auto: () => 'Your autocannon shot down ' + who(a1) + '\u2019s missile', seeker: () => 'Your heat-seeker got ' + who(a1) + '\u2019s missile',
+      low: () => 'Flying low', canyon: () => 'Through the canyon', bridge: () => 'Under the bridge', long: () => 'Long shot \u00b7 ' + a1 + ' m', near: () => 'Near miss', shook: () => 'Shook off a heat-seeker',
+      slit: () => 'Straight through to the core', bounty: () => 'Bounty on ' + who(a1), missile: () => 'Launched ' + nameOf(code), cheap: () => 'Can\u2019t afford your design: flying the free Starter',
+    }[what];
+    if (!W) return;
+    cash(amt, W(), what === 'kill' || what === 'bounty' || what === 'slit' ? 'gold' : what === 'cheap' ? 'neg' : '');
+    if (what === 'cheap') c.say('Not enough credits', 'Your design costs more than you have: the free Starter flies instead', 1800);
+  }
+  // While you fly nobody is at your flak cannon: this says so, and what is covering your bunker instead
+  function cover(c, f, me, mine) {
+    const on = !!(f && me && mine && !man && me.state !== 3 && c.s.ph === 'play' && !G.menu);
+    if (!on) { if (coverEl) coverEl.hidden = true; return; }
+    if (!coverEl) { coverEl = document.createElement('div'); coverEl.id = 'mm-cover'; document.body.appendChild(coverEl); }
+    const auto = [], emp = me.emp > 0;
+    for (const [k, words] of [['auto', radarOn(me) ? 'Autocannon (radar)' : 'Autocannon (short range)'], ['seeker', 'Heat-seekers'], ['jammer', 'Jammer'], ['repair', 'Repair crew'], ['decoy', 'Decoy']]) {
+      if (!X.has(me.up, k) || (k === 'decoy' && !(me.decoy > 0))) continue;
+      auto.push(!emp && working(me, k) && (k !== 'seeker' || radarOn(me)) ? '<i>' + words + '</i>' : '<s>' + words + '</s>');
+    }
+    const flak = X.has(me.up, 'flak') ? `<b>Flak gun unmanned</b>${working(me, 'flak') ? (c.touch ? ' · tap Gun to man it' : ' · Q to man it') : ''} · ` : '';
+    const h = flak + (auto.length ? 'Covering home: ' + auto.join(', ') : '<s>Nothing covers your bunker</s>') + ' · it takes +' + Math.round((X.W.exposed - 1) * 100) + '% while you fly';
+    if (coverEl.innerHTML !== h) coverEl.innerHTML = h;
+    coverEl.hidden = false;
+  }
+
   // ---------- warnings, reticles and the lead marker ----------
   function warn(str, sub) {
     if (!str) { if (warnEl) warnEl.hidden = true; return; }
@@ -537,6 +600,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     reticle.className = gun ? 'gun' : '';
     nose.hidden = true; leadMark.visible = false;
     jammed(!!(show && mine && !man && jamNow > 0));
+    pruneCash(); cover(c, f, me, mine);
     if (!f || !alive) { warn(''); pointer(null); return; }
     // where your missile's nose points, when you steer with the mouse
     if (show && mine && !man) {
@@ -608,11 +672,13 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   }
 
   // ---------- the workshop and the next missile ----------
+  // A build phase: the round's build clock, or the one between two waves. The workshop and the shop are open.
+  const building = (s, f) => s.ph === 'pre' || !!(s.ph === 'play' && f && f.on && f.phase === 'build');
   const nameOf = k => { const p = X.PRESETS.find(q => q.code === k) || Ed.saves().find(q => q.code === k); return p ? p.name : 'Your design'; };
   // The shop as the workshop panel shows it: your credits and upgrades, and whether you can buy right now
   function shopOf(c, me) {
-    const open = c.s.ph === 'pre' || (c.s.ph === 'play' && me.state !== 1);
-    return { cr: me.cr, up: me.up, dn: me.dn, open, why: open ? '' : 'Land your missile first' };
+    const open = building(c.s, shown);
+    return { cr: me.cr, up: me.up, dn: me.dn, open, why: open ? '' : 'The shop opens in the next build phase' };
   }
   function buy(c, i) {
     const it = X.SHOP[i], me = shown && shown.p.get(c.id); if (!it || !me) return;
@@ -623,8 +689,11 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     SND.play('ui_tick', .5);
   }
   function workshop(c, f) {
-    const s = c.s, me = f && f.p.get(c.id), pre = s.ph === 'pre', alive = !!(me && me.state !== 3);
+    const s = c.s, me = f && f.p.get(c.id), pre = building(s, f), alive = !!(me && me.state !== 3);
     if (!alive || me.state === 1 || s.ph !== 'play') editing = false;
+    // Ready is pressed again for each build phase
+    const rk = s.rd + ':' + (s.ph === 'pre' ? 0 : f ? f.wave : 0);
+    if (pre && rk !== readyKey) { readyKey = rk; readyPre = false; }
     const want = !!(c.inPlay && alive && !G.menu && !practice && (pre || editing));
     if (want && !Ed.isOpen()) {
       const [x, y, z] = X.bunkerAt(me.slot);
@@ -635,7 +704,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     }
     if (!want && Ed.isOpen()) Ed.close();
     if (want) { tab = Ed.tab(); Ed.frame({ rem: pre ? c.rem : undefined, ready: pre ? readyPre : undefined, test: pre && !!X.design(Ed.code()), touch: c.touch, shop: shopOf(c, me) }); }
-    // between flights: what flies next, your credits, and the way back into the workshop and the shop
+    // in a flight phase, when not flying: what flies next, your credits, and the way into the workshop
     const small = !!(c.inPlay && alive && !want && !G.menu && s.ph === 'play' && me.state !== 1);
     if (!small) { if (panel) panel.hidden = true; return; }
     if (!panel) {
@@ -644,9 +713,10 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       panel.addEventListener('click', pick); panel.addEventListener('touchstart', pick, { passive: false });
     }
     panel.hidden = false;
-    const d = X.design(code), cheap = X.SHOP.filter(it => !X.canBuy(me.up, me.cr, it.i)).length, key = [code, me.state, c.touch, me.cr, cheap].join('|');
+    const d = X.design(code), price = X.price(d), key = [code, me.state, c.touch, me.cr, price].join('|');
     if (key === panelKey) return; panelKey = key;
-    panel.innerHTML = `<h3>${me.state === 2 ? 'Rebuilding' : 'Next missile'} · ${esc(nameOf(code))}</h3><div class="mm-chips"><button data-w="1">${c.touch ? 'Workshop' : 'B · Workshop'}</button><button data-w="shop">${c.touch ? 'Shop' : 'U · Shop'} · ${me.cr | 0} cr${cheap ? ' · ' + cheap + ' to buy' : ''}</button>
+    const head = me.state === 0 ? 'Launch now' : 'Wave over for you: man the gun';
+    panel.innerHTML = `<h3>${head} · ${esc(nameOf(code))} · ${price ? price + ' cr' : 'free'}${price > me.cr ? ' <span style="color:#ff8a6b">(you fly a Starter)</span>' : ''}</h3><div class="mm-chips"><button data-w="1">${c.touch ? 'Workshop' : 'B · Workshop'}</button><button data-w="shop">${c.touch ? 'Shop' : 'U · Shop'} · ${me.cr | 0} cr · next build</button>
       <span style="font-size:12px;opacity:.8">${d ? Math.round(d.top) + ' m/s · ' + Math.round(d.turn * 57) + '°/s · ' + d.burn.toFixed(1) + ' s' : ''}</span></div>`;
   }
 
@@ -654,7 +724,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   // A missile of your own, flown on your screen only, from your pad towards a ring out over the bay.
   function startPractice(c) {
     const s = c && c.s, me = shown && shown.p.get(c.id), d = X.design(Ed.code());
-    if (!s || s.ph !== 'pre' || !me || !d || practice) return;
+    if (!s || !building(s, shown) || !me || !d || practice) return;
     const m = X.launch(c.id, me.slot, d), [bx, , bz] = X.bunkerAt(me.slot), L = hyp(bx, bz) || 1, rx = bx - bx / L * 150, rz = bz - bz / L * 150;
     practice = { m, t: 0, acc: 0, end: 0, hit: false, ring: [rx, Math.max(0, X.floor(rx, rz)) + 28, rz] };
     if (!ring) { ring = new T.Mesh(new T.TorusGeometry(7, .45, 8, 32), new T.MeshBasicMaterial({ color: 0xffd23f })); root.add(ring); }
@@ -733,17 +803,17 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   // Steering is camera-relative: the mouse (or a drag) aims the camera, WASD or the stick push the aim across the
   // screen, and the missile's nose chases the aim as fast as the build can turn. The workshop takes its own keys.
   function control({ IN, dt, m, s, id }) {
-    const t = IN.touch, k = IN.keys, e = IN.edge, f = shown, me = f && f.p.get(id), mine = f && f.m.get(id);
+    const t = IN.touch, k = IN.keys, e = IN.edge, f = shown, me = f && f.p.get(id), mine = f && f.m.get(id), build = building(s, f);
     const i = X.blankInput(), tap = key => { const on = !!k[key], was = keysWas[key]; keysWas[key] = on; return on && !was; };
     for (const key of ['KeyR', 'KeyM', 'KeyZ', 'KeyX', 'Delete', 'KeyV', 'KeyB', 'KeyU']) {
       if (!tap(key) || (Ed.isOpen() && Ed.key(key))) continue;
-      if (key === 'KeyV' && Ed.isOpen() && s.ph === 'pre' && Ed.tab() === 'build') startPractice(lastC);
-      const between = s.ph === 'play' && me && me.state !== 1 && me.state !== 3;
+      if (key === 'KeyV' && Ed.isOpen() && build && Ed.tab() === 'build') startPractice(lastC);
+      const between = s.ph === 'play' && !build && me && me.state !== 1 && me.state !== 3;
       // B: the workshop between flights; U: the upgrade shop (in the build phase it switches the panel's tab)
       const to = want => { if (editing && tab === want) editing = false; else { editing = true; tab = want; if (Ed.isOpen()) Ed.tab(want); } SND.play('ui_tick', .5); panelKey = ''; };
       if (key === 'KeyB' && between) to('build');
       if (key === 'KeyU' && between) to('shop');
-      if (key === 'KeyU' && s.ph === 'pre' && Ed.isOpen()) { tab = Ed.tab() === 'shop' ? 'build' : 'shop'; Ed.tab(tab); SND.play('ui_tick', .5); }
+      if (key === 'KeyU' && build && Ed.isOpen()) { tab = Ed.tab() === 'shop' ? 'build' : 'shop'; Ed.tab(tab); SND.play('ui_tick', .5); }
     }
     // The first input packet can overwrite the host turret angle before the
     // local player appears. Aim from the assigned pad toward the bay instead.
@@ -777,11 +847,11 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       m.pitch = clamp(m.pitch, -.25, 1.45);
       gunAim = { yaw: m.yaw, pitch: m.pitch };
       if (s.ph === 'play' && me && me.state === 0 && e.j && !Ed.isOpen()) i.launch = 1;
-      if (s.ph === 'pre' && e.j && !practice) { readyPre = !readyPre; SND.play('ui_confirm', .6); }
+      if (build && e.j && !practice) { readyPre = !readyPre; SND.play('ui_confirm', .6); }
       i.fire = IN.fire && !Ed.isOpen() ? 1 : 0;
     }
     if (gunAim) { i.ay = gunAim.yaw; i.ap = gunAim.pitch; }
-    i.man = man ? 1 : 0; i.ready = s.ph === 'pre' && readyPre ? 1 : 0;
+    i.man = man ? 1 : 0; i.ready = build && readyPre ? 1 : 0;
     lastStick = { steer: i.steer, fy: i.fy, fp: i.fp, boost: i.boost, brake: i.brake, det: i.det };
     // a test flight is yours alone: nothing about it goes to the host
     if (practice) { i.steer = i.boost = i.brake = i.det = i.flare = 0; }
@@ -804,7 +874,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
     rest() { lastA = null; const i = X.blankInput(); i.ay = gunAim ? gunAim.yaw : 0; i.ap = gunAim ? gunAim.pitch : .3; const a = M.pack(i, counts, 0); a.push(++seq); return a; },
     // the design code that goes out in the presence (md)
     code: () => code,
-    intro(s, id) { const p = s.pl[id]; return p && p.t ? ['Missile Mania · Gannet Bay', s.rd === 1 ? 'Build a missile from the core up and buy your bunker its first defences' : 'Rebuild, upgrade your bunker, then fly. Last bunker standing wins'] : ['Missile Mania', 'You play next round']; },
+    intro(s, id) { const p = s.pl[id]; return p && p.t ? ['Missile Mania · Gannet Bay', s.rd === 1 ? 'Build a missile from the core up and buy your bunker its first defences. Then waves: build, then everyone flies' : 'A new bunker, your credits and upgrades kept. Last bunker standing wins'] : ['Missile Mania', 'You play next round']; },
     event(e, c) {
       const k = e[1];
       if (k === 'k') {
@@ -818,22 +888,25 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         const [, , who, i, why] = e, it = X.SHOP[i];
         if (who !== c.id) return true;
         if (!why && it) { c.say(it.name + ' installed', it.info, 1800); SND.play('install', .7); }
-        else c.toast({ credits: 'Not enough credits', needs: (it ? it.name : 'That') + ' needs ' + (it ? it.needs.map(k2 => X.ITEM[k2].name).join(' and ') : 'something else'), owned: 'You have that already', flying: 'Land your missile first: the shop opens between flights', late: 'Too late for that round' }[why] || 'You can\u2019t buy that now');
+        else c.toast({ credits: 'Not enough credits', needs: (it ? it.name : 'That') + ' needs ' + (it ? it.needs.map(k2 => X.ITEM[k2].name).join(' and ') : 'something else'), owned: 'You have that already', closed: 'The shop opens in the build phase between waves', late: 'Too late for that round' }[why] || 'You can\u2019t buy that now');
         return true;
       }
       if (k === 'jx') { c.toast('Couldn’t load the physics engine. Check the connection and try again.'); return true; }
-      if (k === 'go') { SND.play('go', .66); c.say('Launch!', c.touch ? 'Tap Launch, then steer with a drag or the stick' : 'Space launches. Aim with the mouse, the nose follows', 2600); return true; }
+      if (k === 'go') { SND.play('go', .66); c.say('Wave 1 · Launch!', (c.touch ? 'Tap Launch, then steer with a drag or the stick' : 'Space launches. Aim with the mouse, the nose follows') + '. One missile each wave; your flak gun is unmanned while you fly', 2800); return true; }
       return false;
     },
     result(w, s, id) {
       const k = String(w).slice(2), me = s.pl[id];
-      return !k ? ['Draw', 'No bunker left standing', false] : [k === id ? 'You win the round!' : (s.pl[k] ? s.pl[k].nm || 'Player' : 'Nobody') + ' wins', 'Last bunker standing', k === id && !!me];
+      const up = shown ? [...shown.p.values()].filter(p => p.state !== 3).length : 1, how = up > 1 ? 'Most core left after the last wave' : 'Last bunker standing';
+      return !k ? ['Draw', 'No bunker left standing', false] : [k === id ? 'You win the round!' : (s.pl[k] ? s.pl[k].nm || 'Player' : 'Nobody') + ' wins', how, k === id && !!me];
     },
     top(s, id) {
       const f = stateOf(); if (!f) return '';
       const up = [...f.p.values()].filter(p => p.state !== 3).length, me = f.p.get(id);
-      let h = `<span>Bunkers <b>${up}/${f.p.size}</b></span>`;
-      if (me && me.state !== 3) h += `<span>Core <b>${Math.ceil(me.hp)}</b> · Walls <b>${Math.round(me.walls * 100)}%</b></span>`;
+      let h = s.ph === 'play' && f.on ? `<span>Wave <b>${f.wave}/${f.waves}</b> · ${f.phase === 'build' ? 'Build' : 'Flight'}${X.ramp(f.wave) > 1 ? ' · cores ×' + X.ramp(f.wave).toFixed(1) : ''}</span>` : '';
+      h += `<span>Bunkers <b>${up}/${f.p.size}</b></span>`;
+      if (me && me.state !== 3) h += `<span>Core <b>${Math.ceil(me.hp)}</b> · Walls <b>${Math.round(me.walls * 100)}%</b> · <b style="color:#ffd23f">${me.cr | 0}</b> cr</span>`;
+      if (f.lead && f.p.has(f.lead) && f.p.get(f.lead).state !== 3) h += `<span style="color:#ffd23f">Bounty: ${f.lead === id ? 'you' : esc((s.pl[f.lead] && s.pl[f.lead].nm) || 'the leader')}</span>`;
       return h;
     },
     stats(s, id) {
@@ -842,32 +915,34 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       let h = `<div class="stat">Core <b>${Math.ceil(me.hp)}</b>/${hm}${mine && !man ? ' <span style="color:#ffb35c">exposed</span>' : ''}</div>` + bar(me.hp / hm, me.hp / hm < .3 ? '#ff5b5b' : '#7ed957');
       h += `<div class="stat">Walls <b>${Math.round(me.walls * 100)}%</b>${me.mount ? '' : ' <span style="color:#ff5b5b">turret mount down</span>'}</div>` + bar(me.walls, me.walls < .5 ? '#ffb35c' : '#b9bdb4');
       if (mine) h += `<div class="stat">Fuel${mine.d.stages.length > 1 && !mine.stage ? ' · booster' : ''} <b>${Math.round(mine.v)}</b> m/s</div>${bar(mine.fuel / (mine.d.stages[mine.stage].burn || 1), mine.stage < mine.d.stages.length - 1 ? '#ff9d5c' : '#ffd23f')}<div class="stat">Hull <b>${Math.max(0, Math.ceil(mine.hp))}</b>${mine.flares ? ' · Flares ' + mine.flares : ''}</div>`;
-      else if (me.state === 2) h += `<div class="stat">Rebuilding <b>${me.cool.toFixed(1)}</b></div>`;
-      else if (s.ph === 'play') h += `<div class="stat" style="color:#7ed957">Missile ready</div>`;
+      else if (s.ph === 'play' && f.phase === 'build') h += `<div class="stat">Build phase · next missile ${esc(nameOf(code))} · ${X.price(X.design(code)) ? X.price(X.design(code)) + ' cr' : 'free'}</div>`;
+      else if (me.state === 4) h += `<div class="stat">Launched this wave · ${X.has(me.up, 'flak') ? 'man the gun' : 'watch'}</div>`;
+      else if (s.ph === 'play') h += `<div class="stat" style="color:#7ed957">Missile ready · launch within ${Math.max(0, Math.ceil(X.WAVE.launch - (X.WAVE.fly - f.left)))} s</div>`;
       if (me.emp > 0) h += `<div class="stat" style="color:#6fb6ff">Defences down <b>${me.emp.toFixed(1)}</b></div>`;
       // the upgrades on your bunker (struck through when knocked out), your credits and the jammer's charge
       const ups = X.SHOP.filter(it => X.has(me.up, it.key) && !it.mat).map(it => me.dn & it.bit ? `<s>${esc(it.name)}</s>` : esc(it.name) + (it.key === 'jammer' && me.jcd > 0 ? ' ' + Math.ceil(me.jcd) + 's' : '') + (it.key === 'flak' && man ? ' · manned' : ''));
       h += `<div class="stat" style="font-size:12px;opacity:.85">${ups.length ? ups.join(' · ') : 'No defences yet'}${radarOn(me) ? '' : X.has(me.up, 'radar') ? ' · <span style="color:#ff5b5b">radar down</span>' : ''}</div>`;
-      h += `<div class="stat" style="font-size:12px;opacity:.85"><b style="color:#ffd23f">${me.cr | 0}</b> credits · dealt ${me.dealt} · shot down ${me.downs}</div>`;
+      h += `<div class="stat" style="font-size:12px;opacity:.85"><b style="color:#ffd23f">${me.cr | 0}</b> credits${me.ins ? ' · insurance due ' + Math.min(X.EARN.insureMost, me.ins) : ''} · dealt ${me.dealt} · shot down ${me.downs}${f.lead === id ? ' · <span style="color:#ffd23f">bounty on you</span>' : ''}</div>`;
       return h;
     },
     hint(s, id, touch) {
       const f = stateOf(), me = f && f.p.get(id); if (!me || me.state === 3 || s.ph !== 'play') return '';
       const mine = f.m.get(id), flak = working(me, 'flak');
-      if (mine && !man) return touch ? 'Drag or the stick to steer · hold Boost' : 'Mouse aims, WASD pushes · Shift boost · C brake · F flare · E detonate' + (flak ? ' · Q gun' : '');
-      if (mine && man) return touch ? 'Tap Missile to fly again' : 'Q · Back to your missile';
-      if (me.state === 0) return (touch ? 'Tap Launch' : 'Space · Launch · B workshop · U shop') + (flak ? (touch ? ' · Hold Fire to shoot' : ' · Hold LMB to fire') : '');
+      if (f.phase === 'build') return touch ? 'Build phase: shop and workshop, then Ready' : 'Build phase: shop and workshop · Space · Ready · U shop';
+      if (mine && !man) return touch ? 'Drag or the stick to steer · hold Boost' : 'Mouse aims, WASD pushes · Shift boost · C brake · F flare · E detonate' + (flak ? ' · Q man the gun' : '');
+      if (mine && man) return touch ? 'Tap Missile to fly again' : 'Q · Back to your missile (it flies straight meanwhile)';
+      if (me.state === 0) return (touch ? 'Tap Launch' : 'Space · Launch · B workshop') + (flak ? (touch ? ' · or stay and hold Fire' : ' · or stay and hold LMB on the gun') : '');
       return flak ? (touch ? 'Hold Fire to shoot' : 'Hold LMB to fire flak') : '';
     },
     // touch buttons [a, b, c] and the jump button's label
     buttons(s, id) {
-      const f = stateOf(), me = f && f.p.get(id); if (!me || me.state === 3 || s.ph !== 'play') return ['', '', '', s.ph === 'pre' && me && me.state !== 3 ? (readyPre ? 'Not ready' : 'Ready') : ''];
+      const f = stateOf(), me = f && f.p.get(id), b = building(s, f); if (!me || me.state === 3 || s.ph !== 'play' || b) return ['', '', '', b && me && me.state !== 3 ? (readyPre ? 'Not ready' : 'Ready') : ''];
       const mine = f.m.get(id), flak = working(me, 'flak');
       if (mine && !man) return [mine.fuel > 0 ? 'Boost' : '', mine.flares ? 'Flare' : '', 'Detonate', flak ? 'Gun' : mine.d.stages[mine.stage].brake ? 'Brake' : ''];
       return [flak ? 'Fire' : '', '', '', mine ? 'Missile' : me.state === 0 ? 'Launch' : ''];
     },
     watching: () => watchId,
-    debug: () => ({ root, mini, shown, fort: fortMesh, chips, snaps: snaps.length, delay, fore, man, flying, bunkers, missiles, seekers, tracers, puffs, bits, code, panel, gunAim, flyAim, editing, practice, tab, dir: dirEl, jam: jamEl, warn: warnEl, jamNow, editor: Ed.debug() }),
+    debug: () => ({ root, mini, shown, fort: fortMesh, chips, snaps: snaps.length, delay, fore, man, flying, bunkers, missiles, seekers, tracers, puffs, bits, code, panel, gunAim, flyAim, editing, practice, tab, dir: dirEl, jam: jamEl, warn: warnEl, jamNow, editor: Ed.debug(), cash: cashEl, cashList, cover: coverEl }),
     setLoadout(k) { if (typeof k === 'string' && X.design(k)) code = k; panelKey = ''; },
   });
 })();

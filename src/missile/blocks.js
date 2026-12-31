@@ -13,6 +13,11 @@
   X.dirOf = dirOf;
   X.GRID = { x: 4, y: 4, z: 10 };   // |x|, |y| and |z| at most this
   X.LIMIT_BLOCKS = 32; X.BUDGET = 1000; X.MAX_WARHEADS = 3;
+  // A missile is paid for from the same wallet as the bunker's upgrades, at launch: the first `free` points of its
+  // blocks cost nothing (the Starter is free, so everyone can always launch), every point past that `rate` credits.
+  // X.BUDGET still caps how big a design may be.
+  X.PRICE = { free: 250, rate: .6 };
+  X.price = d => { const c = d && Number.isFinite(d.cost) ? d.cost : typeof d === 'number' ? d : 0; return Math.max(0, Math.ceil((c - X.PRICE.free) * X.PRICE.rate)); };
   // leaf: nothing attaches to it, and it needs the block it sits on (the one behind its d). face: d is set by the
   // face it was put on. axis: d starts as `d0` and turns with Rotate. hp is the hull it adds.
   // fuel: seconds of one small motor. thrust and use (fuel a second). surf: fin area; eff: how well it steers.

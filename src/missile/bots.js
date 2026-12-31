@@ -1,7 +1,8 @@
-// Missile Mania bots: pick a rival, a route and one of the preset designs that can fly it, steer it in low over
-// the ground by pointing the nose the way a player's camera would, man the flak cannon between flights and buy
-// upgrades for their bunker. They make the same inputs a player does, and their purchases go through the same
-// checks as everyone's (Game.buy).
+// Missile Mania bots: pick a rival, a route and one of the preset designs that can fly it (and that they can pay
+// for: missiles come out of the same credits as upgrades), steer it in low over the ground by pointing the nose the
+// way a player's camera would, man the flak cannon when they are not flying and buy upgrades for their bunker in the
+// build phases. They make the same inputs a player does, are always ready when a build phase can end, and their
+// launches and purchases go through the same checks and the same wallet as everyone's (Game.launch, Game.buy).
 (function (root) {
   'use strict';
   const X = root.LM.Missile, clamp = X.clamp, wrap = X.wrap, hyp = Math.hypot;
@@ -37,9 +38,12 @@
     const r = Math.random(), T = last && r < .35 ? last : r < .65 ? weak[0] : near[Math.floor(Math.random() * Math.min(2, near.length))];
     const opts = routes([p.x, p.z], [T.x, T.z]).map(o => Object.assign(o, { score: o.score + Math.random() * 70 })).sort((a, c) => a.score - c.score);
     const best = opts[0];
-    // a missile that can get there
+    // a missile that can get there, and that leaves credits for the bunker: at most 40% of the wallet while there is
+    // still something on the wish list, all of it once there is not
     const all = designs(), fits = all.filter(d => d.range * .92 > best.L);
-    b.design = fits.length ? fits[Math.floor(Math.random() * fits.length)] : all.slice().sort((a, c) => c.range - a.range)[0];
+    const want = b.wish && b.wish.some(k => !X.has(p.up, k)), purse = want ? p.cr * .4 : p.cr;
+    const cheap = fits.filter(d => X.price(d) <= purse);
+    b.design = cheap.length ? cheap[Math.floor(Math.random() * cheap.length)] : fits.length ? fits.slice().sort((a, c) => X.price(a) - X.price(c))[0] : all.slice().sort((a, c) => c.range - a.range)[0];
     b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9; b.aim = null;
     // a rival with a decoy: from out here the two look the same, so it is a coin toss which one we go for
     b.decoy = g.decoyOf(T) && Math.random() < .55 ? T.id : '';
@@ -117,13 +121,13 @@
   function gun(g, p, b, i, dt) {
     b.look = (b.look || 0) - dt;
     let m = b.aim && g.missiles.get(b.aim);
-    if (b.look <= 0 || !m) { b.look = .25; const q = g.spot(p, 230); if (q && q.id !== b.aim) b.react = .35 + Math.random() * .3; b.aim = q ? q.id : ''; m = q; }
+    if (b.look <= 0 || !m) { b.look = .25; const q = g.spot(p, 230); if (q && q.id !== b.aim) b.react = .5 + Math.random() * .4; b.aim = q ? q.id : ''; m = q; }
     if (!m) { i.ay = p.ty; i.ap = p.tp; return null; }
-    b.ex = clamp((b.ex || 0) + (Math.random() - .5) * dt * .5, -.05, .05); b.ep = clamp((b.ep || 0) + (Math.random() - .5) * dt * .5, -.04, .04);
+    b.ex = clamp((b.ex || 0) + (Math.random() - .5) * dt * .8, -.07, .07); b.ep = clamp((b.ep || 0) + (Math.random() - .5) * dt * .8, -.055, .055);
     const [ay, ap] = X.lead(p, m, X.W.flak.speed);
     i.ay = ay + b.ex; i.ap = ap + b.ep;
     b.react -= dt;
-    if (b.react <= 0 && hyp(m.x - p.x, m.z - p.z) < 210) i.fire = 1;
+    if (b.react <= 0 && hyp(m.x - p.x, m.z - p.z) < 150) i.fire = 1;
     return m;
   }
   // What a bot wants for its bunker, roughly in order; each bot shuffles it a little. Something it can't afford yet
@@ -134,7 +138,7 @@
     shop(g, p, b, dt) {
       b.shopT -= dt; if (b.shopT > 0) return;
       b.shopT = .7 + Math.random() * .8;
-      if (g.on && p.state === 'fly') return;
+      if (!g.shopOpen()) return;
       for (const key of b.wish) {
         const it = X.ITEM[key], why = X.canBuy(p.up, p.cr, it.i);
         if (why === 'owned' || why === 'needs') continue;

@@ -14,10 +14,13 @@
 //          moved, or at most every 0.6 s while things move, so it costs nothing while the bunkers stand still.
 //   hs.mv  the blocks that moved since hs.mb (X.packBlocks), every snapshot.
 //          A new host rebuilds the match from all four.
+// A round is a run of waves (X.WAVE): the round's build clock is the first build phase, then flight and build phases
+// take turns inside the match (Game.clock) until one bunker is left or the last wave (hs.cfg.missile.waves) is flown.
 // Upgrades are bought with the action ['buy', item (its place in X.SHOP), round]; the host checks each one (Game.buy)
 // and answers with the event ['mbuy', player, item, why] (why is '' when it went through). A player's credits and
 // upgrades live in the match (hs.mm) during a round and are kept in hs.pl[id] (cr, up, and bm, the wall material)
-// from one round to the next. X.ECON holds the placeholder income until stage 4.
+// from one round to the next. Credits are earned only on the host (X.EARN, Game.award); no action or input a page
+// sends can add any. Missiles are paid for from the same credits at launch (X.price).
 // Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
 (function () {
   'use strict';
@@ -26,7 +29,7 @@
   const MAX = X.MAX = 8, SHOW = 7;
   X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
   const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer'], EDGES = 3;
-  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy'];
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy', 'cr', 'wave'];
 
   // ---------- the physics engine: the same Rapier the other physics modes use ----------
   const engine = X.engine;
@@ -83,7 +86,7 @@
     dispose(hs);
     // more bunkers means more guns on the way in, so each core needs less to destroy
     const blocks = old && typeof hs.mb === 'string' ? X.snapBlocks(old, hs.mb, hs.mv) : null;
-    const m = new X.Game(men, { R: engine.R, time: hs.cfg.missile.time, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
+    const m = new X.Game(men, { R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [], blocks: '', moved: '', sent: null, sentAt: -9 };
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
@@ -156,7 +159,7 @@
       delete hs.mm; delete hs.md; delete hs.mb; delete hs.mv; hs._.missileWait = 0;
       // eight bunkers; with more people, the ones who sat out longest play first
       const line = ids.slice().sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = shuffle(line.slice(0, MAX));
-      // the wallet: a fresh start each match, and a flat payment each later round (X.ECON, a placeholder for stage 4)
+      // the wallet: a fresh start each match, and a bonus each later round on top of what was earned (X.ECON)
       for (const id of ids) {
         const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.kos = 0; p.pn = 0; } p.sp = [0, 0, 0];
         if (hs.rd === 1 || !Number.isFinite(p.cr)) { p.cr = X.ECON.start; p.up = 0; p.bm = 0; } else p.cr += X.ECON.round;
@@ -208,7 +211,7 @@
       out.mb = W.blocks; if (W.moved) out.mv = W.moved;
     },
   };
-  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 3, time: 240 }, RULES);
+  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: X.WAVE.count }, RULES);
 
   LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS, prepare, dispose,
     // the host's own keys go straight in, and so do other players' the moment their update arrives

@@ -16,7 +16,7 @@
 
   // ---------- the upgrade shop ----------
   // Every bunker starts as the bare base: walls, a roof and the command core, no defences. Upgrades are bought with
-  // credits (cr) in the build phase and between flights, and stay for the rest of the match. bit is the upgrade's
+  // credits (cr) in the build phases, and stay for the rest of the match. bit is the upgrade's
   // place in a bunker's upgrade mask (up); needs lists the upgrades it requires; mat is the wall material it gives
   // (X.MATS in bunker.js). The host checks every purchase (Game.buy).
   const SHOP = X.SHOP = [
@@ -45,9 +45,46 @@
     if (!(cr >= it.price)) return 'credits';
     return '';
   };
-  // PLACEHOLDER until stage 4 (earning credits from play): a flat start, a flat payment at the start of every later
-  // round, and a flat payment every `every` seconds of play to every bunker still standing. The only place to change.
-  X.ECON = { start: 300, round: 150, wave: 40, every: 30 };
+  // Credits at the start of a match, and the bonus at the start of every later round (the wallet carries over).
+  X.ECON = { start: 300, round: 150 };
+  // A round is a run of waves (X.WAVE): a build phase (the shop and the workshop are open; the first is the round's
+  // own build clock, X.BUILD), then a flight phase in which every standing bunker may launch one missile. A flight
+  // phase ends when every missile is down and everyone has launched or let the launch window pass; the round ends
+  // when one bunker is left, or after the last wave (most core left wins, then most damage dealt).
+  X.WAVE = {
+    count: 8,       // waves in a round (the lobby's Waves setting)
+    ramp: .25,      // every wave after the first, hits on cores do 25% more (wave 8: 2.75 times), so rounds come to an end
+    build: 25,      // seconds of build phase between waves; everyone pressing Ready ends it once `least` have passed
+    least: 4,
+    launch: 15,     // seconds into a flight phase to launch; after that you stay on your gun for this wave
+    fly: 45,        // the longest a flight phase lasts; anything still flying then is lost
+  };
+  // Earning. The host awards every credit; nothing a page sends can add any. All amounts are credits.
+  X.EARN = {
+    wave: 60, grow: 10, most: 120,              // payday at each build phase between waves: 60, 70, 80 ... at most 120
+    block: [5, 8, 12], half: .5,                // each block broken off a rival bunker, by its material; a half block counts half
+    core: 1.5,                                  // each point of damage to a rival's core
+    kill: 100,                                  // finishing a bunker off
+    flak: 40, auto: 25, seeker: 25,             // shooting a missile down: with the manned flak cannon, the autocannon, an interceptor
+    // style, paid as it happens (once each a flight unless it says otherwise)
+    low: 9, lowEvery: 3, lowMost: 4, lowH: 9, lowV: 45, lowHome: 60,   // every 3 s within 9 m of the ground, at speed, 60 m from home: 9, at most 4 times
+    canyon: 35,                                 // flown through the canyon, end to end, below its rim
+    bridge: 30,                                 // under the canyon bridge
+    long: 25, longAt: 320,                      // a hit on a rival bunker after flying more than 320 m
+    near: 6, nearMost: 3,                       // a shell or interceptor that burst close but missed, up to 3 a flight
+    shook: 20,                                  // a heat-seeker after you that a flare pulled away
+    slit: 40,                                   // a direct hit on a core: through a firing slit or a hole
+    // catching up
+    insure: .6, insureBlock: 1.5, insureMost: 90,   // insurance at payday: of each point of core damage taken and each block lost, at most 90
+    bounty: .5, bountyLead: 150,                // the leader (most worth, 150 ahead of the next) carries a bounty: 50% more for damaging them
+    comeback: .2, comebackGap: 250, comebackMost: 120,   // the furthest behind, 250 or more behind the leader: 20% of the gap at payday, at most 120
+  };
+  // What an award in a 'cr' event was for: [player, credits, X.AWARDS index, ...]
+  X.AWARDS = ['blocks', 'core', 'kill', 'flak', 'auto', 'seeker', 'low', 'canyon', 'bridge', 'long', 'near', 'shook', 'slit', 'bounty', 'missile', 'cheap'];
+  // How much harder cores are hit in a wave
+  X.ramp = wave => 1 + X.WAVE.ramp * Math.max(0, (wave | 0) - 1);
+  // What a bunker is worth: its credits and the upgrades it owns. The leader and the comeback go by it.
+  X.worth = p => (p.cr | 0) + SHOP.reduce((n, it) => n + (X.has(p.up, it.key) ? it.price : 0), 0);
 
   // ---------- the map: Gannet Bay ----------
   // 400 by 400 m. A tall massif in the middle with a canyon cut straight through it, hills to the north-west and
@@ -60,6 +97,11 @@
   // which pads to use for each number of players, spread as far apart as possible
   const ORDER = X.ORDER = { 1: [0], 2: [0, 4], 3: [1, 4, 6], 4: [0, 2, 4, 6] }, ALL = [0, 4, 2, 6, 1, 5, 3, 7];
   X.pads = n => (ORDER[n] || ALL.slice(0, n)).slice();
+  // How far along the canyon a point is (0 at the north-west mouth, 1 at the south-east) and how far from its line
+  const canyonAt = X.canyonAt = function (x, z) {
+    const [ax, az, bx, bz] = CANYON, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    return [t, hyp(x - ax - dx * t, z - az - dz * t)];
+  };
   function canyonDist(x, z) {
     const [ax, az, bx, bz] = CANYON, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return hyp(x - ax - dx * t, z - az - dz * t);
@@ -234,7 +276,7 @@
     // the decoy: hit points, how far to the side of the bunker it stands, its half size
     decoy: { hp: 60, off: 15, half: [3.6, 2.2, 3.6], blast: 8 },
     seeker: { every: 5.5, range: 150, life: 4.5, turn: 2.6, top: 112, dmg: 40, fuse: 4.5, blast: 6 },
-    wall: 2, splash: 12, exposed: 1.25, cool: 3, burnout: 5, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
+    wall: 2, splash: 12, exposed: 1.25, burnout: 5, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
   };
   // The command core's health: more bunkers means more guns on the way in, so each core needs less to destroy
   X.coreHp = n => Math.round(X.FORT.coreHp * (n > 5 ? .7 : n > 3 ? .85 : 1));
@@ -244,18 +286,22 @@
 
   // ---------- one round ----------
   // people: [{ id, bot, cr, up }]. Each gets a bunker of blocks, with the upgrades in up (a mask of X.SHOP bits;
-  // the walls' material follows from them) and cr credits to spend. opts: { time, hp (core health), R (Rapier, or
-  // X.engine.R), from and designs (a snapshot to carry on from), blocks (its bunkers) }
+  // the walls' material follows from them) and cr credits to spend. opts: { waves (in the round), hp (core health),
+  // R (Rapier, or X.engine.R), from and designs (a snapshot to carry on from), blocks (its bunkers) }
+  // The round is in waves (X.WAVE): start() begins the first flight phase (the round's own build clock was the first
+  // build phase); then build and flight phases take turns. wave counts them from 1, phase is 'fly' or 'build' and
+  // left is the time left in it.
   function Game(people, opts) {
     opts = opts || {};
     const R = opts.R || X.engine.R;
     if (!R) throw new Error('Missile Mania needs the physics engine');
-    this.t = 0; this.left = opts.time || 240; this.hm = opts.hp || X.FORT.coreHp; this.n = 0; this.sn = 0; this.on = false; this.wave = 0;
+    this.t = 0; this.left = X.WAVE.fly; this.hm = opts.hp || X.FORT.coreHp; this.n = 0; this.sn = 0; this.on = false;
+    this.waves = Math.max(1, Math.round(opts.waves || X.WAVE.count)); this.wave = 0; this.phase = 'build'; this.pt = 0; this.lead = ''; this.owed = new Map();
     this.pl = new Map(); this.missiles = new Map(); this.shells = []; this.seekers = []; this.flares = []; this.events = []; this.outs = []; this.result = null;
     const pads = X.pads(people.length);
     people.forEach((p, k) => {
       const i = pads[k] === undefined ? k % BUNKERS.length : pads[k], [x, y, z] = X.bunkerAt(i), up = (p.up | 0) & X.ALL_UP, a = Math.atan2(x, z);
-      const q = { id: p.id, bot: !!p.bot, slot: i, x, y, z, hp: this.hm, up, cr: Number.isFinite(p.cr) ? Math.max(0, Math.floor(p.cr)) : X.ECON.start, out: false, last: '', state: 'ready', cool: 0, dealt: 0, kills: 0, downs: 0,
+      const q = { id: p.id, bot: !!p.bot, slot: i, x, y, z, hp: this.hm, up, cr: Number.isFinite(p.cr) ? Math.max(0, Math.floor(p.cr)) : X.ECON.start, out: false, last: '', lastT: -99, state: 'ready', cool: 0, dealt: 0, kills: 0, downs: 0, ins: 0,
         design: X.design(X.DEFAULT_CODE), emp: 0, ty: a, tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null,
         aty: a, atp: .3, acd: 0, afire: 0, atarget: '', alook: 0, sy: a, jcd: 0, rt: W.repair.every, decoy: null, dn: 0,
         mat: Math.max(clamp(p.mat | 0, 0, 2), X.matOf(up)), mount: 1, walls: 1 };
@@ -273,19 +319,79 @@
   P.ev = function (kind, ...a) { this.events.push([++this.n, kind, this.t, ...a]); };
   P.free = function () { if (this.fort) this.fort.free(); };
   P.alive = function () { return [...this.pl.values()].filter(p => !p.out); };
-  P.start = function () { this.on = true; };
+  P.start = function () { if (this.on) return; this.on = true; this.wave = 1; this.flight(); };
+  // ---------- waves ----------
+  // A flight phase: everyone standing may launch once; the bounty goes on whoever leads
+  P.flight = function () {
+    this.phase = 'fly'; this.left = X.WAVE.fly; this.pt = 0;
+    for (const p of this.alive()) { p.state = 'ready'; p.cool = 0; }
+    const up = this.alive().map(p => [p.id, X.worth(p)]).sort((a, b) => b[1] - a[1]);
+    this.lead = up.length > 1 && up[0][1] - up[1][1] >= X.EARN.bountyLead ? up[0][0] : '';
+    this.ev('wave', this.wave, 1, this.lead);
+  };
+  // The flight phase is over: what still flies is lost, then the next wave's build phase and its payday, or the end
+  P.landed = function () {
+    for (const m of [...this.missiles.values()]) this.explode(m, 'time');
+    this.seekers.length = 0; this.flares.length = 0; this.flush();
+    for (const p of this.alive()) p.state = 'spent';
+    if (this.wave >= this.waves) { this.end(this.standing()[0] || ''); return; }
+    this.wave++; this.phase = 'build'; this.left = X.WAVE.build; this.pt = 0;
+    this.payday();
+    this.ev('wave', this.wave, 0, this.lead);
+  };
+  // Payday at a build phase: the wave's income, insurance for the damage taken since the last one, and a comeback
+  // bonus for the bunker furthest behind. Event: ['pay', player, income, insurance, comeback]
+  P.payday = function () {
+    const E = X.EARN, up = this.alive(); if (!up.length) return;
+    const base = Math.min(E.most, E.wave + E.grow * Math.max(0, this.wave - 2));
+    const worth = up.map(p => [p, X.worth(p)]).sort((a, b) => a[1] - b[1]), gap = worth[worth.length - 1][1] - worth[0][1];
+    const behind = up.length > 1 && gap >= E.comebackGap ? worth[0][0] : null;
+    for (const p of up) {
+      const ins = Math.min(E.insureMost, Math.round(p.ins)), back = p === behind ? Math.min(E.comebackMost, Math.round(gap * E.comeback)) : 0;
+      p.ins = 0; p.cr += base + ins + back;
+      this.ev('pay', p.id, base, ins, back);
+    }
+  };
+  // Credits from play: paid at once, with an event the pages show ('cr': [player, credits, X.AWARDS index, ...])
+  P.award = function (p, amt, why, ...a) {
+    if (typeof p === 'string') p = this.pl.get(p);
+    amt = Math.round(amt);
+    if (!p || (!amt && why !== 'cheap')) return 0;
+    p.cr = Math.max(0, p.cr + amt);
+    this.ev('cr', p.id, amt, X.AWARDS.indexOf(why), ...a);
+    return amt;
+  };
+  // Damage to a rival bunker builds up here (blocks broken, core damage) and is paid by flush() after each blast and
+  // every half second, so one missile is one line on the attacker's screen
+  P.owe = function (by, vic, blocks, core) {
+    if (!by || !vic || by === vic.id || !this.pl.has(by)) return;
+    let o = this.owed.get(by); if (!o) this.owed.set(by, o = new Map());
+    const a = o.get(vic.id) || [0, 0]; a[0] += blocks; a[1] += core; o.set(vic.id, a);
+  };
+  P.flush = function () {
+    const E = X.EARN;
+    for (const [by, o] of this.owed) for (const [vid, [n, dmg]] of o) {
+      const v = this.pl.get(vid); if (!v) continue;
+      const b = n * (E.block[v.mat] || E.block[0]), c = dmg * E.core;
+      if (b >= .5) this.award(by, b, 'blocks', vid, Math.max(1, Math.round(n)));
+      if (c >= .5) this.award(by, c, 'core', vid, Math.round(dmg));
+      if (vid === this.lead && b + c >= 1) this.award(by, (b + c) * E.bounty, 'bounty', vid);
+    }
+    this.owed.clear();
+  };
   P.leave = function (id) {
     const p = this.pl.get(id); if (!p || p.out) return;
     p.hp = 0; this.knock(p, '', 'left');
   };
   // ---------- the shop ----------
-  // A purchase: '' when it went through, otherwise why not (X.canBuy's reasons, 'out', 'flying' or 'unknown').
-  // Open in the build phase and between flights, never while your missile is in the air.
+  // A purchase: '' when it went through, otherwise why not (X.canBuy's reasons, 'out', 'closed' or 'unknown').
+  // Open in the build phases only: before the round's first flight and between waves.
+  P.shopOpen = function () { return !this.on || this.phase === 'build'; };
   P.buy = function (id, i) {
     const p = this.pl.get(id);
     if (!p || !Number.isInteger(i) || !SHOP[i]) return 'unknown';
     if (p.out) return 'out';
-    if (this.on && p.state === 'fly') return 'flying';
+    if (!this.shopOpen()) return 'closed';
     const why = X.canBuy(p.up, p.cr, i); if (why) return why;
     p.cr -= SHOP[i].price; this.give(p, SHOP[i].key);
     this.ev('buy', id, i);
@@ -350,13 +456,16 @@
     const m = this.missiles.get(p.id); if (m) this.explode(m, 'lost');
     const k = by && by !== p.id && this.pl.get(by); if (k) k.kills++;
     this.ev('down', p.id, by || '', how || 'blast');
+    if (k) { this.flush(); this.award(k, X.EARN.kill, 'kill', p.id); }
   };
   // Damage to a bunker's command core. When it is gone, so is the bunker.
   P.hurtBunker = function (p, dmg, by) {
     if (p.out || dmg <= 0) return;
     if (p.state === 'fly') dmg *= W.exposed;
+    dmg *= X.ramp(this.wave);
     dmg = Math.min(p.hp, dmg); p.hp -= dmg;
-    if (by && by !== p.id) { p.last = by; const a = this.pl.get(by); if (a) a.dealt += dmg; }
+    if (by && by !== p.id) { p.last = by; p.lastT = this.t; const a = this.pl.get(by); if (a) a.dealt += dmg; this.owe(by, p, 0, dmg); }
+    if (by !== p.id) p.ins += dmg * X.EARN.insure;
     if (dmg >= .5) this.ev('hit', p.id, Math.round(dmg), by || '');
     if (p.hp <= .01) this.knock(p, p.last || by, 'blast');
   };
@@ -368,16 +477,16 @@
   P.explode = function (m, how, hitId, by, hit) {
     if (m.gone) return; m.gone = true; this.missiles.delete(m.id);
     const owner = this.pl.get(m.id);
-    if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = W.cool; }
+    if (owner && owner.state === 'fly') owner.state = 'spent';
     this.ev('boom', m.id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
-    if (how === 'lost' || how === 'range') return;
+    if (how === 'lost' || how === 'range' || how === 'time') return;
     const d = m.d, k = .65 + .35 * Math.min(1.4, m.v / 60), dmg = d.dmg * k, F = this.fort, C = X.FORT, wh = X.warheads(d);
-    const at = [m.x, m.y, m.z], v = m.v || 1, u = [m.vx / v, m.vy / v, m.vz / v], broke = new Map();
-    const count = (n, slot) => { if (n) broke.set(slot, (broke.get(slot) || 0) + n); };
+    const at = [m.x, m.y, m.z], v = m.v || 1, u = [m.vx / v, m.vy / v, m.vz / v], broke = new Map(), units = new Map();
+    const count = (n, slot, e) => { if (n) { broke.set(slot, (broke.get(slot) || 0) + n); units.set(slot, (units.get(slot) || 0) + X.unitOf(e)); } };
     // how much of each core near it the blast can see, before it breaks anything: the walls it breaks take it
     const seen = new Map();
     for (const p of this.pl.values()) { const dd = p.out ? 1e9 : F.coreDist(p.slot, ...at); if (dd < W.splash) seen.set(p.id, [dd, F.exposure(at, p.slot)]); }
-    const tally = () => { for (const e of F.events) if ((e.t === 'snap' || e.t === 'shatter') && !e.counted) { e.counted = 1; count(1, e.slot); } };
+    const tally = () => { for (const e of F.events) if ((e.t === 'snap' || e.t === 'shatter') && !e.counted) { e.counted = 1; count(1, e.slot, e); } };
     // the block it flew into takes the missile's weight and speed
     if (hit && hit.block && F.blocks.has(hit.block.id)) {
       const imp = d.mass * v * C.kin.imp / hit.block.mass; F.kick(hit.block, [u[0] * imp, u[1] * imp, u[2] * imp]);
@@ -427,16 +536,29 @@
     // credit for broken walls, and word of them for the pages
     for (const [slot, n] of broke) {
       const p = this.bySlot.get(slot); if (!p) continue;
-      if (m.id !== p.id) { const a = this.pl.get(m.id); if (a) a.dealt += n * W.wall; if (!p.out) p.last = m.id; }
+      if (m.id !== p.id) {
+        const a = this.pl.get(m.id), u = units.get(slot) || 0; if (a) a.dealt += n * W.wall;
+        if (!p.out) { p.last = m.id; p.lastT = this.t; p.ins += u * X.EARN.insureBlock; }
+        this.owe(m.id, p, u, 0);
+      }
       this.ev('wall', p.id, n, m.id);
     }
+    // style that only a hit can show: a long shot, and straight onto a core through a slit or a hole
+    const T = hitId && this.pl.get(hitId);
+    if (how === 'bunker' && T && T.id !== m.id) {
+      if (hit && hit.core === T.slot) this.award(m.id, X.EARN.slit, 'slit', T.id);
+      if ((m.dist || 0) > X.EARN.longAt) this.award(m.id, X.EARN.long, 'long', Math.round(m.dist));
+    }
+    this.flush();
   };
+  // How much of a block a break counts for: a whole block 1, a half block X.EARN.half
+  X.unitOf = e => e && e.t === 'shatter' && e.st & X.HALF ? X.EARN.half : 1;
   // How far a point is from the walls of a bunker (0 inside)
   P.edge = function (p, x, y, z) { return Math.max(0, hyp(x - p.x, y - (p.y + BH.tall / 2), z - p.z) - BH.half); };
   P.hurtMissile = function (m, dmg, by, why) {
     if (m.gone) return;
     m.hp -= dmg; this.ev('struck', m.id, Math.round(dmg), by);
-    if (m.hp <= 0) { const p = this.pl.get(by); if (p) p.downs++; this.explode(m, 'shot', '', by); }
+    if (m.hp <= 0) { const p = this.pl.get(by); if (p) { p.downs++; this.award(p, X.EARN[why] || 0, why, m.id); } this.explode(m, 'shot', '', by); }
   };
   // A shell from a bunker's gun: kind flak or auto, from that gun's pivot (X.devAt)
   P.fire = function (p, kind, yaw, pitch) {
@@ -448,12 +570,18 @@
   };
   // Where a missile was `back` steps ago (what a shooter with that much lag was looking at)
   const past = (m, back) => { const h = m.hist; if (!back || !h.length) return m; return h[Math.max(0, h.length - 1 - back)] || m; };
+  // A missile that a shell or an interceptor only just missed: its pilot is paid for the near miss
+  P.nearMiss = function (m) {
+    const E = X.EARN; if (m.gone || (m.nears || 0) >= E.nearMost) return;
+    m.nears = (m.nears || 0) + 1; this.award(m.id, E.near, 'near');
+  };
   P.burst = function (s, x, y, z, wall) {
     const w = W[s.kind]; let hit = 0;
     for (const m of [...this.missiles.values()]) {
       if (m.id === s.own) continue;
       const q = past(m, s.lag), d = hyp(q.x - x, q.y - y, q.z - z);
       if (d < w.blast) { this.hurtMissile(m, w.dmg * (1 - .5 * d / w.blast), s.own, s.kind); hit = 1; }
+      else if (d < w.blast * 2) this.nearMiss(m);
     }
     this.ev('burst', s.n, Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10, hit | (wall ? 2 : 0));
   };
@@ -583,7 +711,10 @@
         if (q.id === s.own) continue;
         const d = hyp(q.x - s.x, q.y - s.y, q.z - s.z);
         if (d < w.blast) { this.hurtMissile(q, w.dmg * (1 - .5 * d / w.blast), s.own, 'seeker'); hit = 1; }
+        else if (d < w.blast * 2) this.nearMiss(q);
       }
+      // pulled away by a flare: the pilot it was after shook it off
+      if (s.flare && !hit && this.missiles.has(s.tgt)) this.award(s.tgt, X.EARN.shook, 'shook');
       this.ev('pop', s.n, Math.round(s.x * 10) / 10, Math.round(s.y * 10) / 10, Math.round(s.z * 10) / 10, hit);
     }
   };
@@ -598,11 +729,35 @@
   };
 
   // ---------- missiles ----------
+  // One missile a wave, paid for from the wallet (X.price: the first X.PRICE.free points of a design are free). A
+  // design you can't afford flies as the free basic missile instead, so nobody is ever stuck on the pad.
   P.launch = function (p) {
-    if (p.state !== 'ready' || p.out || !this.on) return;
-    const m = X.launch(p.id, p.slot, p.design);
+    if (p.state !== 'ready' || p.out || !this.on || this.phase !== 'fly') return;
+    let d = p.design, price = X.price(d);
+    if (price > p.cr) { d = X.design(X.DEFAULT_CODE); price = X.price(d); this.award(p, 0, 'cheap'); }
+    const m = X.launch(p.id, p.slot, d);
     this.missiles.set(p.id, m); p.state = 'fly';
     this.ev('launch', p.id);
+    if (price > 0) this.award(p, -price, 'missile');
+  };
+  // Style, paid as it happens: flying low, through the canyon, under the bridge
+  P.style = function (m, dt) {
+    const E = X.EARN, p = this.pl.get(m.id); if (!p) return;
+    m.dist = (m.dist || 0) + m.v * dt;
+    const g = floor(m.x, m.z);
+    if (m.y - g < E.lowH && m.v > E.lowV && hyp(m.x - p.x, m.z - p.z) > E.lowHome && (m.lows || 0) < E.lowMost) {
+      m.low = (m.low || 0) + dt;
+      if (m.low >= E.lowEvery) { m.low -= E.lowEvery; m.lows = (m.lows || 0) + 1; this.award(p, E.low, 'low'); }
+    }
+    // the canyon: in below the rim at one end, out at the other
+    const [ct, cd] = canyonAt(m.x, m.z);
+    if (cd < 12 && m.y < 30) { if (m.cy === undefined) m.cy = ct; else if (m.cy >= 0 && Math.abs(ct - m.cy) > .6) { m.cy = -1; this.award(p, E.canyon, 'canyon'); } }
+    else if ((cd > 16 || m.y > 40) && m.cy >= 0) m.cy = undefined;
+    // under the bridge's deck
+    if (!m.br) {
+      const B = BRIDGE, dx = m.x - B[0], dz = m.z - B[2], c = Math.cos(B[6]), sn = Math.sin(B[6]);
+      if (Math.abs(dx * c - dz * sn) < B[3] && Math.abs(dx * sn + dz * c) < B[5] + 1.5 && m.y < B[1] - B[4] && m.y > g) { m.br = 1; this.award(p, E.bridge, 'bridge'); }
+    }
   };
   P.stepMissile = function (m, i, dt) {
     const p = this.pl.get(m.id), held = p && p.man && X.has(p.up, 'flak');
@@ -615,6 +770,7 @@
     const a = [m.x, m.y, m.z];
     X.fly(m, ctl, dt);
     if (m.dropped) { m.dropped = 0; this.ev('stage', m.id, m.stage); }
+    this.style(m, dt);
     if (ctl.det) return this.explode(m, 'det');
     if (Math.abs(m.x) > LIMIT || Math.abs(m.z) > LIMIT) return this.explode(m, 'range');
     if (m.dead > W.burnout) return this.explode(m, 'fuel');
@@ -639,19 +795,12 @@
     const dt = DT;
     if (this.result) return;
     this.t += dt;
-    if (this.on) {
-      this.left = Math.max(0, this.left - dt);
-      // the placeholder income (X.ECON): every bunker still standing is paid every so often
-      this.wave += dt;
-      if (this.wave >= X.ECON.every) { this.wave -= X.ECON.every; for (const p of this.pl.values()) if (!p.out) p.cr += X.ECON.wave; this.ev('pay', X.ECON.wave); }
-    }
     const inputs = new Map();
     for (const p of this.pl.values()) {
       if (p.out) continue;
       const i = p.bot ? X.Brain.think(this, p, dt) : input(p.id);
       inputs.set(p.id, i);
       if (i) { p.man = i.man ? 1 : 0; if (p.state !== 'fly' && i.design) p.design = i.design; }
-      if (p.state === 'cool') { p.cool -= dt; if (p.cool <= 0) { p.state = 'ready'; p.cool = 0; } }
       if (p.state === 'ready' && i && i.launch) this.launch(p);
     }
     for (const m of [...this.missiles.values()]) this.stepMissile(m, inputs.get(m.id), dt);
@@ -663,18 +812,31 @@
       const f = this.flares[k]; f.life -= dt; f.vy -= 3 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vx *= .98; f.vz *= .98;
       if (f.life <= 0 || f.y < floor(f.x, f.z)) this.flares.splice(k, 1);
     }
+    if (!(Math.round(this.t / DT) % 30)) this.flush();
     const left = this.alive();
     if (this.on && this.pl.size > 1 && left.length <= 1) this.end(left[0] ? left[0].id : '');
     else if (this.on && this.pl.size === 1 && !left.length) this.end('');
-    else if (this.on && this.left <= 0) this.end(this.standing()[0] || '');
+    else if (this.on) this.clock(inputs, dt);
+  };
+  // The wave clock: a flight phase ends when nothing flies and nobody can still launch (or at its longest), a build
+  // phase when its time is up or, after a few seconds, when everyone standing is ready (bots always are)
+  P.clock = function (inputs, dt) {
+    if (this.result) return;
+    this.pt += dt; this.left = Math.max(0, this.left - dt);
+    const up = this.alive();
+    if (this.phase === 'fly') {
+      if (this.pt >= X.WAVE.launch) for (const p of up) if (p.state === 'ready') p.state = 'spent';
+      if (this.left <= 0 || (this.pt > .5 && !this.missiles.size && !up.some(p => p.state === 'ready'))) this.landed();
+    } else if (this.left <= 0 || (this.pt >= X.WAVE.least && up.every(p => p.bot || (inputs.get(p.id) || {}).ready))) this.flight();
   };
   // The bunkers' physics: falling blocks that crush a core, mounts that fall, and how much wall is left
   P.stepFort = function () {
     const F = this.fort; F.step();
     for (const e of F.events) {
-      if (e.t !== 'crush') continue;
       const p = this.bySlot.get(e.slot); if (!p || p.out) continue;
-      this.ev('crush', p.id, Math.round(e.dmg)); this.hurtBunker(p, e.dmg, p.last || '');
+      if (e.t === 'crush') { this.ev('crush', p.id, Math.round(e.dmg)); this.hurtBunker(p, e.dmg, p.last || ''); continue; }
+      // a block that broke when it fell or landed, soon after a hit: the one who hit that bunker last broke it
+      if ((e.t === 'snap' || e.t === 'shatter') && !e.counted && p.last && this.t - p.lastT < 12) { const u = X.unitOf(e); this.owe(p.last, p, u, 0); p.ins += u * X.EARN.insureBlock; }
     }
     F.events.length = 0;
     const look = !(Math.round(this.t / DT) % 15);
@@ -692,32 +854,35 @@
       if (look) p.walls = F.integrity(p.slot);
     }
   };
-  // Best first: still standing (by damage dealt, then health), then the last ones out
+  // Best first: still standing (by core health left, then damage dealt), then the last ones out
   P.standing = function () {
-    const up = this.alive().sort((a, b) => b.dealt - a.dealt || b.hp - a.hp).map(p => p.id);
+    const up = this.alive().sort((a, b) => Math.ceil(b.hp) - Math.ceil(a.hp) || b.dealt - a.dealt).map(p => p.id);
     return up.concat(this.outs.slice().reverse());
   };
   P.end = function (winner) { if (!this.result) { this.result = { winner }; this.ev('end', winner); } };
 
   // ---------- network form ----------
   const r1 = v => Math.round(v * 10), r2 = v => Math.round(v * 100), r3 = v => Math.round(v * 1000);
-  const STATE = ['ready', 'fly', 'cool'];
+  // a bunker's state: ready to launch, flying, (unused), out, spent (launched or let the launch window go this wave)
+  const STATE = X.STATE = ['ready', 'fly', 'cool', 'out', 'spent'];
   // the designs of the missiles in the air, by player: pages need them to draw and fly them
   X.designs = function (g) { const out = {}; for (const m of g.missiles.values()) out[m.id] = m.d.code; return out; };
   X.pack = function (g) {
     const p = [], m = [], s = [], f = [];
     // a player: [id, slot, state, cool, core hp, upgrades, dealt, kills, downs, flak yaw, flak pitch, flags, last hit
     // by, EMP, walls %, material, upgrades out of action, credits, autocannon yaw, autocannon pitch, decoy hp (-1
-    // destroyed), decoy side, jammer recharge, seeker rack yaw]. flags: 1 flak firing, 2 at the gun, 4 flak mount
-    // down, 8 autocannon firing.
+    // destroyed), decoy side, jammer recharge, seeker rack yaw, insurance owed]. flags: 1 flak firing, 2 at the
+    // gun, 4 flak mount down, 8 autocannon firing.
     for (const q of g.pl.values()) p.push([q.id, q.slot, q.out ? 3 : STATE.indexOf(q.state), r1(q.cool), Math.ceil(q.hp), q.up, Math.round(q.dealt), q.kills, q.downs, r2(q.ty), r2(q.tp),
       (q.firing ? 1 : 0) | (q.man ? 2 : 0) | (q.mount ? 0 : 4) | (q.afire ? 8 : 0), q.last, r1(q.emp), Math.round(q.walls * 100), q.mat, q.dn, q.cr, r2(q.aty), r2(q.atp),
-      q.decoy ? (q.decoy.hp > 0 ? Math.ceil(q.decoy.hp) : -1) : 0, q.decoy ? q.decoy.side : 0, r1(q.jcd), r2(q.sy)]);
+      q.decoy ? (q.decoy.hp > 0 ? Math.ceil(q.decoy.hp) : -1) : 0, q.decoy ? q.decoy.side : 0, r1(q.jcd), r2(q.sy), Math.round(q.ins)]);
     for (const q of g.missiles.values()) m.push([q.id, r1(q.x), r1(q.y), r1(q.z), ...q.q.map(r3), r1(q.vx), r1(q.vy), r1(q.vz), ...q.w.map(r2), r1(q.fuel), Math.ceil(q.hp), q.flares, q.stage, r1(q.dead), r1(q.age),
       (q.boosting ? 1 : 0) | (q.braking ? 2 : 0) | (q.steer ? 4 : 0), r3(q.fy), r3(q.fp), r1(q.jam || 0)]);
     for (const q of g.seekers) s.push([q.n, q.own, r1(q.x), r1(q.y), r1(q.z), r2(q.yaw), r2(q.pitch), q.tgt, q.flare, r1(q.v), r1(q.life)]);
     for (const q of g.flares) f.push([q.n, r1(q.x), r1(q.y), r1(q.z), r1(q.life)]);
-    return { t: r3(g.t), l: r1(g.left), hm: g.hm, on: g.on ? 1 : 0, p, m, s, f, o: g.outs.slice(), n: g.n, sn: g.sn, wv: r1(g.wave) };
+    // wv the wave, wn how many in the round, ph 1 in a flight phase and 0 in a build phase, pt its time so far, ld the
+    // player with the bounty on them
+    return { t: r3(g.t), l: r1(g.left), hm: g.hm, on: g.on ? 1 : 0, p, m, s, f, o: g.outs.slice(), n: g.n, sn: g.sn, wv: g.wave, wn: g.waves, ph: g.phase === 'fly' ? 1 : 0, pt: r1(g.pt), ld: g.lead };
   };
   // a: one packed missile. d: its design (X.design), from the designs sent with the snapshot.
   X.unpackMissile = function (a, d) {
@@ -731,11 +896,12 @@
   // Carry on from a published snapshot (a new host). Shells in flight are lost; everything else continues.
   // designs: the snapshot's designs (hs.md).
   P.restore = function (S, designs) {
-    this.hm = S.hm || this.hm; this.t = (S.t || 0) / 1000; this.wave = (S.wv || 0) / 10; this.left = (S.l || 0) / 10; this.on = !!S.on; this.n = S.n || 0; this.sn = (S.sn || 0) + 100; this.outs = (S.o || []).filter(id => this.pl.has(id));
+    this.hm = S.hm || this.hm; this.t = (S.t || 0) / 1000; this.left = (S.l || 0) / 10; this.on = !!S.on; this.n = S.n || 0; this.sn = (S.sn || 0) + 100; this.outs = (S.o || []).filter(id => this.pl.has(id));
+    this.wave = Math.max(0, S.wv | 0); this.waves = Math.max(1, S.wn | 0 || this.waves); this.phase = S.ph ? 'fly' : 'build'; this.pt = (S.pt || 0) / 10; this.lead = typeof S.ld === 'string' && this.pl.has(S.ld) ? S.ld : '';
     for (const a of S.p || []) {
       const q = this.pl.get(a[0]); if (!q) continue;
       const [x, y, z] = X.bunkerAt(a[1] | 0);
-      Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'cool', cool: a[3] / 10, hp: a[4], up: (a[5] | 0) & X.ALL_UP, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', emp: (a[13] || 0) / 10, mat: clamp(a[15] | 0, 0, X.MATS.length - 1) });
+      Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'spent', cool: a[3] / 10, ins: Math.max(0, a[24] | 0), hp: a[4], up: (a[5] | 0) & X.ALL_UP, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', emp: (a[13] || 0) / 10, mat: clamp(a[15] | 0, 0, X.MATS.length - 1) });
       if (Number.isFinite(a[17])) q.cr = Math.max(0, a[17] | 0);
       if (Number.isFinite(a[18])) { q.aty = a[18] / 100; q.atp = a[19] / 100; q.jcd = (a[22] || 0) / 10; q.sy = (a[23] || 0) / 100; }
       q.decoy = a[20] ? { hp: a[20] > 0 ? a[20] : 0, side: a[21] < 0 ? -1 : 1 } : X.has(q.up, 'decoy') ? { hp: W.decoy.hp, side: 1 } : null;
@@ -748,7 +914,7 @@
       const m = X.unpackMissile(a, d);
       this.missiles.set(m.id, m); Object.assign(this.pl.get(m.id), { state: 'fly', design: d });
     }
-    for (const q of this.pl.values()) if (q.state === 'fly' && !this.missiles.has(q.id)) { q.state = 'cool'; q.cool = W.cool; }
+    for (const q of this.pl.values()) if ((q.state === 'fly' && !this.missiles.has(q.id)) || q.state === 'cool') q.state = 'spent';
     for (const a of S.s || []) this.seekers.push({ n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, tgt: a[7], flare: a[8], v: a[9] / 10, life: a[10] / 10 });
     for (const a of S.f || []) this.flares.push({ n: a[0], x: a[1] / 10, y: a[2] / 10, z: a[3] / 10, vx: 0, vy: -2, vz: 0, life: a[4] / 10 });
   };

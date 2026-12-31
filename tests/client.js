@@ -478,25 +478,27 @@ if(want('missile')) {
   tap('Space'); step(3); assert.equal(G.hs.ph,'play','ready ends the build');
   still(); assert(!Ed.isOpen(),'the workshop closes for the round');
   test.renderHud(true); assert.match(select('#hint').textContent,/Launch/); assert.match(select('#stats').innerHTML,/Missile ready/);
-  assert(d().mini && !d().mini.hidden,'the map in the corner'); assert(!d().panel.hidden && d().panel.innerHTML.includes('Hornet'),'what flies next '+d().panel.hidden+d().panel.innerHTML);
-  // B opens the workshop between flights, and again closes it; U opens the shop, where radar is bought and drawn
-  tap('KeyB'); assert(d().editing && Ed.isOpen()); tap('KeyB'); assert(!Ed.isOpen());
+  assert.match(select('#top').innerHTML,/Wave <b>1\/8<\/b> · Flight/,'the wave on the top bar');
+  assert(d().mini && !d().mini.hidden,'the map in the corner'); assert(!d().panel.hidden && d().panel.innerHTML.includes('Hornet') && /\d+ cr/.test(d().panel.innerHTML),'what flies next, and its price '+d().panel.hidden+d().panel.innerHTML);
+  // B opens the workshop in a flight phase, and again closes it; U opens the shop, but it is shut until the build phase
+  tap('KeyB'); assert(d().editing && Ed.isOpen()); assert.match(ed().panel.innerHTML,/Launch <b[^>]*>\d+ cr/,'the workshop shows the launch price'); tap('KeyB'); assert(!Ed.isOpen());
   assert.match(d().panel.innerHTML,/Shop/);
-  tap('KeyU'); assert(Ed.isOpen() && Ed.tab()==='shop','the shop between flights');
-  button({buy:String(radarI)}); step(3); assert(X.has(P0().up,'radar'),'radar bought between flights');
-  assert(d().bunkers.get(test.pid).g.userData.dev.radar,'the radar mast is drawn'); tap('KeyU'); assert(!Ed.isOpen());
-  test.renderHud(true); assert.match(select('#stats').innerHTML,/Flak cannon · Radar/);
+  tap('KeyU'); assert(Ed.isOpen() && Ed.tab()==='shop','the shop tab'); assert.match(ed().panel.innerHTML,/opens in the next build phase/);
+  button({buy:String(radarI)}); step(3); assert(!X.has(P0().up,'radar'),'nothing bought in a flight phase'); tap('KeyU'); assert(!Ed.isOpen());
   // radar: a missile coming in that the mast can see sets off the warning and the arrow; an EMP blinds it
-  { const g=G.hs._.missile.m, bot=[...g.pl.values()].find(p=>p.bot), o=X.devAt(me.slot,'radar'); let from=null;
+  const radarTest=()=>{ const g=G.hs._.missile.m, bot=[...g.pl.values()].find(p=>p.bot), o=X.devAt(me.slot,'radar'); let from=null;
     for(let k=0;k<72&&!from;k++){const a=k*Math.PI/36,p=[o[0]+Math.cos(a)*150,o[1]+25,o[2]+Math.sin(a)*150]; if(Math.abs(p[0])<200&&Math.abs(p[2])<200&&X.sight(o[0],o[1]+.5,o[2],...p)) from=p;}
     const q=X.launch(bot.id,bot.slot,X.design(X.PRESETS[0].code)); Object.assign(q,{x:from[0],y:from[1],z:from[2]});
     const yaw=Math.atan2(-(me.x-from[0]),-(me.z-from[2])); X.setPose(q,yaw,-.1,0,60); q.stage=q.d.stages.length-1; q.fuel=5; q.fy=yaw; q.fp=-.1; q.steer=1; g.missiles.set(bot.id,q); bot.state='fly';
     step(1); assert(d().dir && !d().dir.hidden,'the arrow points at it'); assert.match(d().warn.innerHTML,/Radar: incoming/);
     me.emp=5; step(1); assert(d().dir.hidden,'no radar under an EMP'); me.emp=0;
-    g.missiles.delete(bot.id); bot.state='ready'; step(2); }
-  // launch: the camera rides behind the missile, built from the design
-  tap('Space'); step(4);
+    g.missiles.delete(bot.id); bot.state='ready'; step(2); };
+  // launch: the camera rides behind the missile, built from the design, and it is paid for
+  const cr0=P0().cr; tap('Space'); step(4);
   const m=G.hs._.missile.m.missiles.get(test.pid); assert(m,'launched'); assert(d().flying); assert.equal(m.d.code,X.PRESETS[1].code);
+  assert.equal(P0().cr,cr0-X.price(X.design(X.PRESETS[1].code)),'the wallet paid for it'); assert(d().cashList.some(q=>/Launched Hornet/.test(q.el.innerHTML)),'and says so');
+  // nobody is at your flak cannon while you fly: the HUD says so, and what covers your bunker instead
+  assert(d().cover && !d().cover.hidden && /Flak gun unmanned/.test(d().cover.innerHTML) && /Nothing covers/.test(d().cover.innerHTML),'the cover chip '+(d().cover&&d().cover.innerHTML));
   const cam=E.camera.position; assert(Math.hypot(cam.x-m.x,cam.y-m.y,cam.z-m.z)<25,'missile camera');
   test.renderHud(true); assert.match(select('#stats').innerHTML,/Fuel/); assert.match(select('#hint').textContent,/aims/);
   assert(d().missiles.has(test.pid) && d().missiles.get(test.pid).g.visible!==false);
@@ -510,15 +512,27 @@ if(want('missile')) {
   // Shift boosts, C brakes
   send(win,'keydown',{code:'ShiftLeft',key:'Shift'}); step(2); assert(m.boosting,'boost'); send(win,'keyup',{code:'ShiftLeft',key:'Shift'}); step(2); assert(!m.boosting);
   // Q: to the flak gun and back; the missile holds its course meanwhile
-  tap('KeyQ'); assert(d().man,'at the gun'); assert.equal(me.man,1);
+  tap('KeyQ'); assert(d().man,'at the gun'); assert.equal(me.man,1); assert(d().cover.hidden,'manned again');
   const [bx,by,bz]=X.bunkerAt(me.slot); assert(Math.hypot(cam.x-bx,cam.z-bz)<8 && cam.y>by+8,'gun camera');
   const held=m.fy; hold('KeyD',4); assert.equal(m.fy,held,'no steering from the gun');
   const shots=G.hs._.missile.m.n; IN.fire=true; step(1); assert(G.hs._.missile.m.n>shots,'the gun fires'); assert(d().tracers.length>0,'tracers drawn'); IN.fire=false; step();
   tap('KeyQ'); assert(!d().man);
-  // E blows it up into its blocks; the next one is ready after the cooldown
-  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'cool'); assert(d().bits.length>0,'debris');
-  assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Rebuilding/);
-  step(70); assert.equal(me.state,'ready');
+  // E blows it up into its blocks; one missile a wave, so that was this wave's
+  tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'spent'); assert(d().bits.length>0,'debris');
+  assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Launched this wave/);
+  tap('Space'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid),'no second launch');
+  // the flight phase ends (the bots here never launch): the build phase opens the workshop and pays the wave's income
+  { const g=G.hs._.missile.m; g.pt=X.WAVE.launch; step(3); assert.equal(g.phase,'build'); assert.equal(g.wave,2); }
+  assert(Ed.isOpen(),'the workshop opens for the build phase'); assert(d().cashList.some(q=>/Wave income/.test(q.el.innerHTML)),'payday on screen');
+  test.renderHud(true); assert.match(select('#top').innerHTML,/Wave <b>2\/8<\/b> · Build/);
+  button({tab:'shop'}); button({buy:String(radarI)}); step(3); assert(X.has(P0().up,'radar'),'radar bought in the build phase');
+  assert(d().bunkers.get(test.pid).g.userData.dev.radar,'the radar mast is drawn'); tap('KeyU'); assert.equal(Ed.tab(),'build');
+  test.renderHud(true); assert.match(select('#stats').innerHTML,/Flak cannon · Radar/);
+  // an award from the host floats up with what it was for
+  G.hs._.missile.m.award(P0(),12,'low'); step(2); assert(d().cashList.some(q=>/\+12 cr/.test(q.el.innerHTML) && /Flying low/.test(q.el.innerHTML)),'what paid');
+  // Ready (Space) ends the build phase once its first seconds are up: the next wave's flight
+  tap('Space'); G.hs._.missile.m.pt=X.WAVE.least; step(3); assert.equal(G.hs._.missile.m.phase,'fly'); assert(!Ed.isOpen()); assert.equal(me.state,'ready');
+  still(); radarTest();
   // phones: the right buttons for each moment
   IN.touch=true; document.body.classList.contains=()=>true; test.renderHud(true);
   assert.equal(select('#tb-a').textContent,'Fire'); assert.equal(select('#tb-j').textContent,'Launch');
