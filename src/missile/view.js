@@ -102,10 +102,14 @@
 
   // ---------- bunkers ----------
   // The walls and roof are blocks (V.Fort below). What is left is drawn here: the command core inside, a flag on a
-  // pole beside the bunker, and the turret, which sits on the turret mount block wherever that is (client.js moves
-  // userData.mount onto it; userData.turn turns about y and userData.tilt tilts the guns).
+  // pole beside the bunker, and the upgrades bought for it. Each upgrade that stands on the roof is a group of its
+  // own that client.js puts on its block (X.SEATS) wherever that block is: userData.mount is the flak cannon's
+  // (turn turns about y and tilt tilts the guns; a bare mount shows only its hatch) and userData.dev holds the
+  // others ({ g, turn, tilt } for the autocannon and the heat-seeker rack, { g, dish } for the radar, { g, mast }
+  // for the jammer). userData.crew is the repair crew, inside the walls.
   const B = X.BUNKER;
-  V.bunker = function (slot, color, def) {
+  V.bunker = function (slot, color, up) {
+    up = up | 0;
     const f = X.frame(slot), g = new T.Group(), box = (new T.BoxGeometry(1, 1, 1)), paint = (lambert(color));
     const part = (w, h, d, px, py, pz, mat, p) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(px, py, pz); m.castShadow = true; (p || g).add(m); return m; };
     const concrete = (lambert(0x9a9b94)), dark = (lambert(0x55574f));
@@ -122,50 +126,83 @@
     part(.18, 9, .18, B.half + 1.6, 4.5, -B.half + .6, dark);
     part(2.4, 1.4, .1, B.half + 1.6 + 1.3, 8.2, -B.half + .6, paint);
     for (const side of [-1, 1]) part(1.38, .21, .13, B.half + 1.6 + 1.3, 8.2, -B.half + .6, ivory).rotation.z = side * .43;
-    // the turret: on its own group, which follows the mount block
+    const add = (p, w, h, d, px, py, pz, mat) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(px, py, pz); p.add(m); return m; };
+    const bake = (...list) => { for (const o of list) LM.Art.bakeParts(o); };
+    // the flak cannon: on its own group, which follows the mount block; a bare mount is only the ring and a hatch
     const mount = new T.Group(), turn = new T.Group(); mount.add(turn); turn.position.y = .45;
     const tilt = new T.Group(); tilt.position.y = .9; turn.add(tilt);
-    const add = (p, w, h, d, px, py, pz, mat) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(px, py, pz); p.add(m); return m; };
     add(turn, 3.2, .9, 3.2, 0, 0, 0, dark);
-    const kind = X.DEFS[def] ? X.DEFS[def].key : 'flak';
-    if (kind === 'flak') { add(tilt, 2.2, 1.3, 1.8, 0, 0, 0, paint); for (const s of [-.45, .45]) add(tilt, .26, .26, 3.6, s, .15, -2.4, dark); }
-    else if (kind === 'auto') {
-      add(tilt, 2, 1.6, 2, 0, .2, 0, concrete); add(tilt, .3, .3, 2.8, 0, .2, -2.2, dark);
-      const dish = new T.Mesh((new T.CylinderGeometry(.9, .2, .35, 10)), paint); dish.rotation.x = Math.PI / 2 - .4; dish.position.set(0, 1.6, .5); tilt.add(dish);
-    } else { add(tilt, 2.6, .5, 2.2, 0, -.2, 0, dark); for (const s of [-.6, .6]) for (const h of [.3, .85]) add(tilt, .45, .45, 2.4, s, h, -.3, paint); }
-    if (kind === 'auto') {
-      add(tilt, 1.8, .22, .13, 0, .65, -1.035, ink);
-      add(tilt, .93, .097, .148, 0, .65, -1.04, amber);
-      add(tilt, .43, .43, .62, 0, .2, -3.38, steel);
-      add(tilt, .44, .44, .105, 0, .2, -3.48, paint);
-      add(tilt, .27, .27, .05, 0, .2, -3.704, ink);
-    } else if (kind !== 'flak') {
-      for (const side of [-1, 1]) for (const height of [.3, .85]) {
-        const px = side * .6;
-        add(tilt, .505, .505, .28, px, height, -1.416, steel);
-        add(tilt, .38, .38, .063, px, height, -1.57, ink);
-        add(tilt, .19, .19, .087, px, height, -1.59, amber);
-        add(tilt, .47, .47, .195, px, height, .562, ivory);
-      }
-    }
-    for (const side of [-1, 1]) {
-      add(turn, .32, 1.42, 2.46, side * 1.37, .64, 0, steel);
-      add(turn, .34, .25, 2.5, side * 1.37, 1.12, 0, amber);
-      if (kind === 'flak') {
+    if (X.has(up, 'flak')) {
+      add(tilt, 2.2, 1.3, 1.8, 0, 0, 0, paint); for (const s of [-.45, .45]) add(tilt, .26, .26, 3.6, s, .15, -2.4, dark);
+      for (const side of [-1, 1]) {
+        add(turn, .32, 1.42, 2.46, side * 1.37, .64, 0, steel); add(turn, .34, .25, 2.5, side * 1.37, 1.12, 0, amber);
         const px = side * .45;
-        add(tilt, .43, .45, 1.78, px, .15, -1.74, steel);
-        add(tilt, .47, .49, .28, px, .15, -2.5, paint);
-        add(tilt, .31, .32, 1.25, px, .15, -3.2, ink);
-        add(tilt, .41, .41, .63, px, .15, -4.02, steel);
-        add(tilt, .42, .42, .11, px, .15, -4.17, amber);
-        add(tilt, .27, .27, .035, px, .15, -4.35, ink);
+        add(tilt, .43, .45, 1.78, px, .15, -1.74, steel); add(tilt, .47, .49, .28, px, .15, -2.5, paint); add(tilt, .31, .32, 1.25, px, .15, -3.2, ink);
+        add(tilt, .41, .41, .63, px, .15, -4.02, steel); add(tilt, .42, .42, .11, px, .15, -4.17, amber); add(tilt, .27, .27, .035, px, .15, -4.35, ink);
         for (let j = 0; j < 4; j++) add(tilt, .24, .024, .09, px, .38, -1.32 - j * .24, ink);
       }
+    } else { add(turn, 1.4, .12, 1.4, 0, .5, 0, steel); add(turn, .3, .16, .3, .4, .62, 0, amber); }
+    // the others, each a group standing on its own roof slab
+    const dev = {}, pivot = k => X.SEATS[k].pivot[1] - (X.BUNKER.tall);
+    const gunGroup = () => { const o = new T.Group(), tn = new T.Group(), tl = new T.Group(); o.add(tn); tn.add(tl); return { g: o, turn: tn, tilt: tl }; };
+    if (X.has(up, 'auto')) {
+      const d = dev.auto = gunGroup(); d.tilt.position.y = pivot('auto');
+      add(d.g, 1.6, .5, 1.6, 0, .25, 0, dark); add(d.turn, .5, pivot('auto') - .2, .5, 0, (pivot('auto') - .2) / 2 + .4, 0, steel);
+      add(d.tilt, 1.4, 1, 1.4, 0, 0, 0, concrete); add(d.tilt, .26, .26, 2.4, 0, .05, -1.8, dark); add(d.tilt, .36, .36, .5, 0, .05, -2.9, steel); add(d.tilt, .38, .38, .09, 0, .05, -3.1, paint);
+      add(d.tilt, 1.2, .16, .1, 0, .42, -.71, ink); add(d.tilt, .6, .08, .12, 0, .42, -.72, amber); add(d.tilt, .3, .5, .9, .75, .1, 0, paint);
+      bake(d.turn, d.tilt);
+    }
+    if (X.has(up, 'seeker')) {
+      const d = dev.seeker = gunGroup(); d.tilt.position.y = pivot('seeker'); d.tilt.rotation.x = .5;
+      add(d.g, 1.8, .4, 1.8, 0, .2, 0, dark); add(d.turn, .6, pivot('seeker'), .6, 0, pivot('seeker') / 2, 0, steel);
+      add(d.tilt, 2, .4, 1.8, 0, -.2, 0, dark);
+      for (const sx of [-.5, .5]) for (const h of [.15, .62]) { add(d.tilt, .4, .4, 2, sx, h, -.2, paint); add(d.tilt, .32, .32, .06, sx, h, -1.21, ink); add(d.tilt, .17, .17, .08, sx, h, -1.23, amber); add(d.tilt, .42, .42, .16, sx, h, .76, ivory); }
+      bake(d.turn, d.tilt);
+    }
+    if (X.has(up, 'radar')) {
+      const d = dev.radar = { g: new T.Group(), dish: new T.Group() }, h = pivot('radar');
+      add(d.g, 1.2, .3, 1.2, 0, .15, 0, dark); for (const s of [-1, 1]) add(d.g, .14, h, .14, s * .35, h / 2, 0, steel);
+      add(d.g, .9, .14, .14, 0, h * .55, 0, steel); d.dish.position.y = h; d.g.add(d.dish);
+      const bowl = new T.Mesh(new T.CylinderGeometry(1.5, .35, .45, 16, 1, true), lambert(0xe7e4dc, { side: T.DoubleSide })); bowl.name = 'radar dish'; bowl.rotation.x = Math.PI / 2 - .35; bowl.position.z = -.25; d.dish.add(bowl);
+      add(d.dish, .1, .1, 1.2, 0, .15, -.8, dark); add(d.dish, .22, .22, .22, 0, .2, -1.4, amber); add(d.dish, .5, .5, .3, 0, 0, .25, paint);
+      bake(d.g, d.dish);
+    }
+    if (X.has(up, 'jammer')) {
+      const d = dev.jammer = { g: new T.Group(), mast: new T.Group() }, h = pivot('jammer');
+      add(d.g, 1, .8, 1, 0, .4, 0, steel); add(d.g, .9, .2, .9, 0, .85, 0, paint); d.g.add(d.mast);
+      add(d.mast, .16, h - .8, .16, 0, .8 + (h - .8) / 2, 0, dark);
+      for (let j = 0; j < 3; j++) { const y = 1.8 + j * .75; add(d.mast, 1.4 - j * .35, .07, .07, 0, y, 0, ivory); add(d.mast, .07, .07, 1.4 - j * .35, 0, y + .1, 0, ivory); }
+      add(d.mast, .26, .26, .26, 0, h, 0, amber);
+      bake(d.g, d.mast);
+    }
+    // the repair crew: three figures in your colour with helmets, inside the walls by the core
+    const crew = new T.Group(); crew.visible = X.has(up, 'repair'); g.add(crew);
+    if (crew.visible) for (let j = 0; j < 3; j++) {
+      const man = new T.Group(), a = j * 2.1 + .6; man.position.set(Math.cos(a) * 3.3, 0, Math.sin(a) * 3.3); man.rotation.y = -a;
+      add(man, .45, .9, .32, 0, .75, 0, paint); add(man, .5, .18, .36, 0, 1.25, 0, amber); add(man, .3, .3, .3, 0, 1.45, 0, ivory); add(man, .42, .14, .42, 0, 1.62, 0, amber);
+      for (const s of [-.12, .12]) add(man, .14, .55, .16, s, .28, 0, dark);
+      const arm = new T.Group(); arm.position.set(.3, 1.15, 0); man.add(arm); add(arm, .12, .5, .12, 0, -.2, -.05, paint); add(arm, .32, .14, .14, 0, -.45, -.12, steel);
+      bake(man); man.userData.arm = arm; man.userData.a = a; crew.add(man);
     }
     LM.Art.bakeParts(core); LM.Art.bakeParts(g); LM.Art.bakeParts(turn); LM.Art.bakeParts(tilt);
     g.position.set(f.x, f.y, f.z); g.rotation.y = f.a;
     mount.position.set(f.x, f.y + B.mount, f.z);
-    g.userData = { turn, tilt, mount, core, kind, slot };
+    g.userData = { turn, tilt, mount, core, slot, up, dev, crew };
+    return g;
+  };
+  // A decoy: from outside it looks like a bunker (walls with a slit, a roof, a turret, the owner's flag). One box
+  // the size of X.W.decoy.half, centred on its base.
+  V.decoy = function (color) {
+    const g = new T.Group(), box = new T.BoxGeometry(1, 1, 1), e = X.W.decoy.half, paint = lambert(color), wall = lambert(0x9d9e96), dark = lambert(0x55574f), ink = lambert(0x171f30);
+    const add = (w, h, d, x, y, z, mat) => { const m = new T.Mesh(box, mat); m.scale.set(w, h, d); m.position.set(x, y, z); g.add(m); return m; };
+    const H2 = e[1] * 2 - .5;
+    for (const s of [-1, 1]) { add(e[0] * 2, H2, .8, 0, H2 / 2, s * (e[2] - .4), wall); add(.8, H2, e[2] * 2 - 1.6, s * (e[0] - .4), H2 / 2, 0, wall); add(1.2, .3, .1, 0, H2 * .5, s * (e[2] + .02), ink); }
+    for (let k = 0; k < 3; k++) add(e[0] * 2 - .6, .12, .12, 0, H2 * (.3 + k * .22), -e[2] - .02, dark);
+    add(e[0] * 2 + .3, .5, e[2] * 2 + .3, 0, H2 + .25, 0, wall);
+    add(2.2, .7, 2.2, 0, H2 + .85, 0, dark); add(1.6, .9, 1.4, 0, H2 + 1.6, 0, paint); for (const s of [-.35, .35]) add(.22, .22, 2.6, s, H2 + 1.7, -1.6, dark);
+    add(.16, 7, .16, e[0] + 1, 3.5, -e[2] + .4, dark); add(2, 1.2, .1, e[0] + 2.05, 6.3, -e[2] + .4, paint);
+    LM.Art.bakeParts(g);
+    g.userData = { kind: 'decoy' };
     return g;
   };
   // Every block of every bunker: one instanced mesh per kind, whole and half, tinted by material, darker when cracked.

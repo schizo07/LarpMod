@@ -112,11 +112,12 @@
         'Fall off and you wait at the Motel. Points: 3 for lasting the round, 2 more for being the last one standing, 1 for each neighbour you knock off and 1 every 4 seconds on the crowned lawn.'],
     },
     missile: {
-      blurb: 'Build a missile, fly it across the bay and into the other bunkers. Shoot theirs down before they reach yours.',
-      how: ['<b>Build:</b> you start each game with nothing but a guidance core in the workshop over your bunker. Click a face to add the block picked in the panel, right click takes one off (hold, or <b>Remove</b>, on a phone), <kbd>R</kbd> turns a motor, <kbd>M</kbd> mirrors to the other side or all four, <kbd>Z</kbd> undoes; drag to look round, wheel or pinch to zoom. Every block costs credits from a budget. Motors push away from their nozzle, tanks are fuel, fins behind the centre of mass keep it straight and steer, canards steer harder, a nose cone cuts drag, armour soaks up flak, a booster fires first and drops off. Warheads: high explosive, a shaped charge that hits walls hard, a cluster that scatters bomblets and an EMP that shuts defences down. Thrust off the centre line or fins on one side make it veer and roll. The panel shows mass, thrust to weight, burn, top speed and turn rate, and marks the centres of mass, thrust and pressure. <kbd>V</kbd> or <b>Test flight</b> flies it from your pad; designs save in this browser, and there are presets to start from. Pick your bunker\'s defence too. <kbd>B</kbd> opens the workshop between flights.',
+      blurb: 'Build a missile, fly it across the bay and into the other bunkers. Upgrade your own between flights and shoot theirs down before they reach it.',
+      how: ['<b>Build:</b> you start each game with nothing but a guidance core in the workshop over your bunker. Click a face to add the block picked in the panel, right click takes one off (hold, or <b>Remove</b>, on a phone), <kbd>R</kbd> turns a motor, <kbd>M</kbd> mirrors to the other side or all four, <kbd>Z</kbd> undoes; drag to look round, wheel or pinch to zoom. Every block costs points from a parts budget. Motors push away from their nozzle, tanks are fuel, fins behind the centre of mass keep it straight and steer, canards steer harder, a nose cone cuts drag, armour soaks up flak, a booster fires first and drops off. Warheads: high explosive, a shaped charge that hits walls hard, a cluster that scatters bomblets and an EMP that shuts defences down. Thrust off the centre line or fins on one side make it veer and roll. The panel shows mass, thrust to weight, burn, top speed and turn rate, and marks the centres of mass, thrust and pressure. <kbd>V</kbd> or <b>Test flight</b> flies it from your pad; designs save in this browser, and there are presets to start from. <kbd>B</kbd> opens the workshop between flights.',
+        '<b>Upgrade:</b> your bunker starts bare: walls, a roof and its command core. The <b>Upgrades</b> tab of the workshop (<kbd>U</kbd>, or <b>Shop</b> between flights) sells, for credits, a <b>flak cannon</b>, <b>radar</b>, <b>reinforced</b> and then <b>steel-faced walls</b>, an <b>autocannon</b>, <b>heat-seekers</b> (they need radar), a <b>repair crew</b>, a <b>decoy bunker</b> and a <b>jammer</b>. What you buy stays for the rest of the match. You get credits at the start, at the start of every round and every 30 seconds of play. Guns and masts stand on the roof: knock their block off and they stop working.',
         '<b>Fly:</b> press <kbd>Space</kbd> or tap <b>Launch</b>. The mouse (or a drag) aims the camera and the nose turns towards it as fast as your build allows; <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick push the aim across the screen. It keeps its momentum, so heavy builds carve wide arcs. Hold <kbd>Shift</kbd> to boost (it burns fuel faster) and <kbd>C</kbd> for air brakes, if you built some. <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up where it is. Fuel runs out, so plan your route: the canyon through the mountain, over the lake, along the coast or over the top.',
         '<b>Hit:</b> a missile that hits a bunker does damage by warhead and speed. A near miss still does some. Crashing, the water, running out of fuel or being shot down ends the flight, and the next one is ready after 3 seconds.',
-        '<b>Defend:</b> the <b>flak gun</b> is yours to aim and fire (hold click or Fire). It is the strongest, but only while you are at it: <kbd>Q</kbd> or <b>Gun</b> switches from your missile to the gun and back, and the missile flies straight meanwhile. The <b>auto turret</b> shoots by itself but weaker. <b>Heat-seekers</b> launch interceptors every few seconds; flares fool them.',
+        '<b>Defend:</b> the <b>flak cannon</b> is yours to aim and fire (hold click or Fire). It is the strongest, but only while you are at it: <kbd>Q</kbd> or <b>Gun</b> switches from your missile to the gun and back, and the missile flies straight meanwhile. <b>Radar</b> warns you of incoming missiles, points to them and puts them on your map; without it a missile that comes in low over the hills is a surprise. The <b>autocannon</b> shoots by itself but weaker, and only close in unless your radar finds it targets further out. <b>Heat-seekers</b> fire interceptors at what your radar sees; flares fool them. Shells and interceptors burst on walls, rocks and the ground. The <b>repair crew</b> puts broken blocks back from the ground up, the <b>decoy</b> draws fire until it falls, and the <b>jammer</b> scrambles the camera of a missile that comes close.',
         'While your missile is in the air your bunker\'s shutters are open and it takes a quarter more damage. A destroyed bunker puts you out. The last bunker standing wins, or the most damage dealt when the clock runs out. Places give 5, 3, 2 and 1 points, and every bunker you finish off gives 1 more.'],
     },
     gw: {
@@ -1057,8 +1058,8 @@
     if(mode==='missile'){
       add('Space','Launch','Launch'); add('Mouse','Aim: the nose follows','Drag'); add('WASD','Push the aim','Stick');
       add('Shift','Boost (burns fuel)','Boost'); add('C','Air brake','Brake');
-      add('LMB','Fire the flak gun','Fire'); add('Q','Switch missile / gun','Gun');
-      add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('B','Workshop between flights','Workshop');
+      add('LMB','Fire the flak cannon','Fire'); add('Q','Switch missile / gun','Gun');
+      add('F','Flare','Flare'); add('E','Detonate','Detonate'); add('B','Workshop between flights','Workshop'); add('U','Upgrade shop','Shop');
     }else if(mode==='shuf'){
       add('1-7','Play a card','Tap a card'); add('Space','Duck / pass the cake','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
     }else if(launcher){
@@ -1805,7 +1806,7 @@
 
   function brawlCtx(dt) {
     return { G, s: G.st, id: pid, dt, host: G.host, hs: G.hs, rem: remLeft(), inPlay: inPlay(), touch: IN.touch, color: cl => COLORS[cl], name: plName,
-      say, toast, feed, mark: hitMark, sound: (n, p, v) => SND.at(n, p[0], p[1], p[2], v) };
+      say, toast, feed, mark: hitMark, push: pushAct, sound: (n, p, v) => SND.at(n, p[0], p[1], p[2], v) };
   }
   function jengaVote(k) { if ((G.jv || null) === k) return; G.jv = k; if (k) SND.play('ui_confirm', .7); publish(true); }
   function shufCtx(dt, more) {
@@ -2793,8 +2794,8 @@
     const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? (mode==='bomb'?'Instant rematch · ':'Play again · ') : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const helpKeys=text=>IN.touch?text:bindings.hint(mode,text);
     const controls = mode==='missile' ? (IN.touch
-      ? 'Tap Launch, then steer with the stick or drag. Fire, Flare, Boost and Detonate are on the right. Tap a part to change it between flights.'
-      : 'Space launches. The mouse aims your missile, or steer with <kbd>WASD</kbd>. <kbd>Space</kbd> boosts, <kbd>F</kbd> drops a flare, <kbd>E</kbd> detonates, <kbd>Q</kbd> switches to the flak gun. Hold LMB to fire it. <kbd>1</kbd>-<kbd>5</kbd> change parts.')
+      ? 'Tap Launch, then steer with the stick or drag. Fire, Flare, Boost and Detonate are on the right. Between flights, Workshop changes your missile and Shop buys upgrades for your bunker.'
+      : 'Space launches. The mouse aims your missile, or steer with <kbd>WASD</kbd>. <kbd>Shift</kbd> boosts, <kbd>F</kbd> drops a flare, <kbd>E</kbd> detonates, <kbd>Q</kbd> switches to the flak cannon. Hold LMB to fire it. <kbd>B</kbd> opens the workshop and <kbd>U</kbd> the upgrade shop.')
       : mode==='bomb' ? (IN.touch
       ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Push to the outer edge to sprint. Punch to release what you carry.'
       : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')

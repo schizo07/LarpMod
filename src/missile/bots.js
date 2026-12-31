@@ -1,6 +1,7 @@
 // Missile Mania bots: pick a rival, a route and one of the preset designs that can fly it, steer it in low over
-// the ground by pointing the nose the way a player's camera would, and man the flak gun between flights. They make
-// the same inputs a player does.
+// the ground by pointing the nose the way a player's camera would, man the flak cannon between flights and buy
+// upgrades for their bunker. They make the same inputs a player does, and their purchases go through the same
+// checks as everyone's (Game.buy).
 (function (root) {
   'use strict';
   const X = root.LM.Missile, clamp = X.clamp, wrap = X.wrap, hyp = Math.hypot;
@@ -20,7 +21,8 @@
     return out.map(way => {
       const pts = [from, ...way, to]; let L = 0, top = 0;
       for (let i = 1; i < pts.length; i++) { const l = leg(pts[i - 1], pts[i]); L += l.L; top = Math.max(top, l.top); }
-      return { way, L: L + 60, score: L + Math.max(0, top - 22) * 4 };
+      const climb = Math.max(0, top - 22);
+      return { way, L: L + 60, score: L + climb * 4 + climb * climb * .04 };   // a big climb (over the massif) costs more than its length
     });
   }
   X.routes = routes;
@@ -39,6 +41,8 @@
     const all = designs(), fits = all.filter(d => d.range * .92 > best.L);
     b.design = fits.length ? fits[Math.floor(Math.random() * fits.length)] : all.slice().sort((a, c) => c.range - a.range)[0];
     b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9; b.aim = null;
+    // a rival with a decoy: from out here the two look the same, so it is a coin toss which one we go for
+    b.decoy = g.decoyOf(T) && Math.random() < .55 ? T.id : '';
     return true;
   }
   function fly(g, p, m, b, i, dt) {
@@ -46,14 +50,23 @@
     if (!T || T.out) { const rivals = g.alive().filter(q => q.id !== p.id); T = rivals.sort((a, c) => hyp(a.x - m.x, a.z - m.z) - hyp(c.x - m.x, c.z - m.z))[0]; if (!T) return; b.tgt = T.id; b.way = []; b.k = 0; }
     const way = b.way || [];
     while (b.k < way.length && hyp(way[b.k][0] - m.x, way[b.k][1] - m.z) < 32) b.k++;
-    const dT = hyp(T.x - m.x, T.z - m.z), final = b.k >= way.length && dT < 130 && X.sight(m.x, m.y, m.z, T.x, T.y + 4, T.z);
+    // going for the decoy, while it stands; then for the real thing
+    const D = b.decoy === T.id ? g.decoyOf(T) : null; if (!D) b.decoy = '';
+    const G = D ? { x: D.c[0], y: D.c[1] - D.half[1], z: D.c[2] } : T;
+    const dT = hyp(G.x - m.x, G.z - m.z), final = b.k >= way.length && dT < 130 && X.sight(m.x, m.y, m.z, G.x, G.y + 4, G.z);
+    // a jammed camera: no new look at the target, and the aim wanders
+    const jam = m.jam > 0;
     let yawT, pitchT;
     if (final) {
       // where to hit it: the core if it can be seen, else a hole in a wall that faces us, else the wall itself
       b.aimT = (b.aimT || 0) - dt;
-      if (b.aimT <= 0 || !b.aim || b.aimId !== T.id) { b.aim = g.fort.aimAt(T.slot, [m.x, m.y, m.z]) || [T.x, T.y + 2, T.z]; b.aimT = .25; b.aimId = T.id; }
+      if (!jam && (b.aimT <= 0 || !b.aim || b.aimId !== T.id + (D ? 'd' : ''))) { b.aim = D ? D.c.slice() : g.fort.aimAt(T.slot, [m.x, m.y, m.z]) || [T.x, T.y + 2, T.z]; b.aimT = .25; b.aimId = T.id + (D ? 'd' : ''); }
+      if (!b.aim) b.aim = [G.x, G.y + 2, G.z];
       // come in at wall height and drop onto the aim only near the end: low over the ground short of the pad is a crash
-      const P = b.aim, dx = P[0] - m.x, dz = P[2] - m.z, dh = hyp(dx, dz), py = dh > 16 && m.y - T.y < 9 ? Math.max(P[1], T.y + 3.4) : P[1];
+      const P = b.aim, dx = P[0] - m.x, dz = P[2] - m.z, dh = hyp(dx, dz);
+      let py = dh > 16 && m.y - G.y < 9 ? Math.max(P[1], G.y + 3.4) : P[1];
+      // and clear of the ground short of it: some pads have a rise in front of them
+      if (dh > 14) for (const s of [8, 16, 24, 32]) { if (s > dh - 10) break; py = Math.max(py, X.floor(m.x + dx / dh * s, m.z + dz / dh * s) + 1.8); }
       yawT = Math.atan2(-dx, -dz); pitchT = clamp(Math.atan2(py - m.y, dh), -1.1, .9);
       // high above the way in (it had to clear the rim of the pad): no boost, brakes out, so it can still dive onto it
       const high = m.y - py > dh * .3;
@@ -63,7 +76,7 @@
       if (d3 < 8 && d3 > b.lastD + .05) i.det = 1;
       b.lastD = d3;
     } else {
-      const wp = b.k < way.length ? way[b.k] : [T.x, T.z];
+      const wp = b.k < way.length ? way[b.k] : [G.x, G.z];
       yawT = Math.atan2(-(wp[0] - m.x), -(wp[1] - m.z));
       const hx = -Math.sin(m.yaw), hz = -Math.cos(m.yaw), L = hyp(wp[0] - m.x, wp[1] - m.z) || 1, wx = (wp[0] - m.x) / L, wz = (wp[1] - m.z) / L;
       let top = X.floor(m.x, m.z);
@@ -73,6 +86,7 @@
       const want = top + (dT < 170 ? 9 : 13);
       pitchT = clamp(Math.atan2(want - m.y, 30 + m.v * .5), -.55, .8);
     }
+    if (jam) { yawT += Math.sin(m.age * 6.3) * .35; pitchT += Math.cos(m.age * 4.1) * .12; }
     // point the nose so the velocity, not the nose, goes where we want: aim past the slip
     const vy = Math.atan2(-m.vx, -m.vz), vp = Math.atan2(m.vy, hyp(m.vx, m.vz));
     i.steer = 1; i.fy = wrap(yawT + clamp(wrap(m.yaw - vy), -.5, .5) * .9); i.fp = clamp(pitchT + clamp(m.pitch - vp, -.5, .5) * .9, -1.3, 1.3);
@@ -85,7 +99,7 @@
     const L = m.v || 1, f = [m.vx / L, m.vy / L, m.vz / L];
     // (skimming the rim of the target's pad on the way in is fine: a missile that pulls up there sails over the bunker)
     for (const s of [10, 22, 36]) {
-      const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s, dTo = hyp(x - T.x, z - T.z), rim = final && dTo < 45, g = X.floor(x, z) + (rim ? 1.2 : 3.5);
+      const x = m.x + f[0] * s, y = m.y + f[1] * s, z = m.z + f[2] * s, dTo = hyp(x - G.x, z - G.z), rim = final && dTo < 45, g = X.floor(x, z) + (rim ? 1.2 : 3.5);
       if (y < g && !(final && dTo < 14)) { i.fp = Math.max(i.fp, rim ? clamp(Math.atan2(g - m.y, s) + (m.pitch - vp) + .08, -1, .85) : .85); break; }
     }
     // a rock stack in the way: over it; the bridge over the canyon: over the deck or well under it
@@ -112,13 +126,30 @@
     if (b.react <= 0 && hyp(m.x - p.x, m.z - p.z) < 210) i.fire = 1;
     return m;
   }
+  // What a bot wants for its bunker, roughly in order; each bot shuffles it a little. Something it can't afford yet
+  // it saves up for a while, then settles for the next thing it can.
+  const WISH = ['flak', 'radar', 'reinforced', 'auto', 'repair', 'seeker', 'decoy', 'jammer', 'steel'];
+  function wishes() { const w = WISH.slice(); for (let i = 1; i < w.length - 1; i++) if (Math.random() < .35) [w[i], w[i + 1]] = [w[i + 1], w[i]]; return w; }
   X.Brain = {
+    shop(g, p, b, dt) {
+      b.shopT -= dt; if (b.shopT > 0) return;
+      b.shopT = .7 + Math.random() * .8;
+      if (g.on && p.state === 'fly') return;
+      for (const key of b.wish) {
+        const it = X.ITEM[key], why = X.canBuy(p.up, p.cr, it.i);
+        if (why === 'owned' || why === 'needs') continue;
+        if (why === 'credits') { b.save = (b.save || 0) + 1; if (b.save < 12) return; continue; }
+        if (!g.buy(p.id, it.i)) { b.save = 0; return; }
+      }
+    },
     think(g, p, dt) {
-      const b = p.brain || (p.brain = { wait: .8 + Math.random() * 2.2, def: Math.floor(Math.random() * X.DEFS.length), way: [], k: 0 });
+      const b = p.brain || (p.brain = { wait: .8 + Math.random() * 2.2, way: [], k: 0, wish: wishes(), shopT: .3 + Math.random() * .8, save: 0 });
       b.design = b.design || X.design(X.DEFAULT_CODE);
-      const i = X.blankInput(); i.def = b.def; i.design = b.design; i.ready = 1; i.ay = p.ty; i.ap = p.tp;
+      // a bot given a brain of its own (the tests do) leaves the shop alone
+      if (b.wish) X.Brain.shop(g, p, b, dt);
+      const i = X.blankInput(); i.design = b.design; i.ready = 1; i.ay = p.ty; i.ap = p.tp;
       if (!g.on) return i;
-      const m = g.missiles.get(p.id), flak = X.DEFS[p.def].key === 'flak';
+      const m = g.missiles.get(p.id), flak = g.ok(p, 'flak');
       const busy = flak && p.state !== 'fly' ? gun(g, p, b, i, dt) : null;
       if (p.state === 'ready') {
         b.wait -= dt;

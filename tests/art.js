@@ -222,7 +222,12 @@ assert(types.size>=2);
     const loose=V.debris(d,0xcc3333,g,d.blocks.map((b,i)=>i));assert.equal(loose.length,d.blocks.length);
   }
   // bunkers: the core, the flag and a turret for every defence; the walls are instanced blocks, every kind whole and half
-  for(let def=0;def<X.DEFS.length;def++){const g=V.bunker(4,0x3366cc,def);g.traverse(check);g.userData.mount.traverse(check);assert(g.userData.tilt.children.length,'guns '+def);}
+  // the bare base, and one with every upgrade: each roof upgrade a group of its own, the crew inside, and a decoy
+  { const bare=V.bunker(4,0x3366cc,0);bare.traverse(check);assert.equal(Object.keys(bare.userData.dev).length,0);assert(!bare.userData.crew.visible);assert.equal(bare.userData.tilt.children.length,0,'no flak cannon on a bare mount');
+    const all=V.bunker(4,0x3366cc,X.ALL_UP);all.traverse(check);all.userData.mount.traverse(check);assert(all.userData.tilt.children.length,'the flak cannon');
+    for(const k of ['auto','seeker','radar','jammer']){const d=all.userData.dev[k];assert(d&&d.g,k);d.g.traverse(o=>{check(o);if(o.geometry)for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),k);});}
+    assert(all.userData.crew.visible&&all.userData.crew.children.length===3,'the repair crew');
+    const dec=V.decoy(0x3366cc);dec.traverse(check);let n=0;dec.traverse(o=>{if(o.geometry){n++;for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),'decoy');}});assert(n>0,'decoy'); }
   const fort=V.Fort(120),base=X.baseBlocks(X.plans([[0,0],[4,1]]));fort.set(base.concat([[base.length,X.bst(3,0,4)|3,0,5,0,0,0,0,1]]));
   assert.equal(fort.userData.meshes.reduce((n,m)=>n+m.count,0),base.length+1);fort.traverse(o=>{if(o.geometry)for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),'fort');});
 }
