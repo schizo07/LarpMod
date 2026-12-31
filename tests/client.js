@@ -187,11 +187,27 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     Object.assign(G.me,{x:0,z:2,y:0,yaw:0,pitch:0,useCd:0});
     Object.assign(hg,{2:0,3:0,4:1,6:'',7:'',8:0,9:0,10:0,11:0,13:150});
     walk(3);tapKey('KeyE');assert.equal(me().hd,hg[0],'E keeps the load until toggled');
-    Object.assign(G.me,{x:4.05,z:2,yaw:Math.PI/2});
-    walk(12);
+    G.me.yaw=Math.PI/2;
+    for(let j=1;j<=20;j++){G.me.x=j*.19;walk(1);}
+    walk(6);
     assert(move.hint(G.st,G.st.pl[test.pid],G.me,test.pid,false).includes('Sell'));
     tapKey('KeyF');assert.equal(me().cash,150);assert(!G.hs.goods.includes(hg));
-    Object.assign(G.me,{x:0,z:2});walk(3);tapKey('KeyF');assert.equal(me().bat,3);assert.equal(me().cash,70);
+    Object.assign(G.me,{x:0,z:2});walk(3);tapKey('KeyF');assert.equal(me().bat,2);assert.equal(me().cash,0);
+    const rival=Object.keys(G.st.bots)[0];
+    G.hs.pl[rival].bat=2;walk(2);
+    assert(E.scene.getObjectByName('Rival bat').visible);
+    for(const id of [test.pid,rival])Object.assign(G.hs.pl[id],{rag:15,blow:[5,1]});
+    walk(5);
+    assert(E.ragdolls.has(test.pid) && E.ragdolls.has(rival),'both players tumble');
+    assert(!E.scene.getObjectByName('Rival bat').visible);
+    for(let j=0;j<185;j++)E.ragdolls.update(.05);
+    assert(E.ragdolls.at(test.pid)?.toArray().every(Number.isFinite),'body lasts beyond normal despawn');
+    assert(E.camera.position.distanceTo(E.ragdolls.at(test.pid))>.5,'camera follows the body');
+    assert(move.hint(G.st,G.st.pl[test.pid],G.me,test.pid,false).includes('Up in'));
+    for(const id of [test.pid,rival])G.hs.pl[id].rag=.01;
+    H.tick(G.hs,G.ros,.05);
+    walk(2);
+    assert(!E.ragdolls.has(test.pid) && !E.ragdolls.has(rival),'recovery removes bodies');
     // Several players can grip one load. Beam endpoints follow each animated wrist.
     const peers=Object.keys(G.st.bots).slice(0,2), views=new Map();
     for(const [i,id] of peers.entries()){

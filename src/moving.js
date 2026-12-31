@@ -37,6 +37,7 @@
     reach: 1.7,                   // how far from the edge of a thing you can take hold of it
     helpGap: 2.4,                 // a helper who drifts further than this from a heavy thing lets go
     throwSpeed: 12.5, throwUp: 2.2, gravity: 14,
+    bat: {down:15, guard:5, reach:2.35, push:12, cool:2},
     shove: { reach: 1.9, push: 9, down: .6, cool: 1.1, miss: .45 },
     hit: { speed: 6, push: 7, down: .5 },   // a thrown thing knocks over anyone it reaches at this speed or more
     slide: 3,                     // how fast a stumble slows down (both the host and your own page use it)
@@ -127,15 +128,13 @@
   // Rough handling: a good that hits something at `speed` m/s loses part of its price (never below the floor).
   // Returns the dollars lost and tells every page where it happened.
   function damage(hs, g, speed) {
-    if (speed>3 && speed<100) {
-      const shield=holders(g).map(id=>hs.pl[id]).find(p=>p?.pad>0);
-      if(shield){shield.pad--;return -1;}
-    }
     const F = S.fragile, k = clamp((speed - F.safe) / (F.full - F.safe), 0, 1);
     if (!(k > 0)) return 0;
     const price = priceOf(g), now = valueOf(g), floor = Math.round(price * F.floor);
     const loss = Math.min(now - floor, speed>=23 ? now : Math.round(price * F.loss * F.kinds[fragility(g)] * k));
     if (!(loss >= 1)) return 0;
+    const shield=speed<100 && holders(g).map(id=>hs.pl[id]).find(p=>p?.pad>0);
+    if(shield){shield.pad--;ev(hs,['pad',g[0],shield.pad]);return -1;}
     g[13] = now - loss;
     ev(hs, ['md', g[0], loss, r1(g[2]), r2(g[3]), r1(g[4]), g[13]===0?1:0]);
     return loss;
@@ -163,10 +162,11 @@
   }
   function knock(hs, ros, vic, by, vx, vz, down) {
     const p = hs.pl[vic], w = where(hs, ros, vic);
-    if (!p || p.al !== 1 || !w) return;
+    if (!p || p.al !== 1 || !w || p.blow || p.guard>0) return;
     const g = letGo(hs, ros, vic, w); loads(hs);
     if (!yard && g && !g[6]) damage(hs, g, S.fragile.knock); // it hit the floor
     p.rag = down;
+    if(down===S.bat.down)p.blow=[r2(vx),r2(vz)];
     const b = hs.bots[vic];
     if (b) { b.kx = vx; b.kz = vz; b.vy = 3; }
     ev(hs, ['sv', by, vic, 0, 0, 1, down, r2(vx), r2(vz), r2(w[0]), r2(w[1]), r2(w[2])]);
@@ -270,7 +270,7 @@
           if(!p?.al||!w||Math.hypot(w[0]-pos.x,w[2]-pos.z)>4.8)continue;
           hands.push(id);
           const yaw=w[3]||0, pitch=w[4]||0, depth=p.depth||1.65;
-          const reach=depth*Math.cos(pitch), power=1+(p.lift||0)*.45;
+          const reach=depth*Math.cos(pitch), power=1+(p.lift||0)*.35;
           const dx=w[0]-Math.sin(yaw)*reach-pos.x, dz=w[2]-Math.cos(yaw)*reach-pos.z;
           const dy=w[1]+1.3+Math.sin(pitch)*depth-pos.y;
           const k=mass<5?140:72, drag=Math.sqrt(k)*1.65;
@@ -344,8 +344,13 @@
     return near(w[0],w[2],2) || !!(g && near(g[2],g[4],1+sizeOf(g).rad));
   }
   const contested=(s,g,id)=>holders(g).some(k=>k!==id && !s.bots?.[k]);
-  const stock=[['Bat',80],['Grip boost',100],['Cushion',60]];
-  const cost=(p,i)=>stock[i][1]+(i===1?(p.lift||0)*50:0);
+  const stock=[
+    ['Bat',150,'bat',2,2,'2 swings, 15s knockdown'],
+    ['Grip boost',100,'lift',1,2,'+35% pulling power'],
+    ['Cushion',45,'pad',3,6,'Blocks 3 damaging impacts']
+  ];
+  const fullStock=(p,i)=>(p[stock[i][2]]||0)+stock[i][3]>stock[i][4];
+  const cost=(p,i)=>stock[i][1]+(i===1?(p.lift||0)*75:0);
 
   const RULES = {
     lobby(){closeCargo();prepareCargo();},
@@ -365,7 +370,7 @@
       order.forEach((id, i) => {
         const p = hs.pl[id], t = sides[i % sides.length], v = def.vans.find(q => q[4] === t), n = count[t] = (count[t] || 0) + 1, k = n - 1;
         const x = r2((v[0] + v[1]) / 2 + (def.ffa ? [0, -1, 1][k % 3] : (k % 4) - 1.5) * 1.1), z = r2(v[2] - SPAWN_GAP - Math.floor(k / (def.ffa ? 3 : 4)) * 1.2), yaw = 0;
-        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, cd: 0, dv: 0, cash:0,bat:0,lift:0,pad:0,depth:1.65,twist:null, sp: [x, z, yaw] });
+        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, blow:null, guard:0, cd: 0, dv: 0, cash:0,bat:0,lift:0,pad:0,depth:1.65,twist:null, sp: [x, z, yaw] });
         if (hs.bots[id]) Object.assign(hs.bots[id], { x, y: 0, z, yaw, vy: 0, m: '', r: 0, kx: 0, kz: 0 });
       });
       const rr = LM.rng(hs.rd * 7919 + hs.goodN);
@@ -399,8 +404,9 @@
           ev(hs,['mt',id,amount,p.cash]);return;
         }else{
           if(p.hd||!Number.isInteger(i)||!stock[i]||p.cash<cost(p,i))return;
+          if(fullStock(p,i))return reject('Use your current gear first');
           p.cash-=cost(p,i);
-          if(i===0)p.bat+=3;else if(i===1)p.lift++;else p.pad+=3;
+          p[stock[i][2]]+=stock[i][3];
         }
         ev(hs,['mt',id]);return;
       }
@@ -435,22 +441,30 @@
         if (p.hd && hs.goods.some(q => q[0] === p.hd && heavy(q))) return; // both hands are full
         const yaw = +a[2], fx = -Math.sin(yaw), fz = -Math.cos(yaw);
         const bat=p.bat>0&&!p.hd; if(bat)p.bat--;
-        let best = null, near = bat?3:S.shove.reach;
+        let best = null, near = bat?S.bat.reach:S.shove.reach;
         for (const k of aliveIds(hs)) {
           const q = hs.pl[k], o = k !== id && q.t !== p.t && where(hs, ros, k);
-          if (!o || Math.abs(o[1] - w[1]) > 1.4) continue;
+          if (!o || q.blow || q.guard>0 || (bat && q.rag>0) || Math.abs(o[1] - w[1]) > 1.4) continue;
           const dx = o[0] - w[0], dz = o[2] - w[2], d = Math.hypot(dx, dz);
-          if (d < near && (dx * fx + dz * fz) / (d || 1) > .35) { near = d; best = k; }
+          if (d < near && (dx * fx + dz * fz) / (d || 1) > (bat ? .55 : .35) &&
+              (!bat || E.los([w[0],w[1]+1,w[2]],[o[0],o[1]+1,o[2]]))) { near = d; best = k; }
         }
-        p.cd = best ? S.shove.cool : S.shove.miss;
-        if (best) knock(hs, ros, best, id, fx * (bat?14:S.shove.push), fz * (bat?14:S.shove.push), bat?1.6:S.shove.down);
+        p.cd = bat ? S.bat.cool : best ? S.shove.cool : S.shove.miss;
+        if (best) knock(hs, ros, best, id, fx * (bat?S.bat.push:S.shove.push), fz * (bat?S.bat.push:S.shove.push), bat?S.bat.down:S.shove.down);
       }
     },
     tick(hs, ros, dt) {
       if (hs.ph !== 'play') return;
       ready(hs);
       const ids = aliveIds(hs);
-      for (const id of ids) { const p = hs.pl[id]; p.rag = r2(Math.max(0, (p.rag || 0) - dt)); p.cd = r2(Math.max(0, (p.cd || 0) - dt)); }
+      for (const id of ids) {
+        const p=hs.pl[id];
+        // Keep fractional ticks. Rounding every 60 Hz step shortens a 15s stun to 12.5s.
+        p.rag=Math.max(0,p.rag-dt);
+        p.guard=Math.max(0,(p.guard||0)-dt);
+        p.cd=Math.max(0,p.cd-dt);
+        if(p.blow && p.rag<=1e-6){p.blow=null;p.rag=0;p.guard=S.bat.guard;}
+      }
       // the golden kettle turns up halfway through, somewhere in the house
       if (!hs._.gold && hs.rem <= hs.cfg.move.time * (1 - S.gold.at)) {
         hs._.gold = 1;
@@ -839,6 +853,7 @@
     V.beams=[];
     V.beamTube=new T3.CylinderGeometry(1,1,1,8).rotateX(Math.PI/2);
     V.beamDot=new T3.SphereGeometry(.044,8,6);
+    V.clubs=[];
     V.club=new T3.Group();V.club.visible=false;E.scene.add(V.club);
     for(const [y,h,r1,r2,color] of [[0,.06,.056,.05,0x201c29],[.16,.27,.034,.032,0x322c40],[.32,.06,.04,.035,0xff5434],[.5,.31,.072,.036,0xe6b063],[.79,.3,.075,.072,0xfad591],[.83,.05,.078,.078,0xe24439],[.94,.036,.062,.074,0x673d30]]){
       const m=new T3.Mesh(new T3.CylinderGeometry(r1,r2,h,12),E.mat(color));m.position.y=y;V.club.add(m);
@@ -896,6 +911,7 @@
     for(const b of V.beams)b.root.visible=false;
     for (const g of V.meshes.values()) E.scene.remove(g);
     for(const b of V.bits||[])E.scene.remove(b.o); V.bits=[];
+    for(const bat of V.clubs)bat.visible=false;
     V.club.visible=false; V.rig.visible=false; V.delivered = undefined;
     V.meshes.clear(); V.ring.visible = false; for (const l of V.labels) { l.sp.visible = false; l.text = ''; }
     for (const p of V.pops) { E.scene.remove(p.o); E.disposeLabel(p.o); }
@@ -949,7 +965,34 @@
     return best;
   }
   function held(s, id) { const me = s.pl[id]; if (!me || !me.hd || !s.goods) return null; const q = s.goods.find(g => g[0] === me.hd); return q ? full(q) : null; }
+  // The server moves the player capsule. Clients simulate the joints and reconcile
+  // the pelvis to that player so everyone sees them stand up in the same place.
+  const fallen=new Set();
+  function falls(c){
+    const active=c.s?.mode==='move' && c.s.ph==='play';
+    for(const id of fallen){
+      if(active && c.s.pl[id]?.blow && c.s.pl[id].al===1)continue;
+      E.ragdolls.remove(id);fallen.delete(id);
+    }
+    if(!active)return;
+    for(const [id,p] of Object.entries(c.s.pl)){
+      if(!p.blow || p.al!==1)continue;
+      const view=c.views.get(id), local=id===c.id, pos=local?c.m:view?.cur;
+      if(!pos)continue;
+      if(!E.ragdolls.has(id)){
+        E.ragdolls.spawn(id,c.look(id),[pos.x,pos.y,pos.z],pos.yaw||0,null,'bat',true,view?.char);
+        if(p.rag>S.bat.down-1)E.ragdolls.push(id,p.blow[0],4,p.blow[1]);
+        fallen.add(id);
+      }
+      const pelvis=E.ragdolls.at(id);
+      if(!pelvis)continue;
+      const a=1-Math.exp(-c.dt*(p.rag<1?16:4));
+      E.ragdolls.shift(id,(pos.x-pelvis.x)*a,(pos.z-pelvis.z)*a);
+      if(view)view.root.visible=false;
+    }
+  }
   function frame(c) {
+    falls(c);
     const { s, dt } = c;
     if (!s || s.mode !== 'move') { if (V && (V.club.visible || V.bits?.length || V.meshes.size || V.labels[0]?.sp.visible)) hideAll(); return; }
     if (!V) build();
@@ -957,7 +1000,23 @@
     if (V.round !== s.rd + W.name) { V.round = s.rd + W.name; hideAll(); }
     // Announce only a confirmed delivery. A late join or new round starts silently.
     V.rig.visible=false;
-    V.club.visible=!!(c.alive && s.pl[c.id]?.bat && !s.pl[c.id].hd);
+    // Only bat swings use the two-second cooldown. Keep the last swing visible after the charge is spent.
+    const armed=p=>p?.al===1 && !p.hd && !p.rag && (p.bat>0 || p.cd>S.bat.cool-.35);
+    let count=0;
+    for(const [id,view] of c.views){
+      const p=s.pl[id],hand=view.char?.userData.handR;
+      if(!armed(p)||!hand||!view.root.visible||!view.cur)continue;
+      let club=V.clubs[count++];
+      if(!club){
+        club=V.club.clone();club.name='Rival bat';V.clubs.push(club);E.scene.add(club);
+      }
+      const swing=Math.sin(Math.PI*clamp((S.bat.cool-p.cd)/.35,0,1));
+      club.visible=true;hand.updateWorldMatrix(true,false);
+      hand.localToWorld(club.position.set(0,-.37,-.06));
+      club.rotation.set(-.48-swing,view.cur.yaw,.45-1.65*swing,'YXZ');
+    }
+    for(let i=count;i<V.clubs.length;i++)V.clubs[i].visible=false;
+    V.club.visible=!!(c.alive && armed(s.pl[c.id]));
     if(V.club.visible){
       const cam=E.camera, swing=Math.sin(Math.PI*clamp((performance.now()-shove.at)/350,0,1));
       V.club.position.set(.33-.48*swing,-.43,-.64).applyQuaternion(cam.quaternion).add(cam.position);
@@ -1045,7 +1104,7 @@
   // Hold the trigger to grip or toggle with E. Secondary fire throws or shoves.
   function input(c) {
     const { IN, m, me, s } = c;
-    if (s.ph !== 'play' || me.rag > 0) return;
+    if (s.ph !== 'play' || me.rag > 0) {m.gripping=0;return;}
     const mine = held(s, c.id), shop=atShop([m.x,m.y,m.z],mine);
     const wheel=IN.wheel||0; IN.wheel=0;
     if(shop && !mine && wheel)m.gear=((m.gear||0)+wheel+3)%3;
@@ -1100,8 +1159,12 @@
     if (k === 'sv') {
       const [, , by, vic, , , , down, vx, vz, x, y, z] = e;
       if (vic === c.id) { c.m.hvx = vx; c.m.hvz = vz; c.m.vy = 4; c.m.og = false; c.shake(.3); }
-      if (by === c.id) c.feed('You knocked over ' + c.name(vic));
+      if (by === c.id) c.feed('You knocked over ' + c.name(vic)+(down===S.bat.down?' for 15s':''));
       if (vic === c.id || by === c.id) c.snd.play('thud', .8); else c.snd.at('thud', x, y + 1, z, .9, 'sv' + vic);
+      return true;
+    }
+    if(k==='pad'){
+      if(mine?.hd===e[2])c.feed('Impact cushioned | '+e[3]+' left');
       return true;
     }
     if(k==='tradeFail'){
@@ -1160,18 +1223,23 @@
     const g = held(s, id), ffa = solo(me.t);
     let out = `<div class="stat">${ffa ? 'Your van' : me.t === 'red' ? 'Red van' : 'Blue van'}${me.dv ? ' · you loaded ' + money(me.dv) : ''}</div>`;
     out+='<div class="stat">$'+(me.cash||0)+' cash · Bat '+(me.bat||0)+' · Grip +'+(me.lift||0)+' · Cushions '+(me.pad||0)+'</div>';
+    if(me.blow)return out;
+    if(me.cd>0 && me.bat && !g)return out+'<div class="stat">Next swing in '+me.cd.toFixed(1)+'s</div>';
+    if(me.guard>0)out+='<div class="stat">Protected for '+Math.ceil(me.guard)+'s</div>';
     if (g) out += `<div class="stat" style="font-size:13px">${g[7] === id ? 'Helping with' : 'Carrying'} ${nameOf(g)} · ${tag(g)}${heavy(g) && !g[7] ? ' · slow on your own' : ''}</div>`;
     else if(me.bat) out+='<div class="stat">Swing bat · '+(touch?'Tap Swing':'Right click')+'</div>';
     else out += `<div class="stat" style="font-size:13px">${touch ? 'Tap Shove' : 'Right click to shove'} someone carrying ${ffa ? 'for themselves' : 'for the other team'}</div>`;
     return out;
   }
   function hint(s, me, m, id, touch) {
+    if(s.ph==='play' && me.blow)return 'Knocked down | Up in '+Math.ceil(me.rag)+'s';
     if (s.ph !== 'play' || me.rag > 0) return '';
     const g = held(s, id);
     if(atShop([m.x,m.y,m.z],g)){
       const i=m.gear||0, key=touch?'Trade':'F';
       if(g)return contested(s,g,id)?'Release other grips before selling':key+' · Sell '+nameOf(g)+' for '+money(valueOf(g))+' cash';
-      return (me.cash<cost(me,i)?'Need $'+(cost(me,i)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i)+(touch?' · Next to cycle':' · Scroll to browse');
+      if(fullStock(me,i))return stock[i][0]+' | At capacity | '+(touch?'Next':'Scroll to browse');
+      return (me.cash<cost(me,i)?'Need $'+(cost(me,i)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i)+' | '+stock[i][5]+(touch?' · Next to cycle':' · Scroll to browse');
     }
     if (g) {
       const van = (E.world().def.vans || []).find(v => v[4] === me.t);
@@ -1193,7 +1261,7 @@
     if(atShop([m.x,m.y,m.z],g))return ['Trade',g?'':'Next',g?'Put down':'Pick up'];
     return [g ? (heavy(g) ? '' : 'Throw') : me.bat?'Swing':'Shove', '', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
   }
-  const carrying = pl => !!(pl && pl.hd);
+  const carrying = pl => !!(pl && (pl.hd || pl.bat>0 || pl.cd>S.bat.cool-.35));
   const role = (t, touch) => solo(t)
     ? ['Free for all', 'Fill your own van with the most valuable things. ' + (touch ? 'Shove' : 'Right click to shove') + ' anyone carrying to make them drop it. Rough handling breaks things.']
     : [t === 'red' ? 'Red team' : 'Blue team', 'Load your van with the most valuable things in the house. ' + (touch ? 'Shove' : 'Right click to shove') + ' the other team to make them drop theirs. Rough handling breaks things.'];

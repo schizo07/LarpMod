@@ -58,7 +58,7 @@
       how: ['Hold left click to grab, aim to lift and release to set down. For a toggle, press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
         '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
         '<b>Light things</b> can be thrown: press F (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
-        '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and at $0 the item shatters. Anyone can grab the other end. Hold right click and move the mouse to rotate. Scroll to change reach. At the yellow exchange, F sells your load for spending money instead of van score. Scroll and press F to buy equipment.',
+        '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and at $0 the item shatters. Anyone can grab the other end. Hold right click and move the mouse to rotate. Scroll to change reach. At the yellow exchange, F sells your load for spending money instead of van score. Scroll and press F to buy equipment. A $150 bat gives two swings. Each hit knocks a rival down for 15 seconds, followed by 5 seconds of protection. Grip boosts add 35% pulling power per level. A $45 cushion absorbs three damaging impacts.',
         '<b>Shove:</b> right click with empty hands to push a rival over. They drop whatever they are carrying.',
         'Nothing is safe in a van. Anyone can walk in and take it back out.',
         'Halfway through, a golden kettle worth $1,500 turns up somewhere in the house.',
@@ -1929,6 +1929,7 @@
       }
       // name tag
       let tagText = e.name, tagCol = hex(COLORS[e.cl] || 0xffffff);
+      if(s.mode==='move' && pl.guard>0)tagText+=' / Protected '+Math.ceil(pl.guard)+'s';
       if (s.mode==='dodge') {
         tagCol=pl.t==='red'?'#ff786a':'#65caff';
         tagText=(pl.t==='red'?'RED':'BLUE')+' / '+e.name;
@@ -2067,7 +2068,7 @@
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
-    LM.move.frame({ s: play ? s : null, m: G.me, views, dt, id: pid, alive: meP()?.al === 1 });
+    LM.move.frame({ look:id=>charLook({id,cl:s.pl[id].cl|0},s.pl[id],s), s: play ? s : null, m: G.me, views, dt, id: pid, alive: meP()?.al === 1 });
     LM.shuffle.frame(shufCtx(dt, { s: play ? s : null }));
     LM.snow.frame({ held: snowHeld(), slot: G.slot, touch: IN.touch, s: play ? s : null, me: meP(), m: G.me, views, dt, rem: remLeft(), age: (Date.now()-G.stAt)/1000, alive: meP()?.al===1, say, snd: SND, id: pid, charge: G.charge || 0, look: id => ({ ...charLook({ id, cl: s.pl[id].cl | 0 }, s.pl[id], s), size: LM.snow.sizeOf(s.pl[id]), ghost: s.pl[id].fx==='ghost' }) });
     const lt = play && s.mode === 'mur' && Array.isArray(s.lt) ? s.lt.filter(l => Array.isArray(l) && fin(l[0]) && fin(l[1])) : [];
@@ -2381,6 +2382,19 @@
     G.crK = (G.crK || 0) + ((alive && m.crouch ? 1 : 0) - (G.crK || 0)) * Math.min(1, dt * 12);
     // sitting: the eye drops to about 1.15 m on a seat and 0.8 m on the floor
     G.sitE = (G.sitE || 0) + ((alive && m.sit === 1 ? .45 : alive && m.sit === 2 ? .8 : 0) - (G.sitE || 0)) * Math.min(1, dt * 7);
+    // Let the victim orbit the tumble. Use the same camera collision and recovery as the other modes.
+    const down=alive && s.mode==='move' && me.blow && E.ragdolls.at(pid);
+    if(down){
+      const target=down.clone();target.y+=.45;
+      const offset=new T.Vector3(Math.sin(m.yaw),Math.min(1.5,Math.max(.18,.55-m.pitch)),Math.cos(m.yaw)).normalize();
+      const hit=E.ray(target,offset,3.6,W.solid);
+      cam.position.copy(target).addScaledVector(offset,hit?Math.max(.12,hit.distance-.2):3.4);
+      cam.lookAt(target);
+      (G.riseFrom ||= new T.Vector3()).copy(cam.position);
+      (G.riseQ ||= new T.Quaternion()).copy(cam.quaternion);
+      G.riseT=.45;G.camSnap=true;
+      return;
+    }
     // knocked over by a snowball: tumble with your own head, then get back up
     const floored = alive && s.mode==='snow' ? LM.snow.downed() : null;
     if (floored) {

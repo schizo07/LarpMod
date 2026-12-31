@@ -295,6 +295,24 @@ for (const ffa of [0,1]) {
   process.stdout.write(r.stdout); }
 console.log('moving ok');
 
+// Real-time bat duration, repeated hits and capped utility purchases.
+{
+  const g=playing(2,false,true),{hs,act,step}=g, a=hs.pl.p0,b=hs.pl.p1;
+  put(g,'p0',0,2);put(g,'p1',0,1);a.cash=1000;
+  for(const i of [1,1,1,2,2,2,0,0])act('p0','shop',i);
+  assert.deepEqual([a.cash,a.lift,a.pad,a.bat],[485,2,6,2]);
+  act('p0','shove',0);
+  assert(b.blow && b.rag>14.98);
+  act('p1','shove',Math.PI);assert(!a.rag);
+  for(let i=0;i<600;i++)step(1/60);
+  act('p0','shove',0);assert(b.rag>4.9 && b.rag<5);
+  for(let i=0;i<297;i++)step(1/60);
+  assert(b.rag>0);
+  step(.03);assert(!b.rag && !b.blow && b.guard===5);
+  act('p0','shove',0);assert(!b.rag,'protected while getting up');
+  for(let i=0;i<101;i++)step(.05);
+  act('p0','shove',0);assert(b.rag>0 && !b.blow);
+}
 async function physical(){
   const R=require('@dimforge/rapier3d-compat'); await R.init();
   LM.Brawl={loadRapier:async()=>R};
@@ -313,9 +331,9 @@ async function physical(){
   assert.equal(events(hs,'mt').at(-1)[3],hs.pl.p0.cash);
   put(g,'p0',0,2);
   assert(!hs.goods.includes(tv));assert(hs.pl.p0.cash>0);
-  act('p0','shop',0);assert.equal(hs.pl.p0.bat,3);
+  act('p0','shop',0);assert.equal(hs.pl.p0.bat,2);
   put(g,'p1',0,1);act('p0','shove',0);
-  assert.equal(hs.pl.p0.bat,2);assert(hs.pl.p1.rag>1);
+  assert.equal(hs.pl.p0.bat,1);assert(hs.pl.p1.rag>14.9);
   mug[2]=6;mug[3]=4;mug[4]=0;mug[10]=-35;hs.goods.push(mug);
   for(let i=0;i<15;i++)step();
   assert(!hs.goods.includes(mug),'high-speed impact destroyed the mug');
