@@ -196,6 +196,13 @@ for (const k of ['cake', 'wire', 'dark', 'roul', 'host']) {
   for (let i = 0; i < 4000 && copy.sh.s !== 'show'; i++) H.tick(copy, g.ros, .05);
   assert.equal(copy.sh.s, 'show', k + ' resolves under a new host');
 }
+// the owl: it turns to whoever is next a moment before it stops, and that is who gets it. Lights Out points at nobody
+for (const k of ['gun', 'cake', 'roul', 'dark']) {
+  const g = playing(5), { hs } = g; g.sh().nx = k; assert(!g.sh().to); hs.rem = S.stop + .2; g.step(.01); assert(!g.sh().to, 'too early to know');
+  hs.rem = S.stop - .1; g.step(.01); const to = g.sh().to; if (k === 'dark') assert.equal(to, '-'); else assert.equal(g.al(to), 1);
+  hs.rem = 0; g.step(.001); assert.equal(g.sh().d.k, k); assert(!g.sh().to);
+  if (k === 'cake' || k === 'roul') assert.equal(g.sh().d.t, to, k + ' goes to whom the owl faced');
+}
 // bot tables: one winner at most, the promised pace, and a state small enough to send
 {
   const first = [], len = [], per = []; let size = 0;

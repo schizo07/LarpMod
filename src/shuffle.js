@@ -9,7 +9,7 @@
 //
 // Published state:  sh  { s stage ('deal' 'draft' 'wind' 'pop' 'do' 'show' 'done'), ns seats, n events so far, sv last serial,
 //                         out how many are out, dr drafts so far, cuff [a, b, last event it holds for],
-//                         nx the next event, want who Mortimer picks next, hid what only the host may know (the live
+//                         to who Mortimer is slowing down for ('-' nobody: it is a secret), nx the next event, want who Mortimer picks next, hid what only the host may know (the live
 //                         chamber, the good wire, the secret shooter, what was given): the server strips these three,
 //                         r the last result { i, k, l [[who, outcome, by], ...], x extra },
 //                         d the event { i serial, k key, t whose turn, w seconds it started with, hot [ids in danger],
@@ -23,7 +23,7 @@
 //                   ['aim'|'throw'|'shoot'|'vote', serial, who]  ['duck', serial, clientRem]  ['tip'|'cut', serial, wire]
 //                   ['give', serial, handIndex, cardKey]  ['mash', serial, presses]  ['pull'|'skip', serial]
 // Events:           ['sw', serial] the box winds   ['se', serial, key, who] it pops   ['ss', serial, step, who, by] a new step
-//                   ['sc', by, card, who] a card is played   ['sk', who] a click   ['so', who, how, by] someone is out
+//                   ['sc', by, card, who] a card is played   ['sk', who, 1 if a Dud Round did it] a click   ['so', who, how, by] someone is out
 //                   ['sv', who, how, other] someone was saved   ['sr', serial, key] the event is over
 //                   ['tk', who, trinket, 1 if just taken] a trinket did something   ['sq'] a draft opens   ['sn', who, why] refused
 (function () {
@@ -36,7 +36,7 @@
     tableR: 2.55, holeR: .95, seatR: 3.3,        // the ring table and where the chairs stand
     pre: 4, hand: 2, trinkets: 3,
     draft: 10, draftAfter: [2, 4],                // a trinket at the start, and after these many deaths
-    wind: [2.8, 2, 1.5], pop: 1.7,                // the music box: the first time, usually, and with three or fewer left
+    wind: [3.6, 2.9, 2.5], stop: 1.8, pop: 1.6,   // the music box: the first time, usually, and with three or fewer left; Mortimer slows down for the last `stop` seconds
     show: 2.2, dead: 3.3,
     gun: { pick: 9, next: 6, aim: 2.6, live: .68, chain: 3 },
     duck: { wait: [1.1, 2.7], rx: .82, faster: .86, least: .36, lag: .45, most: 7 },   // each dodge makes the next throw quicker
@@ -182,6 +182,7 @@
   function pickOne(hs, not) {
     const sh = hs.sh, list = seatedIds(hs).filter(id => !(not || []).includes(id));
     if (!list.length) return '';
+    if (sh.to) { const w = sh.to; sh.to = ''; if (list.includes(w)) return w; }
     if (sh.want && list.includes(sh.want)) { const w = sh.want; sh.want = ''; return w; }
     const haunt = {}; for (const g of ghostIds(hs)) { const v = sqOf(hs, g).hv; if (v) haunt[v] = (haunt[v] || 0) + 1; }
     return pickW(list, id => (1 + (haunt[id] || 0) * .8) * (id === sh.last && list.length > 2 ? .3 : 1) * (has(hs, id, 'seat') ? .5 : 1));
@@ -205,7 +206,7 @@
   function wind(hs) {
     const sh = hs.sh, n = seatedIds(hs).length;
     if (n <= 1) return finish(hs);
-    sh.n++; sh.s = 'wind'; sh.d = null; sh.hid = {};
+    sh.n++; sh.s = 'wind'; sh.d = null; sh.hid = {}; sh.to = '';
     if (sh.cuff && (sh.cuff[2] < sh.n || n < 3)) sh.cuff = null;
     sh.nx = choose(hs); hs.rem = S.wind[sh.n === 1 ? 0 : n <= 3 ? 2 : 1];
     ev(hs, ['sw', sh.sv + 1]);
@@ -214,13 +215,13 @@
   // what came out of the box. who: force a target (the tests and the cuffs do)
   function start(hs, key, who) {
     const sh = hs.sh, k = typeof key === 'function' ? key(sh) : key;
-    if (who) sh.want = who;
+    if (who) { sh.want = who; sh.to = ''; }
     sh.sv++; sh.was = k; sh.hid = {}; sh.nx = '';
     sh.d = { i: sh.sv, k, t: '', w: 0, hot: [], by: '', n: 0 }; sh.r = { i: sh.sv, k, l: [], x: '' }; hs._.hot = {};
     START[k](hs, sh.d, sh);
     sh.last = sh.d.t || (sh.d.pair || [])[0] || '';
     for (const g of ghostIds(hs)) sqOf(hs, g).hv = '';
-    sh.s = 'pop'; hs.rem = S.pop;
+    sh.to = ''; sh.s = 'pop'; hs.rem = S.pop;
     ev(hs, ['se', sh.sv, k, sh.d.t || (sh.d.pair || []).join(' ')]);
   }
   const clockFor = (hs, sec) => { hs.sh.d.w = hs.rem = r2(sec); };
@@ -312,10 +313,10 @@
   // ---------- what a shot does ----------
   function fire(hs) {
     const sh = hs.sh, d = sh.d, v = d.v, by = v === d.t ? '' : d.t;
-    const live = !sh.hid.dud && (d.n >= S.gun.chain || (by && has(hs, by, 'steady')) || Math.random() < S.gun.live);
+    const dud = sh.hid.dud ? 1 : 0, live = !dud && (d.n >= S.gun.chain || (by && has(hs, by, 'steady')) || Math.random() < S.gun.live);
     sh.hid.dud = 0;
     if (live) { kill(hs, v, 'gun', by); return over(hs); }
-    ev(hs, ['sk', v]);
+    ev(hs, ['sk', v, dud]);
     if (!by) { sh.r.l.push([v, 'safe', '']); return over(hs, 'click'); }
     // a click hands the gun to whoever was looking down it
     d.n++; d.t = v; d.by = by; d.v = ''; d.hot = []; clockFor(hs, S.gun.next); step(hs, 'pick', v, by);
@@ -331,7 +332,7 @@
   }
   function shotInTheDark(hs, v) {
     const sh = hs.sh, d = sh.d, by = sh.hid.who;
-    if (sh.hid.dud) { sh.hid.dud = 0; ev(hs, ['sk', '']); d.v = ''; } else { d.v = v; kill(hs, v, 'gun', by === v ? '' : by); }
+    if (sh.hid.dud) { sh.hid.dud = 0; ev(hs, ['sk', '', 1]); d.v = ''; } else { d.v = v; kill(hs, v, 'gun', by === v ? '' : by); }
     // nobody left to guess about, or the shooter is already gone
     if (!alive(hs, by) || seatedIds(hs).length < 3) return over(hs, 'who:' + by);
     d.hot = []; d.can = seatedIds(hs); d.votes = {}; clockFor(hs, S.guess); step(hs, 'guess', d.v);
@@ -362,8 +363,9 @@
   function pull(hs, id) {
     const sh = hs.sh, d = sh.d, left = neighbour(hs, id, -1);
     if (d.n >= sh.hid.at && !sh.hid.dud) { kill(hs, id, 'gun', ''); return over(hs); }
-    if (sh.hid.dud) { sh.hid.dud = 0; if (d.n >= sh.hid.at) sh.hid.at = Math.min(5, d.n + 1); }
-    ev(hs, ['sk', id]); giveCard(hs, id);
+    const dud = sh.hid.dud ? 1 : 0;
+    if (dud) { sh.hid.dud = 0; if (d.n >= sh.hid.at) sh.hid.at = Math.min(5, d.n + 1); }
+    ev(hs, ['sk', id, dud]); giveCard(hs, id);
     d.n++; d.t = left; danger(hs, left); clockFor(hs, S.roul * slow(hs, left)); step(hs, 'next', left, id);
   }
 
@@ -498,6 +500,8 @@
       if (sh.hid.fuse <= 0) { kill(hs, d.t, 'cake', d.by); over(hs); }
       return;
     }
+    // he knows who it is for before the lid opens, so he can come to rest on them
+    if (sh.s === 'wind' && !sh.to && hs.rem <= S.stop) sh.to = sh.nx === 'dark' ? '-' : pickOne(hs);
     if (hs.rem > 0) return;
     if (sh.s === 'draft') { for (const id of seatedIds(hs)) if (sqOf(hs, id).of.length) take(hs, id, Math.floor(Math.random() * sqOf(hs, id).of.length)); return wind(hs); }
     if (sh.s === 'wind') return pop(hs);
@@ -579,7 +583,7 @@
     play(hs) { draft(hs); return S.draft; },
     assign(hs, ids) {
       const n = Math.min(12, ids.length), order = shuffle(ids);
-      hs.sh = { s: 'deal', n: 0, sv: 0, d: null, r: null, nx: '', want: '', hid: {}, cuff: null, ns: n, out: 0, dr: 0, was: '', last: '' };
+      hs.sh = { s: 'deal', n: 0, sv: 0, d: null, r: null, nx: '', to: '', want: '', hid: {}, cuff: null, ns: n, out: 0, dr: 0, was: '', last: '' };
       hs._.bag = null; hs._.hot = {};
       order.forEach((id, i) => {
         const p = hs.pl[id];
@@ -597,7 +601,7 @@
     lobby(hs) { delete hs.sh; for (const id in hs.pl) delete hs.pl[id].sq; },
   };
   H.addMode('shuf', { name: 'Death by Shuffle', map: 'parlor', min: 2 }, { rounds: 3 }, RULES);
-  LM.shuffle = { S, CARDS, TRINKETS, EVENTS, seat, neighbour, seatedIds, ghostIds, limit, has, copied, hot, why, died, possible, _start: start, _kill: kill, _give: giveCard };
+  LM.shuffle = { S, CARDS, TRINKETS, EVENTS, seat, neighbour, seatedIds, ghostIds, limit, has, copied, hot, why, died, possible, _start: start, _act: act, _kill: kill, _give: giveCard };
 
   // ---------- the map: the Dealer's parlour, a ring table and twelve chairs ----------
   function parlor() {
@@ -805,8 +809,9 @@
     },
     jury() {
       const g = new T3.Group(), wood = lam(0x7a431f), gold = lam(0xe8b453);
-      tube(g, wood, .17, .17, .42, 0, .12, 0).rotation.z = Math.PI / 2; for (const x of [-.17, 0, .17]) tube(g, gold, .18, .18, .04, x, .12, 0).rotation.z = Math.PI / 2;
-      tube(g, wood, .035, .045, .62, 0, .12, .38).rotation.x = Math.PI / 2; put(g, new T3.SphereGeometry(.06, 10, 8), gold, 0, .12, .7);
+      // held at the origin, head at the far end of the handle with its striking face down
+      tube(g, wood, .17, .17, .4, 0, 0, -.86); for (const y of [-.2, -.1, .1, .2]) tube(g, gold, Math.abs(y) > .15 ? .178 : .184, Math.abs(y) > .15 ? .178 : .184, .035, 0, y, -.86);
+      tube(g, wood, .034, .046, .86, 0, 0, -.4).rotation.x = Math.PI / 2; put(g, new T3.SphereGeometry(.062, 10, 8), gold, 0, 0, .04); tube(g, gold, .05, .05, .05, 0, 0, -.66).rotation.x = Math.PI / 2;
       LM.Art.bakeParts(g); return g;
     },
     cuffs() {
@@ -871,11 +876,11 @@
     // light from the ceiling: the seat it lands on is the seat in trouble
     const lights = [0, 1].map(() => {
       const g = new T3.Group(), cone = put(g, new T3.CylinderGeometry(.1, .82, 4.1, 28, 1, true), glow(0xffe2a6, .13), 0, 2.05, 0), pool = put(g, new T3.CircleGeometry(.82, 30), glow(0xffe2a6, .34), 0, .03, 0);
-      pool.rotation.x = -Math.PI / 2; g.visible = false; g.userData = { cone, pool }; root.add(g); return g;
+      pool.rotation.x = -Math.PI / 2; g.visible = false; g.userData = { cone, pool, on: 0, id: '' }; cone.material.color.setHex(0xffa76a); pool.material.color.setHex(0xff8f58); root.add(g); return g;
     });
     const links = []; for (let i = 0; i < 26; i++) { const m = put(root, CHAIN, lam(i % 2 ? 0xb8c6d2 : 0x8c9aa8)); m.visible = false; links.push(m); }
     E.scene.add(root);
-    V = { root, spin, dealer: d, box: mb, items, lights, links, chairs: [], n: '', people: {}, slow: 0, low: {}, look: V3(0, 1.1, 0), focus: V3(0, 1.2, 0), blade: { a: 0, p: V3(0, 2, 0) }, arc: null, sink: 0, note: 0, step: 0, fov: 70, dim: 0, flash: 0, fall: null, seen: '' };
+    V = { root, spin, dealer: d, box: mb, items, lights, links, chairs: [], n: '', people: {}, slow: 0, low: {}, held: {}, later: [], fx: [], toss: null, knock: 0, beat: 0, look: V3(0, 1.1, 0), focus: V3(0, 1.2, 0), blade: { a: 0, p: V3(0, 2, 0) }, arc: null, sink: 0, note: 0, step: 0, fov: 70, dim: 0, flash: 0, fall: null, seen: '' };
   }
   const CHAIN = new T3.TorusGeometry(.045, .014, 5, 9);
   function seatsFor(n, s) {
@@ -883,7 +888,7 @@
     if (V.n === key) return;
     for (const c of V.chairs) V.root.remove(c);
     for (const id in V.people) V.root.remove(V.people[id].char);
-    V.chairs = []; V.people = {}; V.fall = null; V.low = {};
+    V.chairs = []; V.people = {}; V.fall = V.toss = null; V.low = {}; V.held = {}; V.later = [];
     for (let i = 0; i < n; i++) {
       const id = Object.keys(s.pl).find(k => s.pl[k].sq && s.pl[k].sq.st === i);
       const c = chair(id ? COL[(s.pl[id].cl | 0) % 10] : 0x6e1b2e), [x, z] = seat(i, n);
@@ -915,39 +920,58 @@
       const id = ch.userData.id, p = s.pl[id], at = p && p.sq && seat(p.sq.st, sh.ns);
       if (!at) { ch.visible = false; continue; }
       const up = p.al === 1, out = ch.userData;
-      if (up) { out.tip = 0; ch.visible = id !== c.id; } // my own chair would only be in the way else if (ch.visible) { out.tip += dt; if (out.tip > 4) ch.visible = false; }
-      ch.rotation.x = up ? 0 : -Math.min(1.5, out.tip * out.tip * 9); ch.position.y = up ? 0 : Math.max(0, .25 - Math.abs(out.tip - .25));
+      // my own chair would only be in the way; an empty one goes over backwards and stays down, like whoever sat in it
+      const held = V.held[id] > 0;
+      if (up || held) { out.tip = 0; ch.visible = id !== c.id; } else { ch.visible = true; out.tip += dt; }
+      const fell = Math.min(1, out.tip * out.tip * 6), hop = fell < 1 ? 0 : Math.max(0, .12 - (out.tip - .41) * .5) * Math.abs(Math.cos((out.tip - .41) * 16));
+      ch.rotation.x = -1.5 * fell + hop; ch.position.y = .06 * fell; ch.position.x = at[0] * (1 + .1 * fell); ch.position.z = at[1] * (1 + .1 * fell);
       const look = c.look && c.look(id) || { color: COL[(p.cl | 0) % 10] };
       let m = V.people[id];
       if (!m || m.key !== String(look.key)) { if (m) V.root.remove(m.char); m = V.people[id] = { key: String(look.key), char: E.makeChar(look.color, look.opts), face: 0, kick: 0 }; V.root.add(m.char); }
-      m.char.visible = up; if (!up) continue;
+      m.char.visible = up || held;
+      if (!up && !held) {
+        // the dead stay where they fell, and are there for anybody who comes in late
+        if (E.ragdolls && !E.ragdolls.has(id) && p.sq.out) { E.ragdolls.spawn(id, look, [at[0] * 1.3, 0, at[1] * 1.3], at[2], null, 'body', true); }
+        continue;
+      }
+      // a card dealt to them flies over from Mortimer
+      const n = p.sq.h.length; if (m.n !== undefined && n > m.n && sh.s !== 'deal') for (let i = m.n; i < n; i++) dealTo(s, id, (i - m.n) * .12); m.n = n;
       const [who, arm, gun] = gesture(s, id), to = who && who !== id && seatOf(s, who), u = m.char.userData;
       const want = to ? turn(at[2], Math.atan2(-(to[0] - at[0]), -(to[1] - at[1]))) : 0;
       m.face = ease(m.face, clamp(want, -1.35, 1.35), dt * 9); m.kick = Math.max(0, m.kick - dt * 4);
+      const armed = gun && !(V.toss && V.toss.to === id);   // it is still in the air
       if (gun && !m.gun) { m.gun = E.makeGun(1.25); m.gun.rotation.x = -Math.PI / 2; m.gun.position.set(0, -.35, -.06); (u.handR || u.armR || m.char).add(m.gun); }
-      if (m.gun) { m.gun.visible = !!gun; if (gun && E.poseWeapon) E.poseWeapon(m.gun, dt); }
+      if (m.gun) { m.gun.visible = !!armed; if (gun && E.poseWeapon) E.poseWeapon(m.gun, dt); }
       m.char.position.set(at[0], 0, at[1]); m.char.rotation.y = at[2];
-      E.animChar(m.char, 0, dt, 0, !!arm, { sit: 1, gun: gun && m.gun, kick: m.kick });
+      m.swing = Math.max(0, (m.swing || 0) - dt * 2.4); m.scare = Math.max(0, (m.scare || 0) - dt * 1.1);
+      E.animChar(m.char, 0, dt, m.swing, !!arm, { sit: 1, gun: gun && m.gun, kick: m.kick });
       if (!u.waist) continue;
       if (arm) u.waist.rotation.y += m.face; else { u.waist.rotation.y += m.face * .25; u.neck.rotation.y += m.face * .6; }
       const low = V.low[id] = Math.max(0, (V.low[id] || 0) - dt), down = m.down = ease(m.down || 0, low > 0 ? 1 : 0, dt * 22);
       u.waist.rotation.x -= 1.15 * down; u.body.position.y -= .3 * down;
-      // whoever is in danger shakes a little
-      if (sh.d && sh.s === 'do' && sh.d.hot.includes(id)) u.waist.rotation.z += Math.sin(t * 47 + at[0]) * .02;
+      // whoever is in danger shakes a little; down the barrel of a gun the hands go up; the others lean away from a death
+      const dd = sh.d, hot0 = dd && sh.s === 'do' && dd.hot.includes(id), up0 = m.up = ease(m.up || 0, dd && sh.s === 'do' && dd.v === id && dd.t !== id || held ? 1 : 0, dt * 9), wins = sh.s === 'done';
+      if (hot0) u.waist.rotation.z += Math.sin(t * 47 + at[0]) * .02;
+      const raise = (k, a, wide, bend) => { for (const [arm, el, side] of [[u.armL, u.elbL, -1], [u.armR, u.elbR, 1]]) { arm.rotation.x = ease(arm.rotation.x, a, k); arm.rotation.y = ease(arm.rotation.y, 0, k); arm.rotation.z = ease(arm.rotation.z, side * wide, k); el.rotation.x = ease(el.rotation.x, bend, k); } };
+      if (up0 > .01) raise(up0, 2.65 + Math.sin(t * 31) * .03, .32, .25);
+      if (m.scare > 0) { const k = Math.min(1, m.scare * 1.6); u.waist.rotation.x += .3 * k; raise(k * .85, 1.75, -.25, 1.5); }
+      if (wins) { raise(1, 2.5 + Math.sin(t * 9) * .35, .3, .2); u.body.position.y += Math.abs(Math.sin(t * 9)) * .07; }
     }
   }
   // somebody is out: the body is thrown by whatever did it
   function thrown(s, id, how, by) {
     const at = seatOf(s, id), m = V.people[id];
+    V.held[id] = 0;
     if (!at) return;
     const from = by && by !== '?' && seatOf(s, by), out = Math.hypot(at[0], at[1]) || 1, look = C.look && C.look(id) || { color: COL[(s.pl[id].cl | 0) % 10] };
     let x = at[0] / out, z = at[1] / out;
     if (from && by !== id) { const l = Math.hypot(at[0] - from[0], at[1] - from[1]) || 1; x = (x + (at[0] - from[0]) / l) / 2; z = (z + (at[1] - from[1]) / l) / 2; }
     const power = { cake: 9, wire: 9, saw: 5, jury: 2.5, host: 1, gun: 5.5, caught: 5.5 }[how] || 4.5, lift = { cake: 7, wire: 7, jury: 1, host: .5, saw: 5 }[how] || 2.6;
-    if (E.ragdolls) { E.ragdolls.spawn(id, look, [at[0], 0, at[1]], at[2], null, 'g', false, m && m.char); E.ragdolls.push(id, x * power, lift, z * power); }
+    if (E.ragdolls) { E.ragdolls.spawn(id, look, [at[0], 0, at[1]], at[2], null, 'g', true, m && m.char); E.ragdolls.push(id, x * power, lift, z * power); }
     if (m) m.char.visible = false;
     const head = [at[0], 1.15, at[1]];
-    if (how === 'cake' || how === 'wire') E.fx('blast', head); else if (how !== 'gun') E.fx('poof', head);
+    if (how !== 'gun' && how !== 'cake' && how !== 'wire') E.fx('poof', head);
+    for (const k in V.people) if (k !== id) V.people[k].scare = .9;
     V.slow = 1.1; V.victim = V3(at[0] * .9, .95, at[1] * .9);
   }
 
@@ -967,34 +991,53 @@
     const star = d && (d.v || d.t) || '', at = star && seatOf(s, star);
     const came = stage === 'pop' ? clamp(1 - rem / S.pop, 0, 1) : 1, known = d && (stage !== 'pop' || came > .5);
     // Mortimer winds the box, then watches whoever it is about; he ducks under the table for the saw and whenever a gun is pointed
-    const windFor = V.windFor || S.wind[1], wound = stage === 'wind' ? clamp(1 - rem / windFor, 0, 1) : 0;
-    if (stage === 'wind') V.spin.rotation.y += dt * (2.6 * (1 - wound) + .25);
-    else V.spin.rotation.y += turn(V.spin.rotation.y, known && at ? Math.atan2(-at[0], -at[1]) : V.spin.rotation.y + .2) * Math.min(1, dt * 3.5);
+    // he spins at one speed, then runs down so that he comes to rest facing exactly who it is for
+    let pace = 0;
+    const W0 = 7, facing = id => { const p = seatOf(s, id); return p ? Math.atan2(-p[0], -p[1]) : 0; };
+    if (stage === 'wind') {
+      if (sh.to && sh.to !== '-') {
+        if (!V.stop || V.stop.to !== sh.to) {
+          const from = V.spin.rotation.y, R = Math.max(.3, rem); let far = turn(from, facing(sh.to)); while (far < W0 * R / 3) far += TAU;
+          V.stop = { to: sh.to, from, far, R };
+        }
+        const q = V.stop, k = clamp(1 - rem / q.R, 0, 1); // a curve that starts at his speed and ends at rest on them
+        V.spin.rotation.y = q.from + q.far * k * k * (3 - 2 * k) + W0 * q.R * k * (1 - k) * (1 - k); pace = clamp((q.far * 6 * k * (1 - k) / (W0 * q.R)) + (1 - k) * (1 - 3 * k), 0, 1);
+      } else { V.spin.rotation.y += c.dt * W0; pace = 1; }
+    } else {
+      V.stop = stage === 'pop' ? V.stop : null;
+      // two people in it: he looks from one to the other
+      const look = d && d.pair && known ? facing(d.pair[Math.floor(t / 1.3) % 2]) : stage === 'pop' && V.stop ? facing(V.stop.to) : known && at ? facing(star) : V.spin.rotation.y + (d && d.k === 'dark' ? 1.5 : .2);
+      V.spin.rotation.y += turn(V.spin.rotation.y, look) * Math.min(1, dt * 4.5);
+    }
     V.sink = ease(V.sink, d && stage === 'do' && (d.k === 'saw' || d.k === 'gun' && d.step === 'aim') ? 1 : 0, dt * 7);
     V.spin.position.y = -V.sink * 2.2;
-    if (stage === 'wind') B.crank.rotation.x += dt * (13 * (1 - wound) + 1.5);
+    if (stage === 'wind') B.crank.rotation.x += dt * (14 * pace + .6);
     B.lid.rotation.x = ease(B.lid.rotation.x, stage === 'pop' || stage === 'do' && !(d && d.k === 'saw') ? -1.9 : 0, dt * (stage === 'pop' ? 16 : 5));
     B.shine.visible = stage === 'pop';
-    u.arms[1].rotation.x = stage === 'wind' ? .75 + Math.sin(B.crank.rotation.x) * .3 : ease(u.arms[1].rotation.x, known && stage === 'do' ? 1.35 : .1, dt * 6);
+    u.arms[1].rotation.x = stage === 'wind' ? .75 + Math.sin(B.crank.rotation.x) * .3 : ease(u.arms[1].rotation.x, known && stage === 'do' ? d.k === 'jury' ? 1.1 + V.knock * .7 : 1.35 : .1, dt * (d && d.k === 'jury' ? 18 : 6));
     u.arms[0].rotation.x = ease(u.arms[0].rotation.x, stage === 'draft' ? .9 : .05, dt * 4);
-    u.head.rotation.z = Math.sin(t * 1.7) * .06; u.head.rotation.x = stage === 'pop' ? .18 : 0; D.position.y = -.2 + Math.sin(t * 2) * .02;
-    // the tune slows down as the box runs out, and the light hops a chair with every note
+    V.wink = Math.max(0, (V.wink || 0) - dt); V.glee = Math.max(0, (V.glee || 0) - dt);
+    u.head.rotation.z = Math.sin(t * 1.7) * .06 + (V.wink > 0 ? .42 * Math.sin(Math.min(1, V.wink) * Math.PI) : 0); u.head.rotation.x = stage === 'pop' ? .18 : 0; D.position.y = -.2 + Math.sin(t * 2) * .02 + (V.glee > 0 ? Math.abs(Math.sin(t * 15)) * .05 : 0);   // he laughs when somebody goes
+    // the tune slows down with him
     const ids = seatedIds(s);
     if (stage === 'wind' && ids.length) {
       V.note -= c.dt;
       if (V.note <= 0) {
-        V.note = .1 + .3 * Math.pow(wound, 2.2); V.step++;
-        snd.play('sh_note', .75, 0, Math.pow(2, TUNE[V.step % TUNE.length] / 12) * (1 - .1 * wound * wound));
+        V.note = .1 + .3 * Math.pow(1 - pace, 1.6); V.step++;
+        snd.play('sh_note', .75, 0, Math.pow(2, TUNE[V.step % TUNE.length] / 12) * (1 - .1 * (1 - pace)));
       }
     } else V.note = 0;
-    const lit = stage === 'wind' && ids.length ? [ids[V.step % ids.length]] : !known || d.k === 'dark' && d.step === 'dark' ? [] : d.pair ? d.pair : star ? [star] : [];
+    // one steady light comes up on whoever it is about, once he has stopped, and goes down again after
+    const lit = !d || stage === 'show' || d.k === 'dark' && d.step !== 'guess' ? [] : d.pair ? known ? d.pair : [d.pair[0]] : star ? [star] : [];
     V.lights.forEach((l, i) => {
-      const p = lit[i] && seatOf(s, lit[i]);
-      l.visible = !!p; l.userData.cone.visible = lit[i] !== c.id; if (p) l.position.set(p[0], 0, p[1]);
-      const hurt = stage !== 'wind'; l.userData.cone.material.color.setHex(hurt ? 0xff8a5a : 0xffe2a6); l.userData.pool.material.color.setHex(hurt ? 0xff7a4a : 0xffe2a6);
+      const q = l.userData, p = lit[i] && seatOf(s, lit[i]);
+      if (p && q.id !== lit[i] && q.on < .05) q.id = lit[i];
+      q.on = ease(q.on, p && q.id === lit[i] ? 1 : 0, c.dt * 7);
+      const o = q.id && seatOf(s, q.id); l.visible = q.on > .01 && !!o; if (!o) return;
+      l.position.set(o[0], 0, o[1]); q.cone.visible = q.id !== c.id; q.cone.material.opacity = .13 * q.on; q.pool.material.opacity = .34 * q.on;
     });
     props(c, dt, t, came, star);
-    chain(s, t);
+    chain(s, t); effects(c.dt, dt);
     V.dim = ease(V.dim, d && d.k === 'dark' && d.step === 'dark' && stage === 'do' ? 1 : 0, c.dt * 7); V.flash = Math.max(0, V.flash - c.dt * 5);
     sounds(c, star);
     renderUI(c);
@@ -1003,10 +1046,17 @@
   function props(c, dt, t, came, star) {
     const s = c.s, sh = s.sh, d = sh.d, rem = c.rem, stage = sh.s;
     for (const k in V.items) V.items[k].visible = false;
-    if (V.fall) { V.fall.t += dt; if (V.fall.t > 1.5) V.fall = null; }
+    V.knock = 0;
+    if (V.fall) { V.fall.t += dt; if (V.fall.t > 1.9) V.fall = null; else gavel(s, V.fall); }
     if (!d) return;
+    if (V.toss) {
+      // the gun goes over the table to its new owner
+      const q = V.toss, o = V.items.gun, k = Math.min(1, (q.t += dt) / .45), a = near(s, q.from, 2.75, 1.2), b = near(s, q.to, 2.75, 1.2);
+      o.visible = true; o.scale.setScalar(.55); o.position.lerpVectors(a, b, k); o.position.y += Math.sin(k * Math.PI) * .75; o.rotation.set(k * 12, k * 7, 0);
+      if (k >= 1) { V.toss = null; c.snd.play('knife_hit', .25, 0, 1.6); }
+    }
     const g = V.items[d.k], u = g.userData, mouth = V3(0, .84 + .5, -1.02).applyAxisAngle(V3(0, 1, 0), V.spin.rotation.y);
-    g.scale.setScalar(1);
+    if (!(V.fall && d.k === 'jury')) g.scale.setScalar(1);
     if (stage === 'pop') {
       // it rises out of the box, turning, and grows as it comes
       const k = came < .7 ? 1 - Math.pow(1 - came / .7, 3) : 1, small = d.k === 'host' ? .45 : 1;
@@ -1040,9 +1090,13 @@
       return;
     }
     if (d.k === 'jury') {
-      g.visible = true;
-      if (V.fall) { const k = clamp(V.fall.t / .22, 0, 1), to = near(s, V.fall.id, S.seatR, .2); g.scale.setScalar(4); g.position.set(to.x, 4.4 - 3.9 * k * k, to.z); g.rotation.set(0, Math.atan2(to.x, to.z), 0); }
-      else if (stage === 'do') { g.position.lerp(V3(0, 2.75, 0), go); g.rotation.set(-.35 + Math.max(0, Math.sin(t * 3)) * .5, t * .6, 0); g.scale.setScalar(1.5); } else g.visible = false;
+      if (V.fall) { g.visible = true; return; }
+      if (stage !== 'do') return;
+      // Mortimer holds it and calls for order: up slowly, down hard on the felt
+      const beat = (t % 1.5) / 1.5, k = V.knock = beat < .62 ? Math.sin(beat / .62 * Math.PI / 2) : Math.max(0, 1 - Math.pow((beat - .62) / .1, 2)), hand = V3(.66, 1.2, -.42).applyAxisAngle(V3(0, 1, 0), V.spin.rotation.y);
+      g.visible = true; g.position.copy(hand); g.rotation.order = 'YXZ'; g.rotation.set(.9 * k, V.spin.rotation.y, 0); g.scale.setScalar(1.45);
+      if (beat > .72 && V.beat <= .72) { const h = V3(.66, .85, -1.67).applyAxisAngle(V3(0, 1, 0), V.spin.rotation.y); c.snd.play('impact_wood', .8, 0, .8); E.effects.slam(h.toArray(), .22); }
+      V.beat = beat;
       return;
     }
     if (d.k === 'wire') {
@@ -1061,6 +1115,86 @@
       const a = near(s, d.pair[0], S.seatR, 1.15), b = near(s, d.pair[1], S.seatR, 1.15); V.bal = ease(V.balKey === d.i ? V.bal : 0, d.bal, dt * 12); V.balKey = d.i;
       const k = .5 + V.bal * .42; g.visible = true; g.position.lerpVectors(a, b, k); g.position.x += Math.sin(t * 61) * .012; g.rotation.order = 'YXZ'; g.rotation.set(-.55, Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2, 0); u.disc.rotation.z = -t * 26; g.scale.setScalar(1.35);
     }
+  }
+  // the sentence: the gavel grows until it reaches the chair, goes up, and comes down head first
+  function gavel(s, f) {
+    const g = V.items.jury, to = seatOf(s, f.id); if (!to) return;
+    const up = Math.min(1, f.t / .42), down = clamp((f.t - .42) / .14, 0, 1), rest = f.t - .56, off = clamp((f.t - 1.5) / .4, 0, 1);
+    const spring = rest > 0 ? (f.soft ? .55 * Math.sin(Math.min(1, rest / .5) * Math.PI) : .1 * Math.max(0, 1 - rest * 5) * Math.abs(Math.sin(rest * 26))) : 0;
+    g.visible = true; g.scale.setScalar((1.45 + 2.4 * (1 - Math.pow(1 - up, 3))) * (1 - off)); g.position.set(0, 1.2 + (f.soft ? .75 : 0), 0); g.rotation.order = 'YXZ';
+    g.rotation.set(.98 * (1 - Math.pow(1 - up, 2)) * (1 - down * down) + spring, Math.atan2(-to[0], -to[1]), 0);
+  }
+  // ---------- effects ----------
+  // V.fx: things with a short life, { o, t, life, step(k, o) }. later(): something that happens when the blow lands.
+  const later = (sec, fn) => { if (sec <= 0) fn(); else V.later.push([sec, fn]); };
+  const show3 = (o, life, step) => { V.root.add(o); V.fx.push({ o, t: 0, life, step }); step(0, o); return o; };
+  function effects(real, dt) {
+    for (const id in V.held) V.held[id] = Math.max(0, V.held[id] - dt);
+    for (let i = V.later.length - 1; i >= 0; i--) if ((V.later[i][0] -= dt) <= 0) V.later.splice(i, 1)[0][1]();
+    for (let i = V.fx.length - 1; i >= 0; i--) {
+      const f = V.fx[i]; f.t += real;
+      if (f.t < f.life) { if (f.t > 0) f.step(f.t / f.life, f.o); continue; }
+      V.root.remove(f.o); f.o.traverse(m => { if (m.geometry && !m.geometry.keep) m.geometry.dispose(); if (m.material && m.material.dispose) m.material.dispose(); }); V.fx.splice(i, 1);
+    }
+  }
+  function ring(p, color, size = 1, life = .55, flat) { const m = new T3.Mesh(new T3.TorusGeometry(.5, .035, 6, 36), glow(color, .9)); m.position.copy(p); if (flat) m.rotation.x = Math.PI / 2; show3(m, life, (k, o) => { o.scale.setScalar(size * (.3 + 2.1 * Math.sqrt(k))); o.material.opacity = .9 * (1 - k); if (!flat) o.quaternion.copy(E.camera.quaternion); }); }
+  // a bright arc from one person to another, drawn from its start to its end and then fading
+  function arc(a, b, color, high = .8, life = .8) {
+    const mid = a.clone().lerp(b, .5); mid.y += high; const curve = new T3.QuadraticBezierCurve3(a, mid, b), g = new T3.Group();
+    for (const [r, o] of [[.02, 1], [.06, .35]]) g.add(new T3.Mesh(new T3.TubeGeometry(curve, 28, r, 6), glow(color, o)));
+    show3(g, life, k => g.children.forEach((m, i) => { const n = m.geometry.index.count, e = Math.floor(n * Math.min(1, k * 3)), from = Math.floor(n * clamp(k * 3 - 1.4, 0, 1)); m.geometry.setDrawRange(from - from % 3, Math.max(0, e - from)); m.material.opacity = (i ? .35 : 1) * (1 - k * .4); }));
+  }
+  function dealTo(s, id, wait) {
+    const back = new T3.Mesh(new T3.BoxGeometry(.2, .29, .008), new T3.MeshLambertMaterial({ color: 0x8e2440, emissive: 0x3a0c18 })), edge = new T3.Mesh(new T3.BoxGeometry(.225, .315, .005), lam(0xf3e7cf)); back.add(edge);
+    const a = V3(0, 1.35, 0), b = near(s, id, 2.75, 1.05); back.visible = false; show3(back, .5, (k, o) => { o.visible = k > 0; o.position.lerpVectors(a, b, k); o.position.y += Math.sin(k * Math.PI) * .45; o.rotation.set(k * 9, k * 5, 0); }); V.fx[V.fx.length - 1].t = -wait;
+  }
+  // What a card did, over the head of whoever it happened to, where the whole table is looking. to: it flies there first.
+  function callout(key, id, text, to, big) {
+    if (!UI || !art[key]) return;
+    const el = document.createElement('div'); el.className = 'q-pop' + (big ? ' big' : '');
+    el.innerHTML = '<div class="q-ic">' + art[key] + '</div>' + (text ? '<b>' + esc(text) + '</b>' : ''); UI.pops.appendChild(el);
+    // only one at a time over each head, the newest lowest
+    for (const q of UI.pop) if (q.at === (to || id)) q.lift++;
+    UI.pop.push({ el, from: to ? id : '', at: to || id, t: 0, life: big ? 2.3 : 1.7, lift: 0 });
+    if (UI.pop.length > 14) { UI.pop[0].el.remove(); UI.pop.shift(); }
+  }
+  const GOLD = 0xffd27a;
+  // cards and trinkets that save somebody
+  const SAVED = {
+    plate(s, id, by) {
+      // a serving cover slams down over them, takes the blow, and is thrown off
+      const g = new T3.Group(), steel = lam(0xc4d2dc), at = near(s, id, S.seatR, 0), from = by && seatOf(s, by), yaw = from ? Math.atan2(from[0] - at.x, from[1] - at.z) : Math.atan2(-at.x, -at.z);
+      put(g, new T3.SphereGeometry(.66, 22, 12, 0, TAU, 0, Math.PI / 2), steel).scale.y = 1.95; put(g, new T3.TorusGeometry(.68, .045, 8, 30), lam(0xe8b453)).rotation.x = Math.PI / 2; put(g, new T3.SphereGeometry(.09, 10, 8), lam(0xe8b453), 0, 1.36, 0);
+      g.position.copy(at); show3(g, 1.5, k => { const drop = Math.min(1, k / .07), off = clamp((k - .68) / .32, 0, 1); g.position.y = .42 + 1.6 * (1 - drop * drop) + off * 1.9; g.rotation.set(Math.sin(k * 60) * .05 * Math.max(0, 1 - k * 3) + off * 1.6, yaw, off * 1.2); g.scale.setScalar(1 - .8 * off * off); });
+      const hit = V3(at.x + Math.sin(yaw) * .66, 1.15, at.z + Math.cos(yaw) * .66); E.effects.sparks(hit.toArray(), 26, 9); E.effects.glint(hit.toArray(), 1.7, 2, true); ring(hit, 0xbfe6ff, 1); C.snd.play('impact_metal', 1, 0, .8); C.snd.play('bb_shield', .8);
+    },
+    mirror(s, id, by) {
+      const g = new T3.Group(), at = near(s, id, 2.72, 1.3), from = by && seatOf(s, by), yaw = from ? Math.atan2(from[0] - at.x, from[1] - at.z) : Math.atan2(-at.x, -at.z);
+      put(g, new T3.CircleGeometry(.4, 30), new T3.MeshBasicMaterial({ color: 0xbfeaff, side: T3.DoubleSide })); put(g, new T3.TorusGeometry(.42, .05, 8, 32), lam(0xe8b453)); tube(g, lam(0xe8b453), .035, .05, .42, 0, -.62, 0);
+      const shine = put(g, new T3.PlaneGeometry(.12, .74), glow(0xffffff, .8), -.2, 0, .02); shine.rotation.z = -.5;
+      g.position.copy(at); g.rotation.y = yaw; show3(g, 1.3, k => { g.scale.setScalar(k < .1 ? k * 10 * 1.15 : k > .8 ? Math.max(.01, (1 - k) * 5) : 1); shine.position.x = -.3 + .6 * clamp(k * 2.4, 0, 1); });
+      E.effects.glint(at.toArray(), 1.8, 2, true); if (from) arc(at, near(s, by, S.seatR, 1.15), 0xbfeaff, .15, .6); C.snd.play('bb_shatter', .8, 0, 1.3); C.snd.play('bb_shine', .9);
+    },
+    nine(s, id) { const at = near(s, id, S.seatR, 1.1); for (let i = 0; i < 3; i++) later(i * .14, () => ring(V3(at.x, .5 + i * .5, at.z), 0xff6f91, 1.1, .6, true)); E.effects.sparks(at.toArray(), 16, 5, 0xff8fb0); C.snd.play('bb_power', .9, 0, 1.2); },
+    second(s, id) { const at = near(s, id, S.seatR, .4); for (let i = 0; i < 14; i++) { const a = i * .9; E.effects.puff([at.x + Math.cos(a) * .55, .3 + i * .1, at.z + Math.sin(a) * .55], [-Math.sin(a) * 2.2, 1.6, Math.cos(a) * 2.2], .5, .8, 0x8ff0dd, .7, { delay: i * .035 }); } ring(V3(at.x, 1, at.z), 0x8ff0dd, 1.2); C.snd.play('wn_boing', .5, 0, 1.4); C.snd.play('dash', .8); },
+  };
+  // the attack itself, the same whether it kills or is stopped. land() runs when it arrives.
+  function strike(s, d, id, how, by, saved, land) {
+    const snd = C.snd, k = how === 'shards' || how === 'cuffs' || how === 'ribbon' ? how : d && d.k, head = near(s, id, S.seatR, 1.2), shooter = k === 'gun' ? d.t : by && by !== '?' ? by : '';
+    if (k === 'jury') { V.fall = { t: 0, id, soft: saved }; V.held[id] = saved ? 0 : .6; return later(.56, () => { snd.play('trap_crush', 1); snd.play('impact_wood', 1, 0, .5); E.effects.slam([head.x, saved ? 1 : .05, head.z], 1.5); C.shake(.6); land(); }); }
+    if (k === 'gun' || k === 'dark' && how !== 'caught' || k === 'roul') {
+      snd.play('revolver', 1);
+      if (shooter && shooter !== id && seatOf(s, shooter)) { const a = near(s, shooter, 2.6, 1.3); E.effects.shot(a.toArray(), head.toArray(), true); E.effects.puff(a.toArray(), [0, .8, 0], .8, 1.3, 0xcfc8ba, .5); if (V.people[shooter]) V.people[shooter].kick = 1; }
+      else { E.effects.glint([head.x, 1.45, head.z], 1.2, 2); if (V.people[id]) V.people[id].kick = 1; }
+      if (!saved) E.effects.sparks(head.toArray(), 10, 4, 0xf0e0c0, false); C.shake(.3); return land();
+    }
+    if (k === 'cake' || k === 'wire') { snd.play('boom', 1); if (k === 'cake') for (let i = 0; i < 12; i++) E.effects.puff(head.toArray(), [Math.cos(i * 2.4) * 5, 2 + i % 4, Math.sin(i * 2.4) * 5], .5, .9, i % 2 ? 0xffb9d6 : 0xfff3e2, .95, { rise: -9, drag: 1 }); E.effects.blast(head.toArray()); C.shake(.55); return land(); }
+    if (k === 'duck') { V.stuck = near(s, id, saved ? S.seatR - .62 : S.seatR + .25, 1.1); snd.play('knife_hit', 1); E.effects.sparks(V.stuck.toArray(), 12, 5, 0xe8f2ff); C.shake(.3); return land(); }
+    if (k === 'saw') { snd.play('knife_hit', 1); snd.play('wn_grind', .7, 0, 1.6); E.effects.sparks(head.toArray(), 40, 9); C.shake(.4); return land(); }
+    if (k === 'host') { snd.play('wn_fall', 1); E.effects.slam([head.x, .05, head.z], 1.1); C.shake(.3); return land(); }
+    if (how === 'cuffs' || how === 'ribbon') { const a = by && seatOf(s, by) || (s.sh.r && s.sh.r.l.length > 1 && seatOf(s, s.sh.r.l[0][0])); if (a) arc(V3(a[0], 1.1, a[1]), head, how === 'ribbon' ? 0x9b6bff : 0xc8d6e2, .5); snd.play(how === 'ribbon' ? 'bb_curse' : 'impact_metal', .9); return later(.25, land); }
+    if (how === 'shards') { snd.play('bb_shatter', 1); E.effects.sparks(head.toArray(), 30, 8, 0xbfeaff); E.effects.glint(head.toArray(), 2, 2, true); C.shake(.3); return later(.12, land); }
+    snd.play('revolver', 1); E.effects.glint(head.toArray(), 1.4, 2); land();
   }
   // the chain between two cuffed players, sagging over the table
   function chain(s, t) {
@@ -1133,6 +1267,7 @@
     steady: ['#4b2436', 'M45 8a20 20 0 1 0 .1 0z', 'M45 2v14m0 24v14M17 28h15m26 0h15M45 20a8 8 0 1 0 .1 0'],
     ribbon: ['#3b2b52', 'M45 24Q22 2 12 14t26 16L28 52l17-16 17 16-10-22q36-4 26-16T45 24z', 'M45 24v12M38 26q7-4 14 0'],
     second: ['#1f6e6a', 'M10 20h44q12 0 12-8t-9-7q-7 1-6 7h6q1-2 2 0 0 2-5 2H10zM10 30h54q16 0 16 10t-12 9q-8-2-6-9h6q0 3 3 3 3-1 2-4-2-3-9-3H10z', 'M16 24h20'],
+    back: ['#3b0f1e', 'M28 6h34v44H28z', 'M33 11h24v34H33zM45 18l7 10-7 10-7-10z'],
     copy: ['#7c3f63', 'M16 12h34v36H16zM34 6h38v36H50V12H34z', 'M24 22h18m-18 8h18m-18 8h10M58 16h8m-8 8h8'],
   };
   const art = {};
@@ -1141,7 +1276,9 @@
 #shuf .q-on{pointer-events:auto;cursor:pointer}
 #shuf .q-dark{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#05030cea,#020106fa);opacity:0}#shuf .q-dark.mine{background:radial-gradient(circle at 50% 45%,#0b2a1c8a,#03130cd8)}
 #shuf .q-flash{position:absolute;inset:0;background:#fff3c8;opacity:0}
-#shuf .q-red{position:absolute;inset:0;box-shadow:inset 0 0 20vmin 3vmin #d8141fcc;animation:qred .55s infinite alternate}@keyframes qred{from{opacity:.35}to{opacity:.95}}
+#shuf .q-red{position:absolute;inset:0;box-shadow:inset 0 0 20vmin 3vmin #d8141fcc;opacity:.7}
+#shuf .q-pops{position:absolute;inset:0}#shuf .q-pop{position:absolute;left:0;top:0;text-align:center;will-change:transform}#shuf .q-pop .q-ic{width:88px;margin:auto;padding:4px;background:#fff0cf;border:3px solid #c99a45;border-radius:12px;box-shadow:0 5px 16px #000a;animation:qin .32s cubic-bezier(.2,1.9,.5,1)}#shuf .q-pop b{display:inline-block;margin-top:5px;background:#210c18f0;color:#ffe08a;border-radius:8px;padding:2px 10px;font-size:17px;white-space:nowrap}
+#shuf .q-pop.big .q-ic{width:128px;border-width:4px;border-color:#ffd98a;box-shadow:0 0 0 6px #c0262d,0 0 44px 12px #ffcf5acc}#shuf .q-pop.big b{font-size:27px;background:#c0262d;color:#fff;border:2px solid #ffd98a;text-transform:uppercase}@media(max-height:500px){#shuf .q-pop .q-ic,#shuf .q-pop.big .q-ic{width:60px;padding:3px}#shuf .q-pop b,#shuf .q-pop.big b{font-size:13px;margin-top:2px}}@keyframes qin{from{transform:scale(.1) rotate(-25deg)}to{transform:none}}
 #shuf .q-doom{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 50px);left:50%;transform:translateX(-50%);width:max-content;min-width:min(78vw,330px);max-width:min(94vw,600px);text-align:center;background:#210c18eb;border:2px solid #c99a45;border-radius:14px;padding:7px 18px 9px;font-size:17px}
 #shuf .q-doom b{display:block;font-size:25px;letter-spacing:.05em;color:#ffd98a;text-transform:uppercase}
 #shuf .q-doom.you{border-color:#ff5a5a;background:#4a0d18f0;box-shadow:0 0 26px #ff3b3b99}
@@ -1178,10 +1315,10 @@
   function makeUI() {
     const root = document.createElement('div'); root.id = 'shuf';
     const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-    const names = ['dark', 'flash', 'red', 'tags', 'doom', 'big', 'me', 'act', 'hand', 'draft'];
+    const names = ['dark', 'flash', 'red', 'tags', 'doom', 'big', 'me', 'act', 'hand', 'draft', 'pops'];
     root.innerHTML = names.map(k => '<div class="q-' + k + '"></div>').join('');
     document.body.appendChild(root);
-    UI = { root, keys: {}, html: {}, tag: {}, pick0: null, picks: [], mash: 0, mashT: 0, hit: {} };
+    UI = { root, keys: {}, html: {}, tag: {}, pick0: null, picks: [], pop: [], mash: 0, mashT: 0, hit: {} };
     for (const k of names) UI[k] = root.querySelector('.q-' + k);
     const hitOf = e => e.target && e.target.closest && e.target.closest('[data-q]');
     root.addEventListener('pointerdown', e => { const b = hitOf(e); if (b) { e.preventDefault(); press(b.dataset.q, b.dataset.v); } });
@@ -1356,6 +1493,14 @@
       e.el.style.transform = 'translate(-50%,-100%) translate(' + Math.round((tagAt.x + 1) / 2 * W) + 'px,' + Math.round((1 - tagAt.y) / 2 * Hh) + 'px)'; e.el.style.display = '';
     }
     for (const k in UI.tag) if (!seen[k]) UI.tag[k].el.style.display = 'none';
+    // what the cards did: each follows its person, and stays on the screen even when they are behind me
+    for (let i = UI.pop.length - 1; i >= 0; i--) {
+      const q = UI.pop[i]; q.t += c.dt;
+      if (q.t > q.life) { q.el.remove(); UI.pop.splice(i, 1); continue; }
+      const on1 = k => { const a = seatOf(s, k) || [0, 0]; tagAt.set(a[0], k === id ? 1.55 : 1.75, a[1]).project(cam); const back = tagAt.z > 1 ? -1 : 1; const x = clamp((tagAt.x * back + 1) / 2 * W, 90, W - 90), tall = Hh < 500 ? 84 : q.el.className.includes('big') ? 176 : 118; return [x, clamp((1 - (back < 0 ? -.4 : tagAt.y)) / 2 * Hh - (k === id ? 0 : 34), tall + (Math.abs(x - W / 2) < 330 ? Math.min(165, Hh * .235) : 20), Hh - 90)]; };
+      const a = on1(q.at), k = q.from ? clamp(q.t / .5, 0, 1) : 1, b = k < 1 ? on1(q.from) : a, m = k * k * (3 - 2 * k), fade = clamp((q.life - q.t) / .35, 0, 1);
+      q.el.style.transform = 'translate(-50%,-100%) translate(' + Math.round(b[0] + (a[0] - b[0]) * m) + 'px,' + Math.round(b[1] + (a[1] - b[1]) * m - Math.sin(k * Math.PI) * (Hh < 500 ? 20 : 46) - q.lift * 62 - (1 - fade) * 26) + 'px) scale(' + (q.lift ? .6 : 1) + ')'; q.el.style.opacity = fade;
+    }
     // my trinkets, and the card I have armed
     let mine = '';
     if (on && sh.s !== 'draft') {
@@ -1387,7 +1532,6 @@
   const turnsTo = (s, me, id) => { const a = sqOf(s, me), b = sqOf(s, id), n = s.sh.ns; return a && b ? (a.st - b.st + n) % n : 0; };
 
   // ---------- events from the host ----------
-  const DEATH = { cake: 'boom', wire: 'boom', saw: 'knife_hit', late: 'knife_hit', flinch: 'knife_hit', gun: 'revolver', caught: 'revolver', jury: 'trap_crush', host: 'wn_fall', shards: 'bb_shatter' };
   // true when this mode handled it
   function event(e, c) {
     const k = e[1], s = c.s;
@@ -1396,37 +1540,47 @@
     if (!UI) makeUI();
     C = Object.assign(C || {}, c);
     const me = c.id, snd = c.snd, sh = s.sh || {}, d = sh.d;
+    // nothing here goes to the message feed: it all happens at the chairs
     if (k === 'sq') snd.play('sh_deal', .85);
-    else if (k === 'sw') { V.windFor = Math.max(.5, c.rem); V.note = 0; V.stuck = null; }
-    else if (k === 'se') { snd.play('wn_boing', .8); snd.play('party_pop', .5); setTimeout(() => { if (C.s.sh && C.s.sh.d && C.s.sh.d.i === e[2]) snd.play(String(e[4]).split(' ').includes(me) ? 'heart' : 'sh_turn', 1); }, S.pop * 500); }
-    else if (k === 'ss') {
-      if (e[3] === 'throw') { V.arc = { t: 0, from: near(s, e[5], 2.35, .84) }; snd.play('pass', .8); if (e[4] === me) { c.shake(.2); snd.play('heart', .9); } }
-      else if (e[3] === 'dodge') { V.low[e[4]] = .6; snd.play('dash', .8); c.feed(Name(e[4]) + ' ducked'); }
-      else if (e[3] === 'aim') { snd.play('revolver_reload', .6); if (e[4] === me) { c.shake(.25); snd.play('heart', 1); } }
-      else if (e[3] === 'trade') { snd.play('wn_swap', .8); if (e[4] === me) { c.shake(.25); snd.play('heart', 1); } }
+    else if (k === 'sw') { V.note = 0; V.stuck = null; V.stop = null; }
+    else if (k === 'se') {
+      snd.play('wn_boing', .8); snd.play('party_pop', .5);
+      const m = V3(0, 1.35, -1.02).applyAxisAngle(V3(0, 1, 0), V.spin.rotation.y).toArray(); E.effects.sparks(m, 18, 5, GOLD); for (let i = 0; i < 5; i++) E.effects.puff(m, [Math.cos(i * 1.3) * .8, 1.1, Math.sin(i * 1.3) * .8], .8, .8, 0xd9b6ff, .5);
+      later(S.pop * .5, () => { if (C.s.sh && C.s.sh.d && C.s.sh.d.i === e[2]) snd.play(String(e[4]).split(' ').includes(me) ? 'heart' : 'sh_turn', 1); });
+    } else if (k === 'ss') {
+      const who = e[4], by = e[5];
+      if (e[3] === 'throw') { V.arc = { t: 0, from: near(s, by, 2.35, .84) }; if (V.people[by]) V.people[by].swing = 1; snd.play('pass', .8); if (who === me) { c.shake(.2); snd.play('heart', .9); } }
+      else if (e[3] === 'dodge') { V.low[who] = .6; snd.play('dash', .8); E.effects.puff(near(s, who, S.seatR, 1.5).toArray(), [0, .5, 0], .7, .5, 0xffffff, .4); }
+      else if (e[3] === 'aim') { snd.play('revolver_reload', .6); if (who === me) { c.shake(.25); snd.play('heart', 1); } }
+      else if (e[3] === 'pick' && by) { V.toss = { t: 0, from: by, to: who }; snd.play('pass', .7); if (who === me) snd.play('heart', .9); }
+      else if (e[3] === 'trade') { if (who === me) { c.shake(.25); snd.play('heart', 1); } }
       else if (e[3] === 'guess') { V.dim = 0; snd.play('flashlight_click', .7); }
-      else if (e[3] === 'next' && e[4] === me) snd.play('heart', .9);
+      else if (e[3] === 'next') { V.toss = { t: 0, from: by, to: who }; if (who === me) snd.play('heart', .9); }
     } else if (k === 'sc') {
-      const card = CARDS[e[3]];
-      snd.play('sh_play', .7); c.feed(Name(e[2]) + (card ? ' played ' + card.n : ' played a card face down') + (e[4] ? ' on ' + names(e[4]) : ''));
-      if (e[4] === me) { c.shake(.12); snd.play('ui_error', .5); }
-    } else if (k === 'sk') { snd.play('dryfire', 1); const m = V.people[d && (d.by || d.t)]; if (m) m.kick = .4; if (e[2] === me) c.shake(.15); }
-    else if (k === 'so') {
-      const how = e[3], by = e[4];
-      snd.play(DEATH[how] || 'die', 1); if (how !== 'gun') snd.play('die', .7); c.shake(how === 'cake' || how === 'wire' || how === 'jury' ? .55 : .3);
-      if (how === 'gun') {
-        V.flash = by === '?' ? 1 : .35;
-        const from = by && by !== '?' ? near(s, by, 2.7, 1.3) : null, to = near(s, e[2], S.seatR, 1.25);
-        if (from) { E.fx('tracer', from.toArray(), to.toArray()); if (V.people[by]) V.people[by].kick = 1; }
-      }
-      if (how === 'jury') V.fall = { t: 0, id: e[2] };
-      if (how === 'late' || how === 'flinch') V.stuck = near(s, e[2], S.seatR + .25, 1.1);
-      thrown(s, e[2], how, by);
-      c.feed(Name(e[2]) + (e[2] === me ? ' are out' : ' is out'));
-      if (e[2] === me) { UI.haunt = ''; UI.pick0 = null; }
-    } else if (k === 'sv') { snd.play(e[3] === 'mirror' ? 'bb_shatter' : 'bb_shield', .9); E.fx('poof', near(s, e[2], S.seatR, 1.2).toArray()); c.shake(e[2] === me ? .3 : .1); }
-    else if (k === 'tk') { if (e[2] === me) { UI.hit[e[3]] = Date.now() + 800; snd.play('bb_power', .5); } else if (!e[4]) c.feed(c.name(e[2]) + ': ' + TRINKETS[e[3]].n); }
-    else if (k === 'sn') { if (e[2] === me) c.no(e[3]); }
+      const key = e[3], by = e[2], to = e[4], a = near(s, by, S.seatR, 1.2), b = to && near(s, to, S.seatR, 1.2);
+      snd.play('sh_play', .7); if (V.people[by]) V.people[by].swing = 1;
+      if (!key) callout('back', by, by === me ? '' : 'Secret card');
+      else if (key === 'swap') { callout('swap', by, 'Hot Potato', to, 1); arc(a, b, 0xff9a3c, 1); snd.play('wn_swap', .9); E.effects.glint(b.toArray(), 1.3); ring(a, 0xff9a3c, 1); later(.45, () => ring(b, 0xff9a3c, 1.3)); }
+      else if (key === 'thief') { callout('thief', to, 'Stolen!', by); arc(b, a, 0xffd23f, .7); snd.play('sh_deal', .7); }
+      else if (key === 'wink') { callout('wink', by, 'You\'re next', to); V.wink = 1; later(.3, () => snd.play('wn_notice', .5)); }
+      if (to === me) { c.shake(.15); snd.play('ui_error', .5); }
+    } else if (k === 'sk') {
+      const who = d && d.k === 'roul' ? e[2] : d && (d.by || d.t); snd.play('dryfire', 1); if (V.people[who]) V.people[who].kick = .4; if (e[2] === me) c.shake(.15);
+      if (e[3]) { const at = who || e[2]; if (at) callout('dud', at, 'Dud Round', '', 1); E.effects.puff(near(s, at, 2.6, 1.35).toArray(), [0, .7, 0], .7, .9, 0xb9c0a8, .7); snd.play('wn_boing', .5, 0, .7); }
+    } else if (k === 'so') {
+      const id = e[2], how = e[3], by = e[4];
+      if (by === '?') V.flash = 1;
+      V.held[id] = Math.max(V.held[id] || 0, .3);
+      strike(s, d, id, how, by, false, () => { snd.play('die', .8); thrown(C.s, id, how, by); V.glee = 1.4; });
+      if (id === me) { UI.haunt = ''; UI.pick0 = null; }
+    } else if (k === 'sv') {
+      const id = e[2], how = e[3], by = e[4] || d && d.k === 'gun' && d.t !== id && d.t || '', words = { plate: 'Blocked!', mirror: 'Reflected!', nine: 'Ninth Life!', second: 'Second Wind!' };
+      strike(s, d, id, how, by, true, () => { if (SAVED[how]) SAVED[how](C.s, id, by); callout(how, id, words[how], '', 1); c.shake(id === me ? .35 : .15); });
+    } else if (k === 'tk') {
+      if (e[2] === me) { UI.hit[e[3]] = Date.now() + 800; snd.play('bb_power', .4); }
+      // the ones that change something for somebody else are worth showing; a pick is already on their tag
+      if (!e[4] && e[3] !== 'second') callout(e[3], e[2], TRINKETS[e[3]].n);
+    } else if (k === 'sn') { if (e[2] === me) c.no(e[3]); }
     return true;
   }
   const top = s => s.sh ? '<span>' + seatedIds(s).length + ' seated</span>' : '';

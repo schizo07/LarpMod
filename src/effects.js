@@ -354,7 +354,20 @@
     while(active.length) release(active.length-1);
     if(light) light.intensity=energy=0;
   }
-  E.effects={update,clear,shot,trail,eject,impact,blast,jet,trap,blood,fault,exhaust,snow:(a,n)=>{ const p=new V(a[0],a[1],a[2]); cloud(p,up,3+n,.45+n*.17,0xf4faff); fragments(p,up,5+n*3,3.5+n*.6,0xffffff,false); },
+  // Building blocks for a mode's own effects. a is [x, y, z], v a velocity in the same form.
+  const sparks=(a,n,speed,color=0xffad3f,hot=true)=>fragments(new V(...a),up,E.mobile?Math.ceil(n/2):n,speed,color,hot);
+  const glint=(a,size,strength=1,cold=false)=>flash(new V(...a),size,strength,cold);
+  function puff(a,v,size,life,color,opacity=.5,{type='vapor',drag=2,rise=0,delay=0,flame=false,add=false}={}) {
+    const p=spawn(type,new V(...a),new V(...v),size,life,color,opacity,add);
+    p.drag=drag;p.gravity=-rise;p.delay=delay;p.flame=flame;if(delay)p.o.visible=false;
+    return p;
+  }
+  // A ring of dust running out along the floor, for anything heavy that lands.
+  function slam(a,size=1,color=0xcdbb9f) {
+    const n=E.mobile?8:16;
+    for(let i=0;i<n;i++){const k=i*6.283/n;puff([a[0]+Math.cos(k)*.3*size,a[1]+.12,a[2]+Math.sin(k)*.3*size],[Math.cos(k)*6*size,.5,Math.sin(k)*6*size],.9*size,rand(.45,.75),color,.55,{drag:3.4});}
+  }
+  E.effects={sparks,glint,puff,slam,update,clear,shot,trail,eject,impact,blast,jet,trap,blood,fault,exhaust,snow:(a,n)=>{ const p=new V(a[0],a[1],a[2]); cloud(p,up,3+n,.45+n*.17,0xf4faff); fragments(p,up,5+n*3,3.5+n*.6,0xffffff,false); },
     crumbs:(a,n)=>{ const p=new V(a[0],a[1],a[2]); fragments(p,up,n,1.5,0xffffff,false); if(n>5) cloud(p,up,2,.35,0xf4faff); },
     poof:a=>cloud(new V(...a),up,8,1.19,0xe0dcd1)};
 })();
