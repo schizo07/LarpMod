@@ -199,7 +199,7 @@
       const F = X.FORT;
       this.R = R; this.plans = plans; this.t = 0; this.events = [];
       this.world = new R.World({ x: 0, y: -9.8, z: 0 });
-      this.world.timestep = DT; this.world.numSolverIterations = 4;   // 4, and the damping below, keep eight steel-faced bunkers coming apart at once within the cost budget
+      this.world.timestep = DT; this.world.numSolverIterations = 4;
       this.queue = new R.EventQueue(true);
       this.base = X.baseBlocks(plans); this.nextId = this.base.length;
       this.blocks = new Map(); this.owner = new Map(); this.cores = new Map(); this.slots = plans.map(p => p[0]);
@@ -244,17 +244,17 @@
       const body = this.world.createRigidBody(d), mass = 8 * e[0] * e[1] * e[2] * X.FORT.density * M.dens;
       const col = this.world.createCollider(R.ColliderDesc.cuboid(e[0], e[1], e[2]).setMass(mass).setFriction(.85).setRestitution(0), body);
       const k = { id, st, body, col, e, mass, hp: X.bhp(st), slot: X.bslot(st), pose: [p[0], p[1], p[2], q[0], q[1], q[2], q[3]], v: 0, hurt: -9, crushT: -9 };
-      this.blocks.set(id, k); this.owner.set(col.handle, { block: k });
+      this.dirty=true;this.blocks.set(id, k); this.owner.set(col.handle, { block: k });
       return k;
     }
-    drop(k) { this.owner.delete(k.col.handle); this.world.removeRigidBody(k.body); this.blocks.delete(k.id); }
+    drop(k) { this.dirty=true;this.owner.delete(k.col.handle); this.world.removeRigidBody(k.body); this.blocks.delete(k.id); }
     xf(k) { const p = k.pose; return [k.id, k.st, p[0], p[1], p[2], p[3], p[4], p[5], p[6]]; }
     list() { const out = []; for (const k of this.blocks.values()) out.push(this.xf(k)); return out; }
     c(k) { return [k.pose[0], k.pose[1], k.pose[2]]; }
     q(k) { return [k.pose[3], k.pose[4], k.pose[5], k.pose[6]]; }
     // Wake whatever is near a spot: blocks stacked on one that just went would otherwise sleep in the air
-    wake(p, r) { for (const k of this.blocks.values()) if (k.woke !== this.t && hyp(k.pose[0] - p[0], k.pose[1] - p[1], k.pose[2] - p[2]) < r) { k.woke = this.t; k.body.wakeUp(); } }
-    kick(k, dv) { k.body.applyImpulse({ x: dv[0] * k.mass, y: dv[1] * k.mass, z: dv[2] * k.mass }, true); }
+    wake(p, r) { this.dirty=true;for (const k of this.blocks.values()) if (k.woke !== this.t && hyp(k.pose[0] - p[0], k.pose[1] - p[1], k.pose[2] - p[2]) < r) { k.woke = this.t; k.body.wakeUp(); } }
+    kick(k, dv) { this.impacted=true;this.dirty=true;k.body.applyImpulse({ x: dv[0] * k.mass, y: dv[1] * k.mass, z: dv[2] * k.mass }, true); }
     // Damage a block: it cracks, then snaps in two, or shatters if hit hard enough (or it is already a half)
     hurt(k, dmg, by) {
       if (!k || dmg <= 0 || !this.blocks.has(k.id)) return 0;
@@ -440,15 +440,27 @@
     step() {
       const F = X.FORT;
       this.t += DT;
+      // Only wall debris runs at half rate during a mass collapse. Keep missiles,
+      // aim and defence at 60 Hz and account for both ticks in contact impulses.
+      const tick=Math.round(this.t/DT);
+      if(!this.dirty && !this.awake && tick%30)return;
+      const collapse=this.impacted && this.awake>210;
+      if(collapse && !this.pending && tick%2){this.pending=true;return;}
+      const elapsed=this.pending?DT*2:DT;
+      this.pending=false;this.dirty=false;
+      this.world.timestep=elapsed;
+      this.world.numSolverIterations=collapse?2:4;
+      this.awake = 0;
       this.world.step(this.queue);
       this.queue.drainContactForceEvents(e => {
         const a = this.owner.get(e.collider1()), b = this.owner.get(e.collider2()), core = a && a.core || b && b.core, blk = a && a.block || b && b.block;
         if (!core || !blk || this.t - blk.crushT < .25) return;
-        const push = e.totalForceMagnitude() * DT;
+        const push = e.totalForceMagnitude() * elapsed;
         if (push > F.crushAt) { blk.crushT = this.t; this.events.push({ t: 'crush', slot: core.slot, dmg: Math.min(F.crushMost, (push - F.crushAt) * F.crush), p: this.c(blk) }); }
       });
       for (const k of [...this.blocks.values()]) {
         if (k.body.isSleeping()) { k.v = 0; continue; }
+        this.awake++;
         const t = k.body.translation(), r = k.body.rotation(), lv = k.body.linvel(), now = hyp(lv.x, lv.y, lv.z), P = k.pose;
         P[0] = t.x; P[1] = t.y; P[2] = t.z; P[3] = r.x; P[4] = r.y; P[5] = r.z; P[6] = r.w;
         // a hard landing cracks it

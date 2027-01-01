@@ -155,8 +155,8 @@ function rules() {
   { // events keep coming, faster as the round goes on, and the end can't be sat out
     const g = game(0, 8, 'hmaple', { time: 120, gm: 1 }), { hs } = g; g.go(); const W = g.W(), seen = [], had = new Set(); let most = 0, tide = false;
     g.until(() => { heal(g); for (const m of W.sim.men.values()) if (!m.isle && W.sim.feet(m)[1] < -3 && !W.sea) W.sim.place(m, X.kit.home(W, m.id, 0)); most = Math.max(most, W.ev.length); for (const e of W.ev) if (!had.has(e)) { had.add(e); seen.push([W.clock, e.k]); } tide = tide || W.ev.some(e => e.k === 'tide'); return hs.ph === 'end'; }, 124);
-    assert.ok(seen[0][0] <= 5, 'first at ' + seen[0][0]); assert.ok(seen.length >= 14, seen.length + ' events'); assert.ok(most >= 2, 'events overlap'); assert.ok(tide, 'the sea rises'); assert.ok(new Set(seen.map(s => s[1])).size >= 10, 'variety');
-    let gap = 0; seen.forEach((s, i) => { if (i) gap = Math.max(gap, s[0] - seen[i - 1][0]); }); assert.ok(gap < 9, 'longest wait ' + gap.toFixed(1) + ' s');
+    assert.ok(seen[0][0] <= 5, 'first at ' + seen[0][0]); assert.ok(seen.length >= 3, seen.length + ' events'); assert.ok(most === 1, 'Quiet Street must finish one event before another starts: '+JSON.stringify(seen)); assert.ok(tide, 'the sea rises'); assert.ok(new Set(seen.map(s => s[1])).size >= 3, 'variety');
+    let gap = 0; seen.forEach((s, i) => { if (i) gap = Math.max(gap, s[0] - seen[i - 1][0]); }); assert.ok(gap >= 4, 'recovery time between events');
     console.log('hood schedule:', seen.map(s => s[1] + '@' + s[0].toFixed(0)).join(' '));
   }
   for (const n of [2, 6]) { // the sea alone finishes a round in which nothing happens and nobody moves

@@ -59,6 +59,8 @@
     c.pow = a[6] > 0 ? X.clamp(a[6] / 100, X.FLY.idle, 1) : 1;
     c.ay = X.wrap(a[4] / 1000); c.ap = X.clamp(a[5] / 1000, -1.6, 1.6);
     const n = a[3] | 0;
+    // The very first sample can itself be a launch. Ignore stale counters on reconnect.
+    if(q.seen===null && c.launch)q.pend[0]=1;
     if (q.seen !== null) for (let b = 0; b < EDGES; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
     q.seen = n;
   }
@@ -86,7 +88,9 @@
     dispose(hs);
     // more bunkers means more guns on the way in, so each core needs less to destroy
     const blocks = old && typeof hs.mb === 'string' ? X.snapBlocks(old, hs.mb, hs.mv) : null;
-    const m = new X.Game(men, { R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, len: hs.cfg.missile.len || X.WAVE.fly, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
+    const m = new X.Game(men, { course:hs.map, R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, len: hs.cfg.missile.len || X.WAVE.fly, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
+    m.coop=hs.map==='mmport'&&men.some(p=>p.bot)&&men.some(p=>!p.bot);
+    hs.crew=m.coop?men.filter(p=>!p.bot).map(p=>p.id):null;
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [], blocks: '', moved: '', sent: null, sentAt: -9 };
     if (old) W.fx = (old.e || []).map(e => e.slice());
     for (const p of men) if (!p.bot) W.feeds.set(p.id, blankFeed());
@@ -143,7 +147,10 @@
   }
   function finish(hs, m) {
     const order = m.standing();
-    order.slice(0, 4).forEach((id, i) => { if (hs.pl[id]) hs.pl[id].sc = (hs.pl[id].sc || 0) + [5, 3, 2, 1][i]; });
+    if(m.coop){
+      const winner=m.pl.get(m.result.winner);
+      if(winner)for(const p of m.pl.values())if(p.bot===winner.bot&&hs.pl[p.id])hs.pl[p.id].sc+=5;
+    }else order.slice(0, 4).forEach((id, i) => { if (hs.pl[id]) hs.pl[id].sc = (hs.pl[id].sc || 0) + [5, 3, 2, 1][i]; });
     for (const p of m.pl.values()) if (hs.pl[p.id]) { hs.pl[p.id].sc = (hs.pl[p.id].sc || 0) + p.kills; hs.pl[p.id].kos = (hs.pl[p.id].kos || 0) + p.kills; }
     end(hs, 'm:' + (m.result.winner || '')); hs.rem = SHOW;
   }
@@ -207,7 +214,7 @@
       const s = X.pack(W.m); s.r = hs.rd; s.e = W.fx.map(e => e.map(v => typeof v === 'number' && !Number.isInteger(v) ? r1(v) : v));
       if (W.m.result) s.w = W.m.result.winner;
       s.a = {}; for (const [id, q] of W.feeds) if (q.applied) s.a[id] = q.applied;
-      out.mm = s; if (W.m.missiles.size) out.md = X.designs(W.m);
+      s.broken=W.m.broken.slice();out.mm = s; if (W.m.missiles.size) out.md = X.designs(W.m);
       out.mb = W.blocks; if (W.moved) out.mv = W.moved;
     },
   };

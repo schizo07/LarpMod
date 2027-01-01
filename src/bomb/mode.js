@@ -107,6 +107,12 @@
     const key = m.result.key, list = hs.bk[1];
     if (list === 'ffa') { if (key) m.standing().slice(0, 4).forEach((id, i) => { if (hs.pl[id]) hs.pl[id].sc = (hs.pl[id].sc || 0) + [5, 3, 2, 1][i]; }); }
     else for (const p of m.players) if (hs.pl[p.id] && p.team === key) hs.pl[p.id].sc = (hs.pl[p.id].sc || 0) + 3;
+    for(const entry of m.players){
+      const p=hs.pl[entry.id];if(!p||m.g.k==='practice')continue;
+      const won=list==='ffa'?entry.id===key:entry.team===key;
+      p.streak=won?(p.streak||0)+1:0;
+      p.badges=(p.badges||0)+1+(won?2:0)+(p.streak>=2?1:0);
+    }
     const awards=hs.bbAwards||(hs.bbAwards={});
     for(const [stat,record] of Object.entries({hit:m.g.hit,toss:m.g.toss,flight:m.g.flight,drop:m.g.drop,survive:m.g.survive,own:m.g.own})){
       if(record && record[1]>(awards[stat]?.[1]||0))awards[stat]=record;
@@ -137,7 +143,7 @@
       // eight fight; with more, the ones who sat out longest go first
       if(hs.rd===1)hs.bbAwards={};
       const line = ids.filter(id=>hs.bk[0]!=='practice'||!hs.bots[id]).sort((a, b) => (hs.pl[a].pn || 0) - (hs.pl[b].pn || 0) || hs.order.indexOf(a) - hs.order.indexOf(b)), men = line.slice(0, MAX), pairs = list === 'teams' ? sides(hs, men) : shuffle(men).map(id => [id, list === 'coop' ? 'us' : 'f']);
-      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.fighter=ids.indexOf(id)%X.FIGHTERS.length; p.kos = 0; p.objectives=0; p.pn = 0; } p.sp = [0, 0, 0]; }
+      for (const id of ids) { const p = hs.pl[id]; p.t = ''; p.al = 0; delete p.i; if (hs.rd === 1) { p.streak=p.badges=0;p.fighter=ids.indexOf(id)%X.FIGHTERS.length; p.kos = 0; p.objectives=0; p.pn = 0; } p.sp = [0, 0, 0]; }
       pairs.forEach(([id, t], i) => { const p = hs.pl[id]; p.t = t; p.al = 1; p.i = i; p.pn = (p.pn || 0) + 1; });
       build(hs);
     },

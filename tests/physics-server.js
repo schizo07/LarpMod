@@ -43,7 +43,14 @@ async function until(predicate,label){
     const first=a.frames[0].h;
     for(const p of both){
       assert(first.motion[p.pid],mode+' missing spawn');
-      if(mode==='shuf')assert.equal(first.motion[p.pid].si,1,'seated before the first input');
+      if(mode==='shuf'){
+        assert.equal(first.motion[p.pid].si,1,'seated before the first input');
+        const view=p.frames[0].h,other=both.find(q=>q!==p);
+        assert(view.pl[p.pid].sq.h.every(Boolean),'player receives their own cards');
+        const visible=view.sh.b==='open';
+        assert(view.pl[other.pid].sq.h.every(k=>visible?!!k:k===null),'card identities obey the table rule');
+        assert(!view.sh.deck && !view.sh.nx,'the draw order stays on the server');
+      }
       await p.net.presence({h:null,p:[900,900,900,0,0],view:[1,0],walk:[[first.rd,1,.016,1,0,0],[first.rd,2,.016,1,0,0]]});
     }
     await until(()=>both.every(p=>both.every(q=>p.frames.at(-1)?.h.motion?.[q.pid]?.ack===2)),'ack '+mode);

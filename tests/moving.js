@@ -8,7 +8,7 @@ if (process.argv[2]==='paths') {
   global.window={performance,THREE:require('three')};
   for (const f of ['maps','maps2','maps3','core','prophunt','guesswho','modes','snow','moving']) require('../src/'+f+'.js');
   const {E}=window.LM;
-  for (const key of ['maple','mapleffa']) {
+  for (const key of window.LM.MAP_MODES.move.flatMap(k=>[k,k+'ffa'])) {
     E.physicsMap(key);
     const def=E.world().def; let n=0;
     for (const v of def.vans) {
@@ -87,6 +87,8 @@ const inside=(team)=>{ const v=van(team); return [(v[0]+v[1])/2,(v[2]+v[3])/2]; 
   assert.equal(hs.pl.p0.hd,0); assert.equal(M.vanOf(lamp),hs.pl.p0.t);
   step(); assert.equal(hs.mv[hs.pl.p0.t==='red'?0:1],60,'the van is worth what is in it');
   assert.equal(hs.pl.p0.dv,60,'you get credit for loading it');
+  act('p0','grab',lamp[0]);act('p0','drop');step();
+  assert.equal(hs.pl.p0.dv,60,'reloading the same item cannot inflate credit');
   // and anyone can take it back out
   const thief='p1'; put(g,thief,lamp[2]+.5,lamp[4]); act(thief,'grab',lamp[0]); assert.equal(lamp[6],thief); step(); assert.equal(hs.mv[0]+hs.mv[1],0); }
 
@@ -312,6 +314,15 @@ console.log('moving ok');
   act('p0','shove',0);assert(!b.rag,'protected while getting up');
   for(let i=0;i<101;i++)step(.05);
   act('p0','shove',0);assert(b.rag>0 && !b.blow);
+}
+{
+  const g=playing(2),{hs,act}=g,p=hs.pl.p0,lamp=good(g,'lamp');
+  put(g,'p0',0,2);p.cash=500;act('p0','shop',4);
+  assert.equal(p.cash,300);
+  put(g,'p0',lamp[2]+.5,lamp[4]);act('p0','grab',lamp[0]);act('p0','utility');
+  assert.equal(p.basket.length,1);assert(!hs.goods.includes(lamp));assert(!p.hd);
+  act('p0','utility');assert.equal(p.basket.length,0);assert(hs.goods.includes(lamp));
+  put(g,'p0',0,2);hs.rem=20;act('p0','shop',7);assert.equal(p.cash,270);
 }
 async function physical(){
   const R=require('@dimforge/rapier3d-compat'); await R.init();

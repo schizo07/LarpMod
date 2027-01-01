@@ -13,6 +13,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, q => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[q]);
   const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
   const css = `#mm-pad{position:fixed;inset:0;z-index:6;touch-action:none;cursor:crosshair}
+body.mm-shop #chat{z-index:10}
 #mm-pad.erase{cursor:not-allowed}
 #mm-edit{position:fixed;inset:0;z-index:7;pointer-events:none;color:#1b2230;font:600 14px/1.25 var(--f-cond,system-ui);letter-spacing:.02em}
 #mm-edit button{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -398,6 +399,7 @@ body.touch #mm-edit .ready{bottom:128px}
       else if (a.load !== undefined) { const code = a.load; if (Ed.load(code)) st.note = 'Loaded ' + (b.dataset.name || 'design'); st.files = false; }
       else if (a.forget !== undefined) Ed.forget(a.forget);
       else if (a.act === 'test' && st.opts.onTest) st.opts.onTest();
+      else if (a.act === 'launch') st.opts.onLaunch?.();
       else if (a.act === 'ready' && st.opts.onReady) st.opts.onReady();
       else if (a.cat !== undefined) category(a.cat);
       else if (a.tab !== undefined) Ed.tab(a.tab);
@@ -495,7 +497,9 @@ body.touch #mm-edit .ready{bottom:128px}
       return `<button data-key="${q}" ${touch ? `data-see="${q}"` : `data-buy="${it.i}"`} class="${it.abil && on ? 'on' : ''} ${own || ok ? '' : 'far'}" title="">${pic(q)}${esc(it.name)}<em class="${own ? 'own' : ''}">${own ? (why === 'knocked out' ? 'down' : it.abil ? (on ? 'on' : 'off') : '✓') : it.price}</em></button>`;
     }).join('');
     const cats = CATS.filter(c => !c.shop || S).map(c => `<button data-cat="${c.key}" class="${c.key === st.cat ? 'on' : ''} ${c.key === 'base' ? 'gap' : ''}">${c.name}</button>`).join('');
-    const ready = E2.ready !== undefined ? `<button class="ready ${E2.ready ? 'on' : ''}" data-act="ready">${E2.ready ? 'Waiting' : 'Ready'}<small class="mm-rem">${rem}</small></button>` : '';
+    const ready = E2.ready === undefined && st.opts.onLaunch
+      ? `<button class="ready on" data-act="launch">${E2.launchLabel}<small>Back to pad</small></button>`
+      : E2.ready !== undefined ? `<button class="ready ${E2.ready ? 'on' : ''}" data-act="ready">${E2.ready ? 'Waiting' : 'Ready'}<small class="mm-rem">${rem}</small></button>` : '';
     const get = q => st.panel.querySelector ? st.panel.querySelector(q) : null, inp = get('input'), typed = inp && inp.value, focus = inp && document.activeElement === inp, bar = get('.slots'), sx = bar && st.barCat === st.cat ? bar.scrollLeft : 0;
     st.panel.className = st.cat === 'base' ? 'dark' : ''; if (st.pad) st.pad.className = st.remove && build ? 'erase' : '';
     if (document.body && document.body.classList) document.body.classList.toggle('mm-shop', true);

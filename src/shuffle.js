@@ -4,8 +4,7 @@
 //
 // Three acts advance clockwise. Social decisions can queue an extra threat, and a redirected
 // threat keeps its serial. Heat breaks targeting priority for Finger Point.
-// Hands are SECRET ONLY ON SCREEN: the whole state is published to every page (like Murder roles), so an edited
-// page could read them. The page never draws another player's hand unless a boss rule or a Peephole shows it.
+// Physics rooms filter hands and sealed decisions per viewer before sending snapshots.
 //
 // Published state:  sh  { a act 1-3, s stage ('act' 'flip' 'social' 'trial' 'ans' 'pot' 'show' 'shop'), b boss key, n dooms this act,
 //                         na dooms the act lasts (0: until one is left), sv last doom serial, ns seats at the table,
@@ -82,6 +81,13 @@
   //    'all' and 'gift' touch everyone seated, 'cake' is passed seat to seat until it goes off
   // w: weight in the Doom deck for acts 1, 2 and 3
   const DOOMS = {
+    auction:{n:'Blind Auction',k:'social',d:'Highest unique bid buys a mystery card. Tied bids cancel.'},
+    shield:{n:'Human Shield',k:'social',d:'Pick a neighbour to protect. If they survive the next threat, both earn 4 chips.'},
+    execute:{n:'The Executioner',k:'social',d:'First seat picks a challenger. Stop closer to gold to avoid the trapdoor.'},
+    switch:{n:'Dead Man\'s Switch',k:'social',d:'Volunteer to take the cake for 6 chips or leave it with the first seat.'},
+    inquiry:{n:'Interrogation',k:'social',d:'Find the cursed seat. Majority suspect faces the trapdoor. Catch them for 4 chips.'},
+    saw:{n:'Chainsaw',k:'trial',d:'Three pulls each. Hit gold to push the saw toward your rival. The loser faces the trapdoor.'},
+    debt:{n:'Debt Collector',k:'social',d:'Pay 4 chips, discard a card or risk a trapdoor for 5 chips.'},
     jury:{n:'The Last Pardon',k:'social',d:'Vote to protect one seat. A tie protects both.'},
     ransom:{n:'Buy Their Freedom',k:'social',d:'Sacrifice one card each to free the captive.'},
     pact:{n:'Partners in Crime',k:'social',d:'Both trust for a card each. A lone traitor takes a card. Two traitors pay 3 chips.'},
@@ -109,7 +115,7 @@
     purse: { n: 'Closed Purse', d: 'The Dealer takes no payment.' },
     twice: { n: 'Double Feature', d: 'Every Doom comes back for an encore.' },
   };
-  const BOSS_POOL = [['purse'], ['tarn'], ['twice']];
+  const BOSS_POOL = [['purse','open'], ['tarn','greed'], ['twice','fuse']];
   const GHOST = ['pick', 'enc', 'hush', 'swap'];
   const LETHAL = { kill: 1, duck: 1, cake: 1 };
 
@@ -188,6 +194,12 @@
       const ids=seatedIds(hs),first=target||ids[0];
       Object.assign(sh.d,{pair:[first,neighbour(hs,first,1)],votes:{},need:Math.max(1,Math.floor(ids.length/3))});
     }
+    if(key==='inquiry')sh.d.cursed=shuffle(seatedIds(hs))[0];
+    if(key==='saw'){
+      sh.d.pair=sh.duel||shuffle(seatedIds(hs)).slice(0,2);
+      sh.d.pulls={};sh.d.balance=0;
+    }
+    sh.duel=null;
     sh.s = 'flip'; hs.rem = S.flip; sh.pot = null;
     for (const id of ghostIds(hs)) { const q = sqOf(hs, id); if (q.bet && q.bet[0] !== sh.sv) q.bet = null; }
     ev(hs, ['sf', sh.sv, key, sh.d.t]);
@@ -228,7 +240,16 @@
     const duel=['pact','chand','vault','door','cake','piano','fusebox','bow'];
     const deck=sh.a===3?finale:seated.length===2?duel:circuit;
     sh.turn=(sh.turn||0)+1;
-    sh.nx=deck[(sh.turn-1)%deck.length];
+    const pool=sh.a===3?deck:[...deck,'auction','shield','execute','switch','inquiry','saw','debt','ink','mouse','plate','chairs','interval'];
+    const group=sh.a===3?'final':seated.length===2?'duel':'table';
+    if(!sh.deck?.length || sh.group!==group){
+      sh.group=group;sh.deck=shuffle([...new Set(pool)]);
+    }
+    // Avoid back-to-back repeats and long stretches without a threat.
+    sh.calm=LETHAL[DOOMS[key].k]?0:(sh.calm||0)+1;
+    let next=sh.deck.findIndex(k=>k!==key && (sh.calm<2 || LETHAL[DOOMS[k].k]));
+    if(next<0 && sh.calm>=2)sh.nx=shuffle(finale.filter(k=>k!==key))[0];
+    else sh.nx=sh.deck.splice(Math.max(0,next),1)[0];
     flip(hs,key,who);
   }
   function show(hs, long) { hs.sh.s = 'show'; hs.rem = long ? S.out : S.show; }
@@ -242,6 +263,10 @@
   // the target lives
   function safe(hs, how, card, by) {
     const sh = hs.sh, d = sh.d, q = sqOf(hs, d.t);
+    if(q?.sponsors){
+      for(const k of q.sponsors){q.c+=4;sqOf(hs,k).c+=4;}
+      delete q.sponsors;
+    }
     if (q && how !== 'pay' && how !== 'lucky' && how !== 'nine') {
       q.c += S.survive + (has(q, 'spoon') ? 3 : 0);
       if (has(q, 'ledger')) q.lg = (q.lg | 0) + 1;
@@ -265,7 +290,7 @@
       settle(hs, false);
       return show(hs);
     }
-    if (has(q, 'lucky') && !q.lb) { q.lb = 1; sh.r = { i: d.i, k: d.k, t: id, o: 'lucky', c: '', by: '' }; ev(hs, ['sr', d.i, d.k, id, 'lucky', '']); settle(hs, false); return show(hs); }
+    if ((q.guardian || has(q, 'lucky')) && !q.lb) { q.lb = 1; sh.r = { i: d.i, k: d.k, t: id, o: 'lucky', c: '', by: '' }; ev(hs, ['sr', d.i, d.k, id, 'lucky', '']); settle(hs, false); return show(hs); }
     const nine = q.h.indexOf('nine');
     if (nine >= 0) { q.h.splice(nine, 1); sh.r = { i: d.i, k: d.k, t: id, o: 'nine', c: 'nine', by: '' }; ev(hs, ['sr', d.i, d.k, id, 'nine', '']); settle(hs, false); return show(hs); }
     sh.r = { i: d.i, k: d.k, t: id, o: how || 'out', c: '', by: d.from };
@@ -293,6 +318,7 @@
       if (bq) { bq.c = Math.max(0, bq.c - 3); takeRandom(bq); }
     }
     if(hs.sh.out%3===0)for(const survivor of seatedIds(hs))giveCard(sqOf(hs,survivor),drawCard());
+    q.legacy=q.h.slice();
     q.h = []; q.bet = null;
     ev(hs, ['so', id, key, by || '']);
   }
@@ -386,6 +412,7 @@
     const card = CARDS[key], d = sh.d;
     if (card.t === 'any') {
       if (key !== 'peek' || !hs.pl[arg] || arg === id || !hs.pl[arg].sq) return;
+      (q.peeks ||= {})[arg]=Date.now()+8000;
       q.h.splice(idx, 1); ev(hs, ['pk', id, arg]); return;
     }
     if (card.t === 'pas') return;
@@ -450,6 +477,14 @@
   const needle = t => .5+.5*Math.sin(t*3.7);
   function closeTrial(hs) {
     const d=hs.sh.d, ids=seatedIds(hs);
+    if(d.k==='saw'){
+      const players=shuffle(ids.filter(id=>d.pair.includes(id)));
+      players.sort((a,b)=>(d.answers[b]??-1)-(d.answers[a]??-1));
+      const loser=players.length>1?players.at(-1):'';
+      if(loser)hs.sh.q.unshift(['door',loser]);
+      for(const id of ids)sqOf(hs,id).receipt=id===loser?'Last place - Escape next':players.includes(id)?'Safe':'Duel over';
+      return everyone(hs);
+    }
     const thieves=ids.filter(id=>d.answers[id]===1).length;
     for(const id of ids){
       const q=sqOf(hs,id), a=d.answers[id];
@@ -458,7 +493,7 @@
       else if(d.k==='vault') gain=a===1?5:-2;
       else {
         gain=a===3?4:0;
-        if(!gain) takeRandom(q);
+        if(!gain && !takeRandom(q)){q.receipt='Wire failed - No cards to lose';continue;}
       }
       q.c=Math.max(0,q.c+gain);
       q.receipt=gain>0?'+'+gain+' chips':d.k==='fusebox'?'Wire failed · lost a card':gain+' chips';
@@ -468,7 +503,13 @@
   function decide(hs,id,choice){
     const d=hs.sh.d,q=sqOf(hs,id);
     if(!q||hs.pl[id].al!==1||d.votes[id]!==undefined||!Number.isInteger(choice))return;
-    if(d.k==='ransom'){
+    const ids=seatedIds(hs);
+    if(d.k==='auction'){if(choice<0||choice>Math.min(8,q.c))return;}
+    else if(['shield','execute','inquiry'].includes(d.k)){
+      if(!ids[choice]||ids[choice]===id||d.k==='execute'&&id!==d.pair[0])return;
+    }else if(d.k==='debt'){
+      if(![0,1,2].includes(choice)||choice===0&&q.c<4||choice===1&&!q.h.length)return;
+    }else if(d.k==='ransom'){
       if(id===d.pair[0]||!q.h[choice])return;
       q.h.splice(choice,1);
     }else if(d.k==='draft'){
@@ -478,13 +519,39 @@
       giveCard(q,k);
     }else if(![0,1].includes(choice)||d.k==='pact'&&!d.pair.includes(id))return;
     d.votes[id]=choice;
-    const eligible=d.k==='pact'?d.pair:seatedIds(hs).filter(k=>d.k!=='ransom'||k!==d.pair[0]);
+    const eligible=d.k==='execute'?[d.pair[0]]:d.k==='pact'?d.pair:seatedIds(hs).filter(k=>d.k!=='ransom'||k!==d.pair[0]);
     if(eligible.every(k=>d.votes[k]!==undefined))hs.rem=Math.min(hs.rem,2);
   }
   function resolveSocial(hs){
     const d=hs.sh.d,[a,b]=d.pair,ids=seatedIds(hs),votes=ids.filter(id=>d.votes[id]!==undefined);
     let risk='',result='Insurance dealt · Keep your hand secret';
-    if(d.k==='jury'){
+    const name=id=>hs.pl[id]?.nm||'A player';
+    if(d.k==='auction'){
+      const winner=votes.filter(k=>d.votes[k]>0&&votes.filter(i=>d.votes[i]===d.votes[k]).length===1).sort((x,y)=>d.votes[y]-d.votes[x])[0];
+      result='No unique bid';
+      if(winner){const q=sqOf(hs,winner);q.c-=d.votes[winner];if(q.h.length>=limit(q))q.h.pop();giveCard(q,drawCard());result=name(winner)+' won for '+d.votes[winner]+' chips';}
+    }else if(d.k==='inquiry'){
+      const count=ids.map((_,i)=>votes.filter(k=>d.votes[k]===i).length),top=Math.max(...count);
+      risk=top>ids.length/2?ids[count.indexOf(top)]:'';
+      if(risk===d.cursed)for(const k of votes)if(ids[d.votes[k]]===risk)sqOf(hs,k).c+=4;
+      result='Cursed seat - '+name(d.cursed)+(risk?' - Accused '+name(risk):' - No majority');
+    }else if(d.k==='execute'){
+      const other=ids[d.votes[a]]||b;
+      hs.sh.duel=[a,other];hs.sh.q.unshift(['saw',a]);result=name(a)+' versus '+name(other);
+    }else if(d.k==='shield'){
+      const target=ids[0];
+      for(const k of votes){const q=sqOf(hs,ids[d.votes[k]]);if(q)(q.sponsors ||= []).push(k);}
+      const chosen=shuffle(ids.filter(k=>sqOf(hs,k).sponsors))[0]||target;
+      for(const k of ids)if(k!==chosen)delete sqOf(hs,k).sponsors;
+      hs.sh.q.unshift(['door',chosen]);result=name(chosen)+' faces the test';
+    }else if(d.k==='switch'){
+      const volunteer=shuffle(votes.filter(k=>k!==a&&d.votes[k]))[0];
+      if(volunteer)sqOf(hs,volunteer).c+=6;
+      hs.sh.q.unshift(['cake',volunteer||a]);result=name(volunteer||a)+' holds the switch';
+    }else if(d.k==='debt'){
+      for(const k of ids){const q=sqOf(hs,k),v=d.votes[k];if(v===0)q.c=Math.max(0,q.c-4);else if(v===1)takeRandom(q);else{if(v===2)q.c+=5;hs.sh.q.push(['door',k]);}}
+      result='Debts collected - Risk takers face the trapdoor';
+    }else if(d.k==='jury'){
       let left=0,right=0;
       for(const id of votes){
         const q=sqOf(hs,id), power=q.m.includes('seal')?2:1;
@@ -497,6 +564,11 @@
       result=votes.length+'/'+d.need+(risk?' · Rescue failed':' · Captive freed');
       if(!risk)for(const id of votes)sqOf(hs,id).c+=3;
     }else if(d.k==='pact' && ids.includes(a)&&ids.includes(b)){
+      if(votes.length!==2){
+        for(const id of votes)sqOf(hs,id).c+=2;
+        d.result=votes.length?'Deal expired - Respondent earns 2 chips':'Deal expired - No reward';
+        return everyone(hs);
+      }
       const x=d.votes[a]===1,y=d.votes[b]===1;
       if(x!==y){
         const thief=sqOf(hs,x?a:b),victim=sqOf(hs,x?b:a);
@@ -519,6 +591,10 @@
     const sh = hs.sh, p = hs.pl[id], q = p && p.sq;
     if (!sh || !q || hs.ph !== 'play') return;
     const kind = a[1], d = sh.d;
+    if(kind==='will' && p.al!==1 && q.legacy?.length && hs.pl[a[2]]?.al===1){
+      const heir=sqOf(hs,a[2]);for(const k of q.legacy)if(!giveCard(heir,k))heir.c+=2;
+      q.legacy=[];return;
+    }
     if(kind==='decide' && sh.s==='social' && d.i===a[2] && hs.rem>0)return decide(hs,id,a[3]);
     if(kind==='escape' && sh.s==='ans' && d.i===a[2] && d.t===id && ['kill','cake'].includes(DOOMS[d.k].k) && hs.rem>0 && !d.tried){
       d.tried=1;
@@ -529,7 +605,17 @@
     if (kind === 'trial') {
       if(sh.s!=='trial'||p.al!==1||!d||a[2]!==d.i||hs.rem<=0||![0,1].includes(a[3])) return;
       const prev=d.answers[id];
-      if(d.k==='fusebox'){
+      if(d.k==='saw'){
+        const pulls=d.pulls[id]||[];
+        if(d.pair.includes(id)&&pulls.length<3&&(!pulls.length||pulls.at(-1)-hs.rem>=.55)){
+          const t=Number.isFinite(a[4])?clamp(a[4],hs.rem,hs.rem+.25):hs.rem;
+          const power=1-Math.abs(needle(t)-.5)*2;
+          d.answers[id]=(prev||0)+power;
+          d.balance+=power*(id===d.pair[0]?1:-1);
+          pulls.push(hs.rem);d.pulls[id]=pulls;
+          if(d.pair.every(k=>d.pulls[k]?.length===3))hs.rem=Math.min(1.5,hs.rem);
+        }
+      }else if(d.k==='fusebox'){
         const i=prev??0;
         if(i>=0 && i<3) d.answers[id]=d.code[i]===a[3]?i+1:-1;
       } else if(prev===undefined) {
@@ -543,6 +629,8 @@
       playCard(hs,id,a);
       if(q.h.length<before && CARDS[a[4]]) {
         const suit=CARDS[a[4]].t;
+        if(suit==='def' && (q.blocks=(q.blocks||0)+1)===3)q.guardian=true;
+        if(suit==='med' && (q.schemes=(q.schemes||0)+1)%3===0)giveCard(q,'hush');
         q.run=q.lastSuit && q.lastSuit!==suit?(q.run||1)+1:1;
         q.lastSuit=suit;
         if(q.run>=3){
@@ -657,7 +745,12 @@
       if(sh.s==='social'){
         if(p.al===1 && d.votes[id]===undefined && hs.rem<11 && Math.random()<dt*.6){
           if(d.k==='ransom' && ai.generous===undefined)ai.generous=Math.random()<.6;
-          if(d.k!=='ransom'||ai.generous)push(['decide',d.i,d.k==='ransom'?0:Math.floor(Math.random()*(d.k==='draft'?3:2))]);
+          if(d.k!=='ransom'||ai.generous){
+            const seats=seatedIds(hs);
+            const choice=['execute','inquiry','shield'].includes(d.k)?seats.indexOf(shuffle(seats.filter(k=>k!==id))[0]):
+              d.k==='ransom'?0:Math.floor(Math.random()*(d.k==='auction'?Math.min(9,q.c+1):['draft','debt'].includes(d.k)?3:2));
+            push(['decide',d.i,choice]);
+          }
         }
         continue;
       }
@@ -1413,6 +1506,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     }
     if (what === 'arg') { const p0 = UI.pick0; UI.pick0 = null; if (p0) send(['play', d ? d.i : 0, p0.i, p0.key, p0.key === 'glass' ? +v : v]); return; }
     if (what === 'cancel') { UI.pick0 = null; return; }
+    if(what==='will')return send(['will',v]);
     if(what==='decide' && d)return send(['decide',d.i,+v]);
     if(what==='escape' && d)return send(['escape',d.i,C.rem]);
     if (what === 'trial' && d) return send(['trial',d.i,+v,C.rem]);
@@ -1440,14 +1534,17 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     const sh = s && s.sh, q = me && me.sq;
     for (let i = 1; i <= 7; i++) if (edge('Digit' + i)) {
       if (UI.pick0) { const b = UI.pick.querySelectorAll ? [...UI.pick.querySelectorAll('[data-q=arg],[data-q=gto]')][i - 1] : null; if (b) press(b.dataset.q, b.dataset.v); }
-      else if(sh?.s==='social')press('decide',i-1);
+      else if(sh?.s==='social'){
+        const option=UI.choices?.[i-1];
+        if(option!==undefined && UI.choiceId===sh.d.i)press('decide',option);
+      }
       else if (sh && sh.s === 'shop') press('buy', i - 1);
       else press('card', i - 1);
     }
     const space = edge('Space') || edge('KeyF');
     if (space && sh && sh.d && q) {
       if(sh.s==='ans' && sh.d.t===id && ['kill','cake'].includes(DOOMS[sh.d.k].k))press('escape');
-      else if (sh.s==='trial' && sh.d.k==='vault') press('trial',0);
+      else if (sh.s==='trial' && ['vault','saw'].includes(sh.d.k)) press('trial',0);
       else if (sh.s === 'pot' && sh.pot && sh.pot.h === id) press('pass');
       else if (sh.s === 'ans' && sh.d.t === id && DOOMS[sh.d.k].k === 'duck') press('duck');
     }
@@ -1461,7 +1558,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     const showHand = id !== C.id && shows(s, C.id, id, UI.peeks) && q.h.length;
     return '<b style="color:' + hexOf(COL[(p.cl | 0) % 10]) + '">' + esc(nm) + '</b> · ' + q.c + '¢ ' + (heatN > 0 ? '<i>' + '♨'.repeat(heatN) + '</i>' : '') +
       (p.al === 1 ? ' · ' + q.h.length + ' card' + (q.h.length === 1 ? '' : 's') : '') + (q.m.length ? ' · ' + q.m.length + ' charm' + (q.m.length === 1 ? '' : 's') : '') +
-      (showHand ? '<u>' + q.h.map(k => esc(CARDS[k].n)).join(', ') + '</u>' : '');
+      (showHand ? '<u>' + q.h.map(k => esc(CARDS[k]?.n || '?')).join(', ') + '</u>' : '');
   }
   function renderUI(c) {
     if (!UI) makeUI();
@@ -1489,6 +1586,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
       const names=d.pair.map(k=>k===id?'YOU':esc(C.name(k)));
       const head=d.k==='draft'?'Everyone':d.k==='ransom'?names[0]:names.join(' &amp; ');
       doom='<b>'+ofDoom.n+' · '+Math.ceil(rem)+'s</b>'+head+'<div>'+ofDoom.d+'</div>';
+      if(d.k==='inquiry')doom+=d.cursed===id?' - YOU ARE CURSED':' - You are clear';
       if(d.k==='ransom')doom+='<strong>'+Object.keys(d.votes).length+' / '+d.need+' donated · Donors earn 3 chips if saved</strong>';
     }
     if(sh.s==='show' && d?.result)doom='<b>'+ofDoom.n+'</b>'+esc(d.result);
@@ -1498,7 +1596,11 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     }
     if(sh.s==='trial'){
       doom+='<div>'+Math.max(0,rem).toFixed(1)+'s</div>';
-      if(d.k==='vault') doom+='<div class="q-dial"><i style="left:'+needle(rem)*100+'%"></i></div>';
+      if(d.k==='saw'){
+        const [left,right]=d.pair;
+        doom+='<div>'+esc(C.name(left))+' vs '+esc(C.name(right))+'</div><div style="position:relative;height:6px;background:#953238;margin:12px"><span style="position:absolute;top:-10px;left:'+(50+d.balance*15)+'%">&#9881;</span></div>';
+      }
+      if(d.k==='vault'||d.k==='saw') doom+='<div class="q-dial"><i style="left:'+needle(rem)*100+'%"></i></div>';
       if(d.k==='fusebox') doom+='<div>'+d.code.map((v,i)=>i<(d.answers[id]||0)?'✓':v?'BLUE':'RED').join(' · ')+'</div>';
     }
     if(sh.s==='show' && ofDoom?.k==='trial' && seated) doom='<b>'+ofDoom.n+'</b>'+q.receipt;
@@ -1526,6 +1628,7 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
       if (BOSS[sh.b]) mine += '<div style="font-size:12px;opacity:.85">Act ' + sh.a + ' · ' + esc(BOSS[sh.b].n) + '</div>';
     }
     if(seated) mine+='<div style="color:#ffda74">Alternate card types · '+(q.run||0)+'/3</div><small>+5 chips and a card</small>';
+    if(seated)mine+='<div>'+(q.guardian?'Guardian unlocked':'Guard '+(q.blocks||0)+'/3')+' | Hush '+((q.schemes||0)%3)+'/3</div>';
     set('me', mine);
     // buttons: duck, pass, pay
     let btn = '';
@@ -1537,11 +1640,19 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     if(seated && sh.s==='ans' && d.t===id && ['kill','cake'].includes(ofDoom.k) && !d.tried)
       btn+='<button class="q-btn q-on hot" data-q="escape">Escape · Space</button>';
     if(seated && sh.s==='social'){
-      const choose=(i,label)=>'<button class="q-on q-btn" data-q="decide" data-v="'+i+'">'+label+'</button>';
+      UI.choices=[];UI.choiceId=d.i;
+      const choose=(i,label)=>{
+        UI.choices.push(i);
+        return '<button class="q-on q-btn" data-q="decide" data-v="'+i+'">'+label+'</button>';
+      };
       if(d.votes[id]!==undefined){
-        const v=d.votes[id],choice=d.k==='draft'?CARDS[['nine','glass','pick'][v]].n:d.k==='jury'?'Save '+esc(C.name(d.pair[v])):d.k==='pact'?(v?'Betray':'Trust'):'Card donated';
+        const v=d.votes[id],choice=!['draft','jury','pact','ransom'].includes(d.k)?'Decision sealed':d.k==='draft'?CARDS[['nine','glass','pick'][v]].n:d.k==='jury'?'Save '+esc(C.name(d.pair[v])):d.k==='pact'?(v?'Betray':'Trust'):'Card donated';
         btn='<div class="q-btn">Locked in &middot; '+choice+'</div>';
       }
+      else if(d.k==='auction')btn=[0,1,2,4,6,8].filter(v=>v<=q.c).map(v=>choose(v,v?'Bid '+v:'Pass')).join('');
+      else if(d.k==='debt')btn=(q.c>=4?choose(0,'Pay 4'):'')+(q.h.length?choose(1,'Discard'):'')+choose(2,'Risk it');
+      else if(d.k==='switch' && id!==d.pair[0])btn=choose(1,'Volunteer')+choose(0,'Decline');
+      else if(['shield','inquiry'].includes(d.k)||d.k==='execute'&&id===d.pair[0])btn=seatedIds(s).map((k,i)=>k===id?'':choose(i,esc(C.name(k)))).join('');
       else if(d.k==='jury')btn=d.pair.map((k,i)=>choose(i,'Save '+esc(C.name(k)))).join('');
       else if(d.k==='draft')btn=['nine','glass','pick'].map((k,i)=>choose(i,sprites[k]+CARDS[k].n+'<small>'+CARDS[k].d+'</small>')).join('');
       else if(d.k==='pact' && d.pair.includes(id))btn=choose(0,'Trust')+choose(1,'Betray');
@@ -1550,11 +1661,16 @@ body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
     if(seated && sh.s==='trial'){
       const a=d.answers[id];
       const choice=(v,label)=>'<button class="q-on q-btn hot" data-q="trial" data-v="'+v+'">'+label+'</button>';
-      if(d.k==='fusebox') btn=a===-1?'Short circuit!':a===3?'Disarmed!':choice(0,'Red')+choice(1,'Blue');
+      if(d.k==='saw'){
+        const n=d.pulls[id]?.length||0;
+        btn=!d.pair.includes(id)?'Watching duel':n<3?choice(0,'Pull '+(n+1)+'/3'):'Locked';
+      }
+      else if(d.k==='fusebox') btn=a===-1?'Short circuit!':a===3?'Disarmed!':choice(0,'Red')+choice(1,'Blue');
       else if(a!==undefined) btn=d.k==='vault'?(a?'Unlocked!':'Jammed!'):'Choice locked';
       else btn=d.k==='vault'?choice(0,c.touch?'Stop':'Stop · Space'):choice(0,'Share')+choice(1,'Steal');
     }
     UI.act.classList.toggle('q-decision',sh.s==='social');
+    if(!seated && q?.legacy?.length)btn='Last will - '+seatedIds(s).map(k=>'<button class="q-on q-btn" data-q="will" data-v="'+esc(k)+'">'+esc(C.name(k))+'</button>').join('');
     set('act', btn);
     // the picker for a card that needs a choice
     let pick = '';

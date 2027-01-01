@@ -178,16 +178,18 @@
       });
       const hot = this.inGrinder;
       sim.hazard = (x, y, z) => hot(x, y, z) && Math.abs(z) < GRI.bz + .3 ? 'grind' : '';
+      let jam=0;
       let k = plan.crates.findIndex(c => c.at > W.A), turn = 0;
       if (k < 0) k = plan.crates.length;
       return {
         update(dt) {
-          v.x = -beltSpeed(W.A, W.T);
+          jam=Math.max(0,jam-dt);
+          v.x = jam ? 0 : -beltSpeed(W.A, W.T);
           decks.forEach((d, i) => { const q = i ? 1 : -1; d.body.setNextKinematicTranslation({ x: (GRI.bx1 + GRI.bx2) / 2, y: GRI.deck - .2, z: q * ((GRI.bz + GRI.dz) / 2 + deckOut(W.A, plan.deck[i])) }); });
-          turn += dt * 5;
+          turn += jam?0:dt * 5;
           rolls.forEach((b, i) => b.setNextKinematicRotation(B.math.qaxis(0, 0, 1, (i ? -1 : 1) * turn)));
           while (k < plan.crates.length && plan.crates[k].at <= W.A) { crates.add(GRI.bx2 + .3, .5, plan.crates[k].z); k++; }
-          crates.sweep(t => { if (!hot(t.x, t.y, t.z)) return false; sim.snd('brawl_grinder_loop', t, .8); sim.emit({ t: 'crunch', x: t.x, y: t.y, z: t.z }); return true; });
+          crates.sweep(t => { if (!hot(t.x, t.y, t.z)) return false; jam=2.5;sim.snd('brawl_grinder_loop', t, .8); sim.emit({ t: 'crunch', x: t.x, y: t.y, z: t.z }); return true; });
         },
         risky(x, z) { const i = z > 0 ? 1 : 0; return Math.abs(z) > GRI.bz - .1 && W.A > plan.deck[i] - 2.5; },
         pack: () => crates.pack(), restore: list => crates.restore(list),

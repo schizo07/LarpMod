@@ -56,6 +56,8 @@
     move: {
       blurb: 'Red van against Blue van (or a van each), one furnished house between them. Carry off the most valuable stuff before the bell.',
       how: ['Hold left click to grab, aim to lift and release to set down. For a toggle, press <kbd>E</kbd> (or <b>Pick up</b>) to carry it. Press <kbd>E</kbd> again to put it down. Everything has a price, and your van is worth whatever is inside it when time runs out. The most money wins.',
+        'Load three light valuables into a cart with F away from the shop. Press F empty-handed to unload. Getting knocked over spills the cart. In new venues complete the listed furniture set for a $250 bonus. Shop prices fall by 25% in the final 30 seconds.',
+        'Use F to revive a nearby teammate or drop a peel. Right click fires the air cannon once your bat is spent. Bubble wrap and insurance attach to the next item you grab.',
         '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
         '<b>Light things</b> can be thrown: press F (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
         '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and at $0 the item shatters. Anyone can grab the other end. Hold right click and move the mouse to rotate. Scroll to change reach. At the yellow exchange, F sells your load for spending money instead of van score. Scroll and press F to buy equipment. A $150 bat gives two swings. Each hit knocks a rival down for 15 seconds, followed by 5 seconds of protection. Grip boosts add 35% pulling power per level. A $45 cushion absorbs three damaging impacts.',
@@ -67,7 +69,8 @@
     },
     shuf: {
       blurb: 'Everyone takes a seat. Mortimer Deuce, the Dealer, turns a Doom card at one of you. Answer it, pass it, or pay him off. Last one seated wins.',
-      how: ['The Dealer moves clockwise. Choose a free card, vote to spare a seat, donate a card to rescue a captive or decide whether to betray a partner. A tied vote saves both players.',
+      how: ['Three defensive plays earn a save each act. Three interference plays earn Hush. While eliminated you can leave your cards to a survivor. In a duel stop the needle closest to gold to stay safe.',
+        'The Dealer moves clockwise. Choose a free card, vote to spare a seat, donate a card to rescue a captive or decide whether to betray a partner. A tied vote saves both players.',
         'Facing a lethal trap? Press <kbd>Space</kbd> once while the needle is in gold. If you miss, play a defence with <kbd>1</kbd>–<kbd>7</kbd> or pay with <kbd>B</kbd> before time runs out. Ninth Life triggers automatically.',
         '<b>Duck Dooms</b> (Chandelier, Grand Piano): wait, then press <kbd>Space</kbd> or <b>Duck</b> the moment it drops. Too early or too late and you are out. The <b>Ticking Cake</b> goes round the table: pass it on (<kbd>Space</kbd>) before it goes off.',
         'Anyone else can meddle while a Doom is on the table: <b>Swap Places</b> moves it, <b>Encore</b> brings it back for a neighbour, <b>Pickpocket</b> steals a card from the target and <b>Hush</b> stops them answering. Hands are hidden, so watch who still has defences.',
@@ -199,6 +202,11 @@
     }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (G.screen !== 'room') return;
+    if(e.code==='Escape' && G.st?.mode==='missile' && inPlay() && !e.repeat){
+      G.menu=!G.menu;resetControls();
+      if(G.menu && document.pointerLockElement)document.exitPointerLock();
+      renderMenu();return;
+    }
     if(e.code==='Escape' && G.tauntMenu){showTaunts(false);return;}
     if(bindings.slot(G.st?.mode,e.code))e.preventDefault();
     down(e.code,e);
@@ -212,6 +220,7 @@
       }
       if (k === 'KeyE') { press('a'); press('e'); }
       if (k === 'KeyF' && G.st?.mode!=='bomb') press(G.st?.mode==='move'?'moveF':'b');
+      if(k==='KeyV' && ['mur','slash','ph','gw'].includes(G.st?.mode))pushAct(['trick']);
       if (k === 'KeyG' && !e.repeat) showTaunts(!G.tauntMenu);
 
       if (k === 'KeyR') press('c');
@@ -261,7 +270,7 @@
     if (G.tauntMenu) { aimWheel(G.wheel.x + mx * .9, G.wheel.y + my * .9, true); return; }
     IN.lx += mx; IN.ly += my;
   });
-  document.addEventListener('pointerlockchange', () => { G.skipMouse = 3; if (!locked() && !IN.touch) showTaunts(false); });
+  document.addEventListener('pointerlockchange', () => { G.skipMouse = 3; if (!locked() && !IN.touch) {showTaunts(false);if(G.st?.mode==='move')IN.fire=false;} });
   addEventListener('focus', () => { G.skipMouse = 3; });
 
   // touch: left side moves, right side looks, buttons act
@@ -350,6 +359,7 @@
         if (!IN.look) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY };
         if (b.classList.contains('arm')) b.classList.add('on');
       }
+      else if (k === 'trick') pushAct(['trick']);
       else if (k === 'duck') { IN.crouch = true; b.classList.add('on'); }
       else if (k === 's') { IN.run = true; b.classList.add('on'); }
       else { if (k === 'j') IN.jhold = true; press(k); }
@@ -815,6 +825,7 @@
     if (s.mode === 'missile' && LM.missile.event(e, brawlCtx(0))) return;
     if (s.mode === 'trash' && LM.jenga.event(e, jengaCtx(0))) return;
     if (s.mode === 'hood' && LM.hood.event(e, jengaCtx(0))) return;
+    if(e[1]==='report'){if(e[2]===pid){feed(e[3]);SND.play('clue',.45);}return;}
     if (s.mode === 'move' && LM.move.event(e, { hitMark, s, m: G.me, id: pid, touch: IN.touch, say, feed, snd: SND, name: plName, shake: v => { G.shake = Math.max(G.shake || 0, v); } })) return;
     if (s.mode === 'shuf' && LM.shuffle.event(e, shufCtx(0))) return;
     if (k === 'r') { /* handled by the round change */ }
@@ -1076,6 +1087,7 @@
     }else{
       add(mode==='bomb'?'WASD / Arrows':'WASD',mode==='bomb'?'Move / roll when down':'Move','Stick');
       if(mode!=='bomb') add('Mouse',mode==='brawl'?'Turn / swing':'Look','Drag');
+      if(['mur','ph','gw','slash'].includes(mode))add('V',mode==='gw'?'Question local':mode==='ph'?(t==='p'?'Leave a decoy':'Scan for decoys'):mode==='mur'?(t==='m'?'Cut power':'Examine body'):t==='s'?'Bandage or locate escape hatch':'Track the hatch','');
       if(!hunter) add('Shift',mode==='brawl'?'Dropkick in air':'Sprint',mode==='brawl'?'Kick':'Sprint');
       add('Space',mode==='brawl'?'Jump / lift / climb':mode==='bomb'?'Jump / mash to escape':'Jump','Jump');
       if(!['bomb','brawl','trash','hood'].includes(mode) && !(mode==='ph' && t==='p')) add('C / Ctrl','Crouch','Crouch');
@@ -1102,7 +1114,7 @@
         else {add('E','Job / hideout','Use');add('Q','Track next task','Next');}break;
       case 'move':
         add('E','Pick up / help / put down','Pick up'); add('Hold LMB','Grip / release','Grip'); add('RMB','Rotate / shove','Shove'); add('Wheel','Reach / select gear',''); add('F','Throw / trade at stall','Trade'); break;
-      case 'hood': add('LMB / E','Use what you hold','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
+      case 'hood': add('1-4 / Wheel','Select inventory slot','Tap an item'); add('LMB / E','Use what you hold','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
       case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
         add('LMB','Duel attack','Attack');break;
@@ -2067,10 +2079,24 @@
       pies[i].rotation.x=G.gt*9;
     });
   }
+  const copies=new Map();
   function updateItems(dt) {
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
     roundItems(play ? s : null,dt);
+    const dark=play&&s.mode==='mur'&&s.ph==='play'&&s.rem>s.outage;
+    if(canvas.style)canvas.style.filter=dark?'brightness(.22) saturate(.42)':'';
+    const present=new Set();
+    if(play&&s.mode==='ph'&&s.ph==='play')for(const [id,p] of Object.entries(s.pl)){
+      const a=p.trick?.copy;
+      if(!a||s.rem<=p.trick.expires||p.al!==1)continue;
+      present.add(id);
+      if(!copies.has(id)){
+        const o=E.makeProp(a[0]);o.position.set(a[1],a[2],a[3]);o.rotation.y=a[4];
+        copies.set(id,o);E.scene.add(o);
+      }
+    }
+    for(const [id,o] of copies)if(!present.has(id)){E.scene.remove(o);copies.delete(id);}
     LM.move.frame({ look:id=>charLook({id,cl:s.pl[id].cl|0},s.pl[id],s), s: play ? s : null, m: G.me, views, dt, id: pid, alive: meP()?.al === 1 });
     LM.shuffle.frame(shufCtx(dt, { s: play ? s : null }));
     LM.snow.frame({ held: snowHeld(), slot: G.slot, touch: IN.touch, s: play ? s : null, me: meP(), m: G.me, views, dt, rem: remLeft(), age: (Date.now()-G.stAt)/1000, alive: meP()?.al===1, say, snd: SND, id: pid, charge: G.charge || 0, look: id => ({ ...charLook({ id, cl: s.pl[id].cl | 0 }, s.pl[id], s), size: LM.snow.sizeOf(s.pl[id]), ghost: s.pl[id].fx==='ghost' }) });
@@ -2862,7 +2888,7 @@
     if(!$('#hero-pick').hidden) $('#hero-clock').textContent=(me?.heroReady?'Waiting for others / ':'')+Math.ceil(s.rem)+'s';
     const rounds = (s.cfg && s.cfg[mode] && s.cfg[mode].rounds) || '?', round = mode === 'brawl' ? `Round ${s.rd} · First to ${rounds}` : `Round ${s.rd}/${rounds}`;
     let top = `<span>${esc(H.MODES[mode].name)}</span><span>${round}</span>`;
-    top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${(mode === 'bomb' && LM.bomb.clock(s, 1) === '') || mode === 'shuf' ? '' : fmt(remLeft())}</span>`;
+    if(mode!=='hood')top += `<span class="tm">${s.ph === 'pre' ? (mode === 'ph' || mode === 'gw' ? 'Hide ' : 'Ready ') : ''}${(mode === 'bomb' && LM.bomb.clock(s, 1) === '') || mode === 'shuf' ? '' : fmt(remLeft())}</span>`;
     if (mode==='dodge') {
       const count=t=>Object.values(s.pl).filter(p=>p.al===1 && p.t===t).length;
       top+='<span style="color:#ff786a">Red '+count('red')+'</span><span style="color:#65caff">Blue '+count('blue')+'</span>';
@@ -3040,6 +3066,17 @@
         if (bv) hint = (IN.touch ? 'Disguise as ' : 'E: disguise as ') + codeOf(bv);
         else if (s.kf) { const kf = s.kf; if (Array.isArray(kf) && kf[0] === 2 && Math.hypot(kf[1] - m.x, kf[3] - m.z) < 6) hint = 'Walk over your knife'; }
       }
+    }
+    if(mode==='hood'&&me?.al!==1&&s.ph==='play'&&!G.specId)hint=LM.hood.hint(me,pid,s);
+    const special=$('#tb-trick');
+    special.classList.add('hide');
+    if(me?.al===1&&s.ph==='play'){
+      const action=mode==='mur'?(me.t==='m'?'Cut power':'Examine body'):mode==='gw'?'Talk to a local':mode==='ph'?(me.t==='p'?'Leave decoy':'Scan for decoys'):mode==='slash'?(me.t==='s'?'Bandage / locate hatch':'Locate hatch'):'';
+      if(action&&IN.touch){
+        special.classList.remove('hide');
+        special.textContent=s.rem>me.trick?.until?Math.ceil(s.rem-me.trick.until)+'s':action.split(' / ')[0];
+      }
+      if(action&&!IN.touch&&!hint)hint='V | '+action+(s.rem>me.trick?.until?' | '+Math.ceil(s.rem-me.trick.until)+'s':'');
     }
     if(!IN.touch && hint && mode!=='bomb')hint=bindings.hint(mode,hint);
     const he = $('#hint'); he.textContent = hint; he.classList.toggle('hide', !hint);
@@ -3236,11 +3273,14 @@
     store.set('lm-room', { code, at: Date.now() });
   }
   function leave() {
+    if(canvas.style)canvas.style.filter='';
+    for(const o of copies.values())E.scene.remove(o);
+    copies.clear();
     G.authority=null;
     voteUntil=0;
     G.chatLog = []; renderChat();
     G.screen = 'home'; G.code = ''; G.host = false; G.hs = null; G.st = null; G.solo = false; G.menu = false; G.board = false;
-    clearViews(); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); LM.hood.close(); LM.hood.dispose(); LM.missile.close(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
+    clearViews(); LM.shuffle.frame({s:null}); LM.move.frame({s:null}); LM.brawl.close(); LM.bomb.close(); LM.jenga.close(); LM.jenga.dispose(); LM.hood.close(); LM.hood.dispose(); LM.missile.close(); G.machines = []; G.bi = G.ji = G.jv = null; lastMode = ''; lastPh = '';
     for (const m of fuseMeshes) m.visible = false;
     homeMap();
     LM.sfx.bombMode(false);

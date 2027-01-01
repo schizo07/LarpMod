@@ -115,9 +115,9 @@
   X.worth = p => (p.cr | 0) + SHOP.reduce((n, it) => n + (X.has(p.up, it.key) ? it.price : 0), 0);
 
   // ---------- the map: Gannet Bay ----------
-  // 400 by 400 m. A tall massif in the middle with a canyon cut straight through it, hills to the north-west and
+  // 680 by 680 m. A tall massif in the middle with a canyon cut straight through it, hills to the north-west and
   // east, a lake in the west and the sea along the south. Bunkers sit on flattened pads around the edge.
-  const LIMIT = X.LIMIT = 228, CEIL = X.CEIL = 150;
+  const LIMIT = X.LIMIT = 340, CEIL = X.CEIL = 150;
   const CANYON = X.CANYON = [-80, -95, 90, 75];
   const LAKE = X.LAKE = [-85, 25, 34];
   const SEA = X.SEA = 98;   // the beach starts here and runs down into the sea
@@ -134,7 +134,17 @@
     const [ax, az, bx, bz] = CANYON, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return hyp(x - ax - dx * t, z - az - dz * t);
   }
+  const originalPads=BUNKERS.map(p=>p.slice());
   function raw(x, z) {
+    // Two sweeping glacial valleys and an archipelago of flat-topped sea stacks.
+    // Leave the bridge / canyon corridor open on every course.
+    if(X.terrain==='mmice'||X.terrain==='mmport'){
+      const ice=X.terrain==='mmice', u=x+33*Math.sin(z*.022), v=z-27*Math.sin(x*.031);
+      const ridge=Math.abs(Math.sin(u*.021)*Math.cos(v*.016));
+      const islands=Math.sin(u*.032)+Math.cos(v*.038)+.45*Math.sin((x+z)*.057);
+      const height=ice?4+87*ridge**1.6+5*Math.cos(v*.06): -9+36*smooth((islands-.18)*.9)+7*Math.sin(x*.07);
+      return Math.max(-12,height-(height-3)*smooth(1-(canyonDist(x,z)-9)/18));
+    }
     let h = 7 + 3.2 * Math.sin(x * .029 + 1.3) * Math.cos(z * .024 - .4) + 1.8 * Math.sin(x * .071 + z * .053 + 2) + 1.1 * Math.cos(x * .13 - z * .11);
     const mx = x - 10, mz = z + 15;
     h += 88 * Math.exp(-(mx * mx + mz * mz) / 4200);
@@ -143,7 +153,7 @@
     h += 18 * Math.exp(-((x - 75) ** 2 + (z - 40) ** 2) / 700);
     // a wall of hills round the range, except to the south where the sea is
     const edge = Math.max(Math.abs(x), z < 0 ? -z : 0) - 190;
-    if (edge > 0 && z < 110) h += edge * 1.6 * (1 + .25 * Math.sin(x * .05 + z * .04));
+    if (edge > 0 && z < 110) h += Math.min(edge,Math.max(0,100-edge)) * 1.6 * (1 + .25 * Math.sin(x * .05 + z * .04));
     const k = smooth(1 - (canyonDist(x, z) - 7) / 13);
     if (h > 4) h += (4 - h) * k;
     const lk = smooth(1 - (hyp(x - LAKE[0], z - LAKE[1]) - LAKE[2] + 10) / 16);
@@ -182,6 +192,30 @@
     return Math.abs(dx * c - dz * s) < b[3] + pad && Math.abs(y - b[1]) < b[4] + pad && Math.abs(dx * s + dz * c) < b[5] + pad;
   }
   X.inBox = inBox;
+  // Rebuild from immutable geometry so removed pylons never shift network IDs.
+  const coastline=BOXES.slice();
+  X.course=(key,broken=[])=>{
+    X.terrain=key;
+    const scale=key==='mmice'?1.36:key==='mmport'?1.46:1;
+    originalPads.forEach(([x,z],i)=>{
+      BUNKERS[i]=[x*scale,z*scale];
+      PAD[i]=Math.max(3,raw(...BUNKERS[i]));
+    });
+    BOXES.splice(0,BOXES.length,...coastline);
+    if(key==='mmport'||key==='mmice'){
+      for(let i=0;i<ROCKS.length;i++){
+        const b=BOXES[i]=coastline[i].slice();
+        b[1]=ground(b[0],b[2])-3+b[4];
+      }
+      for(let i=0;i<12;i++){
+        const angle=i*Math.PI/6,x=82*Math.cos(angle),z=57*Math.sin(angle)-21;
+        const height=key==='mmice'?20+9*(i%4):18+6*(i%3);
+        const base=Math.max(0,ground(x,z)),r=key==='mmice'?8:4;
+        BOXES.push([x,broken.includes(i)?-500:base+height/2,z,r,height/2,r,angle,key==='mmice'?0x91d6ee:0xcd5636]);
+      }
+    }
+    BOXQ.splice(0,BOXQ.length,...BOXES.map(b=>[0,Math.sin(b[6]/2),0,Math.cos(b[6]/2)]));
+  };
   X.blocked = (x, y, z, pad) => BOXES.some(b => inBox(b, x, y, z, pad));
   // Bunker geometry: a structure of blocks 12 m across (bunker.js lays them), its turret on a mount on the roof.
   // tall is the roof, mount the top of the turret mount, top where the turret's guns pivot.
@@ -389,6 +423,9 @@
   // left is the time left in it.
   function Game(people, opts) {
     opts = opts || {};
+    this.course=opts.course||'mmbay';
+    this.broken=opts.from?.broken?.slice()||[];
+    X.course(this.course,this.broken);
     const R = opts.R || X.engine.R;
     if (!R) throw new Error('Missile Mania needs the physics engine');
     this.len = Number.isFinite(opts.len) ? clamp(opts.len, 10, 300) : X.WAVE.fly;
@@ -518,7 +555,7 @@
   // Upgrades owned whose block is no longer standing where it was built: a mask of SHOP bits
   P.seats = function (p) {
     let dn = 0;
-    for (const k in X.SEATS) if (X.has(p.up, k) && !this.fort.seatOk(p.slot, X.SEATS[k].j)) dn |= ITEM[k].bit;
+    for (const k in X.SEATS) if (k!=='flak' && k!=='auto' && X.has(p.up, k) && !this.fort.seatOk(p.slot, X.SEATS[k].j)) dn |= ITEM[k].bit;
     return dn;
   };
   // Owned and on its block
@@ -564,6 +601,7 @@
   // Damage to a bunker's command core. When it is gone, so is the bunker.
   P.hurtBunker = function (p, dmg, by) {
     if (p.out || dmg <= 0) return;
+    if(this.coop && by && this.pl.get(by)?.bot===p.bot && by!==p.id)return;
     if (p.state === 'fly') dmg *= W.exposed;
     dmg *= X.ramp(this.wave);
     dmg = Math.min(p.hp, dmg); p.hp -= dmg;
@@ -583,6 +621,14 @@
     if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = X.WAVE.rearm; }
     this.ev('boom', m.id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
     if (how === 'lost' || how === 'range' || how === 'time') return;
+    if(this.course!=='mmbay'){
+      for(let i=coastline.length;i<BOXES.length;i++){
+        const b=BOXES[i],index=i-coastline.length;
+        if(X.boxDist(b,BOXQ[i],b.slice(3,6),m.x,m.y,m.z)>4)continue;
+        this.broken.push(index);b[1]=-500;
+        if(owner)this.award(owner,15,'blocks');
+      }
+    }
     const d = m.d, k = .65 + .35 * Math.min(1.4, m.v / 60), dmg = d.dmg * k, F = this.fort, C = X.FORT, wh = X.warheads(d);
     const at = [m.x, m.y, m.z], v = m.v || 1, u = [m.vx / v, m.vy / v, m.vz / v], broke = new Map(), units = new Map();
     const count = (n, slot, e) => { if (n) { broke.set(slot, (broke.get(slot) || 0) + n); units.set(slot, (units.get(slot) || 0) + X.unitOf(e)); } };
@@ -659,6 +705,7 @@
   // How far a point is from the walls of a bunker (0 inside)
   P.edge = function (p, x, y, z) { return Math.max(0, hyp(x - p.x, y - (p.y + BH.tall / 2), z - p.z) - BH.half); };
   P.hurtMissile = function (m, dmg, by, why) {
+    if(this.coop && by && this.pl.get(by)?.bot===this.pl.get(m.id)?.bot)return;
     if (m.gone) return;
     m.hp -= dmg; this.ev('struck', m.id, Math.round(dmg), by);
     if (m.hp <= 0) { const p = this.pl.get(by); if (p) { p.downs++; this.award(p, X.EARN[why] || 0, why, m.id); } this.explode(m, 'shot', '', by); }
@@ -716,7 +763,7 @@
     o = o || [p.x, p.y + BH.top, p.z];
     let best = null, bd = range;
     for (const m of this.missiles.values()) {
-      if (m.id === p.id) continue;
+      if (m.id === p.id || this.coop && this.pl.get(m.id)?.bot===p.bot) continue;
       const d = hyp(m.x - o[0], m.y - o[1], m.z - o[2]);
       if (d < bd && sight(o[0], o[1] + 1, o[2], m.x, m.y, m.z) && (!radar || X.radarSees(X.devAt(p.slot, 'radar'), m))) { bd = d; best = m; }
     }
@@ -943,7 +990,8 @@
     }
     if (!(Math.round(this.t / DT) % 30)) this.flush();
     const left = this.alive();
-    if (this.on && this.pl.size > 1 && left.length <= 1) this.end(left[0] ? left[0].id : '');
+    if(this.on && this.coop && left.every(p=>p.bot===left[0].bot))this.end(left[0]?.id||'');
+    else if (this.on && this.pl.size > 1 && left.length <= 1) this.end(left[0] ? left[0].id : '');
     else if (this.on && this.pl.size === 1 && !left.length) this.end('');
     else if (this.on) this.clock(inputs, dt);
   };
@@ -1062,8 +1110,12 @@
   // ---------- the map as the game engine sees it ----------
   // The engine only needs bounds, spawns and a theme; the terrain, rocks and bunkers are drawn by client.js.
   LM.MAPS = LM.MAPS || {}; LM.MAP_TITLES = LM.MAP_TITLES || {}; LM.MAP_MODES = LM.MAP_MODES || {};
-  LM.MAPS.mmbay = () => ({ title: 'Gannet Bay', props: [], boxes: [], bounds: [-200, 200, -200, 200], spawns: BUNKERS.map((b, i) => [b[0], b[1], PAD[i]]),
+  LM.MAPS.mmbay = () => ({ title: 'Gannet Bay', props: [], boxes: [], bounds: [-LIMIT, LIMIT, -LIMIT, LIMIT], spawns: BUNKERS.map((b, i) => [b[0], b[1], PAD[i]]),
     theme: { bg: 0x9cc6e4, sky: [0x5d93c8, 0xcfe4f0, 0x9cc6e4], fog: [0xb6d2e6, 260, 900], hemi: [0xf4f8ff, 0x6b7a52, .62], sun: [0xfff0d4, 1.05, [-60, 90, 40]], phong: 1, shadow: false } });
   LM.MAP_TITLES.mmbay = 'Gannet Bay';
-  LM.MAP_MODES.missile = ['mmbay'];
+  for(const [key,title,sky] of [['mmice','Glacier Narrows',[0x61798a,0xb7edff,0xf4fbff]],['mmport','Breakwater | Crew vs bots',[0x64557a,0xffb374,0x99759a]]]){
+    LM.MAP_TITLES[key]=title;
+    LM.MAPS[key]=()=>{const def=LM.MAPS.mmbay();def.title=title;def.theme.sky=sky;return def;};
+  }
+  LM.MAP_MODES.missile = ['mmbay','mmice','mmport'];
 })(typeof window !== 'undefined' ? window : globalThis);

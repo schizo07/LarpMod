@@ -182,6 +182,7 @@
   };
   H.toLobby = function (hs) {
     delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
+    delete hs.hatch;delete hs.outage;delete hs.contract;delete hs.peels;delete hs.crew;
     delete hs.pies; delete hs.goods; delete hs.mv; delete hs.goodN; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk; delete hs.mm;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.fz = []; hs.gate = 0;
@@ -232,7 +233,10 @@
       p.al = 1; p.hp = 100; p.m = ''; p.on = 1;
       delete p.heroReady; delete p.hidden; delete p.down; delete p.guard; delete p.help; delete p.cn; delete p.gn; delete p.lo; delete p.nb; delete p.sk; delete p.rc; delete p.sl; delete p.br; delete p.st; delete p.g;
     }
+    delete hs.outage; delete hs.hatch;
+    for(const p of Object.values(hs.pl)){delete p.trick;delete p.trace;delete p.bandaged;}
     M[hs.mode].assign(hs, ids, ros);
+    if(hs.mode==='slash' && hs.fz.length)hs.hatch=shuffle(hs.fz)[0];
     hs.ph = 'pre';
     hs.rem = M[hs.mode].pre(hs);
     ev(hs, ['r', hs.rd]);
@@ -1168,6 +1172,7 @@
     const gy = r2(E.groundBelow(w[0], w[2], w[1] + .2));
     if (q.gn) { q.gn = 0; hs.gd.push([r1(w[0]), r1(w[2]), gy]); }
     // the body stays: the murderer can take its code name and colour
+    q.trace=[Math.round(hs.rem),how];
     hs.bd.push([tgt, r1(w[0]), r1(w[2]), gy, 0]);
     while (hs.bd.length > 12) hs.bd.shift();
     if (how === 'k' || how === 'kt') {
@@ -1752,6 +1757,60 @@
 
   // ---------- one host step ----------
   // ros: Map pid -> {pid, name, cl, p:[x,y,z,yaw,pitch], m, r, a:{s, n, l}}
+  // Context actions share one binding. The host checks proximity and cooldown.
+  function trick(hs,id,ros){
+    const p=hs.pl[id],w=where(hs,ros,id);
+    if(!p||p.al!==1||p.down||!w||hs.ph!=='play'||p.trick?.until<hs.rem)return;
+    const distance=(x,y,z)=>Math.hypot(w[0]-x,w[1]-y,w[2]-z);
+    const report=(msg,cd=4,data={})=>{p.trick={until:hs.rem-cd,...data};ev(hs,['report',id,msg]);};
+    if(hs.mode==='mur'){
+      if(p.t==='m'){hs.outage=hs.rem-7;return report('Power cut for seven seconds',55);}
+      const b=hs.bd.find(b=>distance(b[1],b[3],b[2])<3);
+      if(!b)return report('Approach a body to examine it',1);
+      const trace=hs.pl[b[0]]?.trace;
+      return report((trace?Math.max(0,Math.round(trace[0]-hs.rem))+'s ago | ':'')+(b[4]?'Identity stolen':'Identity intact')+(trace?' | '+({k:'Knife',g:'Gunshot',t:'Thrown knife'}[trace[1]]||'Impact'):''));
+    }
+    if(hs.mode==='ph' && p.t==='h'){
+      let cleared=0;
+      for(const q of Object.values(hs.pl)){
+        const a=q.trick?.copy;
+        if(a && hs.rem>q.trick.expires && distance(a[1],a[2],a[3])<5){delete q.trick.copy;cleared++;}
+      }
+      return report(cleared?'Decoy cleared':'No decoy within 5m',7);
+    }
+    if(hs.mode==='ph' && p.t==='p'&&p.m){
+      return report('Decoy placed for 12 seconds',32,{copy:[p.m,...w.slice(0,3),ros.get(id)?.r||0],expires:hs.rem-12});
+    }
+    if(hs.mode==='slash' && p.t==='k' && hs.hatch){
+      const h=hs.hatch;
+      return report('Hatch | '+Math.round(distance(h.x,h.y,h.z))+'m '+(h.x>w[0]?'east':'west')+' '+(h.z>w[2]?'south':'north'),12);
+    }
+    if(hs.mode==='slash'&&p.t==='s'){
+      const h=hs.hatch;
+      if(hs.gate&&h&&distance(h.x,h.y,h.z)<2.5){
+        p.al=2;p.sc+=2;delete hs.hatch;ev(hs,['e',id]);return;
+      }
+      if(p.hp<100&&!p.bandaged){p.hp=Math.min(100,p.hp+30);p.bandaged=true;return report('Field dressing applied',2);}
+      if(h)return report((hs.gate?'Open hatch':'Hatch opens with power')+' | '+Math.round(distance(h.x,h.y,h.z))+'m '+(h.x>w[0]?'east':'west')+' '+(h.z>w[2]?'south':'north'),2);
+      return report('Hatch used. Head for the gates.');
+    }
+    if(hs.mode==='gw'){
+      const npc=hs._.npc?.find(n=>distance(n.x,n.y||0,n.z)<3);
+      if(!npc)return report('Move closer to a local',1);
+      const suspects=aliveIds(hs).filter(k=>hs.pl[k].t==='h'&&hs.pl[k].g.job>=0);
+      if(p.t==='s'){
+        const near=suspects.some(k=>{const v=where(hs,ros,k);return v&&distance(...v)<12;});
+        return report(near?'Witness: Someone is working nearby':'Witness: Nothing unusual nearby',12);
+      }
+      const mate=suspects.find(k=>{const v=where(hs,ros,k);return k!==id&&v&&distance(...v)<8;});
+      if(mate){
+        hs.pl[mate].g.at+=1.5;
+        p.sk=hs.pl[mate].sk=npc.sk;
+        return report('Both disguised as the local | Teammate saved 1.5 seconds',14);
+      }
+      return report('Local: Talk to me while a teammate works within 8m',2);
+    }
+  }
   H.tick = function (hs, ros, dt) {
     fix(hs);
     const mode = M[hs.mode] || PH;
@@ -1803,6 +1862,7 @@
           }
           continue;
         }
+        if(act[1]==='trick'){trick(hs,id,ros);continue;}
         if (hs.ph === 'pre' || hs.ph === 'play') mode.act(hs, id, act, ros);
       }
     }

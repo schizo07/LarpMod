@@ -49,6 +49,19 @@ function playing(n) {
 const hand = (g, id, ...cards) => { g.q(id).h = cards; };
 const find = (g, id, k) => g.q(id).h.indexOf(k);
 
+{
+  const g=playing(4),{hs}=g;
+  X._flip(hs,'pact','p0');until(g,'social');until(g,'show');
+  assert.equal(g.q('p0').h.length,0,'silence cannot earn trust rewards');
+  X._flip(hs,'fusebox','');until(g,'trial');until(g,'show');
+  assert.match(g.q('p0').receipt,/No cards/);
+  X._flip(hs,'auction','p0');until(g,'social');
+  g.act('p0','decide',hs.sh.d.i,2);g.act('p1','decide',hs.sh.d.i,1);until(g,'show');
+  assert.equal(g.q('p0').h.length,1);assert.equal(g.q('p0').c,2);
+  for(const key of ['shield','execute','debt','switch','inquiry','saw']){
+    X._flip(hs,key,'p0');until(g,key==='saw'?'trial':'social');until(g,'show');
+  }
+}
 // A failed vote puts the loser on the spot, with a timing save even with no hand.
 {
   const g=playing(4),{hs}=g;
@@ -82,6 +95,15 @@ const find = (g, id, k) => g.q(id).h.indexOf(k);
   for(const v of wire.code) g.act('p1','trial',wire.i,v);
   g.act('p0','trial',wire.i,1-wire.code[0]);
   assert.equal(wire.answers.p0,-1); until(g,'show');assert.equal(g.q('p1').c,8);
+  const saw=trial('saw'),[left,right]=saw.pair;
+  assert.equal(saw.pair.length,2);
+  for(let i=0;i<4;i++){
+    g.hs.rem=(8-i)*Math.PI/3.7;
+    g.act(left,'trial',saw.i,0);g.act(left,'trial',saw.i,0);
+  }
+  assert.equal(saw.pulls[left].length,3);
+  assert(saw.balance>2.99);
+  g.hs.rem=4*Math.PI/3.7;g.act(right,'trial',saw.i,0);assert(saw.balance<2.01);
   const safe=trial('vault');g.hs.rem=Math.PI/3.7;
   g.act('p0','trial',safe.i,0,g.hs.rem);until(g,'show');assert.equal(g.q('p0').c,17);
 }

@@ -66,6 +66,12 @@ const calm=W=>{ W.next=1e9; for(const p of Object.values(G.hs.pl)) p.hp=100; };
     const other=[...W.sim.men.values()].find(m=>m.id!==me), mine=W.sim.men.get(me), home=()=>{ const q=W.sim.plots[0]; W.sim.place(mine,N.fromPlot(q.pose,3.9,.05,3.9)); step(2); };
     home(); { const p=W.sim.feet(mine); W.sim.place(other,[p[0],p[1],p[2]-1.3]); } G.me.yaw=0; heard.length=0;
     IN.fire=true; IN.edge.a=true; step(1); IN.fire=false; step(1); assert(!heard.some(k=>k==='shove'||k==='wn_bat'),'no shove action'); assert(!X.aiming(G.st,me));
+    assert(!select('#top').innerHTML.includes('class="tm"'),'no neighbourhood clock');
+    X.kit.give(W,mine,'bat');mine.n=2;X.kit.give(W,mine,'grapple');step(2);
+    assert.equal(mine.it,'grapple');
+    IN.pick=0;step(3);assert.equal(mine.it,'bat','select first slot');
+    assert.equal(mine.n,2,'charges preserved');
+    IN.pick=1;step(3);assert.equal(mine.it,'grapple','select second slot');
     // gear in the hand: drawn, named in the HUD, used with a click
     if(does('gear')) for(const k in N.ITEMS){
       { const p=W.sim.feet(mine); mine.yaw=0; other.shield=0; W.sim.place(other,[p[0],p[1],p[2]-1.6]); G.me.yaw=0; G.me.pitch=k==='phone'||k==='grapple'?-.6:0; }
@@ -75,10 +81,11 @@ const calm=W=>{ W.next=1e9; for(const p of Object.values(G.hs.pl)) p.hp=100; };
       calm(W); if(G.st.pl[me].al===1) home();
     }
     // every event: a banner of its own, its effects on screen, and gone afterwards
-    G.me.pitch=0; let seen=0; const missed=[], keys=Object.keys(N.EVENTS).filter((k,i)=>slice?i%slice[1]===slice[0]-1:!part);
+    G.me.pitch=0; let seen=0; const missed=[], keys=Object.keys(N.EVENTS).filter((k,i)=>slice?i%slice[1]===slice[0]-1:!part||part.split(',').includes(k));
     for(const k of keys){
       if(G.hs.ph!=='play' || G.st.pl[me].al!==1 || Object.values(G.hs.pl).filter(p=>p.al===1).length<4 || W.sim.plots.filter(q=>q.st===0).length<5){ H.toLobby(G.hs); step(1); play(map,1); G.hs.rem=0; step(4); W=X.world(G.hs); L=W.L; }
-      calm(W); if(k==='tide') continue;
+      calm(W); W.clock=0; // Keep the scripted event showcase clear of the automatic finale.
+      if(k==='tide') continue;
       heard.length=0; if(k==='prefab') for(const b of W.sim.blocks.values()) if(b.plot===0) b.body.setTranslation({x:60,y:20,z:60},true);
       const e=X.startEvent(W,k); if(!e){ missed.push(k); continue; } seen++;
       step(2); d=X.debug(); if(!N.EVENTS[k].quiet) assert(d.rows.length && d.rows[0].el.className.startsWith('hood-row'),k+' has a banner'); if(!N.EVENTS[k].quiet) assert(heard.some(n=>/^wn_(siren|good|you|notice)$/.test(n)),k+' is announced');

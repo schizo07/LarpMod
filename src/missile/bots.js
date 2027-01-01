@@ -28,7 +28,7 @@
   }
   X.routes = routes;
   function choose(g, p, b) {
-    const rivals = g.alive().filter(q => q.id !== p.id);
+    const rivals = g.alive().filter(q => q.id !== p.id && (!g.coop || q.bot!==p.bot));
     if (!rivals.length) return false;
     // whoever hit us last, sometimes; otherwise the weakest or the nearest
     const near = rivals.slice().sort((a, c) => hyp(a.x - p.x, a.z - p.z) - hyp(c.x - p.x, c.z - p.z));
@@ -45,13 +45,13 @@
     const cheap = fits.filter(d => X.price(d) <= purse);
     b.design = cheap.length ? cheap[Math.floor(Math.random() * cheap.length)] : fits.length ? fits.slice().sort((a, c) => X.price(a) - X.price(c))[0] : all.slice().sort((a, c) => c.range - a.range)[0];
     b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9; b.aim = null;
-    // a rival with a decoy: from out here the two look the same, so it is a coin toss which one we go for
-    b.decoy = g.decoyOf(T) && Math.random() < .55 ? T.id : '';
+    // a rival with a decoy: radar helps identify the real bunker
+    b.decoy = g.decoyOf(T) && Math.random() < (g.ok(p,'radar')?.25:.5) ? T.id : '';
     return true;
   }
   function fly(g, p, m, b, i, dt) {
     let T = g.pl.get(b.tgt);
-    if (!T || T.out) { const rivals = g.alive().filter(q => q.id !== p.id); T = rivals.sort((a, c) => hyp(a.x - m.x, a.z - m.z) - hyp(c.x - m.x, c.z - m.z))[0]; if (!T) return; b.tgt = T.id; b.way = []; b.k = 0; }
+    if (!T || T.out) { const rivals = g.alive().filter(q => q.id !== p.id && (!g.coop || q.bot!==p.bot)); T = rivals.sort((a, c) => hyp(a.x - m.x, a.z - m.z) - hyp(c.x - m.x, c.z - m.z))[0]; if (!T) return; b.tgt = T.id; b.way = []; b.k = 0; }
     const way = b.way || [];
     while (b.k < way.length && hyp(way[b.k][0] - m.x, way[b.k][1] - m.z) < 32) b.k++;
     // going for the decoy, while it stands; then for the real thing
@@ -76,7 +76,9 @@
       // up with nothing in the way: the super boost
       const high = m.y - py > dh * .3;
       if (dT < 100 && dT > 45 && !high && m.bc > 0 && Math.abs(wrap(yawT - Math.atan2(-m.vx, -m.vz))) < .07 && Math.abs(pitchT - Math.atan2(m.vy, hyp(m.vx, m.vz))) < .07) i.boost = 1;
-      if (high && dh < 70) i.brake = 1;
+      if (high && dh < 90) i.brake = 1;
+      // Use the same hard turn pilots get to correct a steep final dive.
+      if(!jam && dh<50 && dh>12)i.snap=1;
       const d3 = hyp(dx, P[1] - m.y, dz);
       if (d3 < 8 && d3 > b.lastD + .05) i.det = 1;
       b.lastD = d3;
@@ -128,13 +130,14 @@
   function gun(g, p, b, i, dt) {
     b.look = (b.look || 0) - dt;
     let m = b.aim && g.missiles.get(b.aim);
-    if (b.look <= 0 || !m) { b.look = .25; const q = g.spot(p, 230); if (q && q.id !== b.aim) b.react = .5 + Math.random() * .4; b.aim = q ? q.id : ''; m = q; }
+    if (b.look <= 0 || !m) { b.look = .25; const q = g.spot(p, 230); if (q && q.id !== b.aim) b.react = .75 + Math.random() * .5; b.aim = q ? q.id : ''; m = q; }
     if (!m) { i.ay = p.ty; i.ap = p.tp; return null; }
     b.ex = clamp((b.ex || 0) + (Math.random() - .5) * dt * .8, -.07, .07); b.ep = clamp((b.ep || 0) + (Math.random() - .5) * dt * .8, -.055, .055);
     const [ay, ap] = X.lead(p, m, X.W.flak.speed);
     i.ay = ay + b.ex; i.ap = ap + b.ep;
     b.react -= dt;
-    if (b.react <= 0 && hyp(m.x - p.x, m.z - p.z) < 150) i.fire = 1;
+    // Fire short bursts, then reacquire the lead instead of tracking perfectly throughout the approach.
+    if (b.react <= 0 && (-b.react % .85) < .32 && hyp(m.x - p.x, m.z - p.z) < 125) i.fire = 1;
     return m;
   }
   // What a bot wants for its bunker, roughly in order; each bot shuffles it a little. Something it can't afford yet
@@ -145,8 +148,9 @@
     shop(g, p, b, dt) {
       b.shopT -= dt; if (b.shopT > 0) return;
       b.shopT = .7 + Math.random() * .8;
-      if (!g.shopOpen()) return;
+      if (!g.shopOpen() || (g.on && (g.left<=dt || g.pt+dt>=X.WAVE.least))) return;
       for (const key of b.wish) {
+        if(!g.wave && key==='flak')continue;
         const it = X.ITEM[key], why = X.canBuy(p.up, p.cr, it.i);
         if (why === 'owned' || why === 'needs') continue;
         if (why === 'credits') { b.save = (b.save || 0) + 1; if (b.save < 12) return; continue; }

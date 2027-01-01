@@ -831,7 +831,10 @@
       const base = kind === 'head' ? 24 : 28;
       const part = o.name === 'head' ? 1.6 : BIG.has(o.name) ? 1 : .5;
       const dmg = (swing ? clamp((blow - 1.5) * p.swingDamage, 3, 24) : base * clamp(rs / 5, .35, 1.6)) * part;
-      const imp = swing ? p.swingPower * blow : (kind === 'head' ? p.headbuttImpulse * .6 : p.dropkickImpulse * .9) * clamp(rs / 5, .4, 1.4);
+      // Dropkick a stunned opponent near a hazard for a launching finisher.
+      const atRisk=o.f.bodies[0].translation();
+      const finisher=!swing && kind!=='head' && (o.f.s.ko>0||o.f.s.daze>0) && this.risky?.(atRisk.x,atRisk.z);
+      const imp = swing ? p.swingPower * blow : (kind === 'head' ? p.headbuttImpulse * .6 : p.dropkickImpulse * (finisher?1.7:.9)) * clamp(rs / 5, .4, 1.4);
       const dir = rs > .1 ? { x: rel.x / rs, y: rel.y / rs * .5 + .15, z: rel.z / rs } : { x: Math.sin(att.s.yaw), y: .15, z: Math.cos(att.s.yaw) };
       vb.applyImpulse({ x: dir.x * imp, y: dir.y * imp, z: dir.z * imp }, true);
       o.f.bodies[1].applyImpulse({ x: dir.x * imp * .4, y: 0, z: dir.z * imp * .4 }, true);
@@ -874,6 +877,13 @@
         if (F > (BIG.has(x.name) ? 1100 : 1800) && this.t - s.thudAt > .14) {
           s.thudAt = this.t;
           this.snd('brawl_body_thud', x.f.bodies[x.i].translation(), clamp(F / 9000, .2, 1));
+        }
+        if(!y && F>1200 && this.t>(s.crateCooldown||0)){
+          const crate=this.boxes.find(box=>box.kind==='crate' && box.col.handle===(a?e.collider2():e.collider1()));
+          if(crate?.by && crate.by!==x.f && this.t-crate.grabTime<6){
+            this.damage(x.f,Math.min(28,F/180),crate.by);s.crateCooldown=this.t+.7;
+            this.snd('brawl_hit_heavy',x.f.bodies[x.i].translation(),.9);
+          }
         }
         if (!y && BIG.has(x.name) && x.name !== 'pelvis' && F > this.p.koThreshold) {
           const dmg = Math.min(35, (F - this.p.koThreshold) / this.p.koThreshold * 18) * (x.name === 'head' ? 1.4 : 1);
@@ -962,6 +972,8 @@
       }
       const a2 = toLocal(ob, pr.isInside ? tip : pt);
       a.joint = this.world.createImpulseJoint(this.R.JointData.spring(0, this.p.grabStiffness, this.p.grabDamping, HAND_TIP, a2), lo, ob, true);
+      const crate=this.boxes.find(box=>box.body===ob&&box.kind==='crate');
+      if(crate){crate.by=f;crate.grabTime=this.t;}
       a.mode = 'held'; a.other = ob; a.a2 = a2; a.otherF = o ? o.f : null;
       // Rails are extra colliders on the gondola body. Loose crates and people
       // can be grabbed but cannot support a mantle.

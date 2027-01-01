@@ -13,11 +13,12 @@
   // Fine cells over the range, wider ones out to the horizon.
   function axis() {
     const a = [];
-    for (let v = -560; v < -250; v += 10) a.push(v);
-    for (let v = -250; v <= 250; v += 3) a.push(v);
-    for (let v = 250; v <= 560; v += 10) a.push(v);
+    for (let v = -560; v < -350; v += 10) a.push(v);
+    for (let v = -350; v < 350; v += 3) a.push(v);
+    for (let v = 350; v <= 560; v += 10) a.push(v);
     return a;
   }
+  const iceTint=new T.Color(0xb4e3ff);
   const C = { sand: new T.Color(0xd8c38c), wet: new T.Color(0x9c8f68), grass: new T.Color(0x6f9a4a), dry: new T.Color(0x9aa45a), rock: new T.Color(0x8a7f72), dark: new T.Color(0x6d645a), snow: new T.Color(0xeef1f2), dust: new T.Color(0xb89c6c) };
   function tint(x, z, h, slope, out) {
     const n = .5 + .5 * Math.sin(x * .11 + Math.cos(z * .07) * 2) * Math.cos(z * .09 - x * .03);
@@ -29,6 +30,8 @@
     if (h > 80) out.lerp(C.snow, Math.min(1, (h - 80) / 10) * (1 - rocky * .6));
     const cd = Math.hypot(x - (X.CANYON[0] + X.CANYON[2]) / 2, z - (X.CANYON[1] + X.CANYON[3]) / 2) < 125 && h < 9 && h > 2 ? 1 : 0;
     if (cd) out.lerp(C.dust, .6);
+    if(X.terrain==='mmice')out.lerp(C.snow,.65+.25*Math.sin(h*.09)).multiply(iceTint);
+    if(X.terrain==='mmport')out.lerp(h<4?C.sand:C.dry,.48);
     return out;
   }
   V.ground = function () {
@@ -50,7 +53,7 @@
   };
   // the sea and the lake share one surface at height 0
   V.water = function () {
-    const m = new T.Mesh(keep(new T.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2)), keep(new T.MeshPhongMaterial({ color: 0x2f78a6, transparent: true, opacity: .8, shininess: 60, specular: 0x9fd4ff, depthWrite: false })));
+    const m = new T.Mesh(keep(new T.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2)), keep(new T.MeshPhongMaterial({ color: X.terrain==='mmice'?0x4c9eb9:X.terrain==='mmport'?0x156d70:0x2f78a6, transparent: true, opacity: .8, shininess: 60, specular: 0x9fd4ff, depthWrite: false })));
     m.position.y = .02; m.renderOrder = 1; m.name = 'Missile water';
     return m;
   };
@@ -72,7 +75,7 @@
   V.trees = function () {
     const rng = LM.rng ? LM.rng(4417) : Math.random, spots = [];
     for (let i = 0; i < 1400 && spots.length < 420; i++) {
-      const x = (rng() - .5) * 440, z = (rng() - .5) * 440, h = X.ground(x, z);
+      const x = (rng() - .5) * 650, z = (rng() - .5) * 650, h = X.ground(x, z);
       if (h < 3 || h > 60 || Math.hypot(X.ground(x + 2, z) - X.ground(x - 2, z), X.ground(x, z + 2) - X.ground(x, z - 2)) > 2.2) continue;
       if (X.BUNKERS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 26)) continue;
       spots.push([x, h, z, .8 + rng() * .7]);
@@ -122,6 +125,12 @@
     part(.5, .3, .5, 0, c / 2 + .15, 0, steel, core); part(.12, .9, .12, 0, c / 2 + .7, 0, dark, core); part(.3, .3, .3, 0, c / 2 + 1.2, 0, amber, core);
     // the floor inside, so a breach shows a room and not grass
     part(10, .08, 10, 0, .04, 0, dark);
+    for(const k of ['flak','auto'])if(X.has(up,k)){
+      const [x,,z]=X.SEATS[k].pivot,h=k==='flak'?B.mount:B.tall;
+      part(.68,h,.68,x,h/2,z,steel);
+      for(const y of [.25,h-.24])part(1.35,.42,1.35,x,y,z,dark);
+      part(.78,.16,.78,x,h-.65,z,amber);
+    }
     // a flag beside it
     part(.18, 9, .18, B.half + 1.6, 4.5, -B.half + .6, dark);
     part(2.4, 1.4, .1, B.half + 1.6 + 1.3, 8.2, -B.half + .6, paint);

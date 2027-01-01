@@ -1509,6 +1509,10 @@
     },
     top(s, id) {
       const g = stateOf(s); if (!g.k) return ''; const S = g.s || {}, me = s.pl[id]; let h = `<span>${title(g)}</span>`; const goal = g.goal && !['elim', 'meteor', 'last'].includes(g.k) ? ' / ' + g.goal : '';
+      if(me?.badges && (s.ph==='pre'||s.ph==='end')){
+        const tier=['Rookie','Brawler','Ace','Champion'][Math.min(3,Math.floor(me.badges/4))];
+        h+='<span>'+tier+' | '+me.badges+' stars'+(me.streak>1?' | '+me.streak+' wins running':'')+'</span>';
+      }
       if(s.ph==='pre' && g.mod)h+='<span>'+esc(X.MODS[g.mod])+'</span>';
       if(s.ph==='play' && me?.al!==1)h+='<span>'+esc(watching?s.pl[watching]?.nm||'Fighter':'Arena')+' · Click / scroll to follow</span>';
       if(s.ph==='end' && g.l!=='teams')return h;

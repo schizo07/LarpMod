@@ -62,9 +62,29 @@ function solo(d, aim, t, opts) {
 (async () => {
 await R.init(); X.engine.R = R;
 assert.equal(H.MODES.missile.name, 'Missile Mania');
-assert.deepEqual(LM.MAP_MODES.missile, ['mmbay']);
+assert.deepEqual(LM.MAP_MODES.missile, ['mmbay','mmice','mmport']);
 { const d = LM.MAPS.mmbay(); assert.ok(d.spawns.length === 8 && d.theme && d.bounds && LM.MAP_TITLES.mmbay === 'Gannet Bay'); }
 
+if(want('terrain')){
+  const signatures=new Set();
+  for(const course of LM.MAP_MODES.missile){
+    X.course(course);
+    signatures.add(X.ground(123,-26).toFixed(2));
+    for(let slot=0;slot<8;slot++){
+      const [x,y,z]=X.bunkerAt(slot);
+      assert(Math.max(Math.abs(x),Math.abs(z))<X.LIMIT-35);
+      assert(Math.abs(X.ground(x,z)-y)<.001);
+      const m=X.launch('pilot',slot,X.design(X.DEFAULT_CODE),0);
+      for(let i=0;i<60;i++){
+        X.fly(m,{thrust:1,pow:1},X.DT);
+        assert(m.y>X.floor(m.x,m.z)&&!X.blocked(m.x,m.y,m.z,.5),course+' pad '+slot);
+      }
+    }
+  }
+  assert.equal(signatures.size,3);
+  X.course('mmbay');
+  console.log('terrain: clear takeoff from all 24 pads');
+}
 if (want('blocks')) {
   // codes: four characters a block, the same blocks in any order give the same code, junk is not a design
   const code = X.encode(LIST.good); assert.equal(code.length, 1 + 4 * LIST.good.length);
@@ -338,14 +358,14 @@ if (want('hits')) {
     F.wake(X.coreAt(P.slot).p, 9); s.step(240);
     assert.ok(s.ev('crush').some(e => e[3] === 'p1'), 'falling blocks hit the core'); assert.ok(P.hp < 25, 'and hurt it: ' + P.hp.toFixed(0));
     assert.ok(P.walls < .7, 'walls ' + P.walls.toFixed(2)); }
-  // an upgrade on a block that falls stops working: the roof under it goes and the autocannon never fires again
+  // an upgrade on a block that falls stops working: only the radar needs the roof
   { const s = quiet(2), P = s.g.pl.get('p1'), F = s.g.fort; s.g.give(P, 'auto', 'radar');
     for (const b of [...F.blocks.values()]) if (b.slot === P.slot && X.sideOf(b.id) === 4) F.drop(b);
     F.wake(X.coreAt(P.slot).p, 9); s.step(120);
-    assert.equal(P.mount, 0, 'the mount fell'); assert.ok(s.ev('mount').some(e => e[3] === 'p1' && e[4] === X.ITEM.auto.i), 'the autocannon is knocked out');
-    assert.ok(P.dn & X.ITEM.auto.bit && P.dn & X.ITEM.radar.bit, 'and the radar with it');
+    assert.equal(P.mount, 0, 'the mount fell'); assert.ok(s.g.ok(P,'auto'),'autocannon stays online');
+    assert.ok(!(P.dn & X.ITEM.auto.bit) && P.dn & X.ITEM.radar.bit, 'and the radar with it');
     const f = X.frame(P.slot), from = X.toWorld(f, 0, 30, -120), [y, pi] = aimAt(from, [P.x, P.y + 3, P.z]); place(s.g, 'p0', from, y, pi, DEF, 50).fuel = 30;
-    s.step(120); assert.equal(s.ev('fire').length, 0, 'no shots from a fallen turret');
+    s.step(120); assert.ok(s.ev('fire').length>0,'independent gun fires with no ceiling');
     const q = quiet(2), Q = q.g.pl.get('p1'); q.g.give(Q, 'auto', 'radar'); place(q.g, 'p0', from, y, pi, DEF, 50).fuel = 30; q.step(120); assert.ok(q.ev('fire').length > 0, 'one on its mount fires'); }
   // enough hits and the bunker is gone: out, the last one standing wins
   const kk = quiet(3), KB = kk.g.pl.get('p2');
@@ -451,6 +471,9 @@ if (want('mode')) {
     assert.equal(Object.values(hs.pl).filter(p => p.t === 'f').length, 3);
   }
   { // a quick tap between two updates still counts once, and nonsense is ignored
+    const fresh=M.blankFeed();
+    M.feed(fresh,input({launch:1},[1,0,0,0]));
+    assert(M.read(fresh).launch && !M.read(fresh).launch,'first packet launches once');
     const q = M.blankFeed(); M.feed(q, input({})); M.feed(q, input({}, [1, 0, 0])); M.feed(q, input({}, [1, 0, 0]));
     assert.deepEqual(q.pend, [1, 0, 0, 0]); assert.equal(M.read(q).launch, 1); assert.equal(M.read(q).launch, 0);
     const was = JSON.stringify(q); for (const bad of [null, 'x', [1], [NaN, 0, 0, 0, 0, 0, 0], [0, 0, Infinity, 0, 0, 0, 0], {}]) M.feed(q, bad); assert.equal(JSON.stringify(q), was);
@@ -619,7 +642,7 @@ if (want('shop')) {
     const walls = [...F.blocks.values()].filter(k => k.slot === P.slot && X.sideOf(k.id) === 0).sort((a, b) => a.pose[1] - b.pose[1]);
     const bottom = walls[0], top = walls[walls.length - 1], mount = F.blocks.get(X.seatId(q.g.plans, P.slot, X.SEATS.flak.j));
     F.hurt(bottom, X.bhp(bottom.st) + 1); F.drop(top); F.drop(mount); q.g.give(P, 'flak'); P.hp = 50;
-    assert.ok(P.dn & I.flak.bit, 'the flak cannon is down with its mount'); const missing = F.missing(P.slot).length; assert.ok(missing >= 3);
+    assert.ok(q.g.ok(P,'flak'), 'the independent flak support survives roof loss'); const missing = F.missing(P.slot).length; assert.ok(missing >= 3);
     q.step(60); assert.equal(q.ev('fix').length, 0, 'no crew, no repairs');
     q.g.give(P, 'repair'); const t0 = q.g.t; q.step(Math.ceil(X.W.repair.every * 60) + 2);
     const fx = q.ev('fix'); assert.equal(fx.length, 1, 'one block'); assert.equal(fx[0][4], bottom.id, 'the lowest first');
@@ -794,6 +817,7 @@ if (want('bots')) {
     const g = new X.Game(Array.from({ length: n }, (_, i) => ({ id: 'b' + i, bot: true, cr: X.ECON.start })), { hp: X.coreHp(n) });
     for (let i = 0; i < 60 * 8; i++) g.step(() => null);   // the round's own build clock: the first shopping
     for (const e of g.events) if (e[1] === 'buy') { const it = X.SHOP[e[4]]; bought[it.key] = (bought[it.key] || 0) + 1; }
+    for(const p of g.pl.values())assert(!X.has(p.up,'flak'),'no opening flak for bots');
     g.events.length = 0; g.start();
     let s = 0, flew = new Set(), up = n;
     for (; !g.result && s < 60 * cap; s++) {

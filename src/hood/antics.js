@@ -61,7 +61,7 @@
   // r how close  hold seconds to stand there first  keep: stays, and works again for the same person after `cool`
   // life seconds until it goes  trap: not something anybody wants  touch(W, m, l, K, at): true takes it away
   N.LOOT = {
-    present: { r: 1.15, touch(W, m, l, K, p) { const have = ITEMS[m.it]; if (have && have.u) return false; W.sim.events.push({ t: 'poof', x: p[0], y: p[1], z: p[2] }); K.give(W, m, Math.random() < .3 ? K.pick(N.FINE) : N.item(Math.random())); return true; } },
+    present: { r: 1.15, touch(W, m, l, K, p) { if(!K.space(W,m))return false; W.sim.events.push({ t: 'poof', x: p[0], y: p[1], z: p[2] }); K.give(W, m, Math.random() < .3 ? K.pick(N.FINE) : N.item(Math.random())); return true; } },
     bowl: { r: 1.2, touch(W, m, l, K, p) {
       const sim = W.sim, r = Math.random(), F = [() => K.heal(W, m, 45), () => K.fx(W, m, 'cola', 12), () => K.give(W, m, N.item(Math.random())), () => K.score(W, m.id, 1)], B = [() => K.fx(W, m, 'frozen', 3), () => K.boom(W, p, { r: 3.5, v: 13, hurt: 16 }), () => K.become(W, m, 'mini'), () => K.fx(W, m, 'burn', 4)];
       sim.cue(r < .62 ? 'good' : 'bad', p, 1); K.pick(r < .62 ? F : B)(); return true; } },

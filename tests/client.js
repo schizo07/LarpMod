@@ -60,19 +60,27 @@ for(let cn=0;cn<12;cn++){
   assert.deepEqual(hidden,look('bb',7,{t:'i',gn:1}));
 }
 assert(test.charLook({id:'aa',cl:2},{t:'h'},{mode:'ph'}).opts.armor);
+let shuffleOverlay;
+const appendBody=document.body.appendChild;
+document.body.appendChild=function(el){if(el.id==='shuf')shuffleOverlay=el;return appendBody.call(this,el);};
 const pinned=[]; select('#hud').appendChild=el=>pinned.push(el); // markers are made once and reused
 let t=performance.now();
 const only=process.argv[3], want=k=>!only||only===k;
 for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','shuf','brawl','missile'].filter(want)){
   test.enterRoom('SOLO',true,mode,true);
   test.netStep();
-  if(mode==='brawl' && process.argv[4]) H.setMap(G.hs,process.argv[4]);
+  if(['brawl','move','missile'].includes(mode) && process.argv[4]) H.setMap(G.hs,process.argv[4]);
   if(mode==='snow') H.setMap(G.hs,'station');
   H.start(G.hs,G.ros); test.netStep();
   test.frame(t+=50);
   G.hs.rem=0;
   for(let i=0;i<5;i++){test.netStep();test.frame(t+=50);}
   assert.equal(G.st.mode,mode); assert.equal(G.st.ph,'play');
+  if(['gw','slash','mur','ph'].includes(mode)){
+    for(const type of ['keydown','keyup'])for(const f of win.on[type]||[])f({code:'KeyV',preventDefault:noop});
+    assert(G.act.l.some(a=>a[1]==='trick'),mode+' ability bound to V');
+    test.netStep();test.frame(t+=50);
+  }
   if(mode==='gw'){
     assert(E.world().def.gw,'the selected town must have authored tasks');
     assert(G.st.odds[test.pid]>0);
@@ -151,6 +159,7 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     test.renderHud(true); test.renderLobby(true);
   }
   if(mode==='move'){
+    if(process.argv[4])assert.equal(E.world().name,process.argv[4]);
     // Both grip styles share the same host inventory.
     const {move}=win.LM, me=()=>G.hs.pl[test.pid];
     const g=G.hs.goods.find(q=>!move.heavy(move.full(q)) && !q[6]);
@@ -222,6 +231,14 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
     render();assert.equal(beams().length,2);
     views.get(peers[0]).root.position.x=3;render();assert.equal(beams()[0].position.x,3);
     item[7]='';item[16]=[];render();assert.equal(beams().length,0);
+    item[6]='';item[8]=0;item[12]=0;
+    for(let i=0;i<30;i++)render();
+    const mesh=E.scene.getObjectByName('Cargo '+item[0]),start=mesh.getWorldPosition(new THREE.Vector3());
+    G.me.x+=6;E.camera.position.x+=6;E.camera.updateMatrixWorld();render();
+    assert(mesh.getWorldPosition(new THREE.Vector3()).distanceTo(start)<.001,'loose cargo stays in world space');
+    const commands=[];
+    move.input({s:{...G.st,goods:[item]},me:{},m:{x:5,y:0,z:-6,gripping:item[0]},id:test.pid,IN:{edge:{},fire:false},pushAct:a=>commands.push(a)});
+    assert.deepEqual(Array.from(commands[0]),['drop',item[0]],'short click releases before grab acknowledgement');
     // free for all: a van of your own, the HUD talks about it, and you wear your own colour
     test.leave(); test.enterRoom('SOLO',true,'move',true); test.netStep(); G.hs.cfg.move.ffa=1;
     H.start(G.hs,G.ros); test.netStep(); test.frame(t+=50); G.hs.rem=0;
@@ -233,6 +250,7 @@ for(const mode of ['gw','bomb','slash','ph','mur','dr','dodge','snow','move','sh
   }
   console.log(mode,E.world().name,'frame OK');
   test.leave();
+  if(mode==='shuf')assert.equal(shuffleOverlay.style.display,'none','leave immediately hides cards and seat labels');
 }
 
 // ---------- Slasher: spotted cue, generator sounds and smoke ----------
@@ -445,7 +463,10 @@ if(want('missile')) {
   const hold=(code,n)=>{send(win,'keydown',{code,key:code}); step(n); send(win,'keyup',{code,key:code});};
   const {missile:mc,Missile:X}=win.LM, d=()=>mc.debug(), ed=()=>d().editor, Ed=X.Editor;
   const {play,at}=sfx; sfx.play=sfx.at=noop;
-  test.enterRoom('SOLO',true,'missile',true); test.netStep(); H.start(G.hs,G.ros); step(2);
+  test.enterRoom('SOLO',true,'missile',true); test.netStep();
+  if(process.argv[4])H.setMap(G.hs,process.argv[4]);
+  H.start(G.hs,G.ros); step(2);
+  if(process.argv[4])assert.equal(X.terrain,process.argv[4]);
   // the bots stay home and never shoot, so nothing here is luck
   const still=()=>{for(const p of G.hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:2,way:[],k:0};p.scd=1e9;}};
   still();
@@ -459,10 +480,11 @@ if(want('missile')) {
     for(let i=0;i<P.count;i+=997) assert(Math.abs(P.getY(i)-X.ground(P.getX(i),P.getZ(i)))<1e-4);
     // Static plates are batched. Check the core, the moving gun pivots and the blocks the walls are built from.
     assert(meshes >= 3*d().bunkers.size,'missing bunker parts');
-    for(const {g} of d().bunkers.values()){
+    for(const [id,{g}] of d().bunkers){
       const core=g.userData.core.children.find(o=>o.isMesh);
       assert.equal(core.material.customProgramCacheKey(),'lm-figures','inked core');
-      assert.equal(Object.keys(g.userData.dev).length,0,'every bunker starts bare');
+      if(id===test.pid)assert.equal(Object.keys(g.userData.dev).length,0,'player starts bare');
+      else assert(!X.has(G.hs._.missile.m.pl.get(id).up,'flak'),'bots start without flak');
       const top=g.userData.mount.position; assert(Math.abs(top.y-(g.position.y+X.BUNKER.mount))<.05,'the mount sits on its block');
     }
     const drawn=d().fort.userData.meshes.reduce((n,m)=>n+m.count,0); assert.equal(drawn,X.plan.length*d().bunkers.size,'every block of every bunker');
@@ -542,7 +564,11 @@ if(want('missile')) {
     me.emp=5; step(1); assert(d().dir.hidden,'no radar under an EMP'); me.emp=0;
     g.missiles.delete(bot.id); bot.state='ready'; step(2); };
   // launch: the camera rides behind the missile, built from the design, and it is paid for
+  tap('KeyB');assert(Ed.isOpen());
+  tap('Escape');assert(G.menu && !Ed.isOpen(),'menu takes priority over editor');
+  tap('Escape');assert(!G.menu && Ed.isOpen(),'resume returns to workshop');
   const cr0=P0().cr; tap('Space'); step(4);
+  assert(!Ed.isOpen(),'launch directly from workshop');
   const m=G.hs._.missile.m.missiles.get(test.pid); assert(m,'launched'); assert(d().flying); assert.equal(m.d.code,X.PRESETS[1].code);
   assert.equal(P0().cr,cr0-X.price(X.design(X.PRESETS[1].code)),'the wallet paid for it'); assert(d().cashList.some(q=>/Launched Hornet/.test(q.el.innerHTML)),'and says so');
   // nobody is at your flak cannon while you fly: the HUD says so, and what covers your bunker instead
@@ -551,10 +577,10 @@ if(want('missile')) {
   test.renderHud(true); assert.match(select('#stats').innerHTML,/Missile hull/); assert.match(select('#hint').textContent,/Space to burn.*mouse steers.*wheel/);
   assert(d().missiles.has(test.pid) && d().missiles.get(test.pid).g.visible!==false);
   // camera-relative: D pushes the aim right and the nose follows; W up
-  step(10); let y=m.yaw; hold('KeyD',6); assert(wrapA(m.yaw-y)<-.2,'turns right '+wrapA(m.yaw-y));
+  step(10); const orbit=G.me.yaw; let y=m.yaw; hold('KeyD',6); assert(Math.abs(G.me.yaw-orbit)<.001,'steering keeps camera steady'); assert(wrapA(m.yaw-y)<-.2,'turns right '+wrapA(m.yaw-y));
   y=m.pitch; hold('KeyW',6); step(); assert(m.pitch>y,'climbs');
   // the mouse aims too
-  const fy=m.fy; G.me.yaw+=.4; step(2); assert(wrapA(m.fy-fy)>.3,'mouse aims');
+  const fy=m.fy; G.me.yaw+=.4; step(2); assert(Math.abs(G.me.yaw-orbit)<.001,'mouse steering leaves the view steady'); assert(wrapA(m.fy-fy)>.3,'mouse aims');
   // a jammer's work: the camera feed is scrambled while it lasts
   m.jam=2; step(2); assert(d().jam && !d().jam.hidden,'jammed'); m.jam=0; step(2); assert(d().jam.hidden,'clear again');
   // Space burns, letting go coasts, the wheel sets the engine's power
@@ -577,7 +603,11 @@ if(want('missile')) {
   // E blows it up into its blocks; the next one is on the pad a few seconds later, in the same wave
   tap('KeyE'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid)); assert.equal(me.state,'cool'); assert(d().bits.length>0,'debris');
   assert(!d().flying); test.renderHud(true); assert.match(select('#stats').innerHTML,/Next missile in/);
-  tap('Space'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid),'not yet'); step(X.WAVE.rearm*20); assert.equal(me.state,'ready','the next one is ready');
+  mc.setLoadout(X.DEFAULT_CODE);step(2); // Reserve credits for the next build phase.
+  tap('Space'); step(2); assert(!G.hs._.missile.m.missiles.has(test.pid),'not yet'); step(X.WAVE.rearm*20);
+  assert.equal(me.state,'fly','reload completes one queued launch');
+  tap('KeyE');step(3);step(X.WAVE.rearm*20);
+  assert.equal(me.state,'ready','no repeated launch without another press');
   // the flight phase ends (the bots here never launch): the build phase opens the workshop and pays the wave's income
   { const g=G.hs._.missile.m; g.left=0; step(3); assert.equal(g.phase,'build'); assert.equal(g.wave,2); }
   assert(Ed.isOpen(),'the workshop opens for the build phase'); assert(d().cashList.some(q=>/Wave income/.test(q.el.innerHTML)),'payday on screen');

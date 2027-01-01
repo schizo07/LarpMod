@@ -169,7 +169,9 @@ function listing(p) {
   return {lm:p.lm,gc:p.gc,nm:p.nm,h:p.h ? {mode:p.h.mode,ph:p.h.ph} : null};
 }
 function snapshot(peer,p,full) {
-  return {t:'d',peer,replace:true,p:full?p.presence:listing(p.presence),at:p.at};
+  const data=full?{...p.presence}:listing(p.presence);
+  if(full && physics.active(data.gc))delete data.a;
+  return {t:'d',peer,replace:true,p:data,at:p.at};
 }
 function control(sock, op, payload) {
   const b = payload || Buffer.alloc(0);

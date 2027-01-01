@@ -6,6 +6,29 @@ const valid=p=>p.lm===1 && typeof p.pid==='string' && /^[a-z0-9]{10}$/.test(p.pi
 const controls=(a,n)=>Array.isArray(a) && a.length>=n-1 && a.length<=n &&
   a.every(v=>Number.isFinite(v)&&Math.abs(v)<1e9)?a:null;
 
+// Never reuse a serialized frame across seats at the card table.
+function tableView(h,id,now){
+  const sh={...h.sh},pl={...h.pl},me=pl[id]?.sq;
+  delete sh.deck;
+  if(!me?.m.includes('eye')) delete sh.nx;
+  if(sh.d){
+    sh.d={...sh.d};
+    if(sh.d.cursed!==id)delete sh.d.cursed;
+    for(const field of ['votes','answers']){
+      const choices=sh.d[field];
+      if(choices)sh.d[field]=Object.fromEntries(Object.entries(choices).map(([k,v])=>[k,k===id?v:null]));
+    }
+  }
+  for(const [k,p] of Object.entries(pl)){
+    if(!p.sq||k===id)continue;
+    const sq={...p.sq,o:[],bet:null,g:'',receipt:''};
+    delete sq.peeks;delete sq.legacy;
+    if(sh.b!=='open' && !(me?.peeks?.[k]>now))sq.h=Array(sq.h.length).fill(null);
+    pl[k]={...p,sq};
+  }
+  return {...h,pl,sh};
+}
+
 // The worker accepts inputs only. Never hydrate a world from a browser snapshot.
 function player(p,mode){
   const a=p.a, classic=modes.indexOf(mode)>=5;
@@ -60,7 +83,10 @@ module.exports=function rooms(peers,update,send){
         [...m.players.values()].every(q=>m.synced.has(q)))return;
     }
     for(const peer of m.players.values()){
-      if(delta && m.synced.has(peer))update(peer,delta,patchReady);
+      if(h?.mode==='shuf' && h.sh){
+        update(peer,{...msg,p:{...msg.p,h:tableView(h,peer.presence.pid,msg.at)}});
+        m.synced.add(peer);
+      }else if(delta && m.synced.has(peer))update(peer,delta,patchReady);
       else {update(peer,msg,ready);m.synced.add(peer);}
     }
     m.previous=h;m.sentOwner=msg.p.owner;m.sentAt=msg.at;

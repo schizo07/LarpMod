@@ -171,7 +171,7 @@
         const left = e.t1 - sim.t; if (sim.t > (n.beep || 0)) { n.beep = sim.t + clamp(left / 7, .15, 1); sim.cue('tick', sim.feet(m), .8); }
         if (left <= DT) { const p = sim.feet(m); K.boom(W, [p[0], p[1] + .4, p[2]], { r: 8, v: 17, hurt: 30, wreck: 3.5, by: m.id, skip: m }); sim.push(m, [0, 11, 0], .3); K.hurt(W, m, 20); }
       } },
-    swap: { ...two(), n: 'House Swap', c: '#3f8de0', w: 2, say: '{a} and {b} trade places', on: ANY, go(W, e, K) { const a = man(W, e.d.a), b = man(W, e.d.b); if (a && b) K.trade(W, a, b); } },
+    swap: { ...two(), n: 'House Swap', c: '#3f8de0', w: 2, say: '{a} and {b} trade places', on: ANY, go(W, e, K) { const a = man(W, e.d.a), b = man(W, e.d.b); if (a && b) {K.deeds(W,a,b);K.trade(W, a, b);} } },
     feud: { ...two(), n: 'Neighbour Feud', c: '#e8473c', w: 2, d: 18, say: '{a} and {b} are tied together', on: ANY, ok: (W, K) => K.living(W).length > 1 && !W.sim.rope,
       go(W, e) { const a = man(W, e.d.a), b = man(W, e.d.b); if (!a || !b || a.duel || b.duel) { e.t1 = W.sim.t; return; } const p = W.sim.feet(a), q = W.sim.feet(b); W.sim.tie(a, b, Math.max(5, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))); e.d.l = 1; },
       // the rope winds in, wherever the two of them were
@@ -230,6 +230,28 @@
           e.d.m.push([r1(x), r1(sim.plots[u].pose.y), r1(z), r2(sim.t + 1.9)]);
         }
       } },
+    auction: {n:'Property Auction',c:'#d2ad28',w:2,warn:3,d:10,s:'all',snd:'good',on:['lots'],
+      say:'Tap action to bid 5 HP on {p}. Highest bidder swaps deeds.',
+      start(W,e,K){const pool=K.living(W).filter(m=>W.L.own.includes(m.id));if(pool.length<2)return false;
+        e.d.p=W.hs.pl[K.pick(pool).id].pt;e.d.bid=0;},
+      tick(W,e,K){for(const m of K.living(W)){
+        const p=W.hs.pl[m.id];if(m.in.tap?.act && m.id!==e.d.leader && p.pt!==e.d.p && p.hp>e.d.bid+5){e.d.bid+=5;e.d.leader=m.id;W.sim.cue('good',W.sim.feet(m),.7);}
+      }},
+      stop(W,e,K){const m=man(W,e.d.leader),other=man(W,W.L.own[e.d.p]);
+        if(m&&other&&W.hs.pl[m.id].hp>e.d.bid){W.hs.pl[m.id].hp-=e.d.bid;K.deeds(W,m,other);K.trade(W,m,other);}}},
+    fraud:{n:'Insurance Fraud',c:'#e49032',w:2,warn:3,d:16,s:'all',snd:'siren',on:['lots'],
+      say:'Wreck half your house with rockets for 30 HP and a shield',
+      go(W,e,K){e.d.counts={};for(const m of K.living(W)){const pt=W.hs.pl[m.id].pt;e.d.counts[m.id]=K.housed(W,pt);K.give(W,m,'rocket');}},
+      stop(W,e,K){for(const m of K.living(W)){const old=e.d.counts?.[m.id];if(old&&K.housed(W,W.hs.pl[m.id].pt)<=old/2){
+        K.heal(W,m,30);m.shield=W.sim.t+6;W.sim.cue('good',W.sim.feet(m),1);
+      }}}},
+    siege:{n:'Home Invasion',c:'#ab4374',w:2,warn:5,d:15,s:'all',snd:'siren',on:['lots'],
+      say:'Get under your roof and hold action to barricade against the swarm',
+      tick(W,e,K,a){if(a<(e._.next||0))return;e._.next=a+2;
+        for(const m of K.living(W)){const p=W.sim.feet(m),safe=W.sim.roofed(m,p)&&m.in.act;
+          if(!safe){K.hurt(W,m,8,'',true);W.sim.cue('break',p,.6);}
+          else W.sim.cue('good',p,.35);
+        }}},
     sale: { n: 'Garage Sale', c: '#4fbf52', w: 2, warn: 1.5, d: 11, s: 'all', say: 'Everything must go. From a great height', on: ANY,
       tick(W, e, K) { const n = e._, sim = W.sim; if ((n.w = (n.w || 0) - DT) > 0) return; n.w = .42; const men = K.living(W).filter(m => !m.duel), q = sim.plots[K.pick(K.lots(W))]; let x, z; if (men.length && Math.random() < .6) { const p = sim.feet(K.pick(men)); x = p[0] + K.rand(-2.5, 2.5); z = p[2] + K.rand(-2.5, 2.5); } else if (q) { x = q.pose.x + K.rand(-4, 4); z = q.pose.z + K.rand(-4, 4); } else return; const s = sim.addShot(K.pick(N.SALE), [x, K.rand(20, 27), z], [K.rand(-1, 1), -5, K.rand(-1, 1)], null, undefined, .4); s.body.setAngvel({ x: K.rand(-3, 3), y: K.rand(-3, 3), z: K.rand(-3, 3) }, true); } },
     tornado: { hard: 1, n: 'Twister Warning', c: '#7b6fd6', w: 2, warn: 1.5, d: 13, s: 'all', say: 'It takes houses, and people', snd: 'siren', on: BIG,

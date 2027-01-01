@@ -49,16 +49,37 @@
   };
   // What every kind of thing is worth, and whether it takes two hands (heavy) or can be thrown (light).
   // [prop type from LM.PROPS, dollars, heavy]
+  // A brass perimeter frame around a sunset built in shallow relief.
+  const canvas=[['b',1.24,.91,.08,0,.46,0,0x132441]];
+  for(const side of [-1,1]){
+    canvas.push(['b',.055,.97,.12,.64*side,.49,0,0xd4a347],['b',1.26,.055,.12,0,.49+.46*side,0,0xffce69]);
+    for(let i=0;i<26;i++){
+      const x=(i-12.5)*.046, h=.17+.13*Math.cos(x*6)+.07*Math.sin(x*17);
+      canvas.push(['b',.047,h,.012,x,.067+h/2,side*.049,0x328584]);
+    }
+    canvas.push(['c',.29,.025,0,.2,.62,side*.045,0xff8946,'x']);
+    for(let i=0;i<6;i++)canvas.push(['b',.15+i*.026,.019,.01,.2,.43-i*.052,side*.06,0xfaa855]);
+  }
+  LM.PROPS.sunprint={n:'Last Light, signed print',p:canvas};
+  const crystal=[['c',.16,.95,0,0,.5,0,0xb27b37],['s',.15,0,0,0,.2,0,0x94e4ec]];
+  for(let j=0;j<8;j++){
+    const a=j*Math.PI/4,x=.43*Math.sin(a),z=.43*Math.cos(a);
+    for(let r=1;r<=7;r++)crystal.push(['b',.077,.046,.077,x*r/7,.4,z*r/7,0xe3b758]);
+    crystal.push(
+      ['c',.14,.09,0,x,.45,z,0xe3b758],['s',.072,0,0,x,.57,z,0xffdf96,0,'glow'],
+      ['c',.022,.22,0,x,.27,z,0xd7b467],['s',.068,0,0,x,.14,z,0xace8ff]);
+  }
+  LM.PROPS.crystalLamp={n:'Bohemian chandelier',p:crystal};
   const KINDS = [
     ['lamp', 60, 0], ['plant', 40, 0], ['radio', 80, 0], ['mug', 20, 0], ['kettle', 40, 0], ['microwave', 120, 0],
     ['tv', 250, 0], ['computer', 300, 0], ['teddy', 30, 0], ['globe', 150, 0], ['candelabra', 200, 0], ['toolbox', 90, 0],
     ['chair', 70, 0], ['officechair', 90, 0], ['bin', 15, 0], ['smallbox', 50, 0], ['ctable', 120, 0], ['wheelbarrow', 100, 0],
     ['sofa', 500, 1], ['armchair', 250, 1], ['piano', 900, 1], ['fridge', 450, 1], ['bed', 600, 1], ['wardrobe', 400, 1],
     ['bookshelf', 300, 1], ['drawers', 250, 1], ['table', 200, 1], ['desk', 300, 1], ['grandclock', 700, 1], ['washer', 350, 1],
-    ['bathtub', 550, 1], ['toilet', 300, 1], ['bench', 120, 1],
+    ['bathtub', 550, 1], ['toilet', 300, 1], ['bench', 120, 1], ['sunprint',620,0], ['crystalLamp',780,0],
   ];
   const KIND = Object.fromEntries(KINDS.map((k, i) => [k[0], i]));
-  const FRAGILE = new Set(['tv', 'computer', 'globe', 'candelabra', 'mug', 'lamp', 'microwave']); // and the golden kettle
+  const FRAGILE = new Set(['sunprint','crystalLamp','tv', 'computer', 'globe', 'candelabra', 'mug', 'lamp', 'microwave']); // and the golden kettle
   const STURDY = new Set(['bin', 'smallbox', 'toolbox', 'wheelbarrow', 'bench']);
   const TEAMS = ['red', 'blue'];
 
@@ -101,7 +122,7 @@
   }
   // how far a body standing at w is from the near edge of a good
   const gap = (g, w) => Math.max(0, Math.hypot(w[0] - g[2], w[2] - g[4]) - sizeOf(g).rad);
-  const canTake = (g, w) => gap(g, w) <= S.reach && w[1] - g[3] < 1.9 && g[3] - w[1] < 2.2;
+  const canTake = (g, w, p) => gap(g, w) <= S.reach+(p?.magnet>0?1.6:0) && w[1] - g[3] < 1.9 && g[3] - w[1] < 2.2;
   // speed for a walker carrying this much (the host, the server's walk replay and your own page all ask)
   const speed = (me, run) => 5.2 * (run ? 1.4 : 1) * (S.pace[me && me.ld | 0] || 1);
 
@@ -125,7 +146,7 @@
     g[6] = g[7] = ''; g[8] = 0; g[9] = g[10] = g[11] = 0;
     g[3] = r2(Math.max(0, floorAt(g[2], g[4], y === undefined ? g[3] + .4 : y)));
   }
-  // Rough handling: a good that hits something at `speed` m/s loses part of its price (never below the floor).
+  // Hard impacts reduce resale value. At zero the item shatters.
   // Returns the dollars lost and tells every page where it happened.
   function damage(hs, g, speed) {
     const F = S.fragile, k = clamp((speed - F.safe) / (F.full - F.safe), 0, 1);
@@ -133,9 +154,11 @@
     const price = priceOf(g), now = valueOf(g), floor = Math.round(price * F.floor);
     const loss = Math.min(now - floor, speed>=23 ? now : Math.round(price * F.loss * F.kinds[fragility(g)] * k));
     if (!(loss >= 1)) return 0;
+    if(g.wrap>0 && speed<100){g.wrap--;ev(hs,['pad',g[0],g.wrap]);return -1;}
     const shield=speed<100 && holders(g).map(id=>hs.pl[id]).find(p=>p?.pad>0);
     if(shield){shield.pad--;ev(hs,['pad',g[0],shield.pad]);return -1;}
     g[13] = now - loss;
+    if(!g[13] && g.insured && hs.pl[g.insured])hs.pl[g.insured].cash+=Math.floor(price/2);
     ev(hs, ['md', g[0], loss, r1(g[2]), r2(g[3]), r1(g[4]), g[13]===0?1:0]);
     return loss;
   }
@@ -160,11 +183,18 @@
     if (from - g[3] > .5) damage(hs, g, Math.sqrt(2 * S.gravity * (from - g[3])));
     return g;
   }
+  function unload(hs,p,w,id){
+    for(const [i,g] of p.basket.splice(0).entries()){
+      g[2]=w[0]+(i-1)*.56;g[3]=w[1]+.25;g[4]=w[2];g[8]=g[9]=g[10]=g[11]=0;
+      hs.goods.push(g);hs._.fly[g[0]]=id;
+    }
+  }
   function knock(hs, ros, vic, by, vx, vz, down) {
     const p = hs.pl[vic], w = where(hs, ros, vic);
     if (!p || p.al !== 1 || !w || p.blow || p.guard>0) return;
     const g = letGo(hs, ros, vic, w); loads(hs);
     if (!yard && g && !g[6]) damage(hs, g, S.fragile.knock); // it hit the floor
+    if(p.basket?.length)unload(hs,p,w,vic);
     p.rag = down;
     if(down===S.bat.down)p.blow=[r2(vx),r2(vz)];
     const b = hs.bots[vic];
@@ -183,6 +213,11 @@
     const vs = vans(), mv = vs.map(() => 0), t = {};
     for (const g of hs.goods) { const i = vanAt(g); if (i >= 0) mv[i] += valueOf(g); }
     vs.forEach((v, i) => { t[v[4]] = (t[v[4]] || 0) + mv[i]; });
+    // Each completed set pays once while both members are still in the van.
+    if(hs.contract)vs.forEach((v,i)=>{
+      const kinds=new Set(hs.goods.filter(g=>vanAt(g)===i).map(g=>kindOf(g)[0]));
+      if(hs.contract.every(k=>kinds.has(k))){mv[i]+=250;t[v[4]]+=250;}
+    });
     hs.mv = mv;
     return t;
   }
@@ -264,13 +299,21 @@
       for(const o of bodies.values()){
         const {body:b,g,mass,half}=o;
         const pos=b.translation(),v=b.linvel();o.v=v;
-        const hands=[],grabbing=holders(g);
+        const hands=[],grabbing=holders(g),job=E.world().def.job;
+        if(!grabbing.length && pos.z<-3){
+          if(job==='freight')b.applyImpulse({x:mass*step*11*Math.sin(yard.time*1.2),y:0,z:0},true);
+          // The rollers touch the bottom of the load, never its shadow on the floor.
+          if(job==='depotmove' && pos.z>=-20.5 && pos.z<=-4 && pos.y-half<.15 &&
+             Math.abs(Math.abs(pos.x)-2.45)<.67 && v.z<3)
+            b.applyImpulse({x:0,y:0,z:mass*Math.min(3-v.z,step*15)},true);
+          if(kindOf(g)[0]==='washer' && job && Math.sin(yard.time*2)>.94)b.applyImpulse({x:mass*step*12*Math.sin(yard.time*25),y:mass*step*17,z:0},true);
+        }
         for(const id of grabbing){
           const p=hs.pl[id],w=where(hs,ros,id);
           if(!p?.al||!w||Math.hypot(w[0]-pos.x,w[2]-pos.z)>4.8)continue;
           hands.push(id);
           const yaw=w[3]||0, pitch=w[4]||0, depth=p.depth||1.65;
-          const reach=depth*Math.cos(pitch), power=1+(p.lift||0)*.35;
+          const reach=depth*Math.cos(pitch), power=1+(p.lift||0)*.35+(p.feather>0?1:0);
           const dx=w[0]-Math.sin(yaw)*reach-pos.x, dz=w[2]-Math.cos(yaw)*reach-pos.z;
           const dy=w[1]+1.3+Math.sin(pitch)*depth-pos.y;
           const k=mass<5?140:72, drag=Math.sqrt(k)*1.65;
@@ -330,15 +373,25 @@
     }
     cleanup(hs);
   }
+  function credit(p,g){
+    const ledger=p.delivered ||= {};
+    if(ledger[g[0]])return;
+    ledger[g[0]]=true;
+    p.dv=(p.dv||0)+valueOf(g);
+  }
   function oDelivery(hs,g){
     const id=hs._.fly[g[0]],p=hs.pl[id];
     if(!p||vanOf(g)!==p.t)return false;
-    p.dv=(p.dv||0)+valueOf(g);return true;
+    credit(p,g);return true;
   }
   function cleanup(hs){
     hs.goods=hs.goods.filter(g=>valueOf(g)>0);loads(hs);totals(hs);
   }
   // Count either end of a grab against the rectangular exchange pad.
+  function liftAt(x,z){
+    if(E.world().def.job!=='penthouse'||Math.abs(Math.abs(x)-16)>1.3)return 0;
+    return Math.abs(z+20)<1.35?-1:Math.abs(z+6)<1.35?1:0;
+  }
   function atShop(w,g,margin=0){
     const near=(x,z,r)=>Math.hypot(Math.max(0,Math.abs(x)-1.75),Math.max(0,Math.abs(z-2)-1))<=r+margin;
     return near(w[0],w[2],2) || !!(g && near(g[2],g[4],1+sizeOf(g).rad));
@@ -347,20 +400,34 @@
   const stock=[
     ['Bat',150,'bat',2,2,'2 swings, 15s knockdown'],
     ['Grip boost',100,'lift',1,2,'+35% pulling power'],
-    ['Cushion',45,'pad',3,6,'Blocks 3 damaging impacts']
+    ['Cushion',45,'pad',3,6,'Blocks 3 damaging impacts'],
+    ['Bubble wrap',75,'wrap',1,1,'Protect next load for 3 impacts'],
+    ['Cart',200,'cart',1,1,'F stows small loads, F empty-handed unloads'],
+    ['Magnet glove',175,'magnet',1,1,'Longer reach for 45 seconds'],
+    ['Feather drone',250,'feather',1,1,'Lift heavy loads for 45 seconds'],
+    ['Peels',40,'peel',2,4,'F empty-handed drops a slip trap'],
+    ['Air cannon',125,'air',3,3,'Right click blasts after bat swings are spent'],
+    ['Insurance',100,'policy',1,1,'Refund half if your next load breaks'],
+    ['Reviver',100,'revive',1,1,'F near fallen teammate']
   ];
   const fullStock=(p,i)=>(p[stock[i][2]]||0)+stock[i][3]>stock[i][4];
-  const cost=(p,i)=>stock[i][1]+(i===1?(p.lift||0)*75:0);
+  const cost=(p,i,rem)=>Math.ceil((stock[i][1]+(i===1?(p.lift||0)*75:0))*(rem<=30?.75:1));
 
   const RULES = {
     lobby(){closeCargo();prepareCargo();},
     rounds: hs => hs.cfg.move.rounds, pre: () => 5, play: hs => hs.cfg.move.time,
     // Teams plays on Maple Lane with two vans, free for all on the same street lined with ten
-    maps: hs => [hs.cfg.move.ffa ? 'mapleffa' : 'maple'],
+    maps: hs => sites.map(k=>k+(hs.cfg.move.ffa?'ffa':'')),
+    orderMaps(hs){
+      if(hs.rd===1 && (!hs.mp||hs.mp==='?'||hs.mp==='maple')){
+        const i=hs.rotation.indexOf(hs.cfg.move.ffa?'mapleffa':'maple');
+        if(i>0)hs.rotation.unshift(...hs.rotation.splice(i,1));
+      }
+    },
     assign(hs, ids) {
       closeCargo();prepareCargo();
       const def = E.world().def, count = {};
-      hs.goods = []; hs.goodN = hs.goodN || 0; hs.mv = def.vans.map(() => 0);
+      hs.contract=null;hs.shutters=0;hs.peels=[];hs.goods = []; hs.goodN = hs.goodN || 0; hs.mv = def.vans.map(() => 0);
       hs._.home = {}; hs._.last = {}; hs._.fly = {}; hs._.gold = 0;
       const order = shuffle(ids);
       // Teams: the odd player out changes sides every round. Free for all: one van each, the vans nearest the
@@ -370,7 +437,7 @@
       order.forEach((id, i) => {
         const p = hs.pl[id], t = sides[i % sides.length], v = def.vans.find(q => q[4] === t), n = count[t] = (count[t] || 0) + 1, k = n - 1;
         const x = r2((v[0] + v[1]) / 2 + (def.ffa ? [0, -1, 1][k % 3] : (k % 4) - 1.5) * 1.1), z = r2(v[2] - SPAWN_GAP - Math.floor(k / (def.ffa ? 3 : 4)) * 1.2), yaw = 0;
-        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, blow:null, guard:0, cd: 0, dv: 0, cash:0,bat:0,lift:0,pad:0,depth:1.65,twist:null, sp: [x, z, yaw] });
+        Object.assign(p, { t, hd: 0, ld: 0, rag: 0, blow:null, guard:0, cd: 0, dv: 0, delivered:{}, cash:0,bat:0,lift:0,pad:0,cart:0,basket:[],wrap:0,magnet:0,feather:0,peel:0,air:0,policy:0,revive:0,depth:1.65,twist:null, sp: [x, z, yaw] });
         if (hs.bots[id]) Object.assign(hs.bots[id], { x, y: 0, z, yaw, vy: 0, m: '', r: 0, kx: 0, kz: 0 });
       });
       const rr = LM.rng(hs.rd * 7919 + hs.goodN);
@@ -378,6 +445,7 @@
         if (rr() < .08 || KIND[type] === undefined) continue; // a few things are missing each time
         addGood(hs, KIND[type], x + (rr() - .5) * .2, z + (rr() - .5) * .2, (q || 0) * Math.PI / 2, y);
       }
+      if(def.job)hs.contract=shuffle([['desk','computer'],['sofa','tv'],['lamp','bed'],['chair','table'],['washer','fridge']]).find(pair=>pair.every(k=>hs.goods.some(g=>kindOf(g)[0]===k)))||null;
     },
     act(hs, id, a, ros) {
       ready(hs);
@@ -385,9 +453,16 @@
       if (hs.ph !== 'play' || !p || p.al !== 1 || p.rag > 0) return;
       const w = where(hs, ros, id);
       if (!w) return;
+      if(a[1]==='lift'){
+        const end=liftAt(w[0],w[2]);
+        if(!end||p.hd||p.liftUntil>0)return;
+        p.liftUntil=1.5;
+        ev(hs,['tp',id,Math.sign(w[0])*16,end===1?-20:-6,.18,end===1?Math.PI:0]);
+        return;
+      }
       if(a[1]==='beam'){
         if(!p.hd || !a.slice(2,5).every(Number.isFinite) || a.length<5)return;
-        p.depth=clamp(a[2],.75,3.3);p.twist=[clamp(a[3],-5,5),clamp(a[4],-5,5)];return;
+        p.depth=clamp(a[2],.75,p.magnet>0?4.5:3.3);p.twist=[clamp(a[3],-5,5),clamp(a[4],-5,5)];return;
       }
       if(a[1]==='shop'){
         const reject=reason=>ev(hs,['tradeFail',id,reason]);
@@ -405,25 +480,45 @@
         }else{
           if(p.hd||!Number.isInteger(i)||!stock[i])return;
           if(fullStock(p,i))return reject('Use your current gear first');
-          if(p.cash<cost(p,i))return reject('Need $'+(cost(p,i)-p.cash)+' more');
-          p.cash-=cost(p,i);
-          p[stock[i][2]]+=stock[i][3];
+          if(p.cash<cost(p,i,hs.rem))return reject('Need $'+(cost(p,i,hs.rem)-p.cash)+' more');
+          p.cash-=cost(p,i,hs.rem);
+          p[stock[i][2]]+=stock[i][3];if(i===5||i===6)p[stock[i][2]]=45;
         }
         ev(hs,['mt',id,0,p.cash,i]);return;
+      }
+      if(a[1]==='utility'){
+        if(p.hd){
+          const g=hs.goods.find(q=>q[0]===p.hd);
+          if(!p.cart||!g||heavy(g)||holders(g).length!==1||p.basket.length>=3)return ev(hs,['tradeFail',id,'Cart needs space and a light item held alone']);
+          grips(g,[]);p.basket.push(g);hs.goods.splice(hs.goods.indexOf(g),1);loads(hs);
+        }else{
+          if(p.revive)for(const k of aliveIds(hs)){
+            const q=hs.pl[k],v=where(hs,ros,k);
+            if(q.t===p.t&&q.blow&&v&&Math.hypot(v[0]-w[0],v[2]-w[2])<2.5&&E.los([w[0],w[1]+1,w[2]],[v[0],v[1]+1,v[2]])){
+              q.rag=0;q.blow=null;q.guard=S.bat.guard;p.revive--;return;
+            }
+          }
+          if(p.basket.length)unload(hs,p,w,id);
+          else if(p.peel>0){p.peel--;hs.peels.push([w[0],w[1],w[2],p.t,18]);}
+        }
+        return;
       }
       if (a[1] === 'grab') {
         if (p.hd) return;
         const g = hs.goods.find(q => q[0] === a[2]);
-        if (!g || !canTake(g, w)) return;
+        if (!g || !canTake(g, w,p)) return;
         delete hs._.fly[g[0]];
         if (!g[6]) { g[6] = id; hs._.last[g[0]] = id; }
         else if(!hs.bots[id] || (heavy(g)&&!g[7]&&hs.pl[g[6]]?.t===p.t)) grips(g,[...holders(g),id]);
         else return;
+        if(p.wrap && !g.wrap){g.wrap=3;p.wrap--;}
+        if(p.policy && !g.insured){g.insured=id;p.policy--;}
         g[8]=0; p.depth=1.65; p.twist=null;
         loads(hs);
       } else if (a[1] === 'drop') {
+        if(a[2]!==undefined && p.hd!==a[2])return;
         const g = letGo(hs, ros, id, w);
-        if (!yard && g && vanOf(g) === p.t && !g[6]) p.dv = (p.dv || 0) + valueOf(g);
+        if (!yard && g && vanOf(g) === p.t && !g[6]) credit(p,g);
         loads(hs);
       } else if (a[1] === 'toss') {
         const g = hs.goods.find(q => q[6] === id);
@@ -441,6 +536,15 @@
         if (p.cd > 0 || !isFinite(a[2])) return;
         if (p.hd && hs.goods.some(q => q[0] === p.hd && heavy(q))) return; // both hands are full
         const yaw = +a[2], fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        if(p.air>0&&!p.hd&&!p.bat&&yard?.hs===hs){
+          p.air--;p.cd=1;
+          for(const {body,g,mass} of yard.bodies.values()){
+            const dx=g[2]-w[0],dz=g[4]-w[2],dist=Math.hypot(dx,dz);
+            if(g[6]||dist>6||dx*fx+dz*fz<dist*.6||!E.los([w[0],w[1]+1,w[2]],[g[2],g[3]+.4,g[4]]))continue;
+            body.applyImpulse({x:fx*mass*10,y:mass*3,z:fz*mass*10},true);hs._.fly[g[0]]=id;
+          }
+          return;
+        }
         const bat=p.bat>0&&!p.hd; if(bat)p.bat--;
         let best = null, near = bat?S.bat.reach:S.shove.reach;
         for (const k of aliveIds(hs)) {
@@ -457,9 +561,35 @@
     tick(hs, ros, dt) {
       if (hs.ph !== 'play') return;
       ready(hs);
+      hs.shutters=Math.max(0,(hs.shutters||0)-dt);
+      hs.peels=(hs.peels||[]).filter(t=>(t[4]-=dt)>0);
+      const carts=hs._.carts ||= {};
+      for(const [id,p] of Object.entries(hs.pl)){
+        if(!p.basket?.length)continue;
+        const w=where(hs,ros,id);
+        if(p.al===1 && w)carts[id]=w.slice(0,3);
+        else if(!p.on)unload(hs,p,carts[id]||[p.sp[0],0,p.sp[1]],'');
+      }
       const ids = aliveIds(hs);
       for (const id of ids) {
         const p=hs.pl[id];
+        p.liftUntil=Math.max(0,(p.liftUntil||0)-dt);
+        if(E.world().def.job==='gallery' && !p.guard && !p.rag){
+          const w=where(hs,ros,id);
+          if(w && w[1]<.4 && Math.abs(w[2]+9)<.22 && Math.abs(w[0])>1.5 && Math.abs(w[0])<16){
+            hs.shutters=6;
+            knock(hs,ros,id,'',0,3,1.2);p.guard=3;
+          }else if(w && hs.shutters && Math.abs(w[2]+4)<.65 && Math.abs(Math.abs(w[0])-8.5)<1.5){
+            knock(hs,ros,id,'',0,w[2]<-4?-6:6,1);
+          }
+        }
+        p.magnet=Math.max(0,p.magnet-dt);p.feather=Math.max(0,p.feather-dt);
+        if(hs.peels?.length){
+          const w=where(hs,ros,id);
+          for(const trap of hs.peels)if(w&&trap[4]>0&&trap[3]!==p.t&&!p.guard&&!p.rag&&Math.hypot(w[0]-trap[0],w[1]-trap[1],w[2]-trap[2])<.85){
+            trap[4]=0;knock(hs,ros,id,'',5,3,2);
+          }
+        }
         // Keep fractional ticks. Rounding every 60 Hz step shortens a 15s stun to 12.5s.
         p.rag=Math.max(0,p.rag-dt);
         p.guard=Math.max(0,(p.guard||0)-dt);
@@ -581,7 +711,7 @@
         }
         // trip up a rival who is carrying something, now and then
         ai.calm = (ai.calm || 0) - dt;
-        if (p.cd <= 0 && ai.calm <= 0 && (ai.mean ?? (ai.mean = Math.random() < .5))) {
+        if (p.cd <= 0 && ai.calm <= 0 && (ai.mean ?? (ai.mean = Math.random()<.5 || (TEAMS.includes(p.t) && Object.keys(hs.bots).find(k=>hs.pl[k]?.t===p.t)===id)))) {
           // the rival worth tripping most: what they carry (fragile things break when dropped), and how close
           let foe = null, near = 99, most = 0;
           for (const k of aliveIds(hs)) {
@@ -638,8 +768,16 @@
   // ---------- the map: one bungalow on Maple Lane, a van for each team at the kerb ----------
   // ffa: the free for all street, with ten white vans 4.4 m apart (listed centre out, so the first few used are
   // the ones nearest the front door)
-  function maple(ffa) {
-    const boxes = [], H0 = 3, T = .2, SILL = .95, HEAD = 2.15, DOOR = 2.35;
+  const jobs={
+    penthouse:['Skyline Penthouse',0x16364a,0xffbf60,0xdee9ee],
+    depotmove:['Flatpack Depot',0x165795,0xffce21,0x878d98],
+    gallery:['Midnight Museum',0x5e1831,0xf4be6f,0xd2c3ad],
+    manorhaul:['Westgate Mansion',0x385843,0xf7ebcb,0x925c42],
+    freight:['Rolling Freight',0x17334b,0xe15a31,0x516478]
+  };
+  const sites=['maple',...Object.keys(jobs)];
+  function maple(ffa,job) {
+    const boxes = [], H0 = job==='depotmove'?7:3, T = .2, SILL = .95, HEAD = 2.15, DOOR = 2.35;
     const box = (x1, x2, y1, y2, z1, z2, c, flag = 0, k) => boxes.push([r2((x1 + x2) / 2), y1, r2((z1 + z2) / 2), r2(x2 - x1), r2(y2 - y1), r2(z2 - z1), c, flag, k]);
     const WALL = 0xeee3cf, TRIM = 0xfaf6ee, OUT = 0xd7c3a0, ROOF = 0x7a3f36, GRASS = 0x6ea65a, ROAD = 0x45474d, KERB = 0xb9b6ae;
     // a wall along x at z, with door ('d') and window ('w') gaps [from, to, kind]
@@ -670,6 +808,64 @@
     for (let x = -22; x < 22; x += 4) box(x, x + 2, .006, .016, 12.4, 12.6, 0xf2efe6, 1);
     box(-1.1, 1.1, 0, .01, -4, 5, 0xc9bfae, 0, 'concrete');
     // the house: x -11..11, z -20..-4, four rooms either side of a hall
+    if(job){
+      const [,wall,trim,floor]=jobs[job];
+      boxes[0][6]=floor;
+      box(-19,19,0,.04,-23,-3,floor,0,'wood');
+      for(const side of [-1,1]){
+        const x=side*18;
+        wallZ(x,-22,-4,[[-13,-10,'d']],wall);
+        for(let j=0;j<5;j++)box(x-.32,x+.32,0,4,-5-j*4,-4.5-j*4,trim,0,'metal');
+        if(job==='depotmove'||job==='freight'){
+          for(const col of [4.5,12.4])for(const z of [-17,-8]){
+            const a=col*side;
+            box(a-.55,a+.55,0,job==='depotmove'?5.35:2.7,z-2.1,z+2.1,job==='depotmove'?0x725238:wall,0,'metal');
+            for(const y of [.2,1.5,2.6])box(a-.6,a+.6,y,y+.08,z-2.12,z+2.12,trim,1);
+          }
+        }else if(job==='gallery'){
+          for(const z of [-18,-11,-6])for(const col of [3,12]){
+            const a=col*side;
+            box(a-.6,a+.6,0,3.6,z-.55,z+.55,wall);
+            for(const y of [.05,2.9])box(a-.68,a+.68,y,y+.18,z-.63,z+.63,trim,1);
+          }
+        }else{
+          const end=job==='manorhaul'?side*14:x;
+          wallX(-12,Math.min(end,side*2),Math.max(end,side*2),[side>0?[6,9,'d']:[-9,-6,'d']],wall);
+          if(job==='manorhaul'){
+            for(let j=0;j<10;j++)box(side*16-.98,side*16+.98,0,(j+1)*.25,-10-j*.65,-9.35-j*.65,trim);
+            box(side*14-3,side*14+3,2.3,2.5,-21,-15.85,wall);
+          }
+        }
+      }
+      wallX(-22,-18,18,[[-2,2,'d']],wall);
+      if(job!=='freight'){
+        wallX(-4,-18,18,[[-10,-7,'d'],[-1.7,1.7,'d'],[7,10,'d']],wall);
+        const roofHeight=job==='depotmove'?7:job==='manorhaul'?5.5:4.1;
+        box(-18,18,roofHeight,roofHeight+.25,-22,-4,wall);
+        if(job==='manorhaul'){
+          box(-22,-13,0,.1,-2.7,3.5,0x27bace,0,'glass');
+          for(const z of [-2.8,3.5])box(-22.2,-12.8,0,.16,z,z+.16,trim);
+          for(const x of [-22.2,-13])box(x,x+.2,0,.16,-2.8,3.5,trim);
+          box(13,22,3,3.3,-3,3.5,wall);
+          for(const x of [13,21.6])box(x,x+.4,0,3,-3,3.5,trim);
+        }
+        if(job==='penthouse')for(const side of [-1,1]){
+          box(side*20-2,side*20+2,0,.05,-16,-7,floor);
+          box(side*22-.06,side*22+.06,0,1,-16,-7,trim);
+          for(const z of [-16,-7])box(side*20-2,side*20+2,0,1,z,z+.1,trim);
+        }
+        if(job==='depotmove')for(const x of [-15,15]){
+          box(x-.85,x+.85,0,.94,-2.8,-.3,trim,0,'metal');
+          box(x-.8,x+.8,.94,2.5,-.65,-.35,wall,0,'metal');
+          for(const d of [-.64,.64]){
+            box(x+d-.08,x+d+.08,.94,2.5,-2.65,-2.45,wall);
+            box(x+d-.09,x+d+.09,.08,.18,-.35,1.2,0x233142);
+            for(const z of [-2.35,-.75])box(x+d-.28,x+d+.28,0,.55,z-.32,z+.32,0x233142);
+          }
+          box(x-.85,x+.85,2.5,2.65,-2.7,-.3,trim);
+        }
+      }
+    }else{
     box(-11, 11, 0, .04, -20, -4, 0xa8794f, 0, 'wood');
     box(-11.1, 11.1, H0, H0 + .3, -20.1, -3.9, OUT, 0, 'plaster');              // ceiling and flat roof
     box(-11.4, 11.4, H0 + .3, H0 + .5, -20.4, -3.6, ROOF, 1);                     // roof trim
@@ -685,6 +881,7 @@
     box(-10.8, -4.4, 0, .9, -19.9, -19.3, 0xe8e2d4, 0, 'wood'); box(-10.85, -4.35, .9, .95, -19.95, -19.25, 0x6b6f76, 1);
     // rugs (a little above the floor so they never flicker)
     box(-8.5, -4.5, .04, .055, -10.5, -6, 0x9c4f45, 1); box(5, 9, .04, .055, -10.5, -6.5, 0x48709a, 1); box(-1.2, 1.2, .04, .052, -19.5, -4.5, 0x6d5a8c, 1);
+    }
     // garden fence and the invisible edge
     for (const [x1, x2, z1, z2] of [[-20, 20, -24.1, -23.9], [-20.1, -19.9, -24, 5], [19.9, 20.1, -24, 5]]) box(x1, x2, 0, 1, z1, z2, 0xf3efe4, 0, 'wood');
     for (const [x1, x2, z1, z2] of [[-24, 24, -24.6, -24.2], [-24, 24, 18, 18.4], [-24.4, -24, -24.6, 18.4], [24, 24.4, -24.6, 18.4], [-20.4, -20, -24, 5], [20, 20.4, -24, 5]]) box(x1, x2, 0, 8, z1, z2, 0, 2);
@@ -723,15 +920,38 @@
       ['plant', 3.5, -2.6, 0], ['plant', -3.5, -2.6, 0], ['smallbox', 14.2, -11, 0], ['smallbox', 15, -11.6, 2],
     ];
     const goldSpots = [[-6, -9.8], [-8.5, -17.8], [7.5, -6.2], [8, -15.5], [0, -10], [-14.5, -19]];
+    if(job){
+      const types=goods.map(g=>g[0]);
+      goods.length=0;
+      for(const side of [-1,1])for(const x of [1.1,6.5,10,14.8])for(const z of [-5.6,-8.8,-10.7,-14,-17.5,-20.4]){
+        if(job==='manorhaul'&&x>14&&z<-9)continue;
+        if(job==='penthouse'&&x>14&&(z<-20||z>-6))continue;
+        let kind=types[(goods.length*7)%types.length];
+        if(job==='depotmove' && (x===6.5||x===10)){
+          const aisle=side<0?(z<-12?['fridge','washer','microwave','kettle','table','chair']:['sofa','tv','ctable','lamp','armchair','radio'])
+                           :(z<-12?['desk','officechair','computer','globe','bookshelf','plant']:['bed','drawers','lamp','teddy','wardrobe','chair']);
+          kind=aisle[(x===10?3:0)+[-5.6,-8.8,-10.7,-14,-17.5,-20.4].indexOf(z)%3];
+        }
+        if((job==='gallery'||job==='penthouse') && x===10 && z===-17.5)kind='sunprint';
+        if((job==='manorhaul'||job==='penthouse') && x===6.5 && z===-14)kind='crystalLamp';
+        goods.push([kind,x*side,z,side>0?1:3]);
+      }
+      if(job==='manorhaul')for(const side of [-1,1])goods.push(['grandclock',side*14,-19,0,2.5]);
+      goldSpots.splice(0,goldSpots.length,[0,-16],[8,-15],[-8,-7]);
+    }
     const spawns = [];
     for (const v of vans) for (let i = 0; i < (ffa ? 2 : 6); i++) spawns.push([r2((v[0] + v[1]) / 2 + (i % 3 - 1) * 1.1), r2(v[2] - SPAWN_GAP - Math.floor(i / 3) * 1.2)]);
     const lamps = [[-6.2, -8, 2.75], [-6.2, -16, 2.75], [6.2, -8, 2.75], [6.2, -16, 2.75], [0, -12, 2.75]];
-    return { title: 'Maple Lane', ffa: !!ffa, boxes, props: [], spawns, lamps, vans, goods, goldSpots, bounds: [-24, 24, -24.2, 18],
+    return { job, title: job?jobs[job][0]:'Maple Lane', ffa: !!ffa, boxes, props: [], spawns, lamps, vans, goods, goldSpots, bounds: [-24, 24, -24.2, 18],
       theme: { bg: 0xbfe2f5, sky: [0x4f9be0, 0xdcefff, 0xffe2b8], fog: [0xd8ecf7, 45, 130], hemi: [0xfff8ee, 0x8a9a7a, 1], sun: [0xffeed2, .85, [8, 18, 6]], floor: 'grass' } };
   }
   LM.MAPS.maple = () => maple(false); LM.MAPS.mapleffa = () => maple(true);
   LM.MAP_TITLES.maple = LM.MAP_TITLES.mapleffa = 'Maple Lane';
-  LM.MAP_MODES.move = ['maple']; // the pool RULES.maps picks from the setting; mapleffa is only ever reached that way
+  for(const job of Object.keys(jobs))for(const ffa of [false,true]){
+    const id=job+(ffa?'ffa':'');
+    LM.MAPS[id]=()=>maple(ffa,job);LM.MAP_TITLES[id]=jobs[job][0];
+  }
+  LM.MAP_MODES.move=sites;
 
   LM.move = { setRapier(lib){R=lib;}, S, KINDS, full, carried, heavy, valueOf, priceOf, fragility, nameOf, vanOf, speed, canTake };
 
@@ -751,6 +971,69 @@
       k.sign(0,2.89,2+side*.16,3.6,.49,'CASH  /  GEAR',0x222334,0xffc642,side>0?0:Math.PI);
     }
     k.box(0,2.9,2,3.76,.59,.28,0x212233,'metal');
+    const job=k.def.job,sun=0xffb838;
+    if(job){
+      const [name,wall,trim]=jobs[job];
+      if(job==='penthouse')for(const x of [-16,16])for(const z of [-6,-20]){
+        k.box(x,.064,z,2.6,.042,2.7,trim,'metal');
+        for(const dx of [-1.25,1.25])k.box(x+dx,.092,z,.07,.024,2.7,0x81fff2,'lit');
+        k.sign(x,2.6,z-1.35,2.6,.6,'EXPRESS LIFT',wall,trim,0);
+      }
+      if(job==='gallery')for(const x of [-8.75,8.75])k.box(x,.42,-9,14.5,.045,.045,0xff2634,'lit');
+      k.sign(0,job==='depotmove'?5.26:3.53,-3.59,job==='depotmove'?15:10,job==='depotmove'?2:1,name.toUpperCase(),wall,trim,0);
+      for(const side of [-1,1]){
+        for(let i=0;i<6;i++){
+          const x=side*(2+2.8*i);
+          if(job!=='depotmove')k.box(x,3.97,-12,.12,.08,15,trim,'lit');
+          if(job==='gallery')k.box(x,1.5,-21.84,2,2,.13,trim,'paint');
+          if(job==='gallery')k.box(x,1.5,-21.74,1.76,1.75,.1,[0x317780,0xbc6237,0xaa9958][i%3],'paint');
+          if(job==='penthouse')k.box(side*(24+i*4),2,-16+i*8,5,7+i%3*5,6,wall,'works');
+        }
+        if(job==='depotmove'){
+          const steel=0x16487b,orange=0xf37826;
+          // Twin banks of pallet bays with floor-facing aisle codes.
+          for(const col of [4.5,12.4])for(const z of [-17,-8]){
+            const a=side*col,num=(side===1?4:0)+(col>5?2:0)+(z===-8?1:2);
+            for(const dx of [-.64,.64]){
+              for(const dz of [-2.13,0,2.13])k.box(a+dx,2.78,z+dz,.11,5.56,.13,steel,'metal');
+              for(let row=0;row<4;row++){
+                const y=.14+1.32*row;
+                k.box(a+dx,y,z,.11,.15,4.32,orange,'metal');
+                for(let n=0;n<4;n++){
+                  const pz=z-1.53+n*1.02;
+                  k.box(a+dx,y+.65,pz,.075,1.08,.94,[0xcf9864,0xe9ba7d,0xac663b][(num+n+row)%3],'wood');
+                  k.box(a+dx*1.07,y+.65,pz,.025,1.08,.09,0xecd09c,'paint');
+                  k.box(a+dx*1.08,y+.43,pz+.21,.03,.19,.29,cream,'paint');
+                }
+              }
+            }
+            for(const dir of [-1,1]){
+              k.box(a,2.62,z+dir*2.12,1.35,5.14,.08,steel,'metal');
+              k.sign(a,3.34,z+dir*2.18,1.25,1.05,'0'+num,trim,ink,dir>0?0:Math.PI);
+              for(let j=0;j<3;j++)k.box(a,1.13+j*.39,z+dir*2.18,1.32,.14,.06,trim,'paint');
+            }
+          }
+          // Showroom islands, illuminated picking lanes and collection doors.
+          for(const z of [-6,-10,-15,-19]){
+            k.box(side*8.35,.054,z,5.6,.016,3.4,z<-11?0x477672:0x964936,'carpet');
+            k.box(side*9,6.68,z,18,.27,.2,steel,'metal');
+            for(const x of [2,8,15])k.box(side*x,6.45,z,3.6,.12,.32,0xfff8da,'lit');
+          }
+          for(const x of [1.71,3.19])k.box(x*side,.076,-12,.1,.07,16.6,trim,'paint');
+          k.box(side*9,5.2,-3.85,18,3.6,.22,steel,'metal');
+          k.box(side*9,6.9,-3.69,18,.28,.27,trim,'paint');
+          k.sign(side*8.5,2.94,-3.8,4.4,.72,side<0?'01   LIVING':'02   BEDROOM',trim,ink,0);
+          k.sign(side*8.5,3.22,-4.18,4.2,.72,'VANS   /   EXIT',0x12694c,cream,Math.PI);
+          k.sign(side*8,4.7,-21.78,9,1.45,side<0?'KITCHENS':'HOME OFFICE',steel,trim,0);
+        }
+        if(job==='depotmove')for(let i=0;i<26;i++)k.box(2.45*side,.067,-4-i*.65,1.35,.025,.43,i%2?trim:ink,'metal');
+        if(job==='freight')for(const z of [-19,-8]){
+          k.box(17*side,5,z,.45,10,.45,trim,'metal');
+          k.box(13*side,10,z,9,.4,.4,trim,'metal');
+          k.box(9*side,8,z,.07,4,.07,ink,'metal');
+        }
+      }
+    }else{
     k.roof(0, 3.5, -12, 23.2, 17.2, 2.6, 0x8a3f35, 'wood', 0, cream);
     k.box(-6.5, 5.2, -15, .9, 2.2, .9, 0xa85a44, 'brick');
     // Mouldings frame the existing openings without covering the jump routes.
@@ -776,6 +1059,7 @@
     k.box(0,.026,-3.44,1.6,.016,.72,0x975839,'carpet');
     k.box(0,3.09,-3.84,22.14,.21,.18,spruce,'wood');
     k.box(-6.5,6.3,-15,1.16,.19,1.16,ink,'works');
+    }
     // Panel trucks share the physics fleet layout, including individual FFA stripes.
     for (const [left,right,,,team] of k.def.vans) {
       const cx=(left+right)/2, cab=team==='red'?0xbb4131:team==='blue'?0x28518a:0x465669;
@@ -809,6 +1093,7 @@
         }
       });
     }
+    if(job)return;
     // the neighbours: one house each side, and three across the road
     for (const [x, z, ry, wall, roof] of [[-34, -12, Math.PI / 2, 0xd9c7a6, 0x5a4a6a], [34, -12, -Math.PI / 2, 0xbfd1c5, 0x6a3d3a], [-18, 30, Math.PI, 0xe6d3b8, 0x4d5d6e], [0, 31, Math.PI, 0xd4b9a4, 0x7a4b3b], [18, 30, Math.PI, 0xc9d3dc, 0x5e4636]]) {
       k.at(x, 0, z, ry, () => {
@@ -830,6 +1115,7 @@
   if (LM.Art) Object.assign(LM.Art.worlds, { // the server worker has three.js but no scenery
     maple: { ...look, build: k => street(k, false) }, mapleffa: { ...look, build: k => street(k, true) },
   });
+  if(LM.Art)for(const job of Object.keys(jobs))for(const suffix of ['','ffa'])LM.Art.worlds[job+suffix]={...look,build:k=>street(k,!!suffix)};
   let V = null;
   const shove = { at: 0 };
   function build() {
@@ -864,7 +1150,7 @@
   }
   // free for all: which side a player is on is their own van's key, not a team
   const solo = t => !!t && !TEAMS.includes(t);
-  const isFfa = s => !!s && s.map === 'mapleffa';
+  const isFfa = s => !!s && s.map?.endsWith('ffa');
   const colourOf = cl => (LM.COLORS && LM.COLORS[cl | 0]) || 0xffffff;
   const esc = v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   // every side with its van money, most first: [{ t, dollars, ids }]
@@ -909,6 +1195,9 @@
     tip.position.z=.02;tip.scale.setScalar(1.65);
   }
   function hideAll() {
+    if(V.shutters)V.shutters.visible=false;
+    for(const o of V.traps||[])o.visible=false;
+    for(const o of V.carts||[])o.visible=false;
     for(const b of V.beams)b.root.visible=false;
     for (const g of V.meshes.values()) E.scene.remove(g);
     for(const b of V.bits||[])E.scene.remove(b.o); V.bits=[];
@@ -956,7 +1245,7 @@
     let best = null, score = -1e9;
     for (const q of s.goods) {
       const g = full(q);
-      if (!canTake(g, w)) continue;
+      if (!canTake(g, w,s.pl[id])) continue;
       if (holders(g).includes(id)) continue;
       const dx = g[2] - m.x, dz = g[4] - m.z, d = Math.hypot(dx, dz) || 1, k = (dx * fx + dz * fz) / d;
       if (k < .15 && d > .65) continue;
@@ -1025,7 +1314,7 @@
   function frame(c) {
     falls(c);
     const { s, dt } = c;
-    if (!s || s.mode !== 'move') { if (V && (V.club.visible || V.bits?.length || V.meshes.size || V.labels[0]?.sp.visible)) hideAll(); return; }
+    if (!s || s.mode !== 'move') { if (V && (V.shutters?.visible || V.club.visible || V.bits?.length || V.meshes.size || V.labels[0]?.sp.visible)) hideAll(); return; }
     if (!V) build();
     const W = E.world();
     if (V.round !== s.rd + W.name) { V.round = s.rd + W.name; hideAll(); }
@@ -1060,6 +1349,54 @@
       b.t-=dt;b.o.scale.setScalar(Math.min(1,Math.max(0,b.t*3)));
       if(b.t<=0)E.scene.remove(b.o);return b.t>0;
     });
+    V.carts ||= [];
+    let carts=0;
+    for(const [id,p] of Object.entries(s.pl)){
+      const pose=id===c.id?c.m:c.views.get(id)?.cur;
+      if(!p.cart||!pose||!p.al)continue;
+      let cart=V.carts[carts++];
+      if(!cart){
+        cart=new T3.Group();cart.name='Haul cart';V.carts.push(cart);E.scene.add(cart);
+        const part=(x,y,z,w,h,d,color)=>{
+          const o=new T3.Mesh(new T3.BoxGeometry(w,h,d),E.mat(color));o.position.set(x,y,z);cart.add(o);return o;
+        };
+        part(0,.24,0,.84,.1,1.13,0x21304a);
+        for(const side of [-1,1]){
+          for(const z of [-.4,.4]){
+            const wheel=new T3.Mesh(new T3.CylinderGeometry(.14,.14,.09,10),E.mat(0x162138));
+            wheel.position.set(.36*side,.14,z);wheel.rotation.z=Math.PI/2;cart.add(wheel);
+          }
+          for(const y of [.34,.47,.6]){part(.4*side,y,0,.04,.07,1.1,0xffb42d);part(0,y,.53*side,.8,.07,.04,0xffb42d);}
+          part(.37*side,.64,-.52,.05,.83,.05,0x374766);
+        }
+        part(0,1.04,-.52,.86,.08,.08,0xef473b);
+        cart.userData.boxes=[-.34,0,.34].map((z,i)=>part(0,.54,z,.64,.48+i*.08,.31,[0xb8743d,0xeec487,0xd39757][i]));
+      }
+      cart.visible=true;cart.rotation.y=pose.yaw;
+      cart.position.set(pose.x+1.05*Math.sin(pose.yaw),pose.y,pose.z+1.05*Math.cos(pose.yaw));
+      cart.userData.boxes.forEach((b,i)=>b.visible=i<p.basket.length);
+    }
+    for(let i=carts;i<V.carts.length;i++)V.carts[i].visible=false;
+    if(s.shutters>0 && !V.shutters){
+      V.shutters=new T3.Group(); E.scene.add(V.shutters);
+      for(const x of [-8.5,8.5])for(let i=0;i<10;i++){
+        const slat=new T3.Mesh(new T3.BoxGeometry(3,.21,.12),E.mat(i%3?0x253142:0xef4338));
+        slat.position.set(x,.13+i*.235,-4);V.shutters.add(slat);
+      }
+    }
+    if(V.shutters)V.shutters.visible=s.shutters>0;
+    V.traps ||= [];
+    for(const o of V.traps)o.visible=false;
+    (s.peels||[]).forEach(([x,y,z],i)=>{
+      if(!V.traps[i]){
+        const group=V.traps[i]=new T3.Group();E.scene.add(group);
+        for(let j=0;j<3;j++){
+          const peel=new T3.Mesh(new T3.TorusGeometry(.18,.052,5,10,2.1),E.mat(0xffce19));
+          peel.rotation.y=j*2.094;peel.position.y=.04;group.add(peel);
+        }
+      }
+      V.traps[i].visible=true;V.traps[i].position.set(x,y,z);
+    });
     const delivered = s.pl[c.id]?.dv || 0;
     if (delivered > V.delivered && s.ph === 'play') LM.sfx.play('md_till', .75);
     V.delivered = delivered;
@@ -1070,7 +1407,7 @@
       ids.add(g[0]);
       let o = V.meshes.get(g[0]);
       if (!o) {
-        o = E.makeProp(kindOf(g)[0]); o.userData.k = g[1];
+        o = E.makeProp(kindOf(g)[0]); o.name='Cargo '+g[0];o.userData.k = g[1];
         if (g[12]) goldify(o);
         o.position.set(g[2], g[3], g[4]); o.rotation.y = g[5];
         V.meshes.set(g[0], o); E.scene.add(o);
@@ -1138,17 +1475,22 @@
     if (s.ph !== 'play' || me.rag > 0) {m.gripping=0;return;}
     const mine = held(s, c.id), shop=atShop([m.x,m.y,m.z],mine);
     const wheel=IN.wheel||0; IN.wheel=0;
-    if(shop && !mine && wheel)m.gear=((m.gear||0)+wheel+3)%3;
-    if(shop && IN.touch && IN.edge.b && !IN.edge.moveF){m.gear=((m.gear||0)+1)%3;return;}
+    if(!mine && liftAt(m.x,m.z) && (IN.edge.moveF||IN.touch&&IN.edge.b)){c.pushAct(['lift']);return;}
+    if(shop && !mine && wheel)m.gear=((m.gear||0)+wheel+stock.length)%stock.length;
+    if(shop && IN.touch && IN.edge.b && !IN.edge.moveF){m.gear=((m.gear||0)+1)%stock.length;return;}
     if(shop && (IN.edge.moveF || (IN.touch && IN.edge.a && !IN.edge.e))){
       if(mine && contested(s,mine,c.id))return c.toastNo('Another player is holding this item');
       c.pushAct(mine?['shop',-1,mine[0]]:['shop',m.gear||0]);
       if(c.host)c.netStep(true);return;
     }
+    const stow=mine && me.cart && !heavy(mine) && me.basket.length<3;
+    if((IN.edge.moveF||IN.touch&&IN.edge.b) && (mine?stow&&!IN.keys?.ShiftLeft&&!IN.keys?.ShiftRight:me.basket?.length||me.peel||me.revive)){
+      c.pushAct(['utility']);m.gripping=false;return;
+    }
     if(mine && (wheel || m.turnX || m.turnY || m.rotating)){
       const rotating=!!(m.turnX||m.turnY);
       if(wheel || !rotating || performance.now()>(m.beamAt||0)){
-        c.pushAct(['beam',clamp((me.depth||1.65)+wheel*.25,.75,3.3),(m.turnY||0)*.13,(m.turnX||0)*.13]);
+        c.pushAct(['beam',clamp((me.depth||1.65)+wheel*.25,.75,me.magnet>0?4.5:3.3),(m.turnY||0)*.13,(m.turnX||0)*.13]);
         m.beamAt=performance.now()+50;m.rotating=rotating;
       }
     }
@@ -1159,7 +1501,12 @@
       if(c.host)c.netStep(true);
       return;
     }
-    if (!mine && !IN.fire && m.useCd < -1) m.gripping=false;
+    // Release even if the grab acknowledgement has not arrived yet.
+    if(m.gripping && !IN.fire && !mine){
+      c.pushAct(['drop',m.gripping]);m.gripping=false;
+      if(c.host)c.netStep(true);
+      return;
+    }
     const grab=!mine && !IN.touch && IN.edge.a && !IN.edge.e;
     if ((grab || IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd <= 0) {
       m.gripping=false;
@@ -1170,7 +1517,7 @@
         else { m.gripping=grab ? g[0] : 0; c.pushAct(['grab', g[0]]); c.snd.play('md_lift', .8); m.useCd = .25; }
       }
       if (c.host) c.netStep(true);
-    } else if ((IN.edge.moveF || IN.edge.b || (IN.touch && IN.edge.a) || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
+    } else if ((IN.edge.moveF || IN.edge.b || (!mine && IN.edge.alt) || (IN.touch && IN.edge.a) || IN.edge.throwBomb) && !IN.edge.e && m.cool <= 0) {
       if (mine && heavy(mine)) c.toastNo('Too heavy to throw. Press E to put it down');
       else if (mine) { m.gripping=false; c.pushAct(['toss', Math.round(m.yaw * 1e4) / 1e4, Math.round(m.pitch * 1e4) / 1e4]); m.swing = 1; m.cool = .4; c.snd.play('swing', .8); }
       else if (me.cd > 0) return;
@@ -1260,6 +1607,9 @@
     const g = held(s, id), ffa = solo(me.t);
     let out = `<div class="stat">${ffa ? 'Your van' : me.t === 'red' ? 'Red van' : 'Blue van'}${me.dv ? ' · you loaded ' + money(me.dv) : ''}</div>`;
     out+='<div class="stat">$'+(me.cash||0)+' cash · Bat '+(me.bat||0)+' · Grip +'+(me.lift||0)+' · Cushions '+(me.pad||0)+'</div>';
+    if(s.contract)out+='<div class="stat">Set bonus $250 | '+s.contract.join(' + ')+'</div>';
+    if(s.rem<=30)out+='<div class="stat">Clearance | 25% off</div>';
+    for(const [name,,k] of stock.slice(3))if(me[k])out+='<div class="stat">'+name+' '+(k==='cart'?me.basket.length+'/3 | F load or unload':Math.ceil(me[k]))+'</div>';
     if(me.blow)return out;
     if(me.cd>0 && me.bat && !g)return out+'<div class="stat">Next swing in '+me.cd.toFixed(1)+'s</div>';
     if(me.guard>0)out+='<div class="stat">Protected for '+Math.ceil(me.guard)+'s</div>';
@@ -1272,12 +1622,19 @@
     if(s.ph==='play' && me.blow)return 'Knocked down | Up in '+Math.ceil(me.rag)+'s';
     if (s.ph !== 'play' || me.rag > 0) return '';
     const g = held(s, id);
+    if(!g&&liftAt(m.x,m.z))return touch?'Use express lift':'F | Express lift to opposite end';
+    if(s.shutters>0&&m.z<-3)return 'Lockdown | Use the centre exit | '+Math.ceil(s.shutters)+'s';
     if(atShop([m.x,m.y,m.z],g)){
       const i=m.gear||0, key=touch?'Trade':'F';
       if(g)return contested(s,g,id)?'Release other grips before selling':key+' · Sell '+nameOf(g)+' for '+money(valueOf(g))+' cash';
-      if(fullStock(me,i))return (i===0?'Bat | '+me.bat+(me.bat===1?' swing':' swings')+' left':i===1?'Grip fully upgraded':'Cushions | '+me.pad+' left')+' | '+(touch?'Next':'Scroll to browse');
-      return (me.cash<cost(me,i)?'Need $'+(cost(me,i)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i)+' | '+stock[i][5]+(touch?' · Next to cycle':' · Scroll to browse');
+      if(fullStock(me,i))return (i===0?'Bat | '+me.bat+(me.bat===1?' swing':' swings')+' left':i===1?'Grip fully upgraded':stock[i][0]+' | '+Math.ceil(me[stock[i][2]])+' left')+' | '+(touch?'Next':'Scroll to browse');
+      return (me.cash<cost(me,i,s.rem)?'Need $'+(cost(me,i,s.rem)-me.cash)+' more':key+' · Buy')+' '+stock[i][0]+' $'+cost(me,i,s.rem)+' | '+stock[i][5]+(touch?' · Next to cycle':' · Scroll to browse');
     }
+    if(g && me.cart && !heavy(g) && me.basket.length<3)return touch?'Stow in cart or throw':'F to stow | Shift+F to throw';
+    if(!g && me.basket?.length)return touch?'Unload in your van':'Press F inside your van to unload';
+    if(!g && me.peel)return touch?'Use to drop a peel':'F to drop a peel';
+    if(!g && me.revive)return touch?'Use near a fallen teammate':'F to revive a fallen teammate';
+    if(!g && !me.bat && me.air)return touch?'Blast loose furniture':'Right click to blast loose furniture';
     if (g) {
       const van = (E.world().def.vans || []).find(v => v[4] === me.t);
       const home = van && inVan(van, m.x, m.z);
@@ -1295,8 +1652,9 @@
   function buttons(s, me, m, id) {
     if (s.ph !== 'play') return ['', '', ''];
     const g = held(s, id), n = !g && near(s, m, id);
+    if(!g&&liftAt(m.x,m.z))return ['','Lift','Pick up'];
     if(atShop([m.x,m.y,m.z],g))return ['Trade',g?'':'Next',g?'Put down':'Pick up'];
-    return [g ? (heavy(g) ? '' : 'Throw') : me.bat?'Swing':'Shove', '', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
+    return [g ? (heavy(g) ? '' : 'Throw') : me.bat?'Swing':me.air?'Blast':'Shove',g&&me.cart?'Stow':!g&&me.basket?.length?'Unload':!g&&(me.peel||me.revive)?'Use':'', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
   }
   const carrying = pl => !!(pl && (pl.hd || pl.bat>0 || pl.cd>S.bat.cool-.35));
   const role = (t, touch) => solo(t)

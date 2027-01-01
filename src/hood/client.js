@@ -161,7 +161,32 @@ body.touch #hood-feed{top:52px;gap:3px}
     for (const all of [shots, loot, fly]) { for (const [, g] of all) root.remove(g.o || g); all.clear(); }
     if (fx) { fx.rain.dispose(); for (const k in fx) { const o = fx[k]; if (o && o.isObject3D) root.remove(o); } for (const [, o] of fx.npcs) root.remove(o); for (const m of [...fx.lines, ...fx.blaze]) root.remove(m); for (const b of bolts) root.remove(b.o); bolts = []; for (const o of [...fx.rings.map(r => r.m), ...fx.marks.map(m => m.o), ...fx.poles, ...fx.flames]) root.remove(o); if (fx.chips) { root.remove(fx.chips.mesh); fx.chips.mesh.material.dispose(); } fx = null; }
   }
+  let belt=null,selection=0,slotTap=-1;
+  function inventory(c){
+    const p=c.s.pl[c.id];
+    if(!c.inPlay || c.s.ph!=='play' || !p?.pack || p.al!==1 || onCrane(c.s,c.id) || c.G.menu){
+      if(belt)belt.hidden=true;
+      return;
+    }
+    if(!belt){
+      belt=document.createElement('div');belt.id='hood-inventory';
+      belt.style.cssText='position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;z-index:5;pointer-events:auto';
+      belt.addEventListener('pointerdown',e=>{
+        const b=e.target.closest('button');if(!b)return;
+        e.preventDefault();e.stopPropagation();slotTap=+b.dataset.slot;
+      });
+      document.body.appendChild(belt);
+    }
+    belt.hidden=false;
+    const slots=p.pack.slice();slots[p.slot]=holding(c.id);
+    const html=slots.map((a,j)=>{
+      const item=N.ITEMS[a?.[0]],active=j===p.slot&&item;
+      return `<button data-slot="${j}" style="vertical-align:bottom;margin:2px;position:relative;width:clamp(46px,10vw,82px);height:68px;border:2px solid ${active?'#ffc64c':'#ffffff55'};border-radius:9px;background:${active?'#413321ef':'#141724ce'};color:white;font:700 12px/1.1 system-ui;white-space:normal;overflow-wrap:anywhere;padding:16px 3px 2px;box-shadow:0 3px 0 #10101abc"><b style="position:absolute;left:6px;top:3px;color:#ffce67">${j+1}</b>${item?esc(item.n):''}<small style="position:absolute;right:5px;top:3px">${item&&a[1]>1?Math.ceil(a[1]):''}</small></button>`;
+    }).join('');
+    if(belt.last!==html){belt.innerHTML=html;belt.last=html;}
+  }
   function close() {
+    if(belt)belt.remove();belt=null;slotTap=-1;selection=0;
     if (voteEl) { voteEl.remove(); voteEl = null; voteKey = ''; }
     if (feed) { feed.remove(); feed = null; } if (dark) { dark.remove(); dark = null; } rows = [];
     if (!root) return;
@@ -244,6 +269,8 @@ body.touch #hood-feed{top:52px;gap:3px}
       const el = document.createElement('div'); el.className = 'hood-row' + (me ? ' me' : ''); el.style.background = D.c; el.style.color = lettering(D.c);
       const b = document.createElement('b'), s = document.createElement('span'); b.textContent = D.n; s.textContent = line(d, c); el.appendChild(b); el.appendChild(s);
       for (const r of rows) r.el.classList.add('old'); if (feed.insertBefore) feed.insertBefore(el, rows.length ? rows[0].el : null); rows.unshift({ el, till: now + (me ? 4600 : 3700) }); while (rows.length > 4) rows.pop().el.remove();
+      const accent={siege:'gate',auction:'sh_chips',fraud:'trap_crush',tide:'wn_splash',salvo:'wn_tick',hoa:'wn_zap',twister:'bb_steam',scorch:'wn_sizzle',icicles:'wn_freeze'}[d[0]];
+      if(accent)LM.sfx.play(accent,.38);
       LM.sfx.play(D.snd === 'siren' ? 'wn_siren' : me ? 'wn_you' : D.snd === 'good' ? 'wn_good' : 'wn_notice', me ? .8 : D.snd === 'siren' ? .55 : .5);
     }
     for (const r of [...rows]) { if (now > r.till) r.el.classList.add('gone'); if (now > r.till + 320) { r.el.remove(); rows.splice(rows.indexOf(r), 1); } }
@@ -262,13 +289,14 @@ body.touch #hood-feed{top:52px;gap:3px}
     X.prepare();
     if (key !== s.map) open(s.map);
     G.colorOf = c.color; G.me0 = c.id; poll(c);
+    if(belt)belt.hidden=true;
     if (!c.inPlay || !s.hl) {   // the lobby shows a quiet street of six lots
       if (L === null || baseFor !== 'idle') { unfurnish(); reset(); baseFor = 'idle'; L = N.layout('quiet', 4, 3); base = N.baseBlocks(L); }
       if (!fx) furnish(s);
       shown = { t: 0, blocks: mapOf(base), shots: new Map(), men: new Map(), lots: L.plots.map(p => N.fresh(p.i)), sea: null, bar: null, ev: [], hi: {}, loot: [], fly: [], clock: 0, mods: [1, 1], crane: null };
       round = -1; draw(c, shown); G.machines = []; return;
     }
-    const street = [s.rd, s.hl.gm, s.hl.n, s.hl.seed].join(); if (round !== street || baseFor === 'idle') { round = street; unfurnish(); baseFor = ''; reset(); prop = 0; }
+    const street = [s.rd, s.hl.gm, s.hl.n, s.hl.seed,s.hl.own.join('|')].join(); if (round !== street || baseFor === 'idle') { round = street; unfurnish(); baseFor = ''; reset(); prop = 0; }
     layout(s); if (!L) return;
     if (!fx) furnish(s);
     const now = performance.now() / 1000, W = c.host ? X.pump(c.hs, c.dt) : null;
@@ -289,6 +317,7 @@ body.touch #hood-feed{top:52px;gap:3px}
     shown = W && W.sim ? hostFrame(W) : lead(at(now + (offset || 0) - delay), c, now);
     G.machines = [];
     if (!shown) return;
+    inventory(c);
     if (s.ph !== 'pre') banners(shown, c);
     draw(c, shown); drawChips(c.dt, N.WORLDS[key].g * (shown.mods[0] || 1));
   }
@@ -448,6 +477,31 @@ body.touch #hood-feed{top:52px;gap:3px}
   function effects(c, f, people, poses, t) {
     if (!fx) return;
     const ev = k => f.ev.find(d => d[0] === k), on = d => d && f.t >= d[1] + N.EVENTS[d[0]].warn, now = performance.now() / 1000, set = (l, a, b) => { const p = l.geometry.attributes.position; p.setXYZ(0, ...a); p.setXYZ(1, ...b); p.needsUpdate = true; l.visible = true; }, lotAt = (i, x, y, z) => poses[i] ? N.fromPlot(poses[i], x || 0, y || 0, z || 0) : [0, 0, 0];
+    const siege=ev('siege');
+    if(siege && !fx.swarm){
+      const swarm=fx.swarm=new T.Group();root.add(swarm);
+      const pest=new T.Group();
+      V.part(pest,new T.IcosahedronGeometry(.32,1),0x352448,0,0,0);
+      for(const side of [-1,1]){
+        V.part(pest,new T.ConeGeometry(.11,.27,5),0x9964dc,side*.17,.27,0);
+        V.part(pest,new T.SphereGeometry(.08,8,6),0xffea65,side*.13,.04,.26);
+        V.part(pest,new T.ConeGeometry(.044,.13,4),0xffffff,side*.09,-.15,.23).rotation.z=pi;
+        V.part(pest,new T.DodecahedronGeometry(.17),0x7b42a2,side*.36,0,0).scale.set(1.45,.27,1);
+      }
+      for(let i=0;i<24;i++)swarm.add(pest.clone());
+    }
+    if(fx.swarm){
+      fx.swarm.visible=!!siege;
+      if(siege){
+        const targets=[...f.men.values()].filter(m=>!(m[4]&F.ISLE));
+        fx.swarm.children.forEach((p,i)=>{
+          if(!(p.visible=i<targets.length*2))return;
+          const m=targets[i>>1],a=t*2.4+i*pi,r=.8+Math.min(5,Math.max(0,siege[1]+5-f.t))+.6*Math.sin(t*3+i);
+          p.position.set(m[0]+Math.sin(a)*r,m[1]+1.45+.45*Math.cos(5*t+i),m[2]+Math.cos(a)*r);
+          p.rotation.set(0,a+pi,.26*Math.sin(9*t+i));
+        });
+      }
+    }
     const tw = ev('tornado'); fx.twister.visible = !!tw;   // it grows out at sea first
     if (fx.twister.visible) { const wn = N.EVENTS.tornado.warn, k = clamp((f.t - tw[1] - wn) / (tw[2] - tw[1] - wn), 0, 1), [x, z] = N.twisterAt(tw[3].w, k), sc = clamp(Math.min((f.t - tw[1]) / wn, (1 - k) * 10), .05, 1); fx.twister.position.set(x, -2, z); fx.twister.scale.set(sc, 1, sc); fx.twister.rotation.y = t * 5; for (const m of fx.twister.children) if (m.name === 'debris') { const a = m.userData.a + t * 3; m.position.set(Math.cos(a) * m.userData.r, m.userData.y + Math.sin(t * 2 + a) * .5, Math.sin(a) * m.userData.r); m.rotation.set(a, a * .7, 0); } }
     // circles where something is about to land, with the thing on its way down
@@ -591,8 +645,21 @@ body.touch #hood-feed{top:52px;gap:3px}
       i.run = K.ShiftLeft || K.ShiftRight || IN.run || IN.outer ? 1 : 0;
       i.act = IN.fire || K.KeyE ? 1 : 0; if (IN.edge.a) edge[1] = 1;
     } else if (me && me.al !== 1 && shown && shown.men.get(c.id) && shown.men.get(c.id)[4] & F.ISLE) {   // walking about the Motel
+      if(IN.edge.a||IN.edge.e)edge[1]=1;
       const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw); i.mx = cy * x - sy * z; i.mz = -sy * x - cy * z; i.jump = K.Space || IN.jhold ? 1 : 0; if (IN.edge.j) edge[0] = 1;
     }
+    if(!crane && me?.al===1 && s.ph==='play'){
+      let pick=slotTap>=0?slotTap:IN.pick;
+      if(IN.wheel && me.pack){
+        for(let n=1;n<4;n++){
+          const j=(me.slot+Math.sign(IN.wheel)*n+4)%4;
+          if(me.pack[j]){pick=j;break;}
+        }
+        IN.wheel=0;
+      }
+      if(pick>=0&&pick<4)selection=(((selection>>3)+1)%256)*8+pick+1;
+    }
+    slotTap=-1;i.select=selection;
     i.yaw = m.yaw; i.pitch = m.pitch; i.prop = prop;
     if (s.ph === 'end' && s.hv && Array.isArray(s.hv.o) && c.vote && IN.pick >= 0 && IN.pick < s.hv.o.length) c.vote(s.hv.o[IN.pick]);
     let changed = false;
@@ -638,7 +705,7 @@ body.touch #hood-feed{top:52px;gap:3px}
     },
     stats(me, id, touch) {
       if (!shown || !L) return '';
-      const chips = evList().filter(d => d[2] - d[1] > 5).map(d => { const D = N.EVENTS[d[0]], n = d[2] - shown.t > 300 ? '' : ' ' + Math.max(0, Math.ceil(d[2] - shown.t)) + 's'; return `<span class="hood-ev" style="background:${D.c};color:${lettering(D.c)}">${esc(D.n + (d[0] === 'hoa' ? ': ' + (N.RULES[d[3].r] || '') : '') + n)}</span>`; }).join('');
+      const chips = evList().filter(d => d[2] - d[1] > 5 || shown.t<d[1]+N.EVENTS[d[0]].warn).map(d => { const D = N.EVENTS[d[0]], n = d[0]==='auction'?' '+d[3].bid+' HP':''; return `<span class="hood-ev" style="background:${D.c};color:${lettering(D.c)}">${esc(D.n + (d[0] === 'hoa' ? ': ' + (N.RULES[d[3].r] || '') : '') + n)}</span>`; }).join('');
       const C = shown.crane;
       if (C && C[0] === id) { const d = N.PROPS[N.CRANE[prop]]; return `<div class="stat"><b>Crane</b> · ${C[1]} shot${C[1] === 1 ? '' : 's'} left</div><div class="stat">${esc(d.n)} · ${C[2] > 0 ? 'Loading ' + C[2].toFixed(1) + ' s' : C[1] ? 'Ready' : 'Done'}</div><div class="stat" style="font-size:13px">${touch ? 'Next changes prop' : 'F, Q or scroll changes prop'}</div>` + chips; }
       const m = shown.men.get(id); if (!m) return chips;
@@ -653,7 +720,7 @@ body.touch #hood-feed{top:52px;gap:3px}
       if (!shown || s.ph !== 'play') return '';
       const m = shown.men.get(id), C = shown.crane, on = (shown.hi[id] || [])[3] | 0, ev = k => evList().find(d => d[0] === k), secs = d => Math.max(0, d[2] - shown.t).toFixed(0);
       if (C && C[0] === id) return C[1] ? 'Aim at somebody’s house and click to fire' : '';
-      if (!m || m[4] & F.ISLE) return '';
+      if(!m)return '';if(m[4]&F.ISLE)return me?.gifted?'Motel gift delivered':'Click to heal the weakest survivor once';
       if (on & ON.PARCEL) return 'It is ticking! Click to throw it at somebody · ' + secs(ev('parcel') || [0, 0, 0]) + 's';
       if (on & ON.RUN) { const d = ev('run'), to = d && shown.poses[d[3].p]; return d && to ? 'Deliver to ' + lotName(d[3].p) + ', ' + Math.round(Math.hypot(to.x - m[0], to.z - m[2])) + ' m · ' + secs(d) + 's' : ''; }
       if (on & ON.FUSE) return 'You go off in ' + secs(ev('fuse') || [0, 0, 0]) + 's. Stand next to somebody you dislike';

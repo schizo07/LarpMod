@@ -23,7 +23,7 @@
     const pick = (k, label, list) => `<label class="field">${label} <select data-mm="${k}">${list.map(([v, l]) => `<option value="${v}" ${String(set[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
     const slide = (k, label, a, b) => `<label class="field">${label} <input type="range" min="${a}" max="${b}" step="0.05" value="${set[k]}" data-mm="${k}" aria-label="${label}" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`;
     return '<div class="field" style="color:var(--acc)">Missile controls</div>'
-      + pick('scheme', 'Steering', [['cam', 'Camera: the nose follows the view'], ['car', 'Rocket car: keys turn the nose']])
+      + pick('scheme', 'Steering', [['cam', 'Stable camera: mouse and keys steer'], ['car', 'Rocket car: keys turn the nose']])
       + slide('sens', touch ? 'Swipe sensitivity' : 'Mouse sensitivity', .2, 3) + slide('stick', touch ? 'Joystick sensitivity' : 'Keys and stick sensitivity', .2, 3) + slide('drag', 'Camera drag', 0, 1)
       + pick('ix', 'Left and right', [[0, 'Normal'], [1, 'Inverted']]) + pick('iy', 'Up and down', [[0, 'Normal'], [1, 'Inverted']])
       + (touch || set.scheme === 'car' ? '' : pick('free', 'Free look', [[0, 'While the button is held'], [1, 'Always, hold the button to steer']]));
