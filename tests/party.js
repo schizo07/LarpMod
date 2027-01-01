@@ -9,7 +9,7 @@ let world, visible = true;
 LM.E = {
   propInfo:LM.E.propInfo,
   loadMap(key) {
-    const def = ['dr','slash','dodge'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
+    const def = ['dr','slash'].some(mode => H.mapsFor(mode).includes(key)) ? LM.MAPS[key]() : {};
     world = { def, props:[], spawns: def.spawns || [[0,0],[4,0],[0,4],[4,4]] };
   },
   world: () => world,
@@ -36,114 +36,6 @@ function round(mode, n, map) {
   const role = t => [...ros.keys()].find(id => hs.pl[id].t === t);
   step();
   return { hs,ros,step,act,role };
-}
-function court(n=2) {
-  const game=round('dodge',n,'bakery'), {hs,ros,act,step,role}=game;
-  for (const [id,r] of ros) {
-    const [x,z,yaw]=hs.pl[id].sp;
-    assert.ok(z*Math.cos(yaw)>0);
-    r.p=[x,0,z,yaw,0];
-  }
-  const red=role('red'), blue=role('blue');
-  // Stand in front of one of your own tables, take a pie and go back to where you were.
-  const table=id=>world.def.pieTables.find(t=>t[4]===hs.pl[id].t);
-  const front=id=>{const [x,z,,d]=table(id); return [x,0,z-Math.sign(z)*(d/2+.5),0,0];};
-  const fetch=id=>{const r=ros.get(id), was=r.p; r.p=front(id); act(id,'take'); r.p=was; return hs.pl[id].pie;};
-  assert.ok(Object.values(hs.pl).every(p=>p.pie===0),'everyone starts empty-handed');
-  assert.equal(fetch(red),0,'no pickups before the whistle');
-  act(red,'pie',0,0);
-  assert.equal(hs.pies.length,0,'no throws before the whistle');
-  hs.rem=0; step();
-  return {...game,red,blue,front,fetch};
-}
-{
-  const {hs,ros,red,blue,act,step,fetch}=court();
-  act(red,'pie',0,0);
-  assert.equal(hs.pies.length,0,'empty hands cannot throw');
-  assert.equal(fetch(red),1);
-  act(red,'pie',Math.PI,0);
-  assert.equal(hs.pies.length,0,'face the opposing team');
-  assert.equal(hs.pl[red].pie,1,'a refused throw keeps the pie');
-  act(red,'pie',0,0); act(red,'pie',0,0);
-  assert.equal(hs.pies.length,1,'one pie, one throw');
-  assert.equal(hs.pl[red].pie,0);
-  const migrated=H.fix(JSON.parse(JSON.stringify(H.pub(hs))));
-  for(let i=0;i<10;i++) {step(); H.tick(migrated,ros,.05);}
-  assert.equal(hs.win,'red'); assert.equal(migrated.win,'red');
-  assert.equal(hs.pl[blue].al,0);
-  assert.equal(hs.pl[red].sc,2);
-}
-{
-  // Where a pie can be taken. Tables: the player's own, within reach, on the floor.
-  const {hs,ros,red,blue,act,step,front}=court(), r=ros.get(red);
-  const from=p=>{r.p=p; act(red,'take'); const got=hs.pl[red].pie; hs.pl[red].pie=0; return got;};
-  const near=front(red);
-  assert.equal(from(near),1,'at the table');
-  assert.equal(from([near[0],0,7,0,0]),0,'too far away');
-  assert.equal(from([near[0],0,near[2]-H.PIE_REACH,0,0]),0,'just out of reach');
-  assert.equal(from([near[0],2,near[2],0,0]),0,'in the air');
-  assert.equal(from(front(blue)),0,'not from the other team');
-  assert.equal(from([NaN,0,near[2],0,0]),0); assert.equal(from(null),0);
-  // One at a time, and several requests in one update still give one.
-  r.p=near;
-  r.a.l=[1,2,3].map(()=>[++r.a.n,'take']); step();
-  assert.equal(hs.pl[red].pie,1,'carrying capacity is one');
-  // The hand stays empty until the next pickup, however long that takes.
-  act(red,'pie',0,1.2);
-  assert.equal(hs.pl[red].pie,0);
-  for(let i=0;i<100;i++) {step(); assert.equal(hs.pl[red].pie,0,'no automatic refill');}
-  assert.equal(hs.ph,'play');
-  act(red,'take'); assert.equal(hs.pl[red].pie,1,'back for another');
-  // Knocked out players carry nothing and take nothing.
-  hs.pl[red].al=0; hs.pl[red].pie=0; act(red,'take'); assert.equal(hs.pl[red].pie,0);
-}
-{
-  // A second pie can be taken and thrown while the first is still in the air.
-  const {hs,red,act,fetch}=court();
-  fetch(red); act(red,'pie',0,.9);
-  const first=hs.pies[0].slice();
-  assert.equal(fetch(red),1); assert.equal(hs.pies.length,1);
-  assert.ok(hs.pies[0][3]<first[3],'the first keeps flying');
-  assert.deepEqual([first[4],first[6]],[hs.pies[0][4],hs.pies[0][6]]);
-  act(red,'pie',0,.9); assert.equal(hs.pies.length,2);
-}
-{
-  // Catching is gone: the old action does nothing and the pie still hits.
-  const {hs,red,blue,act,step,fetch}=court();
-  fetch(red); act(red,'pie',0,0);
-  for(let i=0;i<10 && hs.ph==='play';i++) act(blue,'catch');
-  assert.equal(hs.win,'red'); assert.equal(hs.pl[blue].al,0); assert.equal(hs.pl[red].al,1);
-  const hit=hs.ev.find(e=>e[1]==='k');
-  assert.deepEqual([hit[2],hit[3],hit[7]],[blue,red,'pie']);
-  for (const p of Object.values(H.pub(hs).pl)) for (const k of ['catching','glove','reload']) assert.ok(!(k in p),k);
-  // The next round starts empty-handed again.
-  hs.pl[red].pie=1; hs.rem=0; step();
-  assert.equal(hs.ph,'pre'); assert.ok(Object.values(hs.pl).every(p=>p.pie===0));
-}
-{
-  const {hs,red,blue,ros,step,fetch}=court();
-  fetch(red); fetch(blue);
-  for(const id of [red,blue]) ros.get(id).a.l=[[++ros.get(id).a.n,'pie',ros.get(id).p[3],0]];
-  for(let i=0;i<12;i++) step();
-  assert.equal(hs.win,'draw','simultaneous hits');
-}
-{
-  const {hs,ros,red,act,step,fetch}=court(4);
-  const blue=Object.keys(hs.pl).find(id=>hs.pl[id].t==='blue' && ros.get(id).p[0]===ros.get(red).p[0]);
-  const teammate=Object.keys(hs.pl).find(id=>id!==red && hs.pl[id].t==='red');
-  ros.get(teammate).p=[ros.get(red).p[0],0,4,0,0];
-  fetch(red); act(red,'pie',0,0);
-  for(let i=0;i<12;i++) step();
-  assert.equal(hs.pl[teammate].al,1);
-  assert.equal(hs.pl[blue].al,0);
-  hs.rem=0; step(); assert.equal(hs.win,'red');
-}
-{
-  const {hs,step}=court(5);
-  const team=()=>Object.keys(hs.pl).filter(id=>hs.pl[id].t==='blue');
-  const first=team(); assert.equal(first.length,2);
-  hs.rem=0; step(); hs.rem=0; step();
-  assert.notDeepEqual(team(),first);
 }
 {
   const {hs,ros,step,role,act}=round('mur',5,'house');

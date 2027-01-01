@@ -247,7 +247,7 @@ function motel() { // whoever is out walks about the Motel with nothing on them,
 function bots() { // bots play every kind of street on their own, spread over the three maps
   const T = [];
   N.GAMES.forEach((G, n) => {
-    const map = N.MAPS[n % 3], g = game(0, 8, map, { rounds: 1, time: 120, gm: n + 1 }), { hs } = g; let len = 0;
+    const map = N.MAPS[n % N.MAPS.length], g = game(0, 8, map, { rounds: 1, time: 120, gm: n + 1 }), { hs } = g; let len = 0;
     assert.ok(g.until(() => { if (hs.ph === 'play') len = g.W().clock; return hs.ph === 'end'; }, 140) >= 0, G.k + ' ends');
     for (const k of g.W().sim.list()) assert.ok(k.every(Number.isFinite)); assert.ok(len > 9, G.k + ' is over in ' + len.toFixed(0) + ' s'); T.push(G.k + ' ' + len.toFixed(0) + ' s, ' + hs.ho[0]);
     assert.ok(g.ids().filter(id => hs.pl[id].al === 0).length >= 6, G.k + ': too many made it');

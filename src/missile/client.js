@@ -10,15 +10,15 @@
   const text = c => '#' + ((c >>> 0) & 0xffffff).toString(16).padStart(6, '0');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, q => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[q]);
   const css = `body.mm-on #menu{z-index:15}body.mm-on #top-l{z-index:9}
-#mm-build{position:fixed;z-index:7;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:96vw;padding:10px 12px;text-align:center;color:#f4efe2;font:600 14px/1.25 var(--f-body,system-ui);pointer-events:auto;background:rgba(18,24,30,.72);border:1px solid #f4efe2;border-radius:10px}
-#mm-build h3{font:700 18px/1 var(--f-cond,system-ui);letter-spacing:.02em;margin:0 0 8px}
+#mm-build{position:fixed;z-index:7;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:96vw;padding:10px 12px;text-align:center;color:#f4efe2;font:600 14px/1.25 var(--f-body);pointer-events:auto;--hue:var(--night);background:linear-gradient(var(--hue),var(--hue)) center/calc(100% - 6px) calc(100% - 6px) no-repeat;border:3px solid transparent;border-image:var(--cut-night) 15 fill/15px/5px stretch}
+#mm-build h3{font:900 23px/1 var(--f-cond);margin:0 0 8px}
 #mm-build .mm-chips{display:flex;gap:6px;justify-content:center}
-#mm-build button{width:150px;padding:8px;font:600 13px var(--f-cond,system-ui);text-align:left;border-radius:6px;border:1px solid #8a8f88;background:#2a333b;color:#f4efe2;cursor:pointer}
-#mm-build button.on{background:#ffd23f;color:#1c242b;border-color:#fff}
-#mm-build b{font-size:17px}#mm-build small{display:block;margin-top:3px;opacity:.85}
+#mm-build button{width:150px;padding:5px 9px 8px;font:400 15px/1.15 var(--f-cond);text-align:left;--hue:var(--c-bone);background:linear-gradient(var(--hue),var(--hue)) center/calc(100% - 6px) calc(100% - 6px) no-repeat;border:3px solid transparent;border-image:var(--cut-bone) var(--sheet);color:var(--c-ink);cursor:pointer}
+#mm-build button.on{--hue:var(--c-butter);border-image-source:var(--cut-butter);transform:rotate(-1.5deg)}
+#mm-build b{font-size:20px;font-weight:900}#mm-build small{display:block;margin-top:3px;opacity:.85}
 body.touch #mm-build{bottom:auto;top:58px}body.touch #mm-build button{width:104px;font-size:11px}
-#mm-warn{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:6;pointer-events:none;font:800 clamp(20px,4.4vw,34px)/1 var(--f-cond,system-ui);color:#ff5b3b;text-shadow:0 2px 0 #000;letter-spacing:.06em;text-align:center}
-#mm-warn small{display:block;font-size:.5em;color:#ffe2a8;letter-spacing:.02em;margin-top:4px}
+#mm-warn{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:6;pointer-events:none;font:900 clamp(26px,5vw,44px)/1 var(--f-cond);color:#ff6a4f;-webkit-text-stroke:.16em #241a18;paint-order:stroke fill;text-align:center}
+#mm-warn small{display:block;font-size:.5em;color:#ffe2a8;margin-top:4px}
 #mm-reticle{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.85);border-radius:50%;z-index:4;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 #mm-reticle.gun{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:2px;border-color:#ffd23f}
 #mm-nose,#mm-vel{position:fixed;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #7ed957;border-radius:50%;z-index:4;pointer-events:none}
@@ -26,17 +26,17 @@ body.touch #mm-build{bottom:auto;top:58px}body.touch #mm-build button{width:104p
 #mm-dash{position:fixed;left:50%;bottom:max(8px,env(safe-area-inset-bottom));width:420px;height:96px;margin-left:-210px;z-index:4;pointer-events:none}
 body.touch #mm-dash{width:300px;height:68px;margin-left:-150px;bottom:max(4px,env(safe-area-inset-bottom))}
 #mm-slow{position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(circle,rgba(20,60,90,0) 45%,rgba(20,60,90,.55));transition:opacity .15s}
-#mm-map{position:fixed;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 46px);width:132px;height:132px;z-index:3;border:2px solid rgba(244,239,226,.85);border-radius:6px;pointer-events:none;background:#2f78a6}
+#mm-map{position:fixed;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 46px);width:132px;height:132px;z-index:3;border:3px solid var(--c-ink);border-radius:4px 9px 3px 8px/8px 3px 9px 4px;box-shadow:0 0 0 3px #f0e9da,3px 6px 0 2px #1a100c80;pointer-events:none;background:#2f78a6}
 @media(max-width:560px){#mm-map,body.touch #mm-map{top:calc(max(8px,env(safe-area-inset-top)) + 88px)!important}}
 body.touch #mm-map{width:104px;height:104px;top:calc(max(8px,env(safe-area-inset-top)) + 80px)}
 body.mm-on:not(.touch) #hint{top:auto;bottom:112px}
 body.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 186px)}
 #mm-dir{position:fixed;width:0;height:0;z-index:5;pointer-events:none;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:24px solid #ff5b3b;filter:drop-shadow(0 1px 1px #000);margin:-12px 0 0 -13px}
 #mm-jam{position:fixed;inset:0;z-index:5;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.13) 0 2px,rgba(0,0,0,.2) 2px 4px),radial-gradient(circle,rgba(40,60,50,.15),rgba(10,14,12,.75));animation:mmjam .12s steps(2) infinite;display:flex;align-items:flex-start;justify-content:center}
-#mm-jam b{margin-top:30vh;font:800 clamp(18px,3.6vw,30px)/1 var(--f-cond,system-ui);color:#d7ffd0;letter-spacing:.12em;text-shadow:0 0 6px #3f3}
+#mm-jam b{margin-top:30vh;font:900 clamp(22px,4.4vw,38px)/1 var(--f-cond);color:#d7ffd0;text-shadow:0 0 6px #3f3}
 @keyframes mmjam{0%{background-position:0 0,0 0}50%{background-position:0 3px,0 0}100%{background-position:0 -2px,0 0}}
 body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
-.mm-bar{height:7px;background:rgba(0,0,0,.45);border-radius:4px;overflow:hidden;margin:2px 0 5px;width:180px;max-width:42vw}.mm-bar>i{display:block;height:100%}`;
+.mm-bar{height:11px;border:2px solid var(--chalk);border-radius:5px 3px 6px 3px/3px 6px 3px 5px;overflow:hidden;margin:2px 0 5px;width:180px;max-width:42vw}.mm-bar>i{display:block;height:100%}`;
 
   // ---------- state ----------
   let root = null, fx = null, world = null, style = null, round = -1, panel = null, warnEl = null, reticle = null, nose = null, leadMark = null;
@@ -50,7 +50,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   let launchClick=false, launchBuffer=0;
   let lastC = null, sentCode = '', dirEl = null, jamEl = null, seen = new Set();
   // flying: where the camera looked last frame and a super boost just asked for
-  let camWas = null, boostT = 0, held = {}, padHeld = {}, view = null, velEl = null, slowEl = null, burnT = 0, skimT = 0, washT = 0;
+  let camWas = null, boostT = 0, held = {}, padHeld = {}, view = null, velEl = null, slowEl = null, burnT = 0, skimT = 0, washT = 0, inTube = 0, rushT = 0, boomT = 0;
   const ropes = new Map(), chutes = new Map();
   // the build phase the Ready button was last pressed for
   let readyKey = '';
@@ -205,7 +205,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       const c = chips.live[i]; if (!c) continue;
       c.t += dt; const life = c.life || 3; if (c.t > life) { chips.live[i] = null; chips.mesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); continue; }
       c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
-      const g = X.floor(c.x, c.z) + .15; if (c.y < g) { c.y = g; c.vy = Math.abs(c.vy) * .25; c.vx *= .5; c.vz *= .5; }
+      const g = X.floorAt(c.x, c.y, c.z) + .15; if (c.y < g) { c.y = g; c.vy = Math.abs(c.vy) * .25; c.vx *= .5; c.vz *= .5; }
       _e4.set(c.r * c.t * 3, c.r * c.t * 2, 0); _q4.setFromEuler(_e4); _s4.setScalar(c.s * Math.min(1, (life - c.t) * 2));
       if (c.hot !== undefined && c.t < 3.4 && (c.hot -= dt) <= 0) { c.hot = E.mobile ? .09 : .028; fx.put({ x: c.x, y: c.y, z: c.z, vy: 1, size: [1.1, 4], life: 1.5, ramp: 'soot', a: .55, drag: 1, rise: 1 }); fx.put({ x: c.x, y: c.y, z: c.z, vy: 2, size: [1.9, .5], life: .3, ramp: 'flame', tile: 2, a: .8, drag: 1 }); } _p4.set(c.x, c.y, c.z);
       chips.mesh.setMatrixAt(i, _m4.compose(_p4, _q4, _s4));
@@ -276,7 +276,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       if (b.t > b.life) { root.remove(o); V.dispose(o); bits.splice(i, 1); continue; }
       b.vy -= 9.8 * dt; o.position.x += b.vx * dt; o.position.y += b.vy * dt; o.position.z += b.vz * dt;
       o.rotation.x += b.sx * dt; o.rotation.y += b.sy * dt; o.rotation.z += b.sz * dt;
-      const g = X.floor(o.position.x, o.position.z) + .3;
+      const g = X.floorAt(o.position.x, o.position.y, o.position.z) + .3;
       if (o.position.y < g) { o.position.y = g; b.vy = Math.abs(b.vy) * .3; b.vx *= .55; b.vz *= .55; b.sx *= .5; b.sy *= .5; b.sz *= .5; }
       if (b.t > b.life - .5) o.scale.setScalar(Math.max(.01, (b.life - b.t) * 2));
     }
@@ -319,7 +319,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         if (id === me) {
           G.shake = Math.max(G.shake || 0, .4);
           if ((how === 'bunker' || how === 'decoy') && by !== me && mm && !hitCam) hitCam = { x, y: y + 1, z, t: 0, life: 1.25, far: 26, yaw: Math.atan2(-mm.vx, -mm.vz) };
-          const why = { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', decoy: by === me ? 'You hit your own decoy' : 'Hit a decoy', shot: 'Shot down', fuel: 'Out of fuel', clock: 'Flight clock ran out', det: 'Detonated', range: 'Left the range', time: 'Out of time' }[how];
+          const why = hitCam && hitCam.down && hitCam.t < .1 ? '' : { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', decoy: by === me ? 'You hit your own decoy' : 'Hit a decoy', shot: 'Shot down', fuel: 'Out of fuel', clock: 'Flight clock ran out', det: 'Detonated', range: 'Left the range', time: 'Out of time' }[how];
           if (why) c.say(why, how === 'shot' && by && c.s.pl[by] ? 'by ' + c.name(by) : shown && shown.left > X.WAVE.rearm ? 'Hold on, another one is coming up' : '', 1600);
         } else if (how === 'shot' && by === me) { c.feed('You shot down ' + c.name(id) + '’s missile'); c.mark(false); }
       } else if (k === 'pip') {
@@ -329,6 +329,8 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       } else if (k === 'split') {
         const [, , , id, n] = e, m = shown && shown.m.get(id); if (!m) continue;
         fx.split(m.x, m.y, m.z, X.forward(m.yaw, m.pitch)); if (id === me) { SND.play('mm_split', .8); G.shake = Math.max(G.shake || 0, .15); c.say(n + 1 + ' missiles', 'The others go for whatever bunker you fly at', 1300); } else SND.at('mm_split', m.x, m.y, m.z, .7, 'mmsp' + id);
+      } else if (k === 'run') {
+        if (e[3] === me) { c.say(e[4] === 'tunnel' ? 'Straight through!' : 'Canyon run!', 'You get a boost back', 1300); SND.play('install', .7); }
       } else if (k === 'veil') {
         const [, , , id] = e, m = shown && shown.m.get(id); if (!m) continue;
         fx.veil(m.x, m.y, m.z); if (id === me) SND.play('mm_cloak', .8); else SND.at('mm_cloak', m.x, m.y, m.z, .6, 'mmcl' + id);
@@ -358,6 +360,10 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
         const [, , , vic, item] = e, b = bunkers.get(vic), it = X.SHOP[item] || X.ITEM.flak;
         if (vic === me) { c.say(it.name + ' knocked out', 'Its block fell off the roof' + (X.has((shown && shown.p.get(me) || {}).up, 'repair') ? ' until the crew rebuilds it' : ''), 2200); SND.play('impact_metal', .8); }
         if (b) b.flash = .5;
+      } else if (k === 'fell') {
+        const b = X.land.marks[e[3]];
+        if (b && e[4] === me) { hitCam = { x: b[0], y: b[1], z: b[2], t: 0, life: 1.9, far: 22 + b[4] * 1.6, yaw: Math.atan2(b[0], b[2]) + Math.PI, down: 1 }; c.say(({ light: 'Lighthouse', crane: 'Crane', mast: 'Radio mast', wreck: 'Wreck' })[b.kind] + ' down!', '', 1600); }
+        if (b && fx) { boom(b[0], b[1] + b[4] * .4, b[2], 9); boom(b[0], b[1] - b[4] * .6, b[2], 7); for (let i = 0; i < 26; i++) lump(b[0] + (Math.random() - .5) * b[3] * 2, b[1] - b[4] + Math.random() * b[4] * 2, b[2] + (Math.random() - .5) * b[5] * 2, (Math.random() - .5) * 16, 4 + Math.random() * 12, (Math.random() - .5) * 16, [0xd6452f, 0xf3ece0, 0x6b4a30][i % 3]); }
       } else if (k === 'down') {
         const [, , , vic] = e, b = bunkers.get(vic);
         if (b) {
@@ -626,11 +632,17 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   // Your own motor: the burn played over and over while it is lit, as loud as the power, and air past a close wall
   function engine(c, m, dt) {
     burnT -= dt; skimT -= dt;
-    if (!m || man || G.menu) return;
+    if (!m || man || G.menu) { inTube = 0; return; }
     if (m.burning && burnT <= 0) { burnT = .44; SND.play('mm_burn', .3 + .6 * (m.pow || 1)); }
+    // in a tunnel the motor booms off the walls and the dust streaks past
+    const t = X.tunnelAt(m.x, m.y, m.z); inTube += ((t && t.t.kind !== 'arch' ? 1 : 0) - inTube) * (1 - Math.exp(-dt * 5));
+    if (inTube > .5) {
+      if ((rushT -= dt) <= 0) { rushT = .035; const k = 34 / (m.v || 1), x = m.x + m.vx * k, y = m.y + m.vy * k, z = m.z + m.vz * k; if (X.tunnelAt(x, y, z)) fx.rush(x, y, z, [m.vx, m.vy, m.vz], 8); }
+      if ((boomT -= dt) <= 0) { boomT = .62; SND.play('mm_burn', .4, 0, .55); }
+    }
     if (skimT <= 0 && m.v > X.EARN.skimV && m.age > 1.5) {
       const h = hyp(m.vx, m.vz) || 1, sx = -m.vz / h * 5, sz = m.vx / h * 5;
-      skimT = .12; if (X.blocked(m.x, m.y, m.z, 4) || X.ground(m.x + sx, m.z + sz) > m.y || X.ground(m.x - sx, m.z - sz) > m.y) { skimT = .5; SND.play('mm_skim', .8); }
+      skimT = .12; if (X.blocked(m.x, m.y, m.z, 4) || !X.clear(m.x + sx, m.y, m.z + sz) || !X.clear(m.x - sx, m.y, m.z - sz)) { skimT = .5; SND.play('mm_skim', .8); }
     }
   }
 
@@ -727,19 +739,21 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   // North is up. Bunkers are squares in their owner's colour (yours outlined; a rival's decoy looks the same as its
   // bunker, yours is hollow), your missile is a white dot with a tail, and rival missiles show only while your
   // radar sees them (with a ring round the map's edge when it is on).
-  const SPAN = X.LIMIT+4, PX = 128, toPx = v => (v + SPAN) / (SPAN * 2) * PX;
+  const SPAN = X.LIMIT+4, PX = 176, toPx = v => (v + SPAN) / (SPAN * 2) * PX;
   function base() {
     const c = document.createElement('canvas'); c.width = c.height = PX; const g = c.getContext('2d');
     if (!g || !g.createImageData) return c;
     const img = g.createImageData(PX, PX), col = new T.Color();
     for (let j = 0; j < PX; j++) for (let i = 0; i < PX; i++) {
       const x = i / PX * SPAN * 2 - SPAN, z = j / PX * SPAN * 2 - SPAN, h = X.ground(x, z), k = (j * PX + i) * 4;
-      if (h < 0) col.setRGB(.18, .45, .63).lerp(new T.Color(0x123a55), Math.min(1, -h / 12));
+      if (X.terrain === 'mmice' && h >= 0) col.set(h < 24 ? 0x4f9ccb : 0xe4f2fa); else if (X.terrain === 'mmport' && h >= 2.2) col.set(0x8fa452).lerp(new T.Color(0xd9b27c), Math.min(1, h / 50)); else if (h < 0) col.setRGB(.18, .45, .63).lerp(new T.Color(0x123a55), Math.min(1, -h / 12));
       else if (h < 2.2) col.set(0xd8c38c); else col.set(0x6f9a4a).lerp(new T.Color(0x8a7f72), Math.min(1, h / 70)).lerp(new T.Color(0xeef1f2), Math.max(0, (h - 80) / 15));
       const shade = .82 + .18 * Math.max(-1, Math.min(1, (X.ground(x - 2, z - 2) - h) * .15 + .3));
       img.data[k] = col.r * 255 * shade; img.data[k + 1] = col.g * 255 * shade; img.data[k + 2] = col.b * 255 * shade; img.data[k + 3] = 255;
     }
     g.putImageData(img, 0, 0);
+    // tunnels: dark with a dotted line
+    for (const t of X.land.tubes) { if (t.kind === 'arch') continue; const line = () => { g.beginPath(); t.p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](toPx(q[0]), toPx(q[2]))); g.stroke(); }; g.lineWidth = 4; g.strokeStyle = 'rgba(25,20,24,.75)'; line(); g.lineWidth = 1.5; g.setLineDash?.([2.5, 2]); g.strokeStyle = '#ffd23f'; line(); g.setLineDash?.([]); }
     return c;
   }
   function map(c, now) {
@@ -820,7 +834,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
   function camera(c, shake) {
     const cm = E.camera, s = c.s, f = shown;
     if (cm.far !== 1500) { cm.far = 1500; cm.updateProjectionMatrix(); }
-    const fog = E.scene.fog; if (fog) { fog.near = 260; fog.far = 950; }
+    const fog = E.scene.fog; if (fog) { fog.near = X.land.c.far[1]; fog.far = X.land.c.far[2]; }
     if (Y.isOpen()) { Y.camera(cm, Math.min(.1, c.dt)); camPos = null; G.me.x = cm.position.x; G.me.y = cm.position.y; G.me.z = cm.position.z; return; }
     if (!f) return;
     const me = f.p.get(c.id), alive = me && me.state !== 3, mine = f.m.get(c.id), dt = Math.min(.1, c.dt);
@@ -831,7 +845,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       // what you just hit, seen from a little way back, pulling out as it burns
       const h = hitCam, k = Math.min(1, h.t / h.life), d = h.far * (.8 + .45 * k), a = h.yaw + k * .35;
       pos = _v.set(h.x + Math.sin(a) * d, h.y + d * (h.down ? .3 : .34), h.z + Math.cos(a) * d); look = _l.set(h.x, h.y + (h.down ? 7 * k + 2 : 0), h.z); fov = 62;
-      const g = X.floor(pos.x, pos.z) + 3; if (pos.y < g) pos.y = g;
+      const g = X.floorAt(pos.x, pos.y, pos.z) + 3; if (pos.y < g) pos.y = g;
     } else if (alive && mine && !man) {
       // behind your missile, looking where the mouse looks (which way the missile points is its own business). The
       // camera swings after the mouse as heavily as the drag setting says, and falls back a little at speed
@@ -841,17 +855,17 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       view.back += (10 + Math.min(200, mine.v) * .035 + (mine.boosting ? 4 : 0) - view.back) * (1 - Math.exp(-dt * 5));
       const q = X.forward(view.yaw, view.pitch), up = Math.cos(view.pitch) * 2.8;
       pos = _v.set(mine.x - q[0] * view.back, mine.y - q[1] * view.back + up, mine.z - q[2] * view.back);
-      fov = 68 + clamp((mine.v - 40) * .16, 0, 18) + (mine.boosting ? 8 : 0) - (mine.slowing ? 12 : 0);
+      fov = 68 + clamp((mine.v - 40) * .16, 0, 18) + (mine.boosting ? 8 : 0) - (mine.slowing ? 12 : 0) + inTube * 7;
       // Shorten the chase arm before a ridge or tower can hide the missile.
       const dx=pos.x-mine.x,dy=pos.y-mine.y,dz=pos.z-mine.z;
       for(let j=1;j<=12;j++){
         const k=j/12,x=mine.x+dx*k,y=mine.y+dy*k,z=mine.z+dz*k;
-        if(y>X.floor(x,z)+.55 && !X.blocked(x,y,z,.35))continue;
+        if(X.clear(x,y,z,.55) && !X.blocked(x,y,z,.35))continue;
         const arm=Math.max(.08,(j-1)/12);
         pos.set(mine.x+dx*arm,mine.y+dy*arm,mine.z+dz*arm);
         break;
       }
-      const g = X.floor(pos.x, pos.z) + 1.5; if (pos.y < g) pos.y = g;
+      const tun = X.tunnelAt(pos.x, pos.y, pos.z), g = X.floorAt(pos.x, pos.y, pos.z) + (tun ? .8 : 1.5); if (pos.y < g) pos.y = g;
       look = _l.set(pos.x + q[0] * 40, pos.y + q[1] * 40, pos.z + q[2] * 40);
       // Keep boost readable through the field of view without shaking the camera.
       camPos = pos.clone(); camLook = look.clone();
@@ -867,7 +881,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       if (c.next || !f.m.has(watchId) && watchT <= 0) { const ids = [...f.m.keys()]; watchId = ids.length ? ids[(ids.indexOf(watchId) + 1) % ids.length] : ''; watchT = 1.5; }
       const w = f.m.get(watchId);
       if (w) { const q = X.forward(w.yaw, w.pitch); pos = _v.set(w.x - q[0] * 16, w.y - q[1] * 16 + 5, w.z - q[2] * 16); look = _l.set(w.x + q[0] * 20, w.y + q[1] * 20, w.z + q[2] * 20); fov = 70; }
-      else { overview += dt * .06; pos = _v.set(Math.sin(overview) * 260, 190, Math.cos(overview) * 260); look = _l.set(0, 10, 0); }
+      else { overview += dt * .06; pos = _v.set(Math.sin(overview) * 380, 230, Math.cos(overview) * 380); look = _l.set(0, 10, 0); }
     }
     if (!(alive && mine && !man)) view = null;
     if (!camPos || camPos.distanceTo(pos) > 60) { camPos = pos.clone(); camLook = look.clone(); }
@@ -1017,7 +1031,7 @@ body.touch.mm-on #feed{top:calc(max(8px,env(safe-area-inset-top)) + 192px)}
       const f = stateOf(); if (!f) return '';
       const up = [...f.p.values()].filter(p => p.state !== 3).length, me = f.p.get(id);
       let h = s.ph === 'play' && f.on ? `<span>Wave <b>${f.wave}/${f.waves}</b> · ${f.phase === 'build' ? 'Build' : 'Flight'}${X.ramp(f.wave) > 1 ? ' · cores ×' + X.ramp(f.wave).toFixed(1) : ''}</span>` : '';
-      if(s.crew)h+='<span>Defend the crew | Target bots</span>';
+      if(s.crew)h+='<span>Crew against bots</span>';
       h += `<span>Bunkers <b>${up}/${f.p.size}</b></span>`;
       if (me && me.state !== 3) h += `<span class="mm-own">Core <b>${Math.ceil(me.hp)}</b> · Walls <b>${Math.round(me.walls * 100)}%</b></span>`;
       return h;

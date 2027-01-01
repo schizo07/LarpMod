@@ -42,7 +42,7 @@ function check(mesh) {
 const {Art,MAP_MODES}=window.LM;
 const rotation=new Set(Object.values(MAP_MODES).flat());
 // This suite loads the base maps. The Wobble Royale, Bomb Brawl and Chaos Jenga arenas have their own suites.
-assert.equal(rotation.size,40);
+assert.equal(rotation.size,42);
 for (const key of ['depot','castle']) assert(MAP_MODES.mur.includes(key),key+' in Murder rotation');
 // Repeated furnishings use one packed transform list per model. A wall
 // can hide the whole box, but cannot drop a partly visible chair at an edge.
@@ -207,7 +207,7 @@ assert(types.size>=2);
 // Missile Mania: every block, and every preset missile built from them, is finite inked geometry; boosters sit in
 // their own group so they can drop off
 {
-  for(const f of ['sim','blocks','bunker','view'])require('../src/missile/'+f+'.js');
+  for(const f of ['land','sim','blocks','bunker','view'])require('../src/missile/'+f+'.js');
   const X=window.LM.Missile,V=X.View;
   for(const b of X.BLOCKS)for(const d of [0,3,4,5]){
     const g=V.block(b.i,d,0x3366cc);let n=0;

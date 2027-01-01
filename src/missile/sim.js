@@ -98,7 +98,8 @@
     // style, paid as it happens (once each a flight unless it says otherwise)
     low: 9, lowEvery: 3, lowMost: 4, lowH: 9, lowV: 45, lowHome: 60,   // every 3 s within 9 m of the ground, at speed, 60 m from home: 9, at most 4 times
     canyon: 35,                                 // flown through the canyon, end to end, below its rim
-    bridge: 30,                                 // under the canyon bridge
+    bridge: 30,                                 // under the canyon bridge, or through an arch
+    tunnel: 40,                                 // through a tunnel, in at one end and out at the other
     long: 25, longAt: 320,                      // a hit on a rival bunker after flying more than 320 m
     near: 6, nearMost: 3,                       // a shell or interceptor that burst close but missed, up to 3 a flight
     shook: 20,                                  // a heat-seeker after you that a flare pulled away
@@ -113,7 +114,7 @@
     comeback: .2, comebackGap: 250, comebackMost: 120,   // the furthest behind, 250 or more behind the leader: 20% of the gap at payday, at most 120
   };
   // What an award in a 'cr' event was for: [player, credits, X.AWARDS index, ...]
-  X.AWARDS = ['blocks', 'core', 'kill', 'flak', 'auto', 'seeker', 'low', 'canyon', 'bridge', 'long', 'near', 'shook', 'slit', 'bounty', 'missile', 'cheap', 'skim', 'scorch', 'gturn', 'sling'];
+  X.AWARDS = ['blocks', 'core', 'kill', 'flak', 'auto', 'seeker', 'low', 'canyon', 'bridge', 'long', 'near', 'shook', 'slit', 'bounty', 'missile', 'cheap', 'skim', 'scorch', 'gturn', 'sling', 'tunnel'];
   // How much harder cores are hit in a wave
   X.ramp = wave => 1 + X.WAVE.ramp * Math.max(0, (wave | 0) - 1);
   // What a bunker is worth: its credits and the upgrades it owns. The leader and the comeback go by it.
@@ -148,109 +149,45 @@
     return out;
   };
 
-  // ---------- the map: Gannet Bay ----------
-  // 680 by 680 m. A tall massif in the middle with a canyon cut straight through it, hills to the north-west and
-  // east, a lake in the west and the sea along the south. Bunkers sit on flattened pads around the edge.
-  const LIMIT = X.LIMIT = 340, CEIL = X.CEIL = 150;
-  const CANYON = X.CANYON = [-80, -95, 90, 75];
-  const LAKE = X.LAKE = [-85, 25, 34];
-  const SEA = X.SEA = 98;   // the beach starts here and runs down into the sea
-  const BUNKERS = X.BUNKERS = [[-150, -145], [0, -170], [150, -145], [172, -15], [140, 90], [0, 94], [-140, 90], [-172, -15]];
+  // ---------- the map ----------
+  // 960 by 960 m. The land itself is in land.js: three courses, each with canyons, arches and tunnels between the
+  // bunkers. X.ground is the height of the open land, X.clear whether a point is in the air (above the land, or in a
+  // tunnel through it), X.floorAt what is under a point there.
+  const LAND = LM.MissileLand, LIMIT = X.LIMIT = LAND.LIMIT, CEIL = X.CEIL = 150;
+  const BUNKERS = X.BUNKERS = [], PAD = X.PAD = [], BOXES = X.BOXES = [], BOXQ = [];
   // which pads to use for each number of players, spread as far apart as possible
-  const ORDER = X.ORDER = { 1: [0], 2: [0, 4], 3: [1, 4, 6], 4: [0, 2, 4, 6] }, ALL = [0, 4, 2, 6, 1, 5, 3, 7];
+  const ORDER = X.ORDER = { 1: [0], 2: [1, 5], 3: [1, 4, 6], 4: [0, 2, 4, 6] }, ALL = [0, 4, 2, 6, 1, 5, 3, 7];
   X.pads = n => (ORDER[n] || ALL.slice(0, n)).slice();
-  // How far along the canyon a point is (0 at the north-west mouth, 1 at the south-east) and how far from its line
-  const canyonAt = X.canyonAt = function (x, z) {
-    const [ax, az, bx, bz] = CANYON, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-    return [t, hyp(x - ax - dx * t, z - az - dz * t)];
-  };
-  function canyonDist(x, z) {
-    const [ax, az, bx, bz] = CANYON, dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
-    return hyp(x - ax - dx * t, z - az - dz * t);
-  }
-  const originalPads=BUNKERS.map(p=>p.slice());
-  function raw(x, z) {
-    // Two sweeping glacial valleys and an archipelago of flat-topped sea stacks.
-    // Leave the bridge / canyon corridor open on every course.
-    if(X.terrain==='mmice'||X.terrain==='mmport'){
-      const ice=X.terrain==='mmice', u=x+33*Math.sin(z*.022), v=z-27*Math.sin(x*.031);
-      const ridge=Math.abs(Math.sin(u*.021)*Math.cos(v*.016));
-      const islands=Math.sin(u*.032)+Math.cos(v*.038)+.45*Math.sin((x+z)*.057);
-      const height=ice?4+87*ridge**1.6+5*Math.cos(v*.06): -9+36*smooth((islands-.18)*.9)+7*Math.sin(x*.07);
-      return Math.max(-12,height-(height-3)*smooth(1-(canyonDist(x,z)-9)/18));
-    }
-    let h = 7 + 3.2 * Math.sin(x * .029 + 1.3) * Math.cos(z * .024 - .4) + 1.8 * Math.sin(x * .071 + z * .053 + 2) + 1.1 * Math.cos(x * .13 - z * .11);
-    const mx = x - 10, mz = z + 15;
-    h += 88 * Math.exp(-(mx * mx + mz * mz) / 4200);
-    h += 42 * Math.exp(-((x + 70) ** 2 + (z + 115) ** 2) / 1500);
-    h += 36 * Math.exp(-((x - 115) ** 2 + (z + 70) ** 2) / 1300);
-    h += 18 * Math.exp(-((x - 75) ** 2 + (z - 40) ** 2) / 700);
-    // a wall of hills round the range, except to the south where the sea is
-    const edge = Math.max(Math.abs(x), z < 0 ? -z : 0) - 190;
-    if (edge > 0 && z < 110) h += Math.min(edge,Math.max(0,100-edge)) * 1.6 * (1 + .25 * Math.sin(x * .05 + z * .04));
-    const k = smooth(1 - (canyonDist(x, z) - 7) / 13);
-    if (h > 4) h += (4 - h) * k;
-    const lk = smooth(1 - (hyp(x - LAKE[0], z - LAKE[1]) - LAKE[2] + 10) / 16);
-    h += (-7 - h) * lk;
-    if (z > SEA) h = Math.min(h, 11 - (z - SEA) * .45);
-    return Math.max(-12, h);
-  }
-  const PAD = BUNKERS.map(([x, z]) => Math.max(3, raw(x, z)));
-  X.PAD = PAD;
-  // Height of the ground (not the water) at a point.
-  const ground = X.ground = function (x, z) {
-    let h = raw(x, z);
-    // Beyond the flight boundary, taper the ramp into distant foothills.
-    const edge = Math.max(Math.abs(x), -z) - LIMIT;
-    if (edge > 0 && h > 0) return h / (1 + (edge / 86) ** 2);
-    for (let i = 0; i < BUNKERS.length; i++) {
-      const dx = x - BUNKERS[i][0], dz = z - BUNKERS[i][1];
-      if (dx * dx + dz * dz > 900) continue;
-      const k = smooth(1 - (hyp(dx, dz) - 15) / 14); h += (PAD[i] - h) * k;
-    }
-    return h;
-  };
-  // What a missile hits: the ground or the water, whichever is higher.
-  const floor = X.floor = (x, z) => Math.max(0, ground(x, z));
-  // Rock stacks and a footbridge over the canyon: [x, y, z, half width, half height, half depth, yaw, colour].
-  // The ground under a stack is found once, so the bottom always sits in the rock or the sea bed.
-  const ROCKS = X.ROCKS = [
-    [-60, 138, 6, 20], [-22, 150, 5, 24], [28, 141, 7, 18], [78, 152, 6, 22], [112, 135, 5, 15],
-    [-97, 8, 3.5, 14], [-68, 42, 3, 11], [-108, 40, 4, 9],
-  ].map(([x, z, r, h]) => { const g = ground(x, z) - 3; return [x, g + (h + 3) / 2, z, r, (h + 3) / 2, r, .4 + x * .01, 0x7d7266]; });
-  const BRIDGE = X.BRIDGE = [-19, 40, -34, 34, 1.2, 3.5, Math.PI / 4, 0x9b6b43];
-  const BOXES = X.BOXES = ROCKS.concat([BRIDGE]);
-  const BOXQ = BOXES.map(b => [0, Math.sin(b[6] / 2), 0, Math.cos(b[6] / 2)]);
+  let S = null;
+  const ground = X.ground = (x, z) => S.ground(x, z);
+  // What a missile hits coming down: the land or the water, whichever is higher.
+  const floor = X.floor = (x, z) => Math.max(0, S.ground(x, z));
+  const clear = X.clear = (x, y, z, pad) => y - (pad || 0) > Math.max(0, S.ground(x, z)) || !!S.tube(x, y, z, pad || 0);
+  // The tunnel a point is in, or null: under the land, not just in line with one
+  const tunnelAt = X.tunnelAt = (x, y, z, pad) => y < S.ground(x, z) ? S.tube(x, y, z, pad || 0) : null;
+  X.floorAt = (x, y, z) => { const t = tunnelAt(x, y, z, 0); return t ? t.floor : Math.max(0, S.ground(x, z)); };
   function inBox(b, x, y, z, pad) {
     const dx = x - b[0], dz = z - b[2], c = Math.cos(b[6]), s = Math.sin(b[6]);
     return Math.abs(dx * c - dz * s) < b[3] + pad && Math.abs(y - b[1]) < b[4] + pad && Math.abs(dx * s + dz * c) < b[5] + pad;
   }
   X.inBox = inBox;
-  // Rebuild from immutable geometry so removed pylons never shift network IDs.
-  const coastline=BOXES.slice();
-  X.course=(key,broken=[])=>{
-    X.terrain=key;
-    const scale=key==='mmice'?1.36:key==='mmport'?1.46:1;
-    originalPads.forEach(([x,z],i)=>{
-      BUNKERS[i]=[x*scale,z*scale];
-      PAD[i]=Math.max(3,raw(...BUNKERS[i]));
-    });
-    BOXES.splice(0,BOXES.length,...coastline);
-    if(key==='mmport'||key==='mmice'){
-      for(let i=0;i<ROCKS.length;i++){
-        const b=BOXES[i]=coastline[i].slice();
-        b[1]=ground(b[0],b[2])-3+b[4];
-      }
-      for(let i=0;i<12;i++){
-        const angle=i*Math.PI/6,x=82*Math.cos(angle),z=57*Math.sin(angle)-21;
-        const height=key==='mmice'?20+9*(i%4):18+6*(i%3);
-        const base=Math.max(0,ground(x,z)),r=key==='mmice'?8:4;
-        BOXES.push([x,broken.includes(i)?-500:base+height/2,z,r,height/2,r,angle,key==='mmice'?0x91d6ee:0xcd5636]);
-      }
-    }
-    BOXQ.splice(0,BOXQ.length,...BOXES.map(b=>[0,Math.sin(b[6]/2),0,Math.cos(b[6]/2)]));
+  // Switch to a course. X.BOXES: its bridge, if it has one (X.BRIDGE), then the landmarks [x, y, z, half width, half
+  // height, half depth, yaw, colour]. One that was blown up (its number is in broken) is put far below the map, so
+  // the others keep their places in the list.
+  X.course = (key, broken = []) => {
+    S = X.land = LAND.course(key); X.terrain = S.key;
+    BUNKERS.splice(0, 99, ...S.pads); PAD.splice(0, 99, ...S.padY);
+    X.BRIDGE = S.bridge; X.LANES = S.c.lanes; X.marks0 = S.bridge ? 1 : 0;
+    BOXES.splice(0, 999, ...(S.bridge ? [S.bridge] : []), ...S.marks.map((b, i) => broken.includes(i) ? Object.assign(b.slice(), { 1: -500, kind: b.kind }) : Object.assign(b.slice(), { kind: b.kind })));
+    BOXQ.splice(0, 999, ...BOXES.map(b => [0, Math.sin(b[6] / 2), 0, Math.cos(b[6] / 2)]));
   };
+  X.course('mmbay');
   X.blocked = (x, y, z, pad) => BOXES.some(b => inBox(b, x, y, z, pad));
+  // How far along the course's canyon a point is (0 to 1) and how far from its middle; far away where there is none
+  const canyonAt = X.canyonAt = function (x, z) {
+    const c = S.c.cuts.find(q => q.name === 'canyon'); if (!c) return [0, 1e9];
+    const [d, i, t] = LAND.near(c.p, x, z); return [(i + t) / (c.p.length - 1), d];
+  };
   // Bunker geometry: a structure of blocks 12 m across (bunker.js lays them), its turret on a mount on the roof.
   // tall is the roof, mount the top of the turret mount, top where the turret's guns pivot.
   const BH = X.BUNKER = { half: 6, tall: 4.8, mount: 6, top: 7 };
@@ -258,11 +195,9 @@
   // Clear line between two points? Only the ground blocks sight.
   const sight = X.sight = function (ax, ay, az, bx, by, bz) {
     const d = hyp(bx - ax, by - ay, bz - az), n = Math.ceil(d / 7);
-    for (let i = 1; i < n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (ay + (by - ay) * t < ground(x, z) + .5) return false; }
+    for (let i = 1; i < n; i++) { const t = i / n; if (!clear(ax + (bx - ax) * t, ay + (by - ay) * t - .5, az + (bz - az) * t, 0)) return false; }
     return true;
   };
-  // Waypoints for bots: canyon mouths, the lake, the coast and the gaps round the massif.
-  X.WAYS = { cnw: [-74, -89], cse: [84, 69], lake: [-85, 25], coast: [10, 118], west: [-125, -40], north: [-20, -128], east: [120, 10], south: [60, 100], neck: [-60, 70] };
 
   // ---------- flight ----------
   X.forward = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
@@ -292,12 +227,12 @@
   // The first surface along a line: the ground (not water), a rock stack or the bridge. { t, p } or null.
   X.surface = function (o, u, max) {
     let t = max, hit = false;
+    const open = a => clear(o[0] + u[0] * a, o[1] + u[1] * a, o[2] + u[2] * a, 0);
     for (let a = 0, b = 3; a < max; a = b, b = Math.min(max, b + 3)) {
-      const x = o[0] + u[0] * b, z = o[2] + u[2] * b, g = ground(x, z);
-      if (o[1] + u[1] * b > g) { if (o[1] + u[1] * b < -1) return null; if (b >= max) break; continue; }
+      if (open(b)) { if (b >= max) break; continue; }
       let lo = a, hi = b;
-      for (let k = 0; k < 5; k++) { const c = (lo + hi) / 2; if (o[1] + u[1] * c > ground(o[0] + u[0] * c, o[2] + u[2] * c)) lo = c; else hi = c; }
-      t = hi; hit = o[1] + u[1] * hi > 0; if (!hit) return null; break;
+      for (let k = 0; k < 5; k++) { const c = (lo + hi) / 2; if (open(c)) lo = c; else hi = c; }
+      t = hi; hit = o[1] + u[1] * hi > .2; if (!hit) return null; break;   // (the water is nothing to hold on to)
     }
     for (let k = 0; k < BOXES.length; k++) {
       const B = BOXES[k]; if (hyp(B[0] - o[0], B[2] - o[2]) > t + B[3] + B[5]) continue;
@@ -446,7 +381,7 @@
     wall: 2, splash: 12, exposed: 1.25, burnout: 9, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
   };
   // The command core's health: more bunkers means more guns on the way in, so each core needs less to destroy
-  X.coreHp = n => Math.round(X.FORT.coreHp * (n > 5 ? .7 : n > 3 ? .85 : n > 2 ? 1 : 1.25));
+  X.coreHp = n => Math.round(X.FORT.coreHp * (n > 5 ? .7 : n > 3 ? .85 : n > 2 ? 1 : 1.1));
   // The physics engine (Rapier), shared by every round. The worker and the tests set it; pages load it (mode.js).
   X.engine = X.engine || { R: null, state: 'idle', at: 0 };
   X.HIST = 24;   // steps of missile positions kept for flak lag compensation (0.4 s)
@@ -706,13 +641,11 @@
     if (!kid && owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = this.rearm; }
     this.ev(kid ? 'pip' : 'boom', id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
     if (how === 'lost' || how === 'range' || how === 'time') return;
-    if(this.course!=='mmbay'){
-      for(let i=coastline.length;i<BOXES.length;i++){
-        const b=BOXES[i],index=i-coastline.length;
-        if(X.boxDist(b,BOXQ[i],b.slice(3,6),m.x,m.y,m.z)>4)continue;
-        this.broken.push(index);b[1]=-500;
-        if(owner)this.award(owner,15,'blocks');
-      }
+    for (let i = X.marks0; i < BOXES.length; i++) {   // landmarks come down
+      const b = BOXES[i], index = i - X.marks0;
+      if (b[1] < -400 || X.boxDist(b, BOXQ[i], b.slice(3, 6), m.x, m.y, m.z) > 4) continue;
+      this.broken.push(index); this.ev('fell', index, id); b[1] = -500;
+      if (owner) this.award(owner, 15, 'blocks');
     }
     const d = kid ? m.d : this.tuned(m.d, owner), k = (.65 + .35 * Math.min(1.4, m.v / 60)) * (1 + .35 * this.lvl(owner, 'bang')) * (m.half ? X.ABIL.split.keep : 1), dmg = d.dmg * k, F = this.fort, C = X.FORT, wh = X.warheads(d);
     const at = [m.x, m.y, m.z], v = m.v || 1, u = [m.vx / v, m.vy / v, m.vz / v], broke = new Map(), units = new Map();
@@ -757,7 +690,7 @@
       const list = [], B = C.chip;
       for (let b = 0; b < d.bomblets; b++) {
         const a = Math.random() * Math.PI * 2, r = B.ring[0] + Math.random() * (B.ring[1] - B.ring[0]), x = m.x + Math.cos(a) * r, z = m.z + Math.sin(a) * r;
-        const top = Math.max(m.y + 6, X.floor(x, z) + 8), on = F.ray([x, top, z], [0, -1, 0], 40, 0), g = X.floor(x, z), y = on && on.p[1] > g ? on.p[1] : g, p = [x, y, z];
+        const top = Math.max(m.y + 6, X.floorAt(x, m.y, z) + 8), on = F.ray([x, top, z], [0, -1, 0], 40, 0), g = X.floorAt(x, m.y, z), y = on && on.p[1] > g ? on.p[1] : g, p = [x, y, z];
         list.push(Math.round(x), Math.round(z), Math.round(y));
         if (on && on.core !== undefined) { F.blast(p, B.r, B.dmg * k, B.push, id); const q = this.bySlot.get(on.core); if (q && !q.out) this.hurtBunker(q, W.bomblet * 2, id); continue; }
         const near = []; for (const q of this.pl.values()) { if (q.out) continue; const e = F.coreDist(q.slot, ...p); if (e < W.bombletBlast) near.push([q, e, F.exposure(p, q.slot)]); }
@@ -839,7 +772,7 @@
         const t = clamp(((q.x - ox) * dx + (q.y - oy) * dy + (q.z - oz) * dz) / (L || 1), 0, 1), cx = ox + dx * t, cy = oy + dy * t, cz = oz + dz * t;
         if (hyp(q.x - cx, q.y - cy, q.z - cz) < w.fuse) { this.burst(s, cx, cy, cz); done = true; break; }
       }
-      if (!done && (h || s.life <= 0 || s.y < floor(s.x, s.z))) { this.burst(s, s.x, s.y, s.z, h ? 1 : 0); done = true; }
+      if (!done && (h || s.life <= 0 || !clear(s.x, s.y, s.z, 0))) { this.burst(s, s.x, s.y, s.z, h ? 1 : 0); done = true; }
       if (done) this.shells.splice(k, 1);
     }
   };
@@ -943,7 +876,7 @@
       s.vx = f[0] * s.v; s.vy = f[1] * s.v; s.vz = f[2] * s.v;
       const a = [s.x, s.y, s.z];
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
-      if (s.y < floor(s.x, s.z)) boom = true;
+      if (!clear(s.x, s.y, s.z, 0)) boom = true;
       // into a bunker (not the one that fired it), a rock, the bridge or a decoy
       const h = this.solid(a, [s.x, s.y, s.z], s.slot);
       if (h) { s.x = h.p[0]; s.y = h.p[1]; s.z = h.p[2]; boom = true; }
@@ -990,16 +923,22 @@
   P.wallNear = function (m, r) {
     for (let k = 0; k < BOXES.length; k++) { const B = BOXES[k]; if (hyp(B[0] - m.x, B[2] - m.z) < B[3] + B[5] + r && X.boxDist([B[0], B[1], B[2]], BOXQ[k], [B[3], B[4], B[5]], m.x, m.y, m.z) < r) return true; }
     const h = hyp(m.vx, m.vz) || 1, sx = -m.vz / h * r, sz = m.vx / h * r;
-    if (ground(m.x + sx, m.z + sz) > m.y || ground(m.x - sx, m.z - sz) > m.y) return true;
+    if (!clear(m.x + sx, m.y, m.z + sz, 0) || !clear(m.x - sx, m.y, m.z - sz, 0)) return true;
     for (const q of this.pl.values()) if (q.id !== m.id && !q.out && this.edge(q, m.x, m.y, m.z) < r) return true;
     return false;
   };
   // Style, paid as it happens: flying low, through the canyon, under the bridge, skimming walls, washing a surface
   // with the exhaust, hard turns and swings on the grapple
+  const BRIDGE = () => X.BRIDGE;
+  // The low roads pay: credits where there are any, and in quick play a canyon or a tunnel gives a boost back
+  P.thread = function (m, p, why) {
+    this.award(p, X.EARN[why], why);
+    if (this.quick && why !== 'bridge' && X.has(m.ab, 'burst')) { m.bc = Math.min(9, m.bc + 1); this.ev('run', m.id, why); }
+  };
   P.style = function (m, dt) {
     const E = X.EARN, p = this.pl.get(m.id); if (!p) return;
     m.dist = (m.dist || 0) + m.v * dt;
-    const g = floor(m.x, m.z);
+    const tun = tunnelAt(m.x, m.y, m.z, 0), g = tun ? tun.floor : floor(m.x, m.z);
     if (m.y - g < E.lowH && m.v > E.lowV && hyp(m.x - p.x, m.z - p.z) > E.lowHome && (m.lows || 0) < E.lowMost) {
       m.low = (m.low || 0) + dt;
       if (m.low >= E.lowEvery) { m.low -= E.lowEvery; m.lows = (m.lows || 0) + 1; this.award(p, E.low, 'low'); }
@@ -1021,12 +960,15 @@
     }
     // the canyon: in below the rim at one end, out at the other
     const [ct, cd] = canyonAt(m.x, m.z);
-    if (cd < 12 && m.y < 30) { if (m.cy === undefined) m.cy = ct; else if (m.cy >= 0 && Math.abs(ct - m.cy) > .6) { m.cy = -1; this.award(p, E.canyon, 'canyon'); } }
-    else if ((cd > 16 || m.y > 40) && m.cy >= 0) m.cy = undefined;
+    if (cd < 20 && m.y < 30) { if (m.cy === undefined) m.cy = ct; else if (m.cy >= 0 && Math.abs(ct - m.cy) > .6) { m.cy = -1; this.thread(m, p, 'canyon'); } }
+    else if ((cd > 27 || m.y > 40) && m.cy >= 0) m.cy = undefined;
+    // a tunnel, in at one end and out at the other (an arch is over in a moment: it pays like the bridge)
+    if (tun) { const at = (tun.i + tun.s) / (tun.t.tube.length - 1); if (m.tu !== tun.t) { m.tu = tun.t; m.t0 = at; } m.t1 = at; }
+    else if (m.tu) { const t = m.tu; m.tu = null; if (Math.abs(m.t1 - m.t0) > .55) { if (t.kind !== 'arch') { m.tn = (m.tn || 0) + 1; if (m.tn <= 2) this.thread(m, p, 'tunnel'); } else if (!m.br) { m.br = 1; this.thread(m, p, 'bridge'); } } }
     // under the bridge's deck
-    if (!m.br) {
-      const B = BRIDGE, dx = m.x - B[0], dz = m.z - B[2], c = Math.cos(B[6]), sn = Math.sin(B[6]);
-      if (Math.abs(dx * c - dz * sn) < B[3] && Math.abs(dx * sn + dz * c) < B[5] + 1.5 && m.y < B[1] - B[4] && m.y > g) { m.br = 1; this.award(p, E.bridge, 'bridge'); }
+    if (!m.br && BRIDGE()) {
+      const B = BRIDGE(), dx = m.x - B[0], dz = m.z - B[2], c = Math.cos(B[6]), sn = Math.sin(B[6]);
+      if (Math.abs(dx * c - dz * sn) < B[3] && Math.abs(dx * sn + dz * c) < B[5] + 1.5 && m.y < B[1] - B[4] && m.y > g) { m.br = 1; this.thread(m, p, 'bridge'); }
     }
   };
   P.stepMissile = function (m, i, dt) {
@@ -1062,8 +1004,7 @@
       if (hit.decoy) return this.explode(m, 'decoy', hit.decoy, '', hit);
       const q = this.bySlot.get(hit.slot); return this.explode(m, 'bunker', q ? q.id : '', '', hit);
     }
-    const g = ground(m.x, m.z);
-    if (m.y < Math.max(0, g) + .3) return this.explode(m, g < 0 ? 'water' : 'ground');
+    if (!clear(m.x, m.y, m.z, .3)) return this.explode(m, m.y < .6 && ground(m.x, m.z) < 0 ? 'water' : 'ground');
     if (X.blocked(m.x, m.y, m.z, .5)) return this.explode(m, 'ground');
   };
   // Split: the missile goes on with a lighter warhead, and the others fan out beside it
@@ -1100,13 +1041,13 @@
       let ay = s.yaw, ap = Math.max(s.pitch - dt * .15, -.5);
       if (t) { const dx = t[0] - s.x, dy = t[1] - s.y, dz = t[2] - s.z, h = hyp(dx, dz); ay = Math.atan2(-dx, -dz); ap = Math.atan2(dy, h); if (h > 35) { ay += Math.sin(s.age * 5 + s.beat) * .16; ap += Math.cos(s.age * 4.3 + s.beat) * .07; } }
       // clear of the ground ahead, unless that is where the bunker is
-      if (!s.to || hyp(s.to[0] - s.x, s.to[2] - s.z) > 30) for (const r of [14, 30, 50]) { const g = floor(s.x + f0[0] * r, s.z + f0[2] * r) + 5; if (s.y + Math.tan(ap) * r < g) ap = Math.max(ap, Math.atan2(g - s.y, r)); }
+      if (!s.to || hyp(s.to[0] - s.x, s.to[2] - s.z) > 30) for (const r of [14, 30, 50]) { const g = X.floorAt(s.x + f0[0] * r, s.y, s.z + f0[2] * r) + 5; if (s.y + Math.tan(ap) * r < g) ap = Math.max(ap, Math.atan2(g - s.y, r)); }
       const turn = K.turn * dt; s.yaw = wrap(s.yaw + clamp(wrap(ay - s.yaw), -turn, turn)); s.pitch = clamp(s.pitch + clamp(ap - s.pitch, -turn, turn), -1.3, 1.3);
       const want = lead && !s.to ? lead.v * (hyp(lead.x - s.x, lead.z - s.z) > 20 && (lead.x - s.x) * f0[0] + (lead.z - s.z) * f0[2] > 0 ? 1.15 : 1) : Math.max(K.v, s.v); s.v += (Math.max(40, want) - s.v) * Math.min(1, dt * 2);
       const f = fwd(s.yaw, s.pitch), a = [s.x, s.y, s.z]; s.vx = f[0] * s.v; s.vy = f[1] * s.v; s.vz = f[2] * s.v; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
       const h = this.solid(a, [s.x, s.y, s.z], own ? own.slot : -1);
       if (h) { s.x = h.p[0]; s.y = h.p[1]; s.z = h.p[2]; const q = h.slot !== undefined && this.bySlot.get(h.slot); this.explode(s, h.decoy ? 'decoy' : q ? 'bunker' : 'ground', h.decoy || (q ? q.id : ''), '', h.rock === undefined ? h : null); continue; }
-      const g = ground(s.x, s.z); if (s.y < Math.max(0, g) + .3) { this.explode(s, g < 0 ? 'water' : 'ground'); continue; }
+      if (!clear(s.x, s.y, s.z, .3)) { this.explode(s, s.y < .6 && ground(s.x, s.z) < 0 ? 'water' : 'ground'); continue; }
       if (s.life <= 0) this.explode(s, 'fuel');
     }
   };
@@ -1131,7 +1072,7 @@
     this.stepFort();
     for (let k = this.flares.length - 1; k >= 0; k--) {
       const f = this.flares[k]; f.life -= dt; f.vy -= 3 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; f.vx *= .98; f.vz *= .98;
-      if (f.life <= 0 || f.y < floor(f.x, f.z)) this.flares.splice(k, 1);
+      if (f.life <= 0 || !clear(f.x, f.y, f.z, 0)) this.flares.splice(k, 1);
     }
     if (!(Math.round(this.t / DT) % 30)) this.flush();
     const left = this.alive();
@@ -1261,12 +1202,10 @@
   // ---------- the map as the game engine sees it ----------
   // The engine only needs bounds, spawns and a theme; the terrain, rocks and bunkers are drawn by client.js.
   LM.MAPS = LM.MAPS || {}; LM.MAP_TITLES = LM.MAP_TITLES || {}; LM.MAP_MODES = LM.MAP_MODES || {};
-  LM.MAPS.mmbay = () => ({ title: 'Gannet Bay', props: [], boxes: [], bounds: [-LIMIT, LIMIT, -LIMIT, LIMIT], spawns: BUNKERS.map((b, i) => [b[0], b[1], PAD[i]]),
-    theme: { bg: 0x9cc6e4, sky: [0x5d93c8, 0xcfe4f0, 0x9cc6e4], fog: [0xb6d2e6, 260, 900], hemi: [0xf4f8ff, 0x6b7a52, .62], sun: [0xfff0d4, 1.05, [-60, 90, 40]], phong: 1, shadow: false } });
-  LM.MAP_TITLES.mmbay = 'Gannet Bay';
-  for(const [key,title,sky] of [['mmice','Glacier Narrows',[0x61798a,0xb7edff,0xf4fbff]],['mmport','Breakwater | Crew vs bots',[0x64557a,0xffb374,0x99759a]]]){
-    LM.MAP_TITLES[key]=title;
-    LM.MAPS[key]=()=>{const def=LM.MAPS.mmbay();def.title=title;def.theme.sky=sky;return def;};
+  for (const key in LAND.courses) {
+    const C = LAND.courses[key]; LM.MAP_TITLES[key] = C.title;
+    LM.MAPS[key] = () => { const S = LAND.course(key); return { title: C.title, props: [], boxes: [], bounds: [-LIMIT, LIMIT, -LIMIT, LIMIT], spawns: S.pads.map((b, i) => [b[0], b[1], S.padY[i]]),
+      theme: { bg: C.sky[2], sky: C.sky, fog: C.far, hemi: C.hemi || [0xf4f8ff, 0x6b7a52, .62], sun: [0xfff0d4, C.sun || 1.05, [-60, 90, 40]], phong: 1, shadow: false } }; };
   }
   LM.MAP_MODES.missile = ['mmbay','mmice','mmport'];
 })(typeof window !== 'undefined' ? window : globalThis);

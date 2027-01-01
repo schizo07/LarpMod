@@ -51,7 +51,7 @@ async function play(port, name, hostUp, guestDown, seconds) {
 async function packed(port) {
   const zlib = require('node:zlib'), s = net.connect(port, '127.0.0.1'); proxies.push(s); s.on('error', () => { }); let got = Buffer.alloc(0), gone = false; s.on('data', d => { got = Buffer.concat([got, d]); }); s.on('close', () => { gone = true; });
   s.write('GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n\r\n');
-  await pause(100); assert.match(got.toString('latin1'), /permessage-deflate; server_no_context_takeover; client_no_context_takeover/);
+  for (let i = 0; i < 40 && !got.length; i++) await pause(50); assert.match(got.toString('latin1'), /permessage-deflate; server_no_context_takeover; client_no_context_takeover/);
   const send = (first, data) => { const h = data.length < 126 ? Buffer.from([first, 128 | data.length]) : Buffer.from([first, 254, data.length >> 8, data.length & 255]); s.write(Buffer.concat([h, Buffer.alloc(4), data])); };
   const pack = t => zlib.deflateRawSync(t, { finishFlush: zlib.constants.Z_SYNC_FLUSH }).subarray(0, -4), watch = await page(port), name = () => watch.peers().find(p => p.presence.gc === 'PACKED')?.presence.nm;
   const z = pack(JSON.stringify({ t: 'd', p: { lm: 1, gc: 'PACKED', nm: 'packed é' } })); send(0x41, z.subarray(0, 9)); send(0x80, z.subarray(9)); await pause(100); assert.equal(name(), 'packed é');

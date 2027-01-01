@@ -986,6 +986,114 @@
     return rects;
   }
 
+  // ---------- Slasher: yards ----------
+  // Closes up the open ground between the landmarks. Everything here stands free with at least 1.8 m round it, so
+  // it breaks sightlines and adds loops without ever making a dead end. Positions come from tools/slash-yards.js.
+  // Entries are [piece, x, z, quarterTurns]; night.js dresses each piece from D.yards in the map's own material.
+  //   part: [x, z, width, depth, height]
+  const YARD = {
+    wall: [[0, 0, 7, 'T', 2.5]],
+    ell: [[0, -1.6, 6, 'T', 2.5], ['-', .55, 'T', 4.3, 2.5]],
+    tee: [[0, -1.5, 6.4, 'T', 2.5], [.4, .6, 'T', 4.2, 2.5]],
+    zed: [[-1.7, -1.5, 4, 'T', 2.5], [0, 0, 'T', 3, 2.5], [1.7, 1.5, 4, 'T', 2.5]],
+    block: [[0, 0, 3, 2.6, 2.3]],
+    stack: [[0, 0, 6.2, 2.2, 2.4]],
+    low: [[0, 0, 4.6, .9, 1.1]],
+  };
+  const YARD_LOOK = { // wall thickness, colour and sound of walls, then of blocks and stacks
+    camp: [1, 0x2b4530, 'grass', 0x6d4c33, 'wood'], farm: [1.2, 0xb58a3c, 'grass', 0x7d3a2c, 'wood'],
+    shift: [.9, 0x46525c, 'metal', 0x8a4a2c, 'metal'], abbey: [.7, 0x6d6873, 'stone', 0x7a7580, 'stone'],
+    timber: [1.3, 0x8a6039, 'wood', 0x6b4528, 'wood'],
+  };
+  function yardParts(piece, T) {
+    return YARD[piece].map(([x, z, w, d, h]) => { w = w === 'T' ? T : w; d = d === 'T' ? T : d; return [x === '-' ? T / 2 - 3 : x, z, w, d, h]; });
+  }
+  const spin = (cx, cz, turns) => (x, z) => [[cx + x, cz + z], [cx - z, cz + x], [cx - x, cz - z], [cx + z, cz - x]][turns];
+  function yards(B, D, map, list) {
+    const [T, wall, wk, solid, sk] = YARD_LOOK[map], rects = [];
+    D.yards = [];
+    for (const [piece, cx, cz, turns = 0] of list) {
+      if (piece === 'hall') { rects.push(hall(B, D, map, cx, cz, turns)); continue; }
+      const at = spin(cx, cz, turns), flat = turns % 2, bulk = piece === 'block' || piece === 'low' || piece === 'stack' && map !== 'farm';
+      for (const [x, z, w, d, h] of yardParts(piece, T)) {
+        const [a, b] = at(x, z), W = flat ? d : w, L = flat ? w : d;
+        B.push([rd(a), 0, rd(b), W, h, L, bulk ? solid : wall, 0, bulk ? sk : wk]);
+        D.yards.push([piece, rd(a), rd(b), W, h, L]);
+        rects.push([a - W / 2, a + W / 2, b - L / 2, b + L / 2]);
+      }
+    }
+    return rects;
+  }
+  // A roofed hall to run through: doors at opposite corners, a window to vault in each end, and two offset
+  // partitions inside so nobody can see from one door to the other. 13 x 11 m.
+  function hall(B, D, map, cx, cz, turns) {
+    const [, , , col, kind] = YARD_LOOK[map], at = spin(cx, cz, turns), flat = turns % 2, H = 3, W = 6.5, L = 5.5, T = .5, IN = 0x5d4a3c, SILL = 0xd6a93b;
+    const put = (x, y, z, w, h, d, c, f, k) => { const [a, b] = at(x, z); B.push([rd(a), rd(y), rd(b), rd(flat ? d : w), rd(h), rd(flat ? w : d), c, f || 0, k || kind]); };
+    for (const s of [-1, 1]) {
+      // long wall with a 2 m doorway 3.9 m off centre
+      put(s * -5.825, 0, s * -L, 1.85, H, T, col); put(s * 1.925, 0, s * -L, 9.65, H, T, col); put(s * -3.9, 2.3, s * -L, 2, H - 2.3, T, col);
+      // end wall with a window to vault in the middle
+      for (const e of [-1, 1]) put(s * W, 0, e * 3.275, T, H, 4.95, col);
+      put(s * W, 0, 0, T, .9, 1.6, col); put(s * W, .9, 0, .62, .07, 1.6, SILL); put(s * W, 2.25, 0, T, H - 2.25, 1.6, col); put(s * W, .97, 0, T, 1.28, 1.6, 0, 2);
+      const [vx, vz] = at(s * W, 0); D.vaults.push([rd(vx), rd(vz), flat ? 0 : 1]);
+      put(s * -.5, 0, s * -1.9, 7, 2.6, .3, IN); put(s * -3.2, 0, s * -.7, .3, 2.6, 2.1, IN);
+    }
+    put(0, -.18, 0, W * 2 - T, .2, L * 2 - T, 0x4b3a2c, 1, 'wood');
+    put(0, H, 0, W * 2 + .9, .24, L * 2 + .9, 0x35302f, 1, kind);
+    (D.halls = D.halls || []).push([cx, cz, turns]);
+    (D.lamps = D.lamps || []).push([rd(cx), rd(cz), 2.35, 3]);
+    return [cx - (flat ? L : W), cx + (flat ? L : W), cz - (flat ? W : L), cz + (flat ? W : L)];
+  }
+  LM.YARD = { YARD, parts: yardParts, LOOK: YARD_LOOK };
+  const YARDS = {
+    camp: [
+      ['hall',35,46.5,0], ['hall',-36,-53.5,0], ['hall',50.5,34.5,1], ['hall',-14.5,-53,1], ['tee',-1,18.5,2], ['zed',39.5,-52.5,1],
+      ['ell',-6.5,0.5,2], ['zed',54,-37,3], ['ell',-50.5,34,2], ['stack',1.5,-33,0], ['ell',-55,-40.5,1], ['tee',-4.5,43.5,0], ['zed',2,-51.5,0],
+      ['stack',45,-28,1], ['ell',-41.5,-21.5,0], ['zed',-43,50.5,3], ['wall',-10.5,16.5,3], ['tee',-44,-43,2], ['ell',-0.5,-12,0], ['ell',9,52,3],
+      ['zed',50.5,-49.5,2], ['ell',-41.5,26,3], ['stack',53.5,-9.5,3], ['wall',20,-49,2], ['block',51.5,54,0], ['tee',1.5,40.5,0],
+      ['ell',-52.5,-3.5,0], ['ell',9,9,1], ['zed',5.5,17.5,0], ['tee',-55.5,17,1], ['stack',31,-50.5,2], ['ell',48,11,1], ['stack',-29.5,-4.5,2],
+      ['wall',-56.5,34.5,1], ['zed',0.5,-41.5,1], ['tee',-2,-24,0], ['tee',-54,-31,1], ['block',2,-7.5,1], ['ell',-5.5,57.5,0], ['ell',-36,52,2],
+      ['stack',30,2.5,1], ['zed',33.5,28.5,2], ['wall',23,-17.5,0], ['tee',-56,55.5,0], ['ell',-19.5,-26,3], ['wall',-16,22.5,0], ['ell',23,53,2],
+      ['stack',58,-44.5,0], ['wall',-21.5,5.5,0], ['zed',11.5,-54,3], ['block',-48.5,54.5,3], ['block',-9.5,8,2], ['ell',53.5,-1.5,3],
+      ['zed',-56,6.5,3], ['ell',-2,29.5,1], ['tee',17.5,-28,1], ['ell',-0.5,55,1], ['stack',-52.5,-50,3], ['zed',43,55.5,1], ['zed',-38.5,15,3],
+      ['ell',50,-18.5,3], ['stack',-25,49.5,2], ['block',-47,42,0], ['wall',-57.5,26,2], ['ell',45.5,-58,3], ['block',16,-10.5,1], ['ell',-33.5,-22,0],
+      ['block',3,0,0], ['block',-50,-19.5,0], ['stack',16.5,58.5,0], ['low',33.5,-17.5,1], ['low',51.5,-42.5,3], ['low',5.5,-14.5,3],
+      ['block',-47,27.5,2],
+    ],
+    farm: [
+      ['hall',-50,-41,1], ['hall',-3,-53,0], ['hall',55,46,1], ['hall',-48,55,0], ['zed',0,22.5,2], ['ell',-7,6,0], ['tee',7,51,1], ['zed',-34.5,-5,1],
+      ['ell',1.5,29.5,3], ['stack',-45,3,0], ['ell',0.5,-1.5,2], ['zed',0,-36,1], ['tee',-2.5,56,0], ['ell',50,-56,0], ['ell',41.5,-1.5,2],
+      ['tee',-11,20,1], ['zed',50,29.5,3], ['wall',-5.5,-12,1], ['stack',56.5,-44,2], ['ell',-52,-58,1], ['tee',-28,56,2], ['zed',37.5,50.5,0],
+      ['block',46,16.5,3], ['block',-21.5,4,3], ['stack',-57.5,19,0], ['ell',34,-55.5,3], ['wall',-8.5,38,1], ['ell',28.5,14,3], ['ell',-17,-15,1],
+      ['block',58.5,-8.5,1], ['stack',4.5,-27,3], ['block',16.5,49.5,1], ['block',7,18.5,2], ['ell',-25.5,-5,3], ['block',-21,-51,1],
+      ['ell',6.5,59.5,1], ['stack',22,4.5,2],
+    ],
+    shift: [
+      ['stack',-24,25.5,1], ['stack',12,34.5,1], ['stack',31,34,2], ['stack',-28,-37,2], ['stack',-5,-36.5,2], ['stack',-32,6,0],
+      ['block',31.5,-2.5,0], ['stack',-21,-23.5,3], ['block',23,39.5,2], ['wall',24.5,-32,2], ['stack',-8,39.5,0], ['block',3.5,-37,2],
+      ['low',-30,26,2], ['block',30.5,-25.5,2], ['ell',15.5,-31,2], ['low',-35.5,20,0], ['block',-12.5,-40,1], ['stack',-30,-14.5,1],
+    ],
+    abbey: [
+      ['zed',1,33.5,0], ['ell',-5.5,-33,2], ['block',-27.5,-30.5,3], ['tee',18.5,-29.5,2], ['ell',23,25.5,2], ['zed',9.5,37,3], ['block',-36.5,-36,2],
+      ['block',33.5,-25.5,3], ['zed',30,-42.5,2], ['ell',-24.5,38,0], ['wall',-25.5,-36.5,2], ['zed',-7.5,-41.5,2], ['ell',-32,28,0],
+      ['tee',-29.5,-6,0], ['ell',-1.5,-27,0], ['tee',-5.5,40.5,3], ['ell',40,20.5,2], ['block',37.5,38,3], ['wall',-17.5,7.5,2], ['ell',9,20.5,0],
+      ['tee',39.5,-7.5,2], ['zed',-12,-19.5,2], ['block',21.5,35,3], ['ell',-41,-19.5,2], ['block',-6.5,0,0], ['tee',-8,30,3], ['block',-32.5,42.5,1],
+      ['ell',39.5,-35.5,0], ['ell',-32,-42.5,0], ['tee',23.5,-34.5,3], ['block',5.5,0,3], ['wall',27,44,0], ['wall',20.5,-7,0], ['zed',-29.5,-23,2],
+      ['zed',-39,35,1], ['low',-12.5,-37,2], ['zed',-42,11.5,3], ['ell',-42.5,-27.5,3], ['ell',9.5,-31,2], ['low',-23,-43,2], ['block',30,24,1],
+      ['block',29,7.5,1], ['low',16,0.5,2],
+    ],
+    timber: [
+      ['hall',29,38.5,1], ['hall',-29,-38.5,1], ['hall',-38,-7,1], ['zed',29.5,-30.5,2], ['ell',-1.5,38.5,3], ['tee',-3.5,-40.5,1], ['zed',19.5,-38,1],
+      ['stack',-40,28,0], ['ell',-15,39,2], ['tee',39,7,3], ['zed',41,-27.5,3], ['stack',-30,22.5,0], ['wall',9,36.5,3], ['ell',0,-34,2],
+      ['tee',20.5,-27.5,2], ['zed',41.5,-38.5,0], ['tee',-40,40,1], ['stack',-19,-11.5,2], ['ell',-17,26,2], ['zed',31.5,-11,2], ['block',-2,-20,0],
+      ['wall',1,19,2], ['zed',13,-45,2], ['stack',-23,42,1], ['ell',42,13,2], ['block',-9.5,-37,3], ['wall',-46,-24,3], ['wall',5.5,41.5,1],
+      ['tee',36,-21,2], ['tee',32.5,4.5,1], ['ell',27,-44.5,0], ['block',7.5,12,2], ['stack',-9,41.5,3], ['zed',-40,20,0], ['stack',46,41,1],
+      ['ell',6.5,-14.5,1], ['tee',37.5,26.5,1], ['tee',7.5,-42.5,3], ['wall',3,32.5,0], ['block',-8,-45,1], ['block',-45.5,-42.5,1], ['low',5,6,1],
+      ['block',19.5,-11,2], ['ell',-34.5,45,2], ['ell',-44.5,34,0], ['low',-24,22.5,3], ['block',-7.5,-11,3], ['wall',-16.5,34,3], ['ell',-44.5,-19,2],
+      ['stack',46,2.5,3], ['ell',-4.5,-26,2],
+    ],
+  };
+
   // ---------- Slasher: Hollow Pines Camp ----------
   // a two-storey lodge (bunk rooms upstairs, inside stair and an outside stair to a balcony), a watchtower,
   // cabins, a lake, hills. Opposing exit lanes.
@@ -1033,9 +1141,10 @@
     const cover = chaseCover(B, D, [['hut',11,-3,2], ['hut',-18,-3,0], ['hut',-9,-17,3], ['pen',12,-19,2], ['pen',27,-8,1], ['hut',-11,29,0], ['pen',-28,-16,1], ['hut',23,28,0], ['pen',-33,5,3],
       ['pen',12,-36,0], ['pen',40,17,2], ['window',-14,-33,0], ['window',-32,21,3], ['window',41,-17,2], ['window',28,-36,1], ['window',-44,-10,3], ['window',43,2,0],
       ['pallet',-14,46,3], ['pallet',18,46,1], ['pallet',-28,-41,3], ['pallet',-27,41,2], ['pallet',-47,13,3]], 0x5f4a36, 'wood');
+    cover.push(...yards(B, D, 'camp', YARDS.camp));
     forest(trees, 250, 1337, [2 - S, S - 2, 2 - S, S - 2], [...cover, ...[[57, 20], [-57, -20], [22, -57], [-24, 57], [56, 56], [-56, -56], [56, -56], [-56, 20], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4]].map(([x, z]) => [x, x, z, z]), ...cabs.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), lodge, tw, ...hills, [9, 27, -48, -36], [-3, 3, -S - 1, S + 1], [-12, 12, -10, 16], [-25, 25, -1.5, 1.5], [-12, -6, -8, -2]]);
     return {
-      title: 'Hollow Pines Camp', vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
+      title: 'Hollow Pines Camp', yards: D.yards, halls: D.halls, vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
       ceilings: [...l1.ceilings, ...l2.ceilings], lights: [...l1.lights, ...l2.lights], climbs: B.climbs, levels: [0, 3.3, 6],
       views: [[22, 1.7, 26, 0, -.05], [22, 5, 14, 0, -.2], [-32, 7, 40, -.9, -.2], [0, 30, 52, 0, -.6]],
       theme: { phong: 1, bg: 0x070a10, sky: [0x020308, 0x0b1222, 0x05070b], moon: 1, fog: [0x070a10, 3, 26], hemi: [0x6e7fa8, 0x101418, .5], sun: [0x8ea2d6, .22, [-10, 20, -15]], night: 1, shadow: false, floor: 'grass' },
@@ -1043,7 +1152,7 @@
       gen: [0, 4], exitZ: -S - 3,
       fuseSpots: [[22,14,3.3],[-31.5, -31.6], [31, -27.6], [-27.5, 33.6], [31.9, 35], [-43.5, 3], [43.5, -5], [-10.2, -37.4], [8.3, 38.9], [-9.5, -7.2], [46, -48], [-46, 46], [46, 46], [-48, -48], [-46, 24], [0, 46], [-48, -14], [24, -34], [34, 4], [57, 21.9], [-57, -21.9], [24, -57], [-26, 57], [56, 56], [-56, -56]],
       campfire: [-9, -5],
-      lamps: [[-30, -30], [30, -26], [-26, 32], [-42, 2], [42, -6], [22, 8.8, 2.6], [17, 22.6, 2.6], [-40, 34, 7.6], [-12, -38], [10, 40]],
+      lamps: [[-30, -30], [30, -26], [-26, 32], [-42, 2], [42, -6], [22, 8.8, 2.6], [17, 22.6, 2.6], [-40, 34, 7.6], [-12, -38], [10, 40], ...(D.lamps || [])],
       spawns: [[-3, 8], [3, 8], [0, 10], [-4.5, 5], [4.5, 5], [0, 1], [-2, 12], [2, 12], [-6, 9], [6, 9], [-8, 11], [8, 11], [0, 14], [-4, 14], [4, 14], [0, 7]],
       killerSpawn: [[56, -56], [-46, 46], [56, 56], [-56, 20]],
     };
@@ -1099,16 +1208,17 @@
     const cover = chaseCover(B, D, [['pen',17,-3,2], ['pen',-16,11,0], ['hut',14,13,1], ['hut',-9,-25,3], ['hut',-30,-17,0], ['pen',13,39,3], ['pen',-11,-41,3], ['pen',39,25,1], ['hut',-48,-20,2],
       ['pen',14,-54,0], ['hut',-14,53,2], ['window',-12,-6,3], ['window',5,-17,3], ['window',33,4,1], ['window',-33,7,2], ['window',-29,22,2], ['window',-46,18,1],
       ['pallet',30,38,0], ['pallet',-29,-43,0], ['pallet',51,-13,3], ['pallet',53,13,3], ['pallet',-59,-5,2]], 0x7a4a34, 'wood');
+    cover.push(...yards(B, D, 'farm', YARDS.farm));
     forest(trees, 110, 4242, [2 - S, S - 2, 2 - S, S - 2], [...cover, ...sheds.map(([x, z, w, d]) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2]), ...[[50, 50], [-50, -50], [50, -50], [-50, 4], [60, 60], [-60, -60], [60, -60], [-60, 60], [-50, 20], [50, -4], [-6, 30], [46, 24], [-20, -14], [-50, -30], [30, -50], [0, 50], [6, -40], [-30, -46]].map(([x, z]) => [x, x, z, z]), [-41, -17, -39, -23], [15, 33, 19, 33], [-42, -34, 10, 18], [9, 49, -49, -7], [-49, -11, 25, 49], [13, 47, 54, 62], [-47, -13, -62, -54], [-3, 3, -S - 1, S + 1], [-14, 14, -8, 20], [30, 36, 9, 15], [-31, -9, -11, 1], tw, ...hills]);
     return {
-      title: 'Blackwood Farm', vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
+      title: 'Blackwood Farm', yards: D.yards, halls: D.halls, vaults: D.vaults, pallets: D.pallets, boxes: B, props: P, trees, bounds: [-S + .4, S - .4, -S - 9.6, S + 9.6], roam: [-S, S, -S - 10, S + 10],
       ceilings: [...barn.ceilings, ...fh.ceilings], lights: [...barn.lights, ...fh.lights], climbs: B.climbs, levels: [0, 3.3, 6],
       views: [[-22, 1.7, -30, 1.4, -.05], [-33, 5, -31, -1.5, -.3], [36, 7.6, 41, .7, -.2], [0, 30, 54, 0, -.6]],
       theme: { phong: 1, bg: 0x0a0c08, sky: [0x020304, 0x121a14, 0x050605], moon: 1, fog: [0x0a0c08, 3, 25], hemi: [0x7a8a7a, 0x12140e, .5], sun: [0x9fb0c9, .2, [12, 20, -10]], night: 1, shadow: false, floor: 'dirt', leaf: 0x1d2d1a, leaf2: 0x24381f },
       gates: [-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),
       gen: [0, 6], exitZ: -S - 3,
       fuseSpots: [[-34,-32,3.3],[-21, -35], [-24, -28], [20, 22.5], [28, 30], [-38, 20], [6, -40], [-30, -46], [-50, 20], [50, -50], [50, -4], [-6, 30], [46, 24], [-20, -14], [14, 4], [-50, -30], [30, -50], [0, 50], [8, 22], [-26, 12], [59, 25.9], [-59, -19.9], [58, -32], [-58, 36]],
-      lamps: [[-17.5, -31, 3.6], [-35, -31, 6], [15.5, 23, 2.5], [0, 6, 2.4], [-38, 18, 3], [40, 36, 7.6]],
+      lamps: [[-17.5, -31, 3.6], [-35, -31, 6], [15.5, 23, 2.5], [0, 6, 2.4], [-38, 18, 3], [40, 36, 7.6], ...(D.lamps || [])],
       spawns: [[-3, 10], [3, 10], [0, 12], [-4.5, 8], [4.5, 8], [0, 3], [-2, 14], [2, 14], [-6, 11], [6, 11], [-8, 13], [8, 13], [0, 16], [-4, 16], [4, 16], [0, 9]],
       killerSpawn: [[60, 60], [-60, -60], [60, -60], [-60, 60]],
     };
@@ -1472,6 +1582,7 @@
       }
       chaseCover(B,D,[['hut',1,31,0], ['pen',0,-28,1], ['pen',-17,-32,2], ['pen',21,29,0], ['hut',-33,-29,1], ['hut',37,25,0], ['window',-1,17,2], ['window',2,-14,1], ['window',27,6,2],
       ['pallet',-18,10,3], ['pallet',-27,-6,2], ['pallet',-16,29,2], ['pallet',24,-25,1]],0x4d5a63,'metal');
+      yards(B,D,'shift',YARDS.shift);
     }
     else for (const d of [-1,1]) B.push([0,0,d*S,36,7,.3,iron,0,'metal'],[d*S,0,0,.3,7,36,iron,0,'metal']);
     for (const d of [-1,1]) {
@@ -1494,9 +1605,9 @@
       bounds:[.4-S,S-.4,.4-S-(night?10:0),S-.4+(night?10:0)],
       spawns:[[-10,0],[10,0],[-6,6],[6,-6],[0,0],[0,12],[0,-12],[-9,8,3.3],[9,-8,3.3],[0,8,3.3],[0,-8,3.3],[12,0,3.3]],
       theme:{bg:0x99bfd2,sky:[0x4772a0,0xffd59a,0x798790],fog:[0xcedbea,30,80],hemi:[0xffffff,0x88919a,1],sun:[0xffe3ad,.85,[12,18,7]],floor:'concrete'}};
-    if (night) Object.assign(def,{ vaults:D.vaults,pallets:D.pallets,
+    if (night) Object.assign(def,{ yards:D.yards,halls:D.halls,vaults:D.vaults,pallets:D.pallets,
       theme:{night:1,bg:0x080d19,sky:[0x02030a,0x182438,0x080d19],fog:[0x080d19,3,21],hemi:[0x91a4da,0x151426,.55],sun:[0x94aaff,.25,[8,20,9]],floor:'concrete'},
-      lamps:[[-10,0,2.6],[10,0,2.6],[0,-8,5.8],[0,8,5.8]],
+      lamps:[[-10,0,2.6],[10,0,2.6],[0,-8,5.8],[0,8,5.8],...(D.lamps||[])],
       gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
       killerSpawn:[[-41,-41],[41,41],[-41,41],[41,-41]], spawns:[[-2,-1],[2,1],[0,0],[0,2],[0,-2],[-2,0],[2,0],[-1,-3],[1,3],[-1,1],[1,-1],[-1,2]],
       fuseSpots:[[24,-6],[-24,6],[7,23],[-7,-23],[17,-23],[-17,23],[-15,2],[15,-2],[6,6],[-6,-6],[12,15],[-12,-15],[0,8,3.3],[0,-8,3.3],[-15,-9,3.3],[15,9,3.3],[37,15.6],[-37,-15.6],[28,-29],[-28,29],[17,40],[-17,-40]]});
@@ -1542,6 +1653,7 @@
       }
       const cover=chaseCover(B,D,[['hut',-2,10,0], ['hut',1,-10,0], ['hut',-26,-1,2], ['pen',-7,28,2], ['pen',27,-2,0], ['pen',-13,-27,1], ['pen',9,-30,2], ['window',-19,14,1], ['window',12,3,2],
       ['window',13,25,3], ['window',26,-18,2], ['pallet',26,13,0], ['pallet',-34,13,3], ['pallet',-26,31,0], ['pallet',-30,-20,1,true]],0x6b4a34,'wood');
+      cover.push(...yards(B,D,'timber',YARDS.timber));
       forest(trees,105,719,[2-S,S-2,2-S,S-2],[...cover,...sheds,...spots.map(([x,z])=>[x,x,z,z]),[-28,28,-28,28],[-5,5,-S,S],[2-S,8-S,2-S,8-S],[S-8,S-2,S-8,S-2]]);
     } else {
       // A ruined nave. Stairs at both ends lead to the choir galleries.
@@ -1582,9 +1694,10 @@
       }
       chaseCover(B,D,[['pen',5,-22,1], ['hut',-2,22,2], ['hut',-29,19,3], ['pen',31,-2,3], ['pen',-17,-30,0], ['pen',-16,30,0], ['hut',-34,3,1], ['window',18,14,2], ['window',-29,-15,2],
       ['window',26,-21,3], ['window',14,31,2], ['pallet',34,16,2], ['pallet',30,33,0], ['pallet',6,-38,3]],0x716b76,'stone');
+      yards(B,D,'abbey',YARDS.abbey);
     }
     const bg=timber?0x151413:0x100e20;
-    return {title:timber?'Last Cut Mill':'Ashfall Abbey',vaults:D.vaults,pallets:D.pallets,boxes:B,props:P,trees,lamps,climbs:B.climbs,levels:[0,3.3],
+    return {title:timber?'Last Cut Mill':'Ashfall Abbey',yards:D.yards,halls:D.halls,vaults:D.vaults,pallets:D.pallets,boxes:B,props:P,trees,lamps:[...lamps,...(D.lamps||[])],climbs:B.climbs,levels:[0,3.3],
       bounds:[.4-S,S-.4,-S-9.6,S+9.6],gates:[-S,S].map(z=>[0,0,z,4.9,3,.3,0x6b4b2a]),exitZ:-S-3,
       fuseSpots:spots,killerSpawn:[[-S+3,-S+3],[S-3,S-3]],
       spawns:Array.from({length:16},(_,i)=>[(i%4-1.5)*1.65,(Math.floor(i/4)-1.5)*1.65]),

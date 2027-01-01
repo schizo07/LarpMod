@@ -13,6 +13,7 @@
     if (mode === 'gw') return t==='s'?LM.GW.HUNT:run?LM.GW.SPRINT:LM.GW.WALK;
     if (mode==='snow') return 5.2*(run?1.4:1)*LM.snow.pace(me);
     if (mode==='move') return LM.move.speed(me,run);
+    if (mode==='dodge') return LM.dodge.speed(me,run);
     return (t === 'p' ? 5.0 : 5.2) * (run ? 1.4 : 1);
   };
   H.walkDims = function(m) {
@@ -33,6 +34,7 @@
       if (wantSprint && m.stam > (m.sprint ? 0 : .15)) { m.sprint = true; m.stam = Math.max(0, m.stam - dt / (((mode === 'slash' || mode === 'gw') ? 5 : 6) * H.trait(mode === 'slash' && me, 'stamina'))); }
       else { m.sprint = false; m.stam = Math.min(1, m.stam + dt / ((mode === 'slash' || mode === 'gw') ? 9 : 7)); }
     } else m.sprint = false;
+    if (mode==='snow' && LM.snow.sliding(me)) return LM.snow.slideSpeed(me);
     return H.walkSpeed(s,me,m.sprint) * (m.crouch ? .5 : 1);
   };
 
@@ -43,7 +45,6 @@
     slash: { name: 'Slasher', map: 'camp', min: 2 },
     mur: { name: 'Murder', map: 'manor', min: 3 },
     dr: { name: 'Deathrun', map: 'lava', min: 2 },
-    dodge: { name:'Dodgeball', map:'bakery', min:2 },
     gw: { name: 'Guess Who', map: 'gwbeach', min: 2 },
   };
   for (const k in MODES) if (LM.MAP_MODES && LM.MAP_MODES[k]) MODES[k].map = LM.MAP_MODES[k][0];
@@ -56,7 +57,7 @@
   H.MODES = MODES;
   H.startLocked=(mode,role)=>mode==='dr' || mode==='bomb' || mode==='dodge' || mode==='snow' || mode==='move' || mode==='brawl' ||
     (mode==='ph' && role==='h') || (mode==='slash' && role==='k') || (mode==='gw' && role==='s');
-  const CFG = { dodge: { rounds: 6, time: 60 }, ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
+  const CFG = { ph: { rounds: 6, time: 240, blind: 30, auto: 1 }, slash: { rounds: 4, time: 420 }, mur: { rounds: 5, time: 300 }, dr: { rounds: 6, time: 240 }, gw: { rounds: 6, time: 240, blind: 8 } };
   const BOT_NAMES = ['Pickles', 'Biscuit', 'Noodle', 'Waffles', 'Sprout', 'Gizmo', 'Pebble', 'Turnip', 'Muffin', 'Bean', 'Zippy', 'Clover'];
   const clone = o => JSON.parse(JSON.stringify(o));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -106,7 +107,6 @@
     for (const id in hs.bots) { const b = hs.bots[id]; out.bots[id] = [b.nm, b.cl, r2(b.x), r2(b.y), r2(b.z), r2(b.yaw), b.m || '', r2(b.r || 0), b.po | 0, b.fb === undefined ? 100 : Math.round(b.fb)]; }
     const r1 = v => Math.round(v * 10) / 10;
     out.np = hs.mode === 'gw' && hs._ && hs._.npc ? hs._.npc.map(n => [n.i, r1(n.x), r1(n.y), r1(n.z), r1(n.yaw), n.sk, n.mv ? 1 : 0, n.po | 0]) : [];
-    if (hs.mode==='dodge' && hs.pies) out.pies=hs.pies.map(([id,...v])=>[id,...v.map(r2)]);
     if (M[hs.mode].pub) M[hs.mode].pub(hs, out);
     if (hs.mode === 'gw') out.odds = GW.odds(hs);
     else { delete out.np; delete out.gw; }
@@ -181,9 +181,9 @@
     startRound(hs, ros);
   };
   H.toLobby = function (hs) {
-    delete hs.rings; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
+    delete hs.rings; delete hs.rolls; delete hs.shed; delete hs.snow; delete hs.balls; delete hs.items; delete hs.lifts; delete hs.pileN; delete hs.ballN; delete hs.zend;
     delete hs.hatch;delete hs.outage;delete hs.contract;delete hs.peels;delete hs.crew;
-    delete hs.pies; delete hs.goods; delete hs.mv; delete hs.goodN; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk; delete hs.mm;
+    delete hs.open; delete hs.sd; delete hs.goods; delete hs.mv; delete hs.goodN; delete hs.gw; delete hs.ws; delete hs.wb; delete hs.bb; delete hs.bk; delete hs.mm;
     hs.rotation = []; hs.rem = 0;
     hs.ph = 'lobby'; hs.rd = 0; hs.win = ''; hs.fz = []; hs.gate = 0;
     hs.gd = []; hs.lt = []; hs.np = []; hs.ta = {}; hs.tu = []; hs.bd = []; hs.kf = 0; hs.fn = 0;
@@ -1592,115 +1592,7 @@
 
   const aliveIds = hs => Object.keys(hs.pl).filter(id => hs.pl[id].al === 1);
   const sight = (a,b) => E.los([a[0],a[1]+1.35,a[2]], [b[0],b[1]+1,b[2]]);
-  // Dodgeball. Red plays at positive Z. The centre stripe blocks feet only.
-  const side = p => p.t==='red'?1:-1;
-  // Index of the team's own pie table within arm's reach of a body on the floor, or -1. Pages use it for the prompt.
-  H.PIE_REACH = 1.15;
-  H.pieTable = (def,team,x,y,z) => (def.pieTables||[]).findIndex(([tx,tz,w,d,owner])=>owner===team && y<1.2 &&
-    Math.hypot(Math.max(0,Math.abs(x-tx)-w/2),Math.max(0,Math.abs(z-tz)-d/2))<=H.PIE_REACH);
-  function throwPie(hs,id,w,yaw,pitch,low) {
-    const p=hs.pl[id];
-    if (!w || !p.pie || w[2]*side(p)<.3 ||
-        !Number.isFinite(yaw) || !Number.isFinite(pitch) || Math.cos(yaw)*side(p)<=0) return;
-    const speed=26*Math.cos(pitch);
-    // Owner, centre XYZ, velocity XYZ. Pies travel through the centre barrier.
-    hs.pies.push([id,w[0],w[1]+(low?1:1.5),w[2],-Math.sin(yaw)*speed,26*Math.sin(pitch)+1,-Math.cos(yaw)*speed]);
-    p.pie=0;
-  }
-  function outPie(hs,ros,id,by) {
-    const p=hs.pl[id], w=where(hs,ros,id);
-    if (p?.al!==1 || !w) return;
-    p.hp=p.al=p.pie=0; hs.pl[by].sc++;
-    ev(hs,['k',id,by,r1(w[0]),r1(w[1]),r1(w[2]),'pie']);
-  }
-  const DODGE = {
-    rounds:hs=>hs.cfg.dodge.rounds, pre:()=>4, play:hs=>hs.cfg.dodge.time,
-    assign(hs) {
-      hs.pies=[];
-      const order=hs.order.slice();
-      // Rotate the extra player in odd-sized games.
-      if (order.length%2) order.push(...order.splice(0,(hs.rd-1)%order.length));
-      order.forEach((id,i)=>{
-        const p=hs.pl[id], slot=i>>1, count=Math.ceil((order.length-i%2)/2);
-        p.t=i%2?'blue':'red'; p.pie=0; // everyone starts empty-handed
-        const x=14*((slot+.5)/count-.5), z=side(p)*(7+slot%2*1.5), yaw=z>0?0:Math.PI;
-        p.sp=[x,z,yaw];
-        if (hs.bots[id]) Object.assign(hs.bots[id],{x,y:0,z,yaw,vy:0});
-      });
-    },
-    act(hs,id,a,ros) {
-      const p=hs.pl[id];
-      if (hs.ph!=='play' || p?.al!==1) return;
-      const w=where(hs,ros,id);
-      if (a[1]==='pie') throwPie(hs,id,w,a[2],a[3],ros.get(id)?.cr);
-      // One pie in hand, taken from your own table. Nothing else ever gives you one.
-      if (a[1]==='take' && w && !p.pie && H.pieTable(E.world().def,p.t,w[0],w[1],w[2])>=0) p.pie=1;
-    },
-    tick(hs,ros,dt) {
-      if (hs.ph!=='play') return;
-      const ids=aliveIds(hs), steps=Math.max(1,Math.ceil(dt/.01)), h=dt/steps;
-      hs.pies=hs.pies.filter(a=>{
-        const owner=hs.pl[a[0]];
-        if (!owner) return false;
-        for (let i=0;i<steps;i++) {
-          a[1]+=a[4]*h; a[2]+=a[5]*h-1.5*h*h; a[3]+=a[6]*h; a[5]-=3*h;
-          if (Math.abs(a[1])>8 || Math.abs(a[3])>11 || a[2]<.12 || a[2]>8) return false;
-          for (const id of ids) {
-            const p=hs.pl[id];
-            if (!p.al || p.t===owner.t) continue;
-            const w=where(hs,ros,id);
-            if (!w || Math.hypot(w[0]-a[1],w[2]-a[3])>.63 || a[2]<w[1]-.12 ||
-                a[2]>w[1]+(ros.get(id)?.cr?1.32:1.92)) continue;
-            outPie(hs,ros,id,a[0]);
-            return false;
-          }
-        }
-        return true;
-      });
-    },
-    check(hs) {
-      const ids=aliveIds(hs), red=ids.filter(id=>hs.pl[id].t==='red').length, blue=ids.length-red;
-      if (red && blue && hs.rem>0) return;
-      const win=red===blue?'draw':red>blue?'red':'blue';
-      for (const p of Object.values(hs.pl)) if (p.t===win && p.on) p.sc++;
-      hs.pies=[]; end(hs,win);
-    },
-    bots(hs,ros,dt) {
-      if (hs.ph!=='play') return;
-      for (const id in hs.bots) {
-        const p=hs.pl[id], b=hs.bots[id], ai=hs._.ai[id] ||= {};
-        if (p?.al!==1) continue;
-        if (!p.pie) {
-          // Walk to a clear place in front of the nearest table and take one, the same way a player does.
-          if (!ai.shop) {
-            const near=([tx])=>Math.abs(tx-b.x);
-            const table=(E.world().def.pieTables||[]).filter(t=>t[4]===p.t).sort((c,d)=>near(c)-near(d))[0];
-            if (!table) continue;
-            const [tx,tz,tw,td]=table, half=tw/2-.3;
-            ai.shop=[Math.max(tx-half,Math.min(tx+half,b.x+rand(-.6,.6))),tz-side(p)*(td/2+.7)];
-            ai.grab=rand(.15,.4); ai.pt=null; ai.pr=0;
-          }
-          steer(b,ai,ai.shop[0],ai.shop[1],5.3,dt);
-          if (H.pieTable(E.world().def,p.t,b.x,b.y,b.z)>=0 && (ai.grab-=dt)<=0) {
-            DODGE.act(hs,id,[0,'take'],ros);
-            if (p.pie) { ai.shop=null; ai.move=0; ai.fire=rand(.4,1.5); }
-          }
-          continue;
-        }
-        ai.move=(ai.move||0)-dt; ai.fire=(ai.fire??rand(.4,1.5))-dt;
-        if (ai.move<=0) { ai.x=rand(-7,7); ai.z=side(p)*rand(2,8.5); ai.move=rand(.5,1.4); }
-        steer(b,ai,ai.x,ai.z,5.3,dt,true);
-        if (ai.fire>0) continue;
-        const target=shuffle(aliveIds(hs).filter(k=>hs.pl[k].t!==p.t))[0];
-        const w=target && where(hs,ros,target);
-        if (!w) continue;
-        b.yaw=Math.atan2(b.x-w[0]+rand(-.75,.75),b.z-w[2]);
-        throwPie(hs,id,[b.x,b.y,b.z],b.yaw,-.03,false);
-      }
-    }
-  };
-
-  const M = { dodge:DODGE, ph: PH, slash: SL, mur: MUR, dr: DR, gw: GW };
+  const M = { ph: PH, slash: SL, mur: MUR, dr: DR, gw: GW };
 
   // ---------- bot movement ----------
   // walk toward a point, following a path around walls when there is one

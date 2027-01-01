@@ -47,6 +47,7 @@
   }
   Art.freightDetail=freight;
   Art.floorRing=floorRing;
+  Art.spectators=spectators;
 
   const oak=0x73482b;
   const pebble=new T.SphereGeometry(1,8,5);

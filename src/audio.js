@@ -21,6 +21,15 @@
     return 'audio/' + pack + '/' + file + '.ogg';
   }
   const ROWS = [
+    ['dg_ball', 'arena', 'dg_ball1 dg_ball2 dg_ball3', 0.5, 0.07, 1, 36, 40, 'sfx'],
+    ['dg_throw', 'arena', 'dg_throw', 0.5, 0.06, 1, 30, 60, 'sfx'],
+    ['dg_hit', 'arena', 'dg_hit', 0.62, 0.05, 1, 60, 60, 'sfx'],
+    ['dg_catch', 'arena', 'dg_catch', 0.6, 0.04, 1, 50, 60, 'sfx'],
+    ['dg_block', 'arena', 'dg_block', 0.55, 0.05, 1, 50, 60, 'sfx'],
+    ['dg_whistle', 'arena', 'dg_whistle', 0.5, 0, 0, 40, 300, 'sfx'],
+    ['dg_cheer', 'arena', 'dg_cheer', 0.5, 0.03, 0, 40, 300, 'sfx'],
+    ['dg_line', 'arena', 'dg_line', 0.55, 0, 0, 40, 500, 'sfx'],
+    ['dg_back', 'arena', 'dg_back', 0.5, 0, 0, 40, 200, 'sfx'],
     ['md_lift', 'arena', 'md_lift', 0.5, .035, 0, 40, 90, 'sfx'],
     ['md_set', 'arena', 'md_set', 0.54, .035, 0, 40, 95, 'sfx'],
     ['md_break', 'arena', 'md_break', 0.53, .035, 1, 33, 90, 'sfx'],
@@ -88,8 +97,8 @@
     ['bb_drum','arena','drumRoll',.25,0,0,55,3000,'ui'],
     ...['parcel','practice','champ','sudden','throw','ko'].map(k=>['bb_call_'+k,'arena','call_'+k,.48,0,0,55,3500,'ui']),
     ['bomb_fuse', 'arena', 'fuse01', .29, 0, 1, 55, 0, 'sfx'],
-    ['win', 'arena', 'yeah', 0.47, 0, 0, 55, 150, 'ui'],
-    ['lose', 'arena', 'aww', 0.47, 0, 0, 55, 150, 'ui'],
+    ['win', 'arena', 'result_win', 0.5, 0, 0, 55, 150, 'ui'],
+    ['lose', 'arena', 'result_lose', 0.5, 0, 0, 55, 150, 'ui'],
     ['go', 'arena', 'refWhistle', 0.47, 0, 0, 55, 150, 'ui'],
     ['bb_attack5','arena','pixie1 pixie2',.34,.025,1,55,65,'sfx'],
     ['bb_jump5','arena','pixie3 pixie4',.34,.025,1,55,65,'sfx'],
@@ -868,7 +877,7 @@
 
   // Environmental sounds use natural pauses between individual clips.
   const places = {
-    house:'garden', school:'garden', maple:'garden', mapleffa:'garden', mmbay:'wharf', hmaple:'garden', hcrater:'draft', hfrost:'draft', manor:'pines', camp:'pines', farm:'pines',
+    house:'garden', school:'garden', maple:'garden', mapleffa:'garden', mmbay:'wharf', mmice:'draft', mmport:'wharf', penthouse:'street', penthouseffa:'street', gallery:'draft', galleryffa:'draft', manorhaul:'garden', manorhaulffa:'garden', freight:'boiler', freightffa:'boiler', depotmove:'boiler', depotmoveffa:'boiler', gym:'draft', rooftop:'street', hmaple:'garden', hcrater:'draft', hfrost:'draft', hmelt:'boiler', hneon:'street', hquay:'wharf', htemple:'pines', hclock:'draft', hmesa:'draft', manor:'pines', camp:'pines', farm:'pines',
     shift:'boiler', abbey:'draft', timber:'pines', jclassic:'draft', jmoon:'draft', jvolcano:'boiler', jwinter:'draft', harbor:'wharf', relay:'boiler', yard:'wharf', ship:'wharf', roof:'draft', castle:'draft', sky:'draft', village:'draft', station:'draft',
     depot:'boiler', lava:'boiler', gondola:'draft', grinder:'boiler', ring:'draft', kiln:'boiler', observatory:'draft', mall:'boiler', office:'street', plaza:'street'
   };

@@ -957,7 +957,7 @@
 
   // ---------- registration ----------
   function bakery() {
-    const boxes=[], spawns=[], pieTables=[], cream=0xffefd2, dark=0x33293c;
+    const boxes=[], spawns=[], cream=0xffefd2, dark=0x33293c;
     const box=(x,y,z,w,h,d,c,flag=1)=>boxes.push([x,y,z,w,h,d,c,flag,'wood']);
     box(0,-.25,0,16,.25,22,0xdfa861,0);
     box(0,0,0,16,9,.08,0,2);
@@ -980,17 +980,12 @@
         box(sign*(9+i),0,0,1,1.2+i*.65,22,dark);
         for(let j=-9;j<=9;j++) box(sign*(9+i),1.2+i*.65,j,.8,.4,.84,(j+i)%3?color:cream);
       }
-      for(let i=0;i<8;i++) spawns.push([(i-3.5)*1.8,sign*7]);
-      // Two stocked stalls against each back wall, clear of every spawn. core.js draws them from pieTables.
-      // The solid part goes above head height so nobody stands among the pies. The mat marks where to stand.
-      for (const x of [-3.7,3.7]) {
-        pieTables.push([x,sign*10.15,3.4,.9,sign>0?'red':'blue']);
-        box(x,0,sign*10.15,3.4,3,.9,dark,2);
-        box(x,0,sign*9.75,3.8,.035,1.9,sign>0?0x8f2f35:0x1f4f8d);
-        box(x,.035,sign*8.92,3.6,.01,.09,cream);
-      }
+      for(let i=0;i<8;i++) spawns.push([(i-3.5)*1.8,sign*9.7]);
+      // crates of sugar to hide behind, and a low counter in the middle of each half
+      for (const x of [-5.4,5.4]) { box(x,0,sign*5.6,1.5,1.5,1.3,sign>0?0xc95a4c:0x3f7fc0,0); box(x,1.5,sign*5.6,1.56,.06,1.36,cream); }
+      box(0,0,sign*8,2.8,.8,.9,0xb77a45,0); box(0,.8,sign*8,2.9,.06,1,cream);
     }
-    return {title:'Pastry Park',boxes,spawns,pieTables,props:[],bounds:[-8,8,-11,11],
+    return {title:'Pastry Park',boxes,spawns,props:[],bounds:[-8,8,-11,11],
       theme:{bg:0xffdcab,sky:[0x419be8,0xffdeb0,0xff9175],fog:[0xffdfbb,35,85],
         hemi:[0xfff8ee,0x96829a,1],sun:[0xffe0b0,.85,[6,16,4]],floor:'wood'}};
   }
@@ -1518,7 +1513,6 @@
   Object.assign(LM.MAPS = LM.MAPS || {}, NEW);
   LM.MAP_MODES = LM.MAP_MODES || {};
   const add = (mode, keys) => { LM.MAP_MODES[mode] = LM.MAP_MODES[mode] || []; for (const k of keys) if (!LM.MAP_MODES[mode].includes(k)) LM.MAP_MODES[mode].push(k); };
-  add('dodge',['bakery']);
   add('ph', ['school']); add('mur', ['mall', 'school']); add('mur', ['ship', 'depot', 'castle']);
   LM.MAP_TITLES = Object.assign(LM.MAP_TITLES || {}, { gwbeach:'Classic Beach', gwredux:'Beach Redux', gwwest:'Classic Wild West', gwcliff:'Cliffside', bakery:'Pastry Park', mall: 'Cloverleaf Mall', school: 'Pinecrest School', depot: 'Lantern Cross Station', ship: 'The Marigold', castle: 'Duskmere Castle' });
 })();

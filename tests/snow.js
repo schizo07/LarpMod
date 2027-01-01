@@ -145,4 +145,36 @@ for (let n=5;n<=16;n++) for (let k=0;k<30;k++) { const low=Object.values(game(n,
   for (;t<9;t+=.1) { const y=L().y; assert.ok(LM.snow.ride(body,[L()]),'never falls through'); if (y>top-.01) high+=.1; if (t<7) act('p0','lift',0); else step(.01); step(.09); }
   assert.ok(high>2.7 && high<3.5,'up for three seconds: '+high); assert.ok(L().y<.13); assert.ok(copy.lifts[0]>=0,'a new host knows it was moving');
   at(l[0],.12,l[1]); act('p0','lift',0); step(1); assert.ok(L().y>.13,'can be used again'); body.y=L().y; body.vy=5; assert.ok(!LM.snow.ride(body,[L()]),'can jump off'); }
+// a snowball in the face blinds, one in the chest or the back of the head does not
+{ for (const [y,yaw,want] of [[1.7,0,true],[1,0,false],[1.7,Math.PI,false]]) {
+    const g=playing(2), {hs,step}=g; hs.snow=[]; put(g,'p0',20,0); put(g,'p1',0,0); g.ros.get('p1').p[3]=yaw; hs.balls=[[1,'p0',2,0,y,-1,0,0,40,.5,1]]; step(.05);
+    assert.equal(hs.pl.p1.hp,85); assert.equal(hs.pl.p1.blind>0,want,y+' '+yaw); } }
+// trees and icicles: a hit drops what they hold on whoever is below, once, until it builds up again
+{ const g=playing(3), {hs,step}=g, [x,z,lo,,r]=LM.snow.overhead()[3]; hs._.item=99; hs.snow=[]; put(g,'p0',x+30,z); put(g,'p1',x+r*.5,z); put(g,'p2',x+r+2,z);
+  assert(lo>1.7,'nobody bumps their head on it'); const shoot=()=>{ hs.balls=[[1,'p0',1,x,lo+.3,z,0,0,0,.5,1]]; step(.01); };
+  shoot(); assert.equal(hs.balls.length,0,'the branches stop it'); assert.equal(hs.pl.p1.hp,100,'it takes a moment to land'); for(let i=0;i<12;i++) step();
+  assert.equal(hs.pl.p1.hp,100-S.drop.tree.damage); assert.ok(hs.pl.p1.rag>0 && hs.pl.p1.blind>0); assert.equal(hs.pl.p2.hp,100,'only those underneath'); assert.ok(hs.pl.p0.sc>0); assert.ok(hs.snow.length,'and there is snow to scoop');
+  hs.pl.p1.inv=hs.pl.p1.rag=0; shoot(); for(let i=0;i<12;i++) step(); assert.equal(hs.pl.p1.hp,100-S.drop.tree.damage,'bare for a while'); }
+{ const g=game(2,'station'), {hs,step}=g; hs.rem=0; step(.01); const L=LM.snow.overhead(); assert.ok(L.length>=15 && L.every(q=>q[5]===1),'icicles in the tunnels: '+L.length);
+  const [x,z,lo]=L[0]; hs._.item=99; put(g,'p0',x,z); g.ros.get('p1').p=[x+9,0,z,0,0]; hs.balls=[[1,'p1',1,x,lo+.5,z,0,0,0,.5,1]]; for(let i=0;i<12;i++) step(); assert.equal(hs.pl.p0.hp,100-S.drop.ice.damage);
+  g.ros.get('p0').p=[L[1][0],world.def.levels[1],L[1][1],0,0]; hs.pl.p0.inv=hs.pl.p0.rag=0; hs.balls=[[2,'p1',1,L[1][0],lo+.5,L[1][1],0,0,0,.5,1]]; for(let i=0;i<12;i++) step(); assert.equal(hs.pl.p0.hp,100-S.drop.ice.damage,'not through the floor above'); }
+// giant snowballs: a full snowball at a pile, bigger with distance, a shove, and they stop snowballs until they break
+{ const g=playing(3), {hs,step,act}=g, p=hs.pl.p0; hs._.item=99; hs.snow=[[900,0,10,0,4,4]]; put(g,'p0',0,8.5); put(g,'p1',0,-10); put(g,'p2',40,40); p.ball=3; act('p0','roll',0,900); assert.equal(p.push,0,'it takes a full snowball');
+  p.ball=4; act('p0','roll',0,900); assert.ok(p.push && !p.ball); const q=hs.rolls[0], r0=q[4]; act('p0','snow',0,0,1); assert.equal(hs.balls.length,0,'both hands are busy');
+  for(let i=0;i<40;i++){ put(g,'p0',0,8.5-i*.25); step(); } assert.ok(q[4]>r0+.2,'it grows'); assert.ok(Math.abs(q[2]-(8.5-39*.25-q[4]-.55))<.3,'right in front of you');
+  hs.balls=[[5,'p1',4,0,q[4],q[2]-3,0,0,40,.5,1]]; step(.1); assert.equal(hs.balls.length,0); assert.equal(p.hp,100,'it covers whoever pushes it');
+  act('p0','shove',0); assert.equal(p.push,0); for(let i=0;i<30;i++) step(); assert.ok(hs.pl.p1.hp<=100-S.roll.damage[0] && hs.pl.p1.rag>0,'flattened'); assert.equal(hs.pl.p1.hits[0][0],'p0');
+  for(let i=0;i<900 && hs.rolls.length;i++) { hs.rem=150; step(); } assert.equal(hs.rolls.length,0,'it melts in the end'); }
+{ walls=[{minx:-5,maxx:5,miny:0,maxy:3,minz:-4,maxz:-3.6}]; const g=playing(2), {hs,step}=g; hs._.item=99; hs.snow=[]; put(g,'p0',0,2); put(g,'p1',0,-7); hs.rolls=[[7,0,0,0,.8,0,-12,'','p0']]; for(let i=0;i<20;i++) step(); assert.equal(hs.rolls.length,0,'it breaks on a wall'); assert.equal(hs.pl.p1.hp,100); assert.ok(hs.snow.length); walls=[]; }
+// being knocked over, or out, lets go of it
+{ const g=playing(2), {hs,step}=g; hs.snow=[]; put(g,'p0',0,0); put(g,'p1',0,9); hs.rolls=[[7,0,-1.2,0,.6,0,0,'p0','p0']]; hs.pl.p0.push=7; hs.balls=[[1,'p1',1,0,1.2,1,0,0,-40,.2,1]]; step(.05); assert.equal(hs.pl.p0.push,0); assert.equal(hs.rolls[0][7],''); }
+// sliding: fast, low, sweeps people over, grabs snow, then a rest. Ice carries you farther
+{ const g=playing(2), {hs,step,act}=g, p=hs.pl.p0, speed=()=>H.runStep(hs,p,{crouch:true},true,.01), slow=speed(); hs._.item=99; hs.snow=[[901,0,-1.5,0,2,4]]; put(g,'p0',0,0); put(g,'p1',0,-4);
+  act('p0','slide'); assert.ok(speed()>slow*3); hs.balls=[[1,'p1',1,0,1.6,-.6,0,0,20,.2,1]]; step(.02); assert.equal(p.hp,100,'a throw goes over you');
+  for(let i=0;i<14;i++){ put(g,'p0',0,-i*.3); step(.05); } assert.equal(p.ball,1,'snow on the way'); assert.equal(hs.pl.p1.hp,100-S.slide.damage); assert.ok(hs.pl.p1.rag>0); for(let i=0;i<6;i++) step(); act('p0','slide'); assert.equal(p.slide,0,'a rest');
+  const time=(x,z)=>{ const g=playing(2); g.hs.snow=[]; put(g,'p0',x,z); put(g,'p1',40,40); g.act('p0','slide'); let n=0; while(g.hs.pl.p0.slide>0){ g.step(); n++; } return n*.05; }; const [a,b,c,d]=world.def.ice[0]; assert.ok(time((a+b)/2,(c+d)/2)>time(30,30)+1); }
+// whole bot rounds use all of it and end
+{ const seen=new Set(); for(let k=0;k<4;k++){ const hs=H.newState('snow'), ros=new Map(); for(let i=0;i<8;i++) H.addBot(hs); H.setMap(hs,k%2?'station':'village'); H.start(hs,ros); for(const id in hs.bots) Object.assign(hs.bots[id],{}); let n=0, last=0;
+  LM.E.move=(b,vx,vz,dt)=>{ b.x+=vx*dt; b.z+=vz*dt; }; while(hs.ph!=='end' && n++<4200){ H.tick(hs,ros,.05); for(const e of hs.ev) if(e[0]>last){ last=e[0]; if(e[1]==='sb') seen.add(e[13]); } for(const q of hs.rolls) assert.ok(q.slice(1,7).every(Number.isFinite)); for(const b of Object.values(hs.bots)) assert.ok(Number.isFinite(b.x+b.z),'a bot fell out of the world'); } assert.equal(hs.ph,'end'); } LM.E.move=()=>{};
+  for(const how of ['snow','face','roll','slide']) assert.ok(seen.has(how),'bots never managed: '+how+' '+[...seen]); }
 console.log('Passed Snowball Fight checks.');

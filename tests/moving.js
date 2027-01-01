@@ -6,21 +6,23 @@ if (process.argv[2]==='paths') {
   // The real collision world, as the server worker builds it: a walker can get from the back of every van to every
   // thing in the house and garden, and to every place the golden kettle can appear.
   global.window={performance,THREE:require('three')};
-  for (const f of ['maps','maps2','maps3','core','prophunt','guesswho','modes','snow','moving']) require('../src/'+f+'.js');
+  for (const f of ['maps','maps2','maps3','core','prophunt','guesswho','modes','snow','moving-sites','moving']) require('../src/'+f+'.js');
   const {E}=window.LM;
   for (const key of window.LM.MAP_MODES.move.flatMap(k=>[k,k+'ffa'])) {
     E.physicsMap(key);
-    const def=E.world().def; let n=0;
+    const def=E.world().def, lost=[]; let n=0;
     for (const v of def.vans) {
       const sx=(v[0]+v[1])/2, sz=(v[2]+v[3])/2;
-      for (const [type,x,z] of [...def.goods,...def.goldSpots.map(([x,z])=>['gold',x,z])]) {
-        const P=E.path(sx,sz,x,z,.4,0), end=P && P[P.length-1];
-        assert.ok(end && Math.hypot(end[0]-x,end[1]-z)<1.6,key+': '+type+' at '+x+','+z+' out of reach from van '+v[4]);
+      for (const [type,x,z,,y=0] of [...def.goods,...def.goldSpots.map(([x,z,y])=>['gold',x,z,0,y])]) {
+        // (a thing on a worktop is taken from the floor beside it)
+        const ok=[y,y-.94].some(f=>{const P=E.path(sx,sz,x,z,.4,f),end=P && P[P.length-1];return end && Math.hypot(end[0]-x,end[1]-z)<1.6 && Math.abs(end[2]-y)<1.3;});
+        if(!ok)lost.push(type+' at '+[x,z,y].join(',')+' from van '+v[4]);
         n++;
       }
       const back=E.path(sx,v[2]-3,sx,sz,0,.4), end=back && back[back.length-1];
       assert.ok(end && Math.hypot(end[0]-sx,end[1]-sz)<.6 && end[2]>.3,key+': cannot climb into van '+v[4]);
     }
+    assert.deepEqual(lost,[],key+': out of reach');
     console.log(key+': '+n+' paths from the vans OK');
   }
   return;
@@ -33,7 +35,7 @@ let world;
 LM.E = { propInfo:LM.E.propInfo, loadMap(key) { const def=LM.MAPS[key](); world={name:key,def,props:[],spawns:def.spawns,bounds:def.bounds,col:[]}; },
   world:()=>world, groundAt:()=>0, ray:()=>null, los:()=>true, roofAbove:()=>false, path:()=>[],
   move(b,vx,vz,dt) { b.x+=vx*dt; b.z+=vz*dt; }, freeSpot:()=>[0,0,0] };
-require('../src/guesswho.js'); require('../src/modes.js'); require('../src/moving.js');
+require('../src/guesswho.js'); require('../src/modes.js'); require('../src/moving-sites.js'); require('../src/moving.js');
 const H = LM.H, M = LM.move, S = M.S;
 
 function game(n, bots=0, ffa=0) {
@@ -194,6 +196,15 @@ function fling(g, id, thing, pitch=.2) {
   // it never drops below a fifth of its price
   for (let i=0;i<6 && M.valueOf(tv);i++) fling(g,'p0',tv);assert(!hs.goods.includes(tv));
   assert.equal(M.valueOf(tv),Math.round(250*S.fragile.floor)); }
+// every building: what lands on the mattresses, in the straw or in the pool is not damaged; the lift goes up and down
+for (const key of ['penthouse','gallery','manorhaul','freight']) {
+  const g=playing(2), {hs,step,act}=g, was=world; LM.E.loadMap(key); const def=world.def; assert.ok(def.soft.length && def.ramps.length>2,key);
+  const tv=good(g,'tv'), drop=(x,z)=>{ Object.assign(tv,{2:x,3:2,4:z,6:'',7:'',8:1,9:0,10:-14,11:0}); for(let i=0;i<20&&tv[8];i++)step(.02); };
+  for (const [a,b,c,d] of def.soft) { drop((a+b)/2,(c+d)/2); assert.equal(tv[8],0,'it lands'); assert.equal(M.valueOf(tv),250,key+': a soft landing'); }
+  drop(0,16); assert.ok(M.valueOf(tv)<250,key+': the road is not soft');
+  for (const [x,z,low,high] of def.lifts) { const p=g.ros.get('p0').p; hs.pl.p0.liftUntil=0; p[0]=x;p[1]=low;p[2]=z; act('p0','lift'); const e=events(hs,'tp').pop(); assert.ok(e && Math.abs(e[5]-high)<.3,'up in the lift'); hs.pl.p0.liftUntil=0; p[1]=high; act('p0','lift'); assert.ok(Math.abs(events(hs,'tp').pop()[5]-low)<.3,'and down again'); }
+  world=was;
+}
 // knocked out of your hands, it hits the floor; with a helper, nothing falls
 { const g=playing(4), {hs,act,step}=g, ids=Object.keys(hs.pl);
   const me=ids[0], mate=ids.find(id=>id!==me && hs.pl[id].t===hs.pl[me].t), foe=ids.find(id=>hs.pl[id].t!==hs.pl[me].t), foeMate=ids.find(id=>id!==foe && hs.pl[id].t===hs.pl[foe].t);

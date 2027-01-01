@@ -11,11 +11,11 @@
   const KEEP = 9, SLOW = .42;                  // seconds of history, replay speed
   const css = `#brawl-cine{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .25s}
 #brawl-cine.on{opacity:1}#brawl-cine:before,#brawl-cine:after{content:"";position:absolute;left:0;right:0;height:9vh;background:#0b0a12}#brawl-cine:before{top:0}#brawl-cine:after{bottom:0}
-#brawl-cine b{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%) skewX(-6deg);font:700 clamp(20px,3.4vw,34px)/1.1 var(--f-cond);text-transform:uppercase;letter-spacing:.03em;color:#fffdf5;background:#12182b;border-left:5px solid #ffc534;padding:7px 18px 8px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
-#brawl-cine i{position:absolute;left:18px;top:11vh;font:700 17px/1 var(--f-cond);letter-spacing:.16em;color:#fff;font-style:normal}#brawl-cine i:before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff4b3e;margin-right:8px;vertical-align:-1px}
+#brawl-cine b{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%) rotate(-1deg);font:900 clamp(24px,4vw,42px)/1.1 var(--f-cond);color:#241a18;--hue:var(--c-butter);background:linear-gradient(var(--hue),var(--hue)) center/calc(100% - 6px) calc(100% - 6px) no-repeat;border:3px solid transparent;border-image:var(--cut-butter) var(--sheet);padding:4px 22px 8px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#brawl-cine i{position:absolute;left:18px;top:11vh;font:900 22px/1 var(--f-cond);color:#fff;font-style:normal}#brawl-cine i:before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff4b3e;margin-right:8px;vertical-align:-1px}
 body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.brawl-replay #touch{visibility:hidden}
-#brawl-count{position:fixed;left:50%;top:62%;transform:translate(-50%,-50%) skewX(-6deg);font:800 clamp(72px,15vw,150px)/1 var(--f-cond);color:#ffc534;-webkit-text-stroke:5px #12182b;paint-order:stroke fill;pointer-events:none;z-index:4}
-.wins{display:inline-flex;gap:4px;margin-left:6px;vertical-align:-1px}.wins i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff70}.wins i.on{background:#ffc534;box-shadow:none}`;
+#brawl-count{position:fixed;left:50%;top:62%;transform:translate(-50%,-50%) rotate(-3deg);font:900 clamp(84px,18vw,180px)/1 var(--f-cond);color:#f3c34f;-webkit-text-stroke:.12em #241a18;paint-order:stroke fill;pointer-events:none;z-index:4}
+.wins{display:inline-flex;gap:4px;margin-left:6px;vertical-align:-1px}.wins i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 2px #ffffff70}.wins i.on{background:#f3c34f;box-shadow:none}`;
 
   let style = null, root = null, view = null, scenery = null, key = '', tags = new Map(), bits = null, cine = null, count = null;
   let gap = .05, late = 0, delay = .025;       // how far apart snapshots are, how late they get, and how far behind we play

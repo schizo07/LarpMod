@@ -278,11 +278,16 @@
     const box = (w,h,d,px,py,pz,tint) => b.add(block,m.makeScale(w,h,d).setPosition(px,py,pz),tint);
     box(2*x+.02,2*y,2*z+.02,0,0,0,0xffffff);
     if(kind===5){
+      const pot=new T.CylinderGeometry(.1,.14,.3,9); pot.deleteAttribute('uv');
+      for(const s of [-1,1]){ b.add(pot,m.makeTranslation(s*.16,y+.14,0),0xd98a5a); box(.13,.03,.13,s*.16,y+.3,0,0x17181e); }
+      pot.dispose();
       box(2*x+.15,.12,2*z+.15,0,y-.05,0,edge);
       box(2*x-.09,.02,2*z-.09,0,y+.018,0,0x17181e);
       for(const h of [-.32,-.06,.2])box(2*x+.032,.025,2*z+.032,0,h,0,shadow);
     } else if(kind===4){
-      for(let i=-3;i<=3;i++)box(2*x,.045,.048,0,y+.018,i*.323,light);
+      const n=Math.max(4,Math.round(x*2/.62));
+      for(let i=0;i<4;i++)for(let j=0;j<n;j++){ const odd=(i+j)%2, w=2*x/n; box(w-.035,.05,.56,-x+(j+.5)*w,y+.012+(odd?.012:0),-z+.3+i*(2*z-.6)/3,odd?0xf3ece2:0xd2c7bf); }
+      for(let i=1;i<4;i++)box(2*x,.03,.04,0,y+.02,-z+.3+(i-.5)*(2*z-.6)/3,shadow);
       for(const s of [-1,1]){
         box(.065,.34,z*2+.03,s*(x+.029),0,0,edge);
         box(2*x,.174,.049,0,-.046,s*(z+.03),shadow);
@@ -300,12 +305,15 @@
       for(const s of [-1,1]){ box(.05,2*y-.6,.02,-.09,0,s*(z+.006),shadow); box(.03,2*y-.7,.02,.1,0,s*(z+.006),light); }
     } else {
       for(const s of [-1,1]){
+        if(kind===3){ // a lamp beside the front door
+          box(.05,.05,.2,0,.16,s*(z+.1),edge); box(.2,.06,.2,0,.2,s*(z+.2),edge); box(.14,.22,.14,0,.07,s*(z+.2),0xffe9a8); box(.18,.04,.18,0,-.06,s*(z+.2),edge);
+        }
         // Clerestory windows and their frames travel with the wall block.
         if(windows){
           for(const side of [-1,1]){
             const mid=side*x*.48;
             box(1.58,.66,.085,mid,0,s*(z+.064),edge);
-            box(1.4,.51,.04,mid,0,s*(z+.13),key==='hfrost'?0xffc34a:0x68bede);
+            box(1.4,.51,.04,mid,0,s*(z+.13),N.LOOK[key]?.pane||0x68bede);
             for(const offset of [-.34,.34]) box(.053,.54,.046,mid+offset,0,s*(z+.16),edge);
             box(1.72,.09,.19,mid,-.312,s*(z+.16),light);
             box(1.71,.095,.18,mid,.317,s*(z+.16),shadow);
@@ -374,19 +382,88 @@
   }
   V.skin = skin;
 
+  // ---------- what the lots of the grounded neighbourhoods stand on ----------
+  // Each goes down past the water or the street, so it never shows an end, and it goes wherever its lot goes.
+  // It tapers a little, so neighbours don't touch when a lot tips. Returns what shines in the dark, if anything does.
+  let shine = null;
+  const glowing = () => { if (!shine || !keep.has(shine)) { shine = new T.MeshBasicMaterial({ vertexColors: true }); keep.add(shine); } return shine; };
+  const DEEP = 27, _bp = new T.Vector3(), _bq = new T.Quaternion(), _be = new T.Euler(), _bm = new T.Matrix4();
+  const adder = b => {
+    const box = new T.BoxGeometry(); box.deleteAttribute('uv'); const put = (g, x, y, z, sx, sy, sz, c, rx = 0, ry = 0, rz = 0) => b.add(g, _bm.compose(_bp.set(x, y, z), _bq.setFromEuler(_be.set(rx, ry, rz)), new T.Vector3(sx, sy, sz)), c);
+    return { box: (w, h, d, x, y, z, c, ...r) => put(box, x, y, z, w, h, d, c, ...r), cyl: (a, c, h, x, y, z, col, n = 12, ...r) => { const g = new T.CylinderGeometry(a, c, h, n); g.deleteAttribute('uv'); put(g, x, y, z, 1, 1, 1, col, ...r); g.dispose(); }, ring: (R, t, x, y, z, col) => { const g = new T.TorusGeometry(R, t, 5, 20); put(g, x, y, z, 1, 1, 1, col, pi / 2); g.dispose(); }, done: () => box.dispose() };
+  };
+  const sidesOf = f => { for (let i = 0; i < 4; i++) f(i * pi / 2, Math.sin(i * pi / 2), Math.cos(i * pi / 2), i % 2); };
+  const BASES = {
+    tower(b, h, r, look) {   // a block of flats with the lights on
+      const a = adder(b), l = new LM.Art.Batch('none', false), g = adder(l), w = h * 1.66, top = -1;
+      a.box(h * 1.94, .42, h * 1.94, 0, top - .1, 0, look.trim2); a.box(w, DEEP, w, 0, top - DEEP / 2, 0, look.rock);
+      const n = Math.max(2, Math.round(w / 1.5));
+      sidesOf((ry, sx, sz) => {
+        for (let y = 0; y < 9; y++) { const yy = top - 1.3 - y * 2.1; a.box(w + .12, .12, .12, sx * w / 2, yy + .84, sz * w / 2, look.trim2, 0, ry);
+          for (let i = 0; i < n; i++) { const t = (i + .5) / n * w - w / 2, on = r() < .5; (on ? g : a).box(w / n * .58, 1.12, .08, sx * (w / 2 + .03) + sz * t, yy, sz * (w / 2 + .03) - sx * t, on ? look.lights[Math.floor(r() * look.lights.length)] : 0x17152a, 0, ry); } }
+        g.box(h * 1.95, .09, .07, sx * h * .98, top - .1, sz * h * .98, look.neon[Math.abs(sx) > .5 ? 1 : 0], 0, ry);
+      });
+      a.done(); g.done(); return l.geometry();
+    },
+    deck(b, h, r, look) {   // a quay: beams, tarred piles and a bracing between them
+      const a = adder(b), e = h * .8;
+      for (const s of [-1, 0, 1]) { a.box(h * 1.9, .36, .34, 0, -1.1, s * e, look.rock); a.box(.34, .3, h * 1.9, s * e, -1.42, 0, 0x5a4433); }
+      for (const x of [-1, 1]) for (const z of [-1, 1]) { a.cyl(.3, .36, DEEP, x * e, -1.2 - DEEP / 2, z * e, look.rock, 9); for (const y of [-3, -9.6]) a.cyl(.4, .4, .3, x * e, y, z * e, 0x2b2e3a, 9); }
+      const L = Math.hypot(e * 2, 6), t = Math.atan2(6, e * 2); sidesOf((ry, sx, sz) => { for (const y of [-5.6, -12.4]) for (const d of [-1, 1]) a.box(L, .2, .16, sx * e, y, sz * e, 0x6b4e38, 0, ry, d * t); a.box(e * 2, .22, .2, sx * e, -9, sz * e, 0x6b4e38, 0, ry); });
+      for (let i = 0; i < 4; i++) a.cyl(.34, .34, .7, (i % 2 ? 1 : -1) * h * .97, -1.1, (i < 2 ? 1 : -1) * h * .4, 0x23252e, 10, pi / 2); // tyres for the boats
+      a.done();
+    },
+    drum(b, h, r, look) {   // a slag tank with its doors open
+      const a = adder(b), l = new LM.Art.Batch('none', false), g = adder(l), R = h * .9;
+      a.box(h * 1.92, .4, h * 1.92, 0, -1.1, 0, look.trim2); a.cyl(R, R * .92, 9, 0, -5.7, 0, look.rock, 18); a.cyl(R * .6, R * .7, DEEP, 0, -9 - DEEP / 2, 0, 0x4b3b3f, 14);
+      for (const y of [-1.9, -4.4, -6.9, -9.7]) a.ring(R + .03, .11, 0, y, 0, look.trim2);
+      for (let i = 0; i < 18; i++) { const t = i / 18 * pi * 2; a.box(.14, 8, .14, Math.sin(t) * R, -5.9, Math.cos(t) * R, 0x3c2f35, 0, t); }
+      sidesOf((ry, sx, sz) => { a.box(1.5, 2, .3, sx * (R - .02), -5.7, sz * (R - .02), 0x2b2228, 0, ry); g.box(1.08, 1.5, .3, sx * (R + .05), -5.7, sz * (R + .05), 0xff7a26, 0, ry); g.box(.7, .7, .3, sx * (R + .09), -6, sz * (R + .09), 0xffd75e, 0, ry); });
+      a.done(); g.done(); return l.geometry();
+    },
+    steps(b, h, r, look) {   // the top of a stepped pyramid
+      const a = adder(b), l = new LM.Art.Batch('none', false), g = adder(l);
+      for (let i = 0; i < 4; i++) { const w = h * (1.86 - i * .1), y = -2 - i * 2.2; a.box(w, 2.1, w, 0, y, 0, i % 2 ? look.trim2 : look.rock); a.box(w + .2, .3, w + .2, 0, y + 1, 0, 0xbcae78); }
+      a.box(h * 1.5, DEEP, h * 1.5, 0, -9.6 - DEEP / 2, 0, look.rock);
+      sidesOf((ry, sx, sz) => { const w = h * .93; a.box(1.5, 1.6, .24, sx * w, -2, sz * w, 0x55603c, 0, ry); for (const d of [-1, 1]) { g.box(.26, .26, .2, sx * (w + .1) + sz * d * .34, -1.75, sz * (w + .1) - sx * d * .34, 0x7effa3, 0, ry, pi / 4); } g.box(.7, .1, .2, sx * (w + .1), -2.4, sz * (w + .1), 0x7effa3, 0, ry);
+        for (let i = 0; i < 5; i++) { const t = (r() - .5) * h * 1.7, d = 1 + r() * 2.6; a.box(.1, d, .07, sx * h + sz * t, -.6 - d / 2, sz * h - sx * t, i % 2 ? 0x4c6b35 : 0x5f8340, 0, ry); } });
+      a.done(); g.done(); return l.geometry();
+    },
+    belfry(b, h, r, look) {   // a clock tower, with a clock on every side
+      const a = adder(b), l = new LM.Art.Batch('none', false), g = adder(l), w = h * 1.62, y = -4.9, R = Math.min(2.3, w * .34);
+      a.box(h * 1.94, .5, h * 1.94, 0, -1.05, 0, look.trim2); a.box(h * 1.8, .4, h * 1.8, 0, -1.5, 0, 0xc48746); a.box(w, DEEP, w, 0, -1.6 - DEEP / 2, 0, look.rock);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) a.box(.5, DEEP, .5, x * w / 2, -1.6 - DEEP / 2, z * w / 2, 0xc48746);
+      a.box(w + .4, .4, w + .4, 0, -8.6, 0, look.trim2); a.box(w + .3, .24, w + .3, 0, -14.5, 0, 0xc48746);
+      sidesOf((ry, sx, sz, side) => {
+        const at = (u, v, out) => [sx * (w / 2 + out) + sz * u, y + v, sz * (w / 2 + out) - sx * u], face = (q, rad, out, col) => q.cyl(rad, rad, .14, ...at(0, 0, out), col, 26, side ? 0 : pi / 2, 0, side ? pi / 2 : 0);
+        face(a, R + .24, .05, 0x2b2228); face(a, R + .12, .1, 0xd2883d); face(g, R, .14, 0xffe3a0);
+        for (let i = 0; i < 12; i++) { const t = i * pi / 6; g.box(.11, i % 3 ? .24 : .46, .05, ...at(Math.sin(t) * R * .82, Math.cos(t) * R * .82, .23), 0x412731, 0, ry, 0); }
+        g.box(.13, R * .72, .05, ...at(R * .2, R * .28, .25), 0x412731, 0, ry, -.62); g.box(.17, R * .5, .05, ...at(-R * .2, R * .1, .26), 0x412731, 0, ry, 1.1);
+        for (const u of [-.3, 0, .3]) a.box(.5, 2.8, .1, ...at(u * w, -6.6, .03), 0x3b2c35, 0, ry);
+      });
+      a.done(); g.done(); return l.geometry();
+    },
+    mesa(b, h, r, look) {   // a pillar of layered sandstone
+      const a = adder(b); let R = h * 1.02, y = -.9;
+      for (let i = 0; i < 9; i++) { const d = 1.3 + r() * 1.6, R2 = h * (.78 + r() * .2) * (i > 5 ? 1.05 : 1); a.cyl(R, R2, d, (r() - .5) * .3, y - d / 2, (r() - .5) * .3, [look.rock, look.dirt, 0xb8683f][i % 3], 9, 0, r() * 3); R = R2 * (.98 + r() * .06); y -= d; }
+      a.cyl(h * .84, h * 1, DEEP, 0, y - DEEP / 2, 0, look.rock, 9, 0, r()); a.done();
+    },
+  };
+
   // ---------- one lot ----------
   const _p = new T.Vector3();
   V.Lot = class {
     // P: from N.layout. look: N.LOOK of the map. text, color: the sign over the house
     constructor(P, look, text, color) {
       this.P = P; this.g = new T.Group(); this.strips = []; this.covers = []; this.shape = ''; this.sf = ''; this.hill = null; this.motes = null;
-      this.top = E.texMat(look.grass[(P.i + Math.floor(P.i / 4)) % 2], look.snow ? 'snow' : key === 'hcrater' ? 'concrete' : 'grass'); this.earth = E.texMat(look.dirt, 'dirt'); this.look = look;
+      this.top = E.texMat(look.grass[(P.i + Math.floor(P.i / 4)) % 2], look.surf || 'grass'); this.earth = E.texMat(look.dirt, look.side || 'dirt'); this.look = look;
       const g = this.g, top = S.slab / 2, f = P.face;
       // the underside: broken rock in three steps, so a lot has a silhouette from below
       const b = new LM.Art.Batch('stone', false), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), r = LM.rng(P.i * 31 + 5), h = P.h;
-      for (const [y, a, c, d, n] of [[-1.7, .98, .78, 1.7, 9], [-3.4, .74, .5, 2.2, 8], [-5.4, .46, .1, 2.6, 7]]) { const c0 = new T.CylinderGeometry(a * h, c * h, d, n); b.add(c0, m.compose(_p.set((r() - .5) * .5, y, (r() - .5) * .5), q.setFromEuler(e.set(0, r() * 3, 0)), new T.Vector3(1, 1, 1)), look.rock); c0.dispose(); }
-      for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r(), s = .7 + r() * .9, c0 = new T.DodecahedronGeometry(s, 0); b.add(c0, m.compose(_p.set(Math.cos(a) * h * .8, -1.9 - r() * 1.6, Math.sin(a) * h * .8), q.setFromEuler(e.set(r() * 3, r() * 3, 0)), new T.Vector3(1, .8, 1)), i % 2 ? look.rock : look.dirt); c0.dispose(); }
-      this.rock = new T.Mesh(geo(b.geometry()), E.ink(new T.MeshLambertMaterial({ vertexColors: true, map: E.surfaceTexture('stone') }))); keep.add(this.rock.material); this.rock.receiveShadow = true; g.add(this.rock);
+      const base = BASES[look.base]; if (base) { const lit = base(b, h, r, look, P); if (lit) { this.lit = new T.Mesh(geo(lit), glowing()); g.add(this.lit); } }
+      else for (const [y, a, c, d, n] of [[-1.7, .98, .78, 1.7, 9], [-3.4, .74, .5, 2.2, 8], [-5.4, .46, .1, 2.6, 7]]) { const c0 = new T.CylinderGeometry(a * h, c * h, d, n); c0.deleteAttribute('uv'); b.add(c0, m.compose(_p.set((r() - .5) * .5, y, (r() - .5) * .5), q.setFromEuler(e.set(0, r() * 3, 0)), new T.Vector3(1, 1, 1)), look.rock); c0.dispose(); }
+      if (!base) for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + r(), s = .7 + r() * .9, c0 = new T.DodecahedronGeometry(s, 0); c0.deleteAttribute('uv'); b.add(c0, m.compose(_p.set(Math.cos(a) * h * .8, -1.9 - r() * 1.6, Math.sin(a) * h * .8), q.setFromEuler(e.set(r() * 3, r() * 3, 0)), new T.Vector3(1, .8, 1)), i % 2 ? look.rock : look.dirt); c0.dispose(); }
+      this.rock = new T.Mesh(geo(b.geometry()), E.ink(new T.MeshLambertMaterial({ vertexColors: true, map: E.surfaceTexture(look.under || 'concrete') }))); keep.add(this.rock.material); this.rock.receiveShadow = true; g.add(this.rock);
       // the yard: a path to each door, a mailbox, planting. Each piece knows its spot, so it goes when its ground does
       this.yard = [];
       const add = (x, z, r0, draw) => { const o = new T.Group(); draw(o); o.position.set(x, top, z); g.add(o); this.yard.push({ o, x, z, r: r0 }); return o; };
@@ -398,8 +475,21 @@
         const p = pens(o, .025); p.box(.13, 1.05, .13, 0, .52, 0, 0x6b4a30); p.box(.42, .3, .6, 0, 1.18, 0, 0x2f5fb8); p.rod(.21, .21, .6, 0, 1.33, 0, 0x2f5fb8, [pi / 2, 0, 0], 12); p.box(.3, .24, .03, 0, 1.2, f * .31, 0xfff2d2); p.box(.05, .34, .05, .24, 1.45, -f * .1, 0xc9ccd6); p.box(.05, .16, .2, .24, 1.56, -f * .02, 0xe8473c); seal(o);
       });
       if (P.homes.length) for (const [x, z, n] of [[-3.9, 4.35, 0], [-2.1, 4.45, 1], [4.3, 4.35, 2]]) add(x, f * z * h / 5, .3, o => {
-        const p = pens(o, .02), s = LM.rng(P.i * 9 + n); if (look.snow || key === 'hcrater') { for (let i = 0; i < 4; i++) p.ball(.16 + s() * .16, (s() - .5) * .8, .1, (s() - .5) * .4, look.snow ? 0xffffff : 0x777a8c, [1, .7, 1]); }
+        const p = pens(o, .02), s = LM.rng(P.i * 9 + n); if (look.plant === 'palm') { p.rod(.06, .09, .7, 0, .35, 0, 0x7a5a36); for (let i = 0; i < 7; i++) { const a = i * .9 + s(); p.box(.1, .03, .62, Math.sin(a) * .28, .74 - (i % 2) * .07, Math.cos(a) * .28, i % 2 ? 0x4f9a3c : 0x77b04a, [.35, a, 0]); } }
+        else if (look.plant === 'cactus') { p.rod(.13, .15, .8, 0, .4, 0, 0x4f8a4a, null, 9); p.ball(.13, 0, .8, 0, 0x4f8a4a); for (const d of [-1, 1]) { p.rod(.07, .07, .24, d * .2, .42 + d * .08, 0, 0x4f8a4a, [0, 0, pi / 2], 8); p.rod(.07, .07, .3, d * .3, .56 + d * .08, 0, 0x5c9a55, null, 8); } p.ball(.06, .02, .95, 0, [0xff6fa8, 0xffd93b, 0xfff2d2][n]); }
+        else if (look.plant === 'vent') { p.box(.7, .5, .5, 0, .25, 0, 0x5e5973); p.box(.74, .06, .54, 0, .52, 0, INK); for (let i = 0; i < 4; i++) p.box(.56, .04, .02, 0, .14 + i * .09, .26, INK); p.ball(.05, .26, .58, 0, [0xff409b, 0x6aeefc, 0xffc36b][n]); }
+        else if (look.plant === 'rope') { p.rod(.16, .2, .34, 0, .17, 0, 0x3a4356, null, 12); p.rod(.2, .2, .08, 0, .36, 0, 0x3a4356, null, 12); for (let i = 0; i < 3; i++) p.ring(.2, .045, 0, .08 + i * .08, 0, 0xcaa56c, [pi / 2, 0, 0]); }
+        else if (look.plant === 'rock') { for (let i = 0; i < 4; i++) p.ball(.16 + s() * .16, (s() - .5) * .8, .1, (s() - .5) * .4, look.snow ? 0xffffff : 0x777a8c, [1, .7, 1]); }
         else { p.box(1.1, .12, .42, 0, .06, 0, 0x6b4a30); for (let i = 0; i < 6; i++) { const a = -.42 + i * .17; p.ball(.12, a, .2 + s() * .08, (s() - .5) * .2, i % 2 ? 0x4f9a3c : 0x6fb84e); if (i % 2) p.ball(.07, a, .38 + s() * .08, (s() - .5) * .16, [0xff6fa8, 0xffd93b, 0xfff2d2][n]); } } seal(o);
+      });
+      // something on every lawn that says who lives there
+      if (P.homes.length) add(-h + .65, f * (h - 2.3), .3, o => {
+        const p = pens(o, .02), n = P.i % 4;
+        if (n === 0) { p.rod(.13, .19, .3, 0, .15, 0, [0x2f6fb8, 0xb8443a, 0x3f8a4f][P.i % 3], null, 10); p.ball(.13, 0, .36, 0, 0xf2c9a0); p.ball(.13, 0, .29, f * .06, 0xffffff, [1, 1.1, .7]); p.cone(.14, .34, 0, .58, 0, 0xd8342c); p.ball(.035, 0, .37, f * .14, 0xe89a7a); }
+        else if (n === 1) { for (const d of [-1, 1]) p.rod(.014, .014, .5, d * .05, .25, 0, 0x6b4a30); p.ball(.19, 0, .6, 0, 0xff7fb0, [.8, .8, 1.25]); p.rod(.035, .045, .36, 0, .8, f * .2, 0xff7fb0, [f * .25, 0, 0]); p.ball(.075, 0, .98, f * .26, 0xff7fb0); p.cone(.035, .14, 0, .95, f * .35, 0x2b2e3a, [f * 1.9, 0, 0]); }
+        else if (n === 2) { p.rod(.1, .17, .52, 0, .26, 0, 0xcfc8ba, null, 10); p.rod(.3, .2, .12, 0, .58, 0, 0xe2dccf, null, 14); p.rod(.25, .25, .02, 0, .645, 0, 0x6ec3dc, null, 14); p.ball(.06, .22, .7, 0, 0xe8a33a); p.cone(.02, .07, .22, .7, f * .07, 0x2b2e3a, [f * 1.57, 0, 0]); }
+        else { p.rod(.17, .15, .5, 0, .27, 0, 0x8d97a6, null, 12); p.rod(.2, .2, .05, 0, .54, 0, 0xb9c2cf, null, 12); p.ball(.05, 0, .6, 0, 0x2b2e3a); for (const y of [.18, .36]) p.rod(.175, .175, .02, 0, y, 0, 0x4b5566, null, 12); }
+        seal(o);
       });
       // the outline that warns about whatever is coming
       this.frame = new T.Group(); this.fm = new T.MeshBasicMaterial({ color: 0xff3b3b, transparent: true, opacity: .9 }); keep.add(this.fm); for (let i = 0; i < 4; i++) this.frame.add(new T.Mesh(unit(), this.fm)); this.frame.visible = false; g.add(this.frame);
@@ -433,7 +523,7 @@
         cube(s[0], x, top - .22, z, hx, .22, hz, 5, 0, 0); cube(s[1], x, -.22, z, hx - .1, top - .22, hz - .1, 5, 0, 0);
         s[2].visible = !!q.sf; if (q.sf) { s[2].material = skin(q.sf); cube(s[2], x, top + .015, z, hx - .02, .03, hz - .02, o.h, o.h, 1); }
       });
-      this.rock.scale.set(o.h / this.P.h, 1, o.h / this.P.h);
+      this.rock.scale.set(o.h / this.P.h, 1, o.h / this.P.h); if (this.lit) this.lit.scale.copy(this.rock.scale);
       for (const y of this.yard) y.show = y.o.visible = !q.sf && !q.mt && !(q.xt && N.FITS[q.xt[0]] !== 'gate' && N.FITS[q.xt[0]] !== 'boards' && N.FITS[q.xt[0]] !== 'net' && (N.FITS[q.xt[0]] === 'maze' || Math.hypot(y.x, y.z) < 4)) && N.onLawn(q, o, y.x, y.z, y.r);
     }
   };

@@ -5,8 +5,8 @@
   'use strict';
   const LM = window.LM, E = LM.E, X = LM.Bomb, V = X.View, M = LM.bomb, T = window.THREE, SND = LM.sfx;
   const clamp = X.clamp, FL = { OG: 1, RUN: 2, GLOVES: 4, TRIPLE: 8, SAFE: 16, HELD: 32, DEAD: 64, AI: 128 };
-  const css = `#bomb-count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;font:700 clamp(80px,18vw,170px)/1 var(--f-cond);color:#fff4d8;text-shadow:0 5px 0 #3a2230,0 0 22px rgba(40,20,30,.6)}
-#top .bb-s{display:inline-block;padding:0 9px;border-radius:5px;color:#1d1722;font-weight:800;margin-right:4px}`;
+  const css = `#bomb-count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;font:900 clamp(90px,20vw,190px)/1 var(--f-cond);color:#f3c34f;-webkit-text-stroke:.12em #241a18;paint-order:stroke fill}
+#top .bb-s{display:inline-block;padding:0 10px 1px;border-radius:3px 7px 4px 6px/6px 3px 7px 4px;color:#241a18;font-weight:900;margin-right:5px}`;
   let root = null, stage = null, key = '', men = new Map(), bombs = new Map(), things = new Map(), boxes = new Map(), pops = [], chips = null, marks = [], style = null, count = null, countWas = '';
   let playback=-Infinity;
   // The buffer is a little over one snapshot gap plus the recent lateness, and the lateness fades by the second,
@@ -572,7 +572,7 @@
     if(!ending)return;
     if(!caption){
       caption=document.createElement('div');
-      caption.style.cssText='position:fixed;left:50%;bottom:13%;transform:translateX(-50%);background:#24172ee8;color:#ffe4a0;border-radius:12px;padding:7px 16px;font:bold clamp(12px,2vw,18px) system-ui;text-align:center;pointer-events:none;z-index:6';
+      caption.style.cssText='position:fixed;left:50%;bottom:13%;transform:translateX(-50%);--hue:var(--night);background:linear-gradient(var(--hue),var(--hue)) center/calc(100% - 6px) calc(100% - 6px) no-repeat;border:3px solid transparent;border-image:var(--cut-night) 15 fill/15px/5px stretch;color:var(--acc);padding:3px 16px 5px;font:400 clamp(15px,2.2vw,21px) var(--f-cond);text-align:center;pointer-events:none;z-index:6';
       document.body.appendChild(caption);
     }
     const g=live.g,who=id=>c.s.pl[id]?.nm;

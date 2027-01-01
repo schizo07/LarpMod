@@ -149,6 +149,8 @@
   // Hard impacts reduce resale value. At zero the item shatters.
   // Returns the dollars lost and tells every page where it happened.
   function damage(hs, g, speed) {
+    // mattresses, straw or the pool under an upstairs opening: nothing breaks on those
+    if (speed < 100 && g[3] < 1.5 && !holders(g).length && (E.world().def.soft || []).some(([a, b, c, d]) => g[2] > a && g[2] < b && g[4] > c && g[4] < d)) return 0;
     const F = S.fragile, k = clamp((speed - F.safe) / (F.full - F.safe), 0, 1);
     if (!(k > 0)) return 0;
     const price = priceOf(g), now = valueOf(g), floor = Math.round(price * F.floor);
@@ -275,6 +277,14 @@
         if(b.off||!(w>0&&h>0&&d>0))continue;
         world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(b.minx+w/2,b.miny+h/2,b.minz+d/2));
       }
+      world.createCollider(R.ColliderDesc.cuboid(45,2,45).setTranslation(0,-2,0));   // solid ground under the thin lawn
+      // smooth slopes over the stairs and up to the vans, for furniture only
+      for(const [x,z,dir,wide,y0,y1,len] of E.world().def.ramps||[]){
+        const dx=dir==='e'?1:dir==='w'?-1:0,dz=dir==='s'?1:dir==='n'?-1:0,a=Math.atan2(y1-y0,len),L=Math.hypot(len,y1-y0)/2+.06,t=.15;
+        const q=dx?[0,0,Math.sin(a*dx/2),Math.cos(a/2)]:[Math.sin(-a*dz/2),0,0,Math.cos(a/2)];
+        world.createCollider(R.ColliderDesc.cuboid(dx?L:wide/2,t,dx?wide/2:L).setTranslation(x+dx*(len/2+t*Math.sin(a)),(y0+y1)/2-t*Math.cos(a)+.02,z+dz*(len/2+t*Math.sin(a)))
+          .setRotation({x:q[0],y:q[1],z:q[2],w:q[3]}).setFriction(.25).setFrictionCombineRule(R.CoefficientCombineRule.Min));
+      }
     }
     const {world,bodies,byCollider,queue}=yard;
     for(const [id,o] of bodies)if(!hs.goods.includes(o.g)){
@@ -324,6 +334,13 @@
           b.applyImpulse({x:0,y:weight*step,z:0},true);
           b.applyImpulseAtPoint({x:push(dx,v.x)*step,y:(lift-weight)*step,z:push(dz,v.z)*step},
             {x:pos.x,y:pos.y+Math.min(half*.32,.16),z:pos.z},true);
+          if(hs.bots[id]&&id===grabbing[0]){
+            // a bot keeps its load upright and turns the narrow side to the door
+            const info=sizeOf(g),want=yaw+(info.w>info.d*1.15?Math.PI/2:0),q=b.rotation(),cy=Math.cos(want/2),sy=Math.sin(want/2);
+            // the turn from where it is to where it should be: want times the inverse of q
+            let qx=-cy*q.x-sy*q.z,qy=sy*q.w-cy*q.y,qz=sy*q.x-cy*q.z,qw=cy*q.w+sy*q.y; if(qw<0){qx=-qx;qy=-qy;qz=-qz;}
+            b.setAngvel({x:clamp(qx*12,-5,5),y:clamp(qy*12,-5,5),z:clamp(qz*12,-5,5)},true);
+          }
           if(p.twist){
             const [a,r]=p.twist;
             b.setAngvel({x:a*Math.cos(yaw),y:r,z:-a*Math.sin(yaw)},true);
@@ -331,7 +348,8 @@
           }
         }
         grips(g,hands);
-        b.setAngularDamping(hands.length?5:1.4);
+        const packed=!hands.length&&pos.y<3&&vans().some(v=>inVan(v,pos.x,pos.z));   // strapped down in a van: the next load does not push it out again
+        b.setAngularDamping(hands.length?5:packed?9:1.4);b.setLinearDamping(packed?7:0);
       }
       world.step(queue);
       // Check the thrown load in each physics substep. Avatars use the game controller outside Rapier.
@@ -362,6 +380,17 @@
         }
       });
     }
+    for(const o of bodies.values()){
+      // squeezed into a wall: back to the last place it was free, and out of everybody's hands
+      const at=o.body.translation();
+      if(!solidAt(at.x,at.y,at.z)){o.free=[at.x,at.y,at.z];o.caught=0;}
+      else if((o.caught=(o.caught||0)+dt)>.35&&o.free){
+        const last=o.home||o.free;o.body.setTranslation({x:last[0],y:last[1]+.1,z:last[2]},true);o.body.setLinvel({x:0,y:0,z:0},true);o.caught=0;
+        for(const id of holders(o.g))letGo(hs,ros,id);
+      }
+      const hand=holders(o.g)[0],near=hand&&where(hs,ros,hand);
+      if(near&&Math.hypot(near[0]-at.x,near[2]-at.z)<1.4+sizeOf(o.g).rad&&!solidAt(at.x,at.y,at.z))o.home=[at.x,at.y,at.z];
+    }
     for(const {body:b,g,half} of bodies.values()){
       const p=b.translation(),v=b.linvel(),q=b.rotation(),spin=b.angvel();
       g[2]=p.x;g[3]=p.y-half;g[4]=p.z;
@@ -388,9 +417,12 @@
     hs.goods=hs.goods.filter(g=>valueOf(g)>0);loads(hs);totals(hs);
   }
   // Count either end of a grab against the rectangular exchange pad.
-  function liftAt(x,z){
-    if(E.world().def.job!=='penthouse'||Math.abs(Math.abs(x)-16)>1.3)return 0;
-    return Math.abs(z+20)<1.35?-1:Math.abs(z+6)<1.35?1:0;
+  // standing on a lift plate: where it takes you [x, z, y], or null
+  function liftAt(x,z,y){
+    for(const [lx,lz,low,high] of E.world().def.lifts||[])if(Math.abs(x-lx)<1.3&&Math.abs(z-lz)<1.3){
+      if(Math.abs(y-low)<.7)return [lx,lz,high]; if(Math.abs(y-high)<.7)return [lx,lz,low];
+    }
+    return null;
   }
   function atShop(w,g,margin=0){
     const near=(x,z,r)=>Math.hypot(Math.max(0,Math.abs(x)-1.75),Math.max(0,Math.abs(z-2)-1))<=r+margin;
@@ -454,10 +486,10 @@
       const w = where(hs, ros, id);
       if (!w) return;
       if(a[1]==='lift'){
-        const end=liftAt(w[0],w[2]);
+        const end=liftAt(w[0],w[2],w[1]);
         if(!end||p.hd||p.liftUntil>0)return;
         p.liftUntil=1.5;
-        ev(hs,['tp',id,Math.sign(w[0])*16,end===1?-20:-6,.18,end===1?Math.PI:0]);
+        ev(hs,['tp',id,end[0],end[1],r2(end[2]+.14),Math.PI]);
         return;
       }
       if(a[1]==='beam'){
@@ -599,8 +631,8 @@
       // the golden kettle turns up halfway through, somewhere in the house
       if (!hs._.gold && hs.rem <= hs.cfg.move.time * (1 - S.gold.at)) {
         hs._.gold = 1;
-        const spots = E.world().def.goldSpots || [[0, -12]], [x, z] = spots[Math.floor(Math.random() * spots.length)];
-        const g = addGood(hs, KIND.kettle, x, z, 0, 0); g[12] = 1; g[13] = S.gold.value;
+        const spots = E.world().def.goldSpots || [[0, -12]], [x, z, y] = spots[Math.floor(Math.random() * spots.length)];
+        const g = addGood(hs, KIND.kettle, x, z, 0, y || 0); g[12] = 1; g[13] = S.gold.value;
         ev(hs, ['mg', g[0], r1(x), r1(z)]);
       }
       prepareCargo(); if(R)return cargo(hs,ros,dt);
@@ -688,6 +720,8 @@
         if (!p || p.al !== 1) continue;
         if (p.rag > 0) { const k = Math.exp(-dt * S.slide); b.kx = (b.kx || 0) * k; b.kz = (b.kz || 0) * k; E.move(b, b.kx, b.kz, dt, .35, 1.8); continue; }
         const v = speed(p, true) * .85, go = (x, z, y, direct) => steer(b, ai, x, z, v, dt, !!direct, y);
+        // hop over the museum's laser
+        if (E.world().def.job === 'gallery' && b.y < .2 && Math.abs(b.x) > 1.3 && Math.abs(b.x) < 16.2) { const d = b.z + 9, way = Math.cos(b.yaw || 0) < 0 ? 1 : -1; if (Math.abs(d) < 1 && Math.abs(d) > .35 && d * way < 0) b.vy = 4.8; }
         const van = vans().find(q => q[4] === p.t), mine = p.hd ? hs.goods.find(q => q[0] === p.hd) : null;
         ai.think = (ai.think || 0) - dt;
         if (mine) {
@@ -698,7 +732,11 @@
           }
           if (!ai.drop || ai.dropFor !== mine[0]) { ai.drop = [rand(van[0] + .6, van[1] - .6), rand(van[2] + .8, van[3] - 1)]; ai.dropFor = mine[0]; }
           const c = mine[14] ? mine.slice(2,5) : carried(mine, [b.x, b.y, b.z, b.yaw], null);
-          if (inVan(van, c[0], c[2]) && (mine[14] || inVan(van, b.x, b.z))) { RULES.act(hs, id, [0, 'drop'], ros); ai.drop = null; ai.goal = null; continue; }
+          // not getting anywhere with it: put it down, and look at something else for a while
+          const far = mine[14] && Math.hypot(mine[2] - b.x, mine[4] - b.z) > 2.6 + sizeOf(mine).rad;
+          ai.jam = ai.at && Math.hypot(ai.at[0] - b.x, ai.at[1] - b.z) < .5 || far ? (ai.jam || 0) + dt : 0; if (!ai.jam || far && ai.jam < dt * 2) ai.at = [b.x, b.z];
+          if (ai.jam > (far ? 1.2 : 3)) { RULES.act(hs, id, [0, 'drop'], ros); (ai.skip ||= {})[mine[0]] = hs.rem - 9; ai.jam = 0; ai.at = null; ai.drop = null; ai.goal = null; ai.think = 0; continue; }
+          if (inVan(van, c[0], c[2]) && (mine[14] ? c[2] > Math.max(van[2] + .9, ai.drop[1] - .4) || ai.jam > .9 && c[2] > van[2] + .5 : inVan(van, b.x, b.z))) { RULES.act(hs, id, [0, 'drop'], ros); ai.drop = null; ai.goal = null; continue; }
           // sturdy things get thrown in from the kerb to save the walk (anything not fragile, when time is short);
           // fragile things are always carried
           const kind = fragility(mine);
@@ -706,7 +744,11 @@
             const pitch = lob(b, van);
             if (pitch !== null) { RULES.act(hs, id, [0, 'toss', b.yaw, pitch], ros); ai.drop = null; ai.goal = null; idle(b, dt); continue; }
           }
-          go(ai.drop[0], ai.drop[1], .4);
+          // line up behind the van first, then straight in
+          const mid = (van[0] + van[1]) / 2, off = Math.abs(b.x - mid);
+          if (b.z > van[2] - 1.9 && off < 1.2) go(mid, van[3] - 1.2, .4, true);
+          else if (off < .4 && b.z > van[2] - 4.6 && b.z < van[2]) go(mid, van[2], .4, true);
+          else go(mid, van[2] - 3.5, 0);
           continue;
         }
         // trip up a rival who is carrying something, now and then
@@ -732,23 +774,29 @@
           ai.think = rand(.6, 1.2); ai.goal = null;
           let best = 0;
           for (const g of hs.goods) {
-            if (g[8]) continue;
-            const d = Math.hypot(g[2] - b.x, g[4] - b.z), van0 = vanOf(g);
+            if (g[8] || ai.skip && ai.skip[g[0]] < hs.rem) continue;
+            const d = Math.hypot(g[2] - b.x, g[4] - b.z) + Math.abs(g[3] - b.y) * 2, van0 = vanOf(g);
             let score;
             if (g[6]) {
               if (!heavy(g) || g[7] || hs.pl[g[6]]?.t !== p.t || g[6] === id) continue;
               score = valueOf(g) / (d + 4) * 1.6;
             } else {
               if (van0 === p.t) continue;
-              score = valueOf(g) / (d + 6) * (heavy(g) ? .55 : 1) * (van0 ? (late ? 1.4 : .3) : 1) * (g[12] ? 3 : 1);
+              score = valueOf(g) / (d + 6) * (heavy(g) ? .55 : 1) * (van0 ? (late ? .8 : .1) : 1) * (g[12] ? 3 : 1);
             }
             if (score > best) { best = score; ai.goal = g[0]; }
           }
         }
         const g = ai.goal && hs.goods.find(q => q[0] === ai.goal);
         if (!g || g[8] || (g[6] && (g[7] || !heavy(g) || hs.pl[g[6]]?.t !== p.t))) { ai.goal = null; idle(b, dt); continue; }
-        if (canTake(g, [b.x, b.y, b.z])) { b.yaw = Math.atan2(b.x - g[2], b.z - g[4]); RULES.act(hs, id, [0, 'grab', g[0]], ros); if (!p.hd) ai.goal = null; idle(b, dt); }
-        else go(g[2], g[4], g[3] - (heavy(g) ? 0 : .2));
+        // out of a van only through its open back, not through the side
+        const from = vanAt(g), load = from >= 0 && vans()[from], open = !load || inVan(load, b.x, b.z) || b.z < load[2] && Math.abs(b.x - (load[0] + load[1]) / 2) < 1.3;
+        if (open && canTake(g, [b.x, b.y, b.z])) { b.yaw = Math.atan2(b.x - g[2], b.z - g[4]); RULES.act(hs, id, [0, 'grab', g[0]], ros); if (!p.hd) ai.goal = null; idle(b, dt); }
+        else {
+          // no way through to it: leave it for now
+          if (!ai.at || Math.hypot(ai.at[0] - b.x, ai.at[1] - b.z) > .6) { ai.at = [b.x, b.z]; ai.jam = 0; } else if ((ai.jam = (ai.jam || 0) + dt) > 2.5) { (ai.skip ||= {})[g[0]] = hs.rem - 25; ai.jam = 0; ai.goal = null; ai.think = 0; }
+          go(g[2], g[4], g[3] - (heavy(g) ? 0 : .2));
+        }
       }
     },
     pub(hs, out) {
@@ -768,6 +816,7 @@
   // ---------- the map: one bungalow on Maple Lane, a van for each team at the kerb ----------
   // ffa: the free for all street, with ten white vans 4.4 m apart (listed centre out, so the first few used are
   // the ones nearest the front door)
+  const SITES = LM.MovingSites || {};   // the buildings of src/moving-sites.js
   const jobs={
     penthouse:['Skyline Penthouse',0x16364a,0xffbf60,0xdee9ee],
     depotmove:['Flatpack Depot',0x165795,0xffce21,0x878d98],
@@ -808,7 +857,11 @@
     for (let x = -22; x < 22; x += 4) box(x, x + 2, .006, .016, 12.4, 12.6, 0xf2efe6, 1);
     box(-1.1, 1.1, 0, .01, -4, 5, 0xc9bfae, 0, 'concrete');
     // the house: x -11..11, z -20..-4, four rooms either side of a hall
-    if(job){
+    const site = job && SITES[job], plan = site ? site.make() : null;
+    if(plan){
+      boxes[0][6]=site.ground[0]; boxes[0][8]=site.ground[1];
+      boxes.push(...plan.boxes);
+    }else if(job){   // the Flatpack Depot: one tall hall of racks, with a roller line down each side of the middle aisle
       const [,wall,trim,floor]=jobs[job];
       boxes[0][6]=floor;
       box(-19,19,0,.04,-23,-3,floor,0,'wood');
@@ -816,45 +869,16 @@
         const x=side*18;
         wallZ(x,-22,-4,[[-13,-10,'d']],wall);
         for(let j=0;j<5;j++)box(x-.32,x+.32,0,4,-5-j*4,-4.5-j*4,trim,0,'metal');
-        if(job==='depotmove'||job==='freight'){
-          for(const col of [4.5,12.4])for(const z of [-17,-8]){
-            const a=col*side;
-            box(a-.55,a+.55,0,job==='depotmove'?5.35:2.7,z-2.1,z+2.1,job==='depotmove'?0x725238:wall,0,'metal');
-            for(const y of [.2,1.5,2.6])box(a-.6,a+.6,y,y+.08,z-2.12,z+2.12,trim,1);
-          }
-        }else if(job==='gallery'){
-          for(const z of [-18,-11,-6])for(const col of [3,12]){
-            const a=col*side;
-            box(a-.6,a+.6,0,3.6,z-.55,z+.55,wall);
-            for(const y of [.05,2.9])box(a-.68,a+.68,y,y+.18,z-.63,z+.63,trim,1);
-          }
-        }else{
-          const end=job==='manorhaul'?side*14:x;
-          wallX(-12,Math.min(end,side*2),Math.max(end,side*2),[side>0?[6,9,'d']:[-9,-6,'d']],wall);
-          if(job==='manorhaul'){
-            for(let j=0;j<10;j++)box(side*16-.98,side*16+.98,0,(j+1)*.25,-10-j*.65,-9.35-j*.65,trim);
-            box(side*14-3,side*14+3,2.3,2.5,-21,-15.85,wall);
-          }
+        for(const col of [4.5,12.4])for(const z of [-17,-8]){
+          const a=col*side;
+          box(a-.55,a+.55,0,5.35,z-2.1,z+2.1,0x725238,0,'metal');
+          for(const y of [.2,1.5,2.6])box(a-.6,a+.6,y,y+.08,z-2.12,z+2.12,trim,1);
         }
       }
       wallX(-22,-18,18,[[-2,2,'d']],wall);
-      if(job!=='freight'){
-        wallX(-4,-18,18,[[-10,-7,'d'],[-1.7,1.7,'d'],[7,10,'d']],wall);
-        const roofHeight=job==='depotmove'?7:job==='manorhaul'?5.5:4.1;
-        box(-18,18,roofHeight,roofHeight+.25,-22,-4,wall);
-        if(job==='manorhaul'){
-          box(-22,-13,0,.1,-2.7,3.5,0x27bace,0,'glass');
-          for(const z of [-2.8,3.5])box(-22.2,-12.8,0,.16,z,z+.16,trim);
-          for(const x of [-22.2,-13])box(x,x+.2,0,.16,-2.8,3.5,trim);
-          box(13,22,3,3.3,-3,3.5,wall);
-          for(const x of [13,21.6])box(x,x+.4,0,3,-3,3.5,trim);
-        }
-        if(job==='penthouse')for(const side of [-1,1]){
-          box(side*20-2,side*20+2,0,.05,-16,-7,floor);
-          box(side*22-.06,side*22+.06,0,1,-16,-7,trim);
-          for(const z of [-16,-7])box(side*20-2,side*20+2,0,1,z,z+.1,trim);
-        }
-        if(job==='depotmove')for(const x of [-15,15]){
+      wallX(-4,-18,18,[[-10,-7,'d'],[-1.7,1.7,'d'],[7,10,'d']],wall);
+      box(-18,18,7,7.25,-22,-4,wall);
+        for(const x of [-15,15]){
           box(x-.85,x+.85,0,.94,-2.8,-.3,trim,0,'metal');
           box(x-.8,x+.8,.94,2.5,-.65,-.35,wall,0,'metal');
           for(const d of [-.64,.64]){
@@ -864,7 +888,6 @@
           }
           box(x-.85,x+.85,2.5,2.65,-2.7,-.3,trim);
         }
-      }
     }else{
     box(-11, 11, 0, .04, -20, -4, 0xa8794f, 0, 'wood');
     box(-11.1, 11.1, H0, H0 + .3, -20.1, -3.9, OUT, 0, 'plaster');              // ceiling and flat roof
@@ -920,30 +943,26 @@
       ['plant', 3.5, -2.6, 0], ['plant', -3.5, -2.6, 0], ['smallbox', 14.2, -11, 0], ['smallbox', 15, -11.6, 2],
     ];
     const goldSpots = [[-6, -9.8], [-8.5, -17.8], [7.5, -6.2], [8, -15.5], [0, -10], [-14.5, -19]];
-    if(job){
+    if(plan){ goods.splice(0,goods.length,...plan.goods); goldSpots.splice(0,goldSpots.length,...plan.gold); }
+    else if(job){
       const types=goods.map(g=>g[0]);
       goods.length=0;
       for(const side of [-1,1])for(const x of [1.1,6.5,10,14.8])for(const z of [-5.6,-8.8,-10.7,-14,-17.5,-20.4]){
-        if(job==='manorhaul'&&x>14&&z<-9)continue;
-        if(job==='penthouse'&&x>14&&(z<-20||z>-6))continue;
         let kind=types[(goods.length*7)%types.length];
-        if(job==='depotmove' && (x===6.5||x===10)){
+        if(x===6.5||x===10){
           const aisle=side<0?(z<-12?['fridge','washer','microwave','kettle','table','chair']:['sofa','tv','ctable','lamp','armchair','radio'])
                            :(z<-12?['desk','officechair','computer','globe','bookshelf','plant']:['bed','drawers','lamp','teddy','wardrobe','chair']);
           kind=aisle[(x===10?3:0)+[-5.6,-8.8,-10.7,-14,-17.5,-20.4].indexOf(z)%3];
         }
-        if((job==='gallery'||job==='penthouse') && x===10 && z===-17.5)kind='sunprint';
-        if((job==='manorhaul'||job==='penthouse') && x===6.5 && z===-14)kind='crystalLamp';
         goods.push([kind,x*side,z,side>0?1:3]);
       }
-      if(job==='manorhaul')for(const side of [-1,1])goods.push(['grandclock',side*14,-19,0,2.5]);
       goldSpots.splice(0,goldSpots.length,[0,-16],[8,-15],[-8,-7]);
     }
     const spawns = [];
     for (const v of vans) for (let i = 0; i < (ffa ? 2 : 6); i++) spawns.push([r2((v[0] + v[1]) / 2 + (i % 3 - 1) * 1.1), r2(v[2] - SPAWN_GAP - Math.floor(i / 3) * 1.2)]);
-    const lamps = [[-6.2, -8, 2.75], [-6.2, -16, 2.75], [6.2, -8, 2.75], [6.2, -16, 2.75], [0, -12, 2.75]];
-    return { job, title: job?jobs[job][0]:'Maple Lane', ffa: !!ffa, boxes, props: [], spawns, lamps, vans, goods, goldSpots, bounds: [-24, 24, -24.2, 18],
-      theme: { bg: 0xbfe2f5, sky: [0x4f9be0, 0xdcefff, 0xffe2b8], fog: [0xd8ecf7, 45, 130], hemi: [0xfff8ee, 0x8a9a7a, 1], sun: [0xffeed2, .85, [8, 18, 6]], floor: 'grass' } };
+    const lamps = [[-6.2, -8, 2.75], [-6.2, -16, 2.75], [6.2, -8, 2.75], [6.2, -16, 2.75], [0, -12, 2.75]].map(([x, z, y]) => plan ? [x * 1.9, z - 1, job === 'freight' ? 3.3 : 2.95] : [x, z, y]);
+    return { job, title: job?jobs[job][0]:'Maple Lane', ffa: !!ffa, boxes, props: [], spawns, lamps, vans, goods, goldSpots, soft: plan ? plan.soft : [], ramps: [...(plan ? plan.ramps : []), ...vans.map(v => [(v[0] + v[1]) / 2, 4.9, 's', 3.2, 0, .42, 1.55])], lifts: plan ? plan.lifts : [], bounds: [-24, 24, -24.2, 18],
+      theme: { bg: 0xbfe2f5, sky: [0x4f9be0, 0xdcefff, 0xffe2b8], fog: [0xd8ecf7, 45, 130], ...(site ? site.look : {}), hemi: [0xfff8ee, 0x8a9a7a, 1], sun: [0xffeed2, .85, [8, 18, 6]], floor: 'grass' } };
   }
   LM.MAPS.maple = () => maple(false); LM.MAPS.mapleffa = () => maple(true);
   LM.MAP_TITLES.maple = LM.MAP_TITLES.mapleffa = 'Maple Lane';
@@ -974,22 +993,11 @@
     const job=k.def.job,sun=0xffb838;
     if(job){
       const [name,wall,trim]=jobs[job];
-      if(job==='penthouse')for(const x of [-16,16])for(const z of [-6,-20]){
-        k.box(x,.064,z,2.6,.042,2.7,trim,'metal');
-        for(const dx of [-1.25,1.25])k.box(x+dx,.092,z,.07,.024,2.7,0x81fff2,'lit');
-        k.sign(x,2.6,z-1.35,2.6,.6,'EXPRESS LIFT',wall,trim,0);
-      }
-      if(job==='gallery')for(const x of [-8.75,8.75])k.box(x,.42,-9,14.5,.045,.045,0xff2634,'lit');
-      k.sign(0,job==='depotmove'?5.26:3.53,-3.59,job==='depotmove'?15:10,job==='depotmove'?2:1,name.toUpperCase(),wall,trim,0);
+      if(SITES[job]){ const B=SITES[job].make(); SITES.glaze(k,B); SITES[job].dress(k,B); }
+      else {
+      k.sign(0,5.26,-3.59,15,2,name.toUpperCase(),wall,trim,0);
       for(const side of [-1,1]){
-        for(let i=0;i<6;i++){
-          const x=side*(2+2.8*i);
-          if(job!=='depotmove')k.box(x,3.97,-12,.12,.08,15,trim,'lit');
-          if(job==='gallery')k.box(x,1.5,-21.84,2,2,.13,trim,'paint');
-          if(job==='gallery')k.box(x,1.5,-21.74,1.76,1.75,.1,[0x317780,0xbc6237,0xaa9958][i%3],'paint');
-          if(job==='penthouse')k.box(side*(24+i*4),2,-16+i*8,5,7+i%3*5,6,wall,'works');
-        }
-        if(job==='depotmove'){
+        {
           const steel=0x16487b,orange=0xf37826;
           // Twin banks of pallet bays with floor-facing aisle codes.
           for(const col of [4.5,12.4])for(const z of [-17,-8]){
@@ -1026,12 +1034,8 @@
           k.sign(side*8.5,3.22,-4.18,4.2,.72,'VANS   /   EXIT',0x12694c,cream,Math.PI);
           k.sign(side*8,4.7,-21.78,9,1.45,side<0?'KITCHENS':'HOME OFFICE',steel,trim,0);
         }
-        if(job==='depotmove')for(let i=0;i<26;i++)k.box(2.45*side,.067,-4-i*.65,1.35,.025,.43,i%2?trim:ink,'metal');
-        if(job==='freight')for(const z of [-19,-8]){
-          k.box(17*side,5,z,.45,10,.45,trim,'metal');
-          k.box(13*side,10,z,9,.4,.4,trim,'metal');
-          k.box(9*side,8,z,.07,4,.07,ink,'metal');
-        }
+        for(let i=0;i<26;i++)k.box(2.45*side,.067,-4-i*.65,1.35,.025,.43,i%2?trim:ink,'metal');
+      }
       }
     }else{
     k.roof(0, 3.5, -12, 23.2, 17.2, 2.6, 0x8a3f35, 'wood', 0, cream);
@@ -1064,6 +1068,10 @@
     for (const [left,right,,,team] of k.def.vans) {
       const cx=(left+right)/2, cab=team==='red'?0xbb4131:team==='blue'?0x28518a:0x465669;
       k.at(cx,0,0,0,()=>{
+        // the loading ramp furniture slides up
+        k.box(0,.2,5.68,2.9,.05,1.62,0x7c848c,'metal',-.264);
+        for(const s of [-1,1])k.box(s*1.42,.225,5.68,.07,.07,1.62,sun,'paint',-.264);
+        for(let i=0;i<6;i++)k.box(0,.045+.066*i,5.03+i*.25,2.7,.03,.05,ink,'works',-.264);
         k.box(0,3.19,6.35,3.67,.31,.16,ink,'works');
         k.sign(0,3.19,6.256,2.64,.26,'LIFT  /  HAUL',ink,sun,Math.PI);
         k.box(0,.31,6.375,3.26,.15,.055,sun,'paint');
@@ -1475,7 +1483,7 @@
     if (s.ph !== 'play' || me.rag > 0) {m.gripping=0;return;}
     const mine = held(s, c.id), shop=atShop([m.x,m.y,m.z],mine);
     const wheel=IN.wheel||0; IN.wheel=0;
-    if(!mine && liftAt(m.x,m.z) && (IN.edge.moveF||IN.touch&&IN.edge.b)){c.pushAct(['lift']);return;}
+    if(!mine && liftAt(m.x,m.z,m.y) && (IN.edge.moveF||IN.touch&&IN.edge.b)){c.pushAct(['lift']);return;}
     if(shop && !mine && wheel)m.gear=((m.gear||0)+wheel+stock.length)%stock.length;
     if(shop && IN.touch && IN.edge.b && !IN.edge.moveF){m.gear=((m.gear||0)+1)%stock.length;return;}
     if(shop && (IN.edge.moveF || (IN.touch && IN.edge.a && !IN.edge.e))){
@@ -1622,7 +1630,7 @@
     if(s.ph==='play' && me.blow)return 'Knocked down | Up in '+Math.ceil(me.rag)+'s';
     if (s.ph !== 'play' || me.rag > 0) return '';
     const g = held(s, id);
-    if(!g&&liftAt(m.x,m.z))return touch?'Use express lift':'F | Express lift to opposite end';
+    if(!g&&liftAt(m.x,m.z,m.y))return touch?'Use the lift':'F | Lift to the '+(m.y>2?'ground floor':'upper floor');
     if(s.shutters>0&&m.z<-3)return 'Lockdown | Use the centre exit | '+Math.ceil(s.shutters)+'s';
     if(atShop([m.x,m.y,m.z],g)){
       const i=m.gear||0, key=touch?'Trade':'F';
@@ -1652,7 +1660,7 @@
   function buttons(s, me, m, id) {
     if (s.ph !== 'play') return ['', '', ''];
     const g = held(s, id), n = !g && near(s, m, id);
-    if(!g&&liftAt(m.x,m.z))return ['','Lift','Pick up'];
+    if(!g&&liftAt(m.x,m.z,m.y))return ['','Lift','Pick up'];
     if(atShop([m.x,m.y,m.z],g))return ['Trade',g?'':'Next',g?'Put down':'Pick up'];
     return [g ? (heavy(g) ? '' : 'Throw') : me.bat?'Swing':me.air?'Blast':'Shove',g&&me.cart?'Stow':!g&&me.basket?.length?'Unload':!g&&(me.peel||me.revive)?'Use':'', g ? (g[7] === id ? 'Let go' : 'Put down') : n ? (n[6] ? 'Help' : 'Pick up') : ''];
   }

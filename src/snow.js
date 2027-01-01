@@ -5,16 +5,22 @@
 //                   snow  [[id, x, z, y, amount, most], ...] snow piles: small ones hold 4, the fixed drifts hold 10
 //                   balls [[id, owner, stacks, x, y, z, vx, vy, vz, power, size], ...] snowballs in the air
 //                   items [[id, x, z, y, kind], ...] pickups: 0 cola, 1 potion
+//                   rolls [[id, x, z, y, radius, vx, vz, who is pushing it or '', who pushed it last], ...] giant snowballs
+//                   shed  {overhead index: round time} trees and icicles that have dropped what they held
 //                   zend  seconds left on the clock when the round finished
 // Player fields:    ball stacks in hand, dig seconds left of a scoop, aim 1 while winding up a throw,
 //                   rag / inv / slow seconds left of being knocked over, untouchable and icy,
 //                   fx '' 'ghost' 'tiny' or 'huge' and fxT its seconds left, soda health a cola still has to give,
+//                   push the giant snowball being rolled or 0, slide seconds left of a slide, sl seconds until the next one,
+//                   blind seconds of snow in the eyes, load 0-1 how big the giant snowball has grown,
 //                   cola, potion 1 if carried (never both), hold 0 snow, 1 cola, 2 potion, drink seconds left of a drink
 //                   hits [[who, round time], ...] the last snowball from each player, for storm knockouts and assists
 //                   lifts [round time each lift was last sent up, or -1]
 // Actions:          ['scoop', pileId]  ['aim', 1 or 0]  ['snow', yaw, pitch, power 0-1]
 //                   ['hold', 0-2]  ['drink', 1 or 2]  ['lift', index]
-// Events:           ['sb', thrower, victim, stacks, healed, damage (0: untouchable), knocked over for s, push x, push z, x, y, z]
+//                   ['roll', giant snowball id or 0, pile id]  ['shove', yaw]  ['letgo']  ['slide']
+// Events:           ['sb', thrower, victim, stacks, healed, damage (0: untouchable), knocked over for s, push x, push z, x, y, z, how]
+//                        how: 'snow', 'face', 'roll', 'slide', 'tree' or 'ice'
 //                   ['it', player, kind] picked up  ['dk', player, kind, effect] finished drinking
 (function () {
   'use strict';
@@ -44,6 +50,12 @@
     ringSize: [54, 38, 21, 10, 0],    // safe zone radius at each stage
     score: { hit: .5, full: 1, knockout: 3, assist: 1, survive: 5 },   // full: a hit with all four stacks
     credit: 10, helped: 20,           // seconds after your hit that a storm death is your knockout, and that a knockout is your assist
+    face: 2.4,                        // seconds of snow in your eyes after one in the face
+    slide: { time: .8, ice: 2.4, rest: 2.4, speed: [6, 11.5], damage: 8, force: .25 },   // ice: the longest slide across a frozen pond
+    // Snow on a tree and icicles on a ceiling come down when a snowball hits them.
+    drop: { again: 40, fall: .4, tree: { damage: 12, blind: 1.8, force: .3 }, ice: { damage: 25, force: .6 } },
+    // A giant snowball: a full snowball set down at a pile, then rolled. It grows with the distance and flattens people.
+    roll: { size: [.42, .9], grow: .03, pace: [.85, .66], shove: [15, 10.5], drag: .3, stop: 1.4, damage: [18, 45], melt: 25, most: 6, chip: .045 },
     calm: 60,                         // seconds before the zone first shrinks
     close: .7,                        // after the calm it shrinks at one steady speed, never stopping, and is gone after this share of the time left
     storm: [2, 2, 3, 4, 6],           // health lost per second outside, at each stage
@@ -230,6 +242,105 @@
   const isDrift = q => q[5] > S.small.max;
   const reachOf = q => isDrift(q) ? 2.9 : 2.1; // how close to a pile you must stand
 
+  // ---------- what hangs overhead ----------
+  // Snow-laden trees and icicles: [x, z, lowest point, top, radius there, 1 for icicles]. Worked out once from the map.
+  function overhead() {
+    const W = E.world();
+    if (!W.snowHang) {
+      const b = W.bounds || [-47, 47, -47, 47];
+      W.snowHang = (W.def.trees || []).filter(([x, z]) => x > b[0] && x < b[1] && z > b[2] && z < b[3]).map(([x, z, k]) => [x, z, 1.95 * k, 4.9 * k, 1.5 * k, 0])
+        .concat((W.def.icicles || []).map(([x, z, y]) => [x, z, y - 1, y, .75, 1]));
+      W.snowHang.cells = new Map();
+      W.snowHang.forEach((h, i) => { for (let a = Math.floor((h[0] - h[4]) / 4); a <= Math.floor((h[0] + h[4]) / 4); a++) for (let c = Math.floor((h[1] - h[4]) / 4); c <= Math.floor((h[1] + h[4]) / 4); c++) { const k = a * 1000 + c; if (!W.snowHang.cells.has(k)) W.snowHang.cells.set(k, []); W.snowHang.cells.get(k).push(i); } });
+    }
+    return W.snowHang;
+  }
+  // the tree or icicles at a point, or -1
+  function hangAt(x, y, z) {
+    const L = overhead();
+    for (const i of L.cells.get(Math.floor(x / 4) * 1000 + Math.floor(z / 4)) || []) {
+      const [hx, hz, lo, hi, r, ice] = L[i];
+      if (y > lo && y < hi && Math.hypot(x - hx, z - hz) < (ice ? r : r * (1 - .8 * (y - lo) / (hi - lo)))) return i;
+    }
+    return -1;
+  }
+  const loaded = (s, i, now) => { const t = s.shed && s.shed[i]; return t === undefined || now - t > S.drop.again; };
+  // Seen from below, a loaded tree's snow lands on everyone under it.
+  function dropOn(hs, ros, i, by) {
+    const [x, z, lo, , r, ice] = overhead()[i], q = S.drop[ice ? 'ice' : 'tree'], floor = ice ? lo - 3 : 0;
+    for (const id of aliveIds(hs)) {
+      const w = where(hs, ros, id);
+      if (!w || Math.hypot(w[0] - x, w[2] - z) > r + .35 || w[1] > lo || w[1] < floor - .6) continue;
+      const d = Math.hypot(w[0] - x, w[2] - z) || 1;
+      hurt(hs, ros, id, by, 2, q.damage, q.force, (w[0] - x) / d * .4, (w[2] - z) / d * .4, [w[0], w[1] + 1.7, w[2]], ice ? 'ice' : 'tree');
+      if (!ice && hs.pl[id].al === 1) hs.pl[id].blind = Math.max(hs.pl[id].blind || 0, q.blind);
+    }
+    if (!ice) { // the heap it leaves can be scooped up
+      const a = Math.random() * 6.28, px = r1(x + Math.cos(a) * 1.1), pz = r1(z + Math.sin(a) * 1.1);
+      if (!solidAt(px, .5, pz, .3)) hs.snow.push([hs.pileN = (hs.pileN || 0) + 1, px, pz, 0, 3, S.small.max]);
+    }
+  }
+  const onIce = (x, z, y) => (E.world().def.ice || []).some(q => x > q[0] && x < q[1] && z > q[2] && z < q[3] && y < .5);
+
+  // ---------- giant snowballs ----------
+  const ID = 0, RX = 1, RZ = 2, RY = 3, RR = 4, VX = 5, VZ = 6, WHO = 7, LAST = 8;
+  const bulk = r => clamp((r - S.roll.size[0]) / (S.roll.size[1] - S.roll.size[0]), 0, 1), between = (a, k) => a[0] + (a[1] - a[0]) * k;
+  const rollOf = (s, id) => (s.rolls || []).find(q => q[ID] === id);
+  // Where a pushed one sits: right in front of whoever pushes it, pulled in where a wall is in the way.
+  function ahead(x, y, z, yaw, r) {
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    let d = r + .55;
+    while (d > .35 && solidAt(x + dx * d, y + r + .3, z + dz * d, r * .5)) d -= .1;
+    return [x + dx * d, z + dz * d, E.groundAt(x + dx * d, z + dz * d, .25, y)];
+  }
+  function shatter(hs, q) { // what is left can be scooped up
+    hs.rolls.splice(hs.rolls.indexOf(q), 1);
+    for (const id in hs.pl) if (hs.pl[id].push === q[ID]) hs.pl[id].push = 0;
+    const x = r1(q[RX] - q[VX] * .05), z = r1(q[RZ] - q[VZ] * .05);
+    if (!solidAt(x, q[RY] + .5, z, .2)) hs.snow.push([hs.pileN = (hs.pileN || 0) + 1, x, z, r2(q[RY]), Math.min(S.small.max, 1 + Math.round(3 * bulk(q[RR]))), S.small.max]);
+  }
+  function letGo(hs, id, yaw, hard) {
+    const p = hs.pl[id], q = p && p.push && rollOf(hs, p.push);
+    if (p) p.push = 0;
+    if (!q) return;
+    const v = hard ? between(S.roll.shove, bulk(q[RR])) : 0;
+    q[WHO] = ''; q[LAST] = id; q[VX] = r2(-Math.sin(yaw) * v); q[VZ] = r2(-Math.cos(yaw) * v); q[9] = S.roll.melt;
+  }
+  function rollAll(hs, ros, dt, ids) {
+    for (const q of (hs.rolls || []).slice()) {
+      if (q[WHO]) {
+        const id = q[WHO], p = hs.pl[id], w = where(hs, ros, id), yaw = hs.bots[id] ? hs.bots[id].yaw : ros.get(id)?.p?.[3] || 0;
+        if (!p || p.al !== 1 || p.push !== q[ID] || !w) { q[WHO] = ''; q[VX] = q[VZ] = 0; continue; }
+        const [x, z, y] = ahead(w[0], w[1], w[2], yaw, q[RR]), far = Math.hypot(x - q[RX], z - q[RZ]);
+        q[RX] = x; q[RZ] = z; q[RY] = y; p.load = r2(bulk(q[RR]));
+        if (far < 2) q[RR] = Math.min(S.roll.size[1], q[RR] + Math.min(far, 9 * dt) * S.roll.grow);
+        continue;
+      }
+      const v = Math.hypot(q[VX], q[VZ]);
+      if (v < S.roll.stop) { q[VX] = q[VZ] = 0; if ((q[9] = (q[9] ?? S.roll.melt) - dt) <= 0) { shatter(hs, q); continue; } }
+      else {
+        const k = Math.exp(-S.roll.drag * dt), steps = Math.max(1, Math.ceil(v * dt / .2)), h = dt / steps;
+        q[VX] *= k; q[VZ] *= k;
+        let gone = false;
+        for (let i = 0; i < steps && !gone; i++) {
+          q[RX] += q[VX] * h; q[RZ] += q[VZ] * h;
+          gone = !!solidAt(q[RX], q[RY] + q[RR] + .25, q[RZ], q[RR] * .6);
+          for (const id of ids) {
+            const p = hs.pl[id], w = p.al === 1 && id !== q[LAST] && where(hs, ros, id);
+            if (!w || p.inv > 0 || v < 3 || Math.hypot(w[0] - q[RX], w[2] - q[RZ]) > q[RR] + .35 || w[1] > q[RY] + q[RR] * 1.7 || w[1] < q[RY] - 1) continue;
+            const b = bulk(q[RR]);
+            hurt(hs, ros, id, q[LAST], 4, between(S.roll.damage, b), .5 + .5 * b, q[VX] / v, q[VZ] / v, [q[RX], q[RY] + q[RR], q[RZ]], 'roll');
+            q[RR] -= .1; q[VX] *= .8; q[VZ] *= .8;
+            if (q[RR] < S.roll.size[0] * .8) gone = true;
+          }
+        }
+        if (gone) { shatter(hs, q); continue; }
+      }
+      const g = E.groundAt(q[RX], q[RZ], .25, q[RY]);
+      q[RY] = q[RY] > g ? Math.max(g, q[RY] - 9 * dt) : g;
+    }
+  }
+
   // ---------- throwing ----------
   // the lowest ceiling over a spot, so a giant's eyes and hands stay under door frames
   function headroom(x, y, z) {
@@ -247,7 +358,7 @@
   }
   function throwBall(hs, id, w, yaw, pitch, power, low) {
     const p = hs.pl[id];
-    if (!w || !(p.ball > 0) || p.dig > 0 || p.drink > 0 || p.rag > 0 || ![yaw, pitch, power].every(Number.isFinite)) return false;
+    if (!w || !(p.ball > 0) || p.push || p.dig > 0 || p.drink > 0 || p.rag > 0 || ![yaw, pitch, power].every(Number.isFinite)) return false;
     hs.ballN = (hs.ballN || 0) + 1;
     hs.balls.push([hs.ballN, id, p.ball, ...launch(w, yaw, pitch, power, handAt(p, w, low)), r2(clamp(power, 0, 1)), S.ballSize[p.fx] || 1]);
     p.ball = 0; p.aim = 0; p.hold = 0;
@@ -278,36 +389,62 @@
     const lately = (p.hits || []).filter(([who, t]) => hs.pl[who] && who !== id && now - t <= S.helped).reverse(); // newest first
     if (!by && lately.length && now - lately[0][1] <= S.credit) by = lately[0][0];
     const helpers = lately.map(q => q[0]).filter(who => who !== by);
-    p.hp = p.al = p.ball = p.soda = p.fxT = p.drink = p.hold = 0; p.fx = ''; p.hits = [];
+    letGo(hs, id, 0);
+    p.hp = p.al = p.ball = p.soda = p.fxT = p.drink = p.hold = p.slide = p.blind = 0; p.fx = ''; p.hits = [];
     if (by && hs.pl[by]) hs.pl[by].sc += S.score.knockout;
     for (const who of helpers) hs.pl[who].sc += S.score.assist;
     ev(hs, ['k', id, by || '', r1(w[0]), r1(w[1]), r1(w[2]), how, helpers]);
   }
   function hitBy(hs, ros, id, b) {
-    const by = b[1], n = b[2], p = hs.pl[id], q = hs.pl[by], at = [r2(b[3]), r2(b[4]), r2(b[5])];
-    if (p.inv > 0) { ev(hs, ['sb', by, id, n, 0, 0, 0, 0, 0, ...at]); return; }
-    const dmg = Math.round(S.damage[n] * (S.hurt[p.fx] || 1));
+    const w = where(hs, ros, id), p = hs.pl[id], l = Math.hypot(b[6], b[8]) || 1, yaw = hs.bots[id] ? hs.bots[id].yaw : ros.get(id)?.p?.[3] || 0;
+    // in the face: high enough, and you were looking towards it
+    const face = w && !(p.inv > 0) && b[4] > w[1] + bodyTop(p, ros.get(id)?.cr) - .5 * sizeOf(p) && Math.sin(yaw) * b[6] / l + Math.cos(yaw) * b[8] / l > .2;
+    hurt(hs, ros, id, b[1], b[2], S.damage[b[2]], forceOf(b[2], b[9]), b[6] / l, b[8] / l, [b[3], b[4], b[5]], face ? 'face' : 'snow');
+    if (face && p.al === 1) p.blind = S.face;
+  }
+  // Everything that can knock someone over comes through here. n: how many stacks it counts as, dx and dz: which way it pushes.
+  function hurt(hs, ros, id, by, n, damage, f, dx, dz, spot, how) {
+    const p = hs.pl[id], q = hs.pl[by], at = spot.map(r2);
+    if (p.al !== 1) return;
+    if (p.inv > 0) { ev(hs, ['sb', by, id, n, 0, 0, 0, 0, 0, ...at, how]); return; }
+    const dmg = Math.round(damage * (S.hurt[p.fx] || 1));
     p.hp = r2(p.hp - dmg);
     let healed = 0;
-    if (q && q.al === 1) { healed = r2(Math.min(S.heal[n], 100 - q.hp)); q.hp = r2(q.hp + healed); }
-    const f = forceOf(n, b[9]), l = Math.hypot(b[6], b[8]) || 1, v = S.push[0] + S.push[1] * f, vx = r2(b[6] / l * v), vz = r2(b[8] / l * v);
-    p.dig = p.aim = p.drink = 0; // being hit spills nothing, but you have to start again
-    p.hits = (p.hits || []).filter(h => h[0] !== by).concat([[by, r1(roundTime(hs, hs.rem))]]).slice(-6);
-    if (q) q.sc += n >= S.max ? S.score.full : S.score.hit;
+    if (q && q.al === 1 && by !== id) { healed = r2(Math.min(S.heal[n], 100 - q.hp)); q.hp = r2(q.hp + healed); }
+    const v = S.push[0] + S.push[1] * f, vx = r2(dx * v), vz = r2(dz * v);
+    p.dig = p.aim = p.drink = p.slide = 0; letGo(hs, id, 0); // being hit spills nothing, but you have to start again
+    if (by !== id) {
+      p.hits = (p.hits || []).filter(h => h[0] !== by).concat([[by, r1(roundTime(hs, hs.rem))]]).slice(-6);
+      if (q) q.sc += n >= S.max ? S.score.full : S.score.hit;
+    }
     const down = p.hp > 0 ? r2(S.down[0] + S.down[1] * f) : 0;
-    ev(hs, ['sb', by, id, n, healed, dmg, down, vx, vz, ...at]);
-    if (!down) { knockOut(hs, ros, id, by, 'snow'); return; }
+    ev(hs, ['sb', by, id, n, healed, dmg, down, vx, vz, ...at, how]);
+    if (!down) { knockOut(hs, ros, id, by === id ? '' : by, how); return; }
     p.rag = down; p.inv = r2(down + S.safe); p.slow = r2(down + S.ice[0] + S.ice[1] * f);
     const bot = hs.bots[id];
     if (bot) { bot.kx = vx; bot.kz = vz; bot.vy = 3 + 2 * f; }
   }
 
+  // One frame of a slide: it grabs snow from a small pile on the way through and sweeps people off their feet.
+  function slideOn(hs, ros, id, dt, ids) {
+    const p = hs.pl[id], w = where(hs, ros, id);
+    p.slid = (p.slid || 0) + dt;
+    if (!(w && onIce(w[0], w[2], w[1]) && p.slid < S.slide.ice)) p.slide = r2(Math.max(0, p.slide - dt));
+    if (!w) return;
+    const was = p.was || w, dx = w[0] - was[0], dz = w[2] - was[2], l = Math.hypot(dx, dz) || 1; p.was = w.slice(0, 3);
+    if (p.ball < S.max && !p.got) { const s = hs.snow.find(q => !isDrift(q) && q[4] >= 1 && Math.hypot(q[1] - w[0], q[2] - w[2]) < 1 && Math.abs(q[3] - w[1]) < 1); if (s) { p.ball++; p.got = 1; if (--s[4] < 1) hs.snow.splice(hs.snow.indexOf(s), 1); } }
+    if (p.slide <= 0) p.got = 0;
+    for (const k of ids) {
+      const o = hs.pl[k], v = k !== id && o.al === 1 && !(o.inv > 0) && where(hs, ros, k);
+      if (v && Math.hypot(v[0] - w[0], v[2] - w[2]) < .95 && Math.abs(v[1] - w[1]) < .9) hurt(hs, ros, k, id, 1, S.slide.damage, S.slide.force, dx / l * .6, dz / l * .6, [v[0], v[1] + .4, v[2]], 'slide');
+    }
+  }
   const canReach = (s, w, slack) => Math.hypot(s[1] - w[0], s[2] - w[2]) <= reachOf(s) + slack && Math.abs(s[3] - w[1]) < 1.6;
 
   const RULES = {
     rounds: hs => hs.cfg.snow.rounds, pre: () => 5, play: hs => hs.cfg.snow.time,
     assign(hs, ids) {
-      hs.rings = makeRings(); hs.snow = []; hs.balls = []; hs.items = []; hs._.item = rand(8, 14); hs._.spots = []; hs.pileN = hs.ballN = 0; hs.zend = 0;
+      hs.rings = makeRings(); hs.snow = []; hs.balls = []; hs.rolls = []; hs.shed = {}; hs._.fall = []; hs.items = []; hs._.item = rand(8, 14); hs._.spots = []; hs.pileN = hs.ballN = 0; hs.zend = 0;
       hs.lifts = (E.world().def.lifts || []).map(() => -1);
       hs.ph = 'pre'; hs.rem = 0; hs._.form = 0;
       // spread everyone evenly around the map, facing the middle
@@ -315,7 +452,7 @@
       shuffle(ids).forEach((id, i) => {
         const s = sp[(first + Math.floor(i * sp.length / Math.max(n, 1))) % sp.length], extra = n > sp.length ? (i % 3 - 1) * .9 : 0;
         const x = s[0] + extra, z = s[1], yaw = r2(Math.atan2(x, z)), p = hs.pl[id];
-        p.t = 'f'; p.hp = 100; p.ball = p.dig = p.aim = p.rag = p.inv = p.slow = p.soda = p.fxT = p.cola = p.potion = p.hold = p.drink = 0; p.fx = ''; p.hits = []; p.sp = s[2] ? [x, z, yaw, s[2]] : [x, z, yaw];
+        p.t = 'f'; p.hp = 100; p.ball = p.push = p.slide = p.sl = p.blind = p.dig = p.aim = p.rag = p.inv = p.slow = p.soda = p.fxT = p.cola = p.potion = p.hold = p.drink = 0; p.fx = ''; p.hits = []; p.sp = s[2] ? [x, z, yaw, s[2]] : [x, z, yaw];
         if (hs.bots[id]) Object.assign(hs.bots[id], { x, y: s[2] || 0, z, yaw, vy: 0, m: '', r: 0, kx: 0, kz: 0 });
       });
       for (const [x, z, y] of E.world().def.drifts || []) hs.snow.push([++hs.pileN, x, z, y || 0, S.drift.max, S.drift.max]);
@@ -328,6 +465,17 @@
       if (!w) return;
       if (a[1] === 'aim') { p.aim = a[2] && p.ball > 0 && !(p.rag > 0) ? 1 : 0; return; }
       if (p.rag > 0) return;
+      if (a[1] === 'slide') { if (!(p.sl > 0) && !p.push && !(p.dig > 0) && !(p.drink > 0)) { p.slide = S.slide.time; p.sl = S.slide.time + S.slide.rest; p.slid = 0; p.aim = 0; } return; }
+      if (a[1] === 'shove' || a[1] === 'letgo') { letGo(hs, id, Number.isFinite(a[2]) ? a[2] : 0, a[1] === 'shove'); return; }
+      if (p.push) return;
+      if (a[1] === 'roll') {
+        if (p.dig > 0 || p.drink > 0) return;
+        const q = a[2] && rollOf(hs, a[2]), pile = !q && p.ball >= S.max && hs.rolls.length < S.roll.most && hs.snow.find(k => k[0] === a[3] && canReach(k, w, .5)), yaw = hs.bots[id] ? hs.bots[id].yaw : ros.get(id)?.p?.[3] || 0;
+        if (q && !q[WHO] && Math.hypot(q[RX] - w[0], q[RZ] - w[2]) < q[RR] + 1.7 && Math.abs(q[RY] - w[1]) < 1.2) { q[WHO] = id; q[VX] = q[VZ] = 0; p.push = q[ID]; }
+        else if (pile) { const r = S.roll.size[0], [x, z, y] = ahead(w[0], w[1], w[2], yaw, r); hs.ballN = (hs.ballN || 0) + 1; hs.rolls.push([hs.ballN, x, z, y, r, 0, 0, id, id, S.roll.melt]); p.push = hs.ballN; p.ball = 0; }
+        if (p.push) { p.aim = p.hold = 0; }
+        return;
+      }
       if (a[1] === 'hold') { const h = clamp(a[2] | 0, 0, 2); if (h !== p.hold && (!h || p[POCKET[h - 1]] > 0) && !(p.dig > 0)) { p.hold = h; p.drink = p.aim = 0; } return; }
       if (a[1] === 'lift') { const i = a[2] | 0, list = lifts(roundTime(hs, hs.rem), hs.lifts); if (list[i] && !list[i].busy && liftUnder({ x: w[0], y: w[1], z: w[2] }, list) === i) hs.lifts[i] = r2(roundTime(hs, hs.rem)); return; }
       if (p.dig > 0 || p.drink > 0) return;
@@ -345,7 +493,8 @@
       const z = zone(hs, hs.rem), ids = aliveIds(hs);
       for (const id of ids) {
         const p = hs.pl[id];
-        for (const k of ['rag', 'inv', 'slow']) p[k] = r2(Math.max(0, (p[k] || 0) - dt));
+        for (const k of ['rag', 'inv', 'slow', 'sl', 'blind']) p[k] = r2(Math.max(0, (p[k] || 0) - dt));
+        if (p.slide > 0) slideOn(hs, ros, id, dt, ids); else p.was = null;
         if (p.fx && (p.fxT = r2(p.fxT - dt)) <= 0) { p.fx = ''; p.fxT = 0; }
         if (p.soda > 0) { const g = Math.min(p.soda, S.items.sodaRate * dt); p.soda = r3(p.soda - g); if (p.soda < .02) p.soda = 0; p.hp = r3(Math.min(100, p.hp + g)); }
         if (p.drink > 0 && (p.drink = r2(p.drink - dt)) <= 0) { p.drink = 0; finishDrink(hs, id, p.hold - 1); }
@@ -376,6 +525,10 @@
       hs.snow = hs.snow.filter(s => isDrift(s) || !outside(z, s[1], s[2]));
       hs._.form = (hs._.form || 0) - dt;
       if (hs._.form <= 0) { hs._.form = S.small.form; if (hs.snow.filter(s => !isDrift(s)).length < wanted(hs)) addPile(hs, 1); }
+      // what was knocked loose lands, and giant snowballs roll
+      const late = []; for (const q of hs._.fall ||= []) { if ((q[1] -= dt) > 0) late.push(q); else dropOn(hs, ros, q[0], q[2]); } hs._.fall = late;
+      for (const k in hs.shed) if (now - hs.shed[k] > S.drop.again) delete hs.shed[k];
+      rollAll(hs, ros, dt, ids);
       // snowballs
       const steps = Math.max(1, Math.ceil(dt / .0028)), h = dt / steps;
       hs.balls = hs.balls.filter(b => {
@@ -387,10 +540,14 @@
             if (id === b[1] || p.al !== 1) continue;
             const w = where(hs, ros, id);
             if (!w || Math.hypot(w[0] - b[3], w[2] - b[5]) > .4 * sizeOf(p) + rad || b[4] < w[1] - rad - .05) continue;
-            if (b[4] > w[1] + bodyTop(p, ros.get(id)?.cr) + rad) continue;
+            if (b[4] > w[1] + bodyTop(p, ros.get(id)?.cr || p.slide > 0) + rad) continue;
             hitBy(hs, ros, id, b);
             return false;
           }
+          const up = b[4] > 1.7 ? hangAt(b[3], b[4], b[5]) : -1;
+          if (up >= 0) { if (loaded(hs, up, now)) { hs.shed[up] = r2(now); hs._.fall.push([up, S.drop.fall, b[1]]); } return false; }
+          const big = hs.rolls.find(q => q[WHO] !== b[1] && Math.hypot(q[RX] - b[3], q[RY] + q[RR] - b[4], q[RZ] - b[5]) < q[RR] + rad * .5);
+          if (big) { big[RR] -= S.roll.chip * n; if (big[RR] < S.roll.size[0] * .75) shatter(hs, big); return false; } // it stops snowballs, and they wear it down
           if (b[4] < .03 || Math.abs(b[3]) > 90 || Math.abs(b[5]) > 90 || solidAt(b[3], b[4], b[5], rad * .4)) return false;
         }
         return true;
@@ -411,7 +568,7 @@
       ids.sort((a, b) => hs.pl[b].hp - hs.pl[a].hp);
       const win = ids.length && !(ids[1] && hs.pl[ids[1]].hp === hs.pl[ids[0]].hp) ? ids[0] : '';
       for (const id of ids) hs.pl[id].sc += S.score.survive;
-      hs.zend = Math.max(0, hs.rem); hs.balls = [];
+      hs.zend = Math.max(0, hs.rem); hs.balls = []; for (const id in hs.pl) letGo(hs, id, 0);
       end(hs, 'p:' + win);
     },
     bots(hs, ros, dt) {
@@ -425,7 +582,7 @@
         const b = hs.bots[id], p = hs.pl[id], ai = hs._.ai[id] ||= {};
         if (!p || p.al !== 1) continue;
         ai.want ||= size();
-        const mul = p.slow > 0 ? S.icy : 1, go = (x, y, v, direct, ty) => steer(b, ai, x, y, v * mul, dt, !!direct, direct ? undefined : ty ?? (levels() ? levels()[levelOf(b.y)] : 0));
+        const mul = p.slide > 0 ? 1.7 : p.push ? between(S.roll.pace, bulk(rollOf(hs, p.push)?.[RR] || 0)) : p.slow > 0 ? S.icy : 1, go = (x, y, v, direct, ty) => steer(b, ai, x, y, v * mul, dt, !!direct, direct ? undefined : ty ?? (levels() ? levels()[levelOf(b.y)] : 0));
         if (p.rag > 0) { // sliding along the snow
           const k = Math.exp(-dt * 1.2); b.kx = (b.kx || 0) * k; b.kz = (b.kz || 0) * k;
           E.move(b, b.kx, b.kz, dt, .35, 1.8); ai.hold = 0; continue;
@@ -450,8 +607,20 @@
         } else ai.vx = ai.vz = 0;
         ai.last = ai.foe; if (f) { ai.fx = f[0]; ai.fz = f[2]; }
         const d = f ? Math.hypot(f[0] - b.x, f[2] - b.z) : 99;
+        // rolling a giant snowball: grow it on the way to somebody, then send it at them
+        if (p.push) {
+          ai.roll = (ai.roll || 0) + dt;
+          const q = rollOf(hs, p.push), close = f && d < 5 + 5 * bulk(q ? q[RR] : 0);
+          if (close || ai.roll > 9) { if (f) b.yaw = Math.atan2(b.x - f[0] - ai.vx * d / 13, b.z - f[2] - ai.vz * d / 13); if (ai.roll > .8) { RULES.act(hs, id, [0, 'shove', b.yaw + rand(-.07, .07)], ros); ai.roll = 0; } else idle(b, dt); }
+          else if (f) go(f[0], f[2], 6);
+          else { if (!ai.roam || Math.hypot(ai.roam[0] - b.x, ai.roam[1] - b.z) < 2) { const a = rand(0, 6.28), k = Math.random() * goal.r * .7; ai.roam = [goal.x + Math.cos(a) * k, goal.z + Math.sin(a) * k]; } go(ai.roam[0], ai.roam[1], 6); }
+          continue;
+        }
+        if (f && d < 4.5 && d > 1.5 && !(p.sl > 0) && !p.aim && Math.random() < dt * .7) RULES.act(hs, id, [0, 'slide'], ros);
+        if (p.slide > 0 && f) { go(f[0], f[2], 6, true); continue; }
         const lost = Math.hypot(b.x - goal.x, b.z - goal.z) > Math.max(.8, goal.r - 1.5);
         if (!f && !lost && ((p.cola && p.hp < 85) || (p.potion && !p.fx && Math.random() < dt * .3))) { RULES.act(hs, id, [0, 'drink', p.cola && p.hp < 85 ? 1 : 2], ros); idle(b, dt); continue; }
+        if (p.ball >= S.max && !(d < 7) && ai.pile && Math.random() < dt * 1.2) { const k = hs.snow.find(q => q[0] === ai.pile && canReach(q, [b.x, b.y, b.z], 0)); if (k) { ai.roll = 0; RULES.act(hs, id, [0, 'roll', 0, k[0]], ros); if (p.push) continue; } }
         const armed = p.ball >= ai.want || (p.ball > 0 && p.ball >= ai.want - 1 && d < 3.5) || (p.ball > 0 && !hs.snow.length);
         if (lost) {
           if (!ai.safe || Math.hypot(ai.safe[0] - goal.x, ai.safe[1] - goal.z) > goal.r * .7) {
@@ -463,7 +632,7 @@
           go(ai.item[1], ai.item[2], 5.6, false, ai.item[3]);
         } else if (armed && f) {
           // circle the target at a comfortable distance
-          if (ai.turn <= 0) { ai.turn = rand(.6, 1.5); ai.dir = Math.random() < .5 ? -1 : 1; ai.keep = rand(5, 10); }
+          if (ai.turn <= 0 || !ai.dir) { ai.turn = rand(.6, 1.5); ai.dir = Math.random() < .5 ? -1 : 1; ai.keep = rand(5, 10); }
           const ux = (f[0] - b.x) / (d || 1), uz = (f[2] - b.z) / (d || 1), push = Math.max(-1, Math.min(1, (d - ai.keep) / 3));
           let tx = b.x + (ux * push - uz * ai.dir) * 3, tz = b.z + (uz * push + ux * ai.dir) * 3;
           if (Math.hypot(tx - goal.x, tz - goal.z) > goal.r - 1) { tx = goal.x; tz = goal.z; ai.dir = -ai.dir; }
@@ -497,9 +666,11 @@
           if (!p.aim && ai.fire <= 0 && d < 24) { p.aim = 1; ai.power = clamp(rand(.1, .55) + d / 32, .15, 1); ai.hold = ai.power * S.charge + rand(.1, .4); }
           else if (p.aim && (ai.hold -= dt) <= 0 && !(hs.pl[ai.foe].inv > .15)) {
             const v = S.slowest + (S.fastest - S.slowest) * ai.power, t = d / v, ax = f[0] + ai.vx * t - b.x, az = f[2] + ai.vz * t - b.z;
-            const D = Math.hypot(ax, az) || 1, dy = f[1] + 1.1 * sizeOf(hs.pl[ai.foe]) - b.y - handAt(p, [b.x, b.y, b.z], false), q = v ** 4 - S.gravity * (S.gravity * D * D + 2 * dy * v * v);
+            // somebody standing under a loaded tree is asking for it
+            const tree = overhead().findIndex((h, i) => Math.hypot(f[0] - h[0], f[2] - h[1]) < h[4] && f[1] < h[2] && f[1] > h[2] - 4 && loaded(hs, i, roundTime(hs, hs.rem))), high = tree >= 0 && Math.random() < .6 ? overhead()[tree][2] + .5 - f[1] : 0;
+            const D = Math.hypot(ax, az) || 1, dy = f[1] + (high || 1.1 * sizeOf(hs.pl[ai.foe])) - b.y - handAt(p, [b.x, b.y, b.z], false), q = v ** 4 - S.gravity * (S.gravity * D * D + 2 * dy * v * v);
             const pitch = q > 0 ? Math.atan2(v * v - Math.sqrt(q), S.gravity * D) : .7;
-            const err = () => Math.random() + Math.random() - 1;
+            const err = () => (Math.random() + Math.random() - 1) * (p.blind > 0 ? 3 : 1);
             throwBall(hs, id, [b.x, b.y, b.z], Math.atan2(-ax, -az) + err() * .28, pitch + err() * .1, ai.power, false);
             ai.want = size(); ai.fire = rand(.4, 1.1);
           }
@@ -509,6 +680,7 @@
     pub(hs, out) {
       if (hs.balls) out.balls = hs.balls.map(b => b.map(v => typeof v === 'number' ? r2(v) : v));
       if (hs.snow) out.snow = hs.snow.map(s => [s[0], s[1], s[2], s[3], Math.floor(s[4] * 4) / 4, s[5]]);
+      if (hs.rolls) out.rolls = hs.rolls.map(q => q.slice(0, 9).map(v => typeof v === 'number' ? r2(v) : v));
       delete out.pileN; delete out.ballN;
       if (hs.ph !== 'lobby') { out.pileN = hs.pileN; out.ballN = hs.ballN; } // a new host carries on counting
     },
@@ -630,7 +802,7 @@
       trees.push([r1(x), r1(z), r2(.95 + rr() * .5)]);
     }
     for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, r = 54 + rr() * 11, k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); trees.push([r1(Math.cos(a) * r * k), r1(Math.sin(a) * r * k), r2(1.4 + rr() * .9)]); }
-    return { title: 'Mistletoe Village', boxes, props, trees, spawns, lamps, drifts, bounds: [-47.6, 47.6, -47.6, 47.6],
+    return { title: 'Mistletoe Village', boxes, props, trees, spawns, lamps, drifts, ice: [[4.5, 13.5, -27, -19.5], [-12, 9, 29.5, 36]], bounds: [-47.6, 47.6, -47.6, 47.6],
       theme: { phong: 1, bg: 0xc9d6ea, sky: [0x5877b8, 0xf6d3c6, 0xc9d6e8], fog: [0xd2dced, 45, 150], hemi: [0xf3f6ff, 0x9fb4cc, .78], sun: [0xffdcb8, .42, [-14, 16, 10]], floor: 'snow', trim: 'snow', leaf: 0x2f6650, leaf2: 0xe6f0f7, trunk: 0x5a4030 } };
   }
   // ---------- the second map: a walled ice station with tunnels underneath ----------
@@ -725,8 +897,16 @@
     for (let x = -34; x <= 34; x += 8.5) for (let z = -34; z <= 34; z += 8.5) if (!holes.some(h => x > h[0] - 1 && x < h[1] + 1 && z > h[2] - 1 && z < h[3] + 1)) box(x - .9, x + .9, 3.9, 3.98, z - .12, z + .12, (x + z) % 3 ? 0xdff3ff : 0xffe4b0, 1);
     const free = (k, x, z) => !k.some(q => inside([x, z], q, -.6)) && !boxes.some(b => b[7] === 0 && (k === keepTop ? b[1] >= TOP - .01 : b[1] < 1 && b[1] + b[4] > .2) && Math.abs(b[0] - x) < b[3] / 2 + .7 && Math.abs(b[2] - z) < b[5] / 2 + .7);
     for (const [k, y, list] of [[keepTop, TOP, ['snowman', 'crate', 'barrel', 'snowman', 'gift', 'gift2', 'barrier', 'rock']], [keepLow, 0, ['crate', 'barrel', 'crate', 'toolbox', 'spool', 'pallet', 'gascan']]]) for (let n = 0, got = 0; n < 400 && got < 17; n++) { const x = r1(rr() * 72 - 36), z = r1(rr() * 72 - 36); if (!free(k, x, z) || props.some(p => p[4] === y && Math.hypot(p[1] - x, p[2] - z) < 6)) continue; props.push([list[got % list.length], x, z, Math.floor(rr() * 4), y]); got++; }
+    // icicles over the crossings of the tunnels, never by a light, a hole or a spawn
+    const icicles = [];
+    for (let n = 0; icicles.length < 26 && n < 900; n++) {
+      const x = r1(-33 + rr() * 66), z = r1(-33 + rr() * 66), over = h => x > h[0] - 1.6 && x < h[1] + 1.6 && z > h[2] - 1.6 && z < h[3] + 1.6;
+      if (holes.some(over) || spawns.some(s => !s[2] && Math.hypot(s[0] - x, s[1] - z) < 3) || icicles.some(q => Math.hypot(q[0] - x, q[1] - z) < 7)) continue;
+      if (boxes.some(b => (b[7] === 0 && b[1] < 3 && b[1] + b[4] > 2.5 || b[7] === 1 && b[1] > 3.8 && b[1] < 4) && Math.abs(b[0] - x) < b[3] / 2 + 1 && Math.abs(b[2] - z) < b[5] / 2 + 1)) continue;
+      icicles.push([x, z, TOP - .4]);
+    }
     const lamps = [...stairs.map(([x, z, dx, dz]) => [x - dx * 1.5, z - dz * 1.5, 3.2]), ...shafts.map(([x, z]) => [x, z + 2.6, 3])];
-    return { title: 'Whiteout Station', boxes, props, spawns, lamps, drifts, levels: [0, TOP], lifts: shafts, bounds: [-R + .4, R - .4, -R + .4, R - .4], floors: [0, TOP],
+    return { title: 'Whiteout Station', boxes, props, spawns, lamps, drifts, icicles, levels: [0, TOP], lifts: shafts, bounds: [-R + .4, R - .4, -R + .4, R - .4], floors: [0, TOP],
       theme: { phong: 1, bg: 0xa9bfdd, sky: [0x2f4f8f, 0xd9c3d6, 0xb9cbe0], fog: [0xb7c8df, 38, 135], hemi: [0xe6eeff, 0xa7b5c7, .78], sun: [0xffd9b8, .42, [14, 18, 9]], floor: 'snow', trim: 'snow' } };
   }
   LM.MAPS.station = station; LM.MAP_TITLES.station = 'Whiteout Station';
@@ -736,7 +916,13 @@
 
   // ---------- drawing (only used by the page, never by the tests) ----------
   const T = window.THREE;
-  LM.snow = { S, zone, outside, launch, lifts, ride, liftUnder };
+  // your own slide starts on your page at once; the host's copy of it follows
+  const own = { slide: 0, at: 0, len: 0 };
+  const slideLeft = me => Math.max(me.slide || 0, own.slide);
+  const sliding = me => slideLeft(me) > 0;
+  const slideSpeed = me => between(S.slide.speed, clamp(slideLeft(me) / S.slide.time, 0, 1));
+  LM.snow = { S, zone, outside, launch, lifts, ride, liftUnder, overhead, hangAt, sliding, slideSpeed,
+    pace: me => me.push ? between(S.roll.pace, me.load || 0) : me.dig > 0 ? .3 : me.drink > 0 ? .5 : me.slow > 0 ? S.icy : 1 };
   if (!T.InstancedMesh) return; // the rules tests run without a renderer
   let V = null, flash = 0, roofT = 0, indoors = false, stage = -1;
   const drink = { t: 0, len: 1, k: 0, kind: 0 }; // your own drink
@@ -745,14 +931,15 @@
   const seen = new Map(); // snowballs in the air, to splat them where they vanish
   const css = `@media(max-width:1100px){body.snowing #top>span:first-child{display:none}}
     #storm{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(210,232,255,.12) 25%,rgba(150,196,240,.55) 70%,rgba(90,140,205,.9))}
-    .snum{position:absolute;left:0;top:0;font:italic 900 34px/1 var(--f-cond);color:#fff;-webkit-text-stroke:6px #171916;paint-order:stroke fill;pointer-events:none;will-change:transform;white-space:nowrap}
-    #snowpow{position:absolute;left:50%;top:calc(50% + 34px);width:120px;height:9px;margin-left:-60px;border:2px solid #171916;background:#171916b0;pointer-events:none}#snowpow i{display:block;height:100%;width:0}
+    .snum{position:absolute;left:0;top:0;font:900 40px/1 var(--f-cond);color:#fff;-webkit-text-stroke:7px #241a18;paint-order:stroke fill;pointer-events:none;will-change:transform;white-space:nowrap}
+    #snowpow{position:absolute;left:50%;top:calc(50% + 34px);width:124px;height:13px;margin-left:-62px;border:3px solid #241a18;border-radius:5px 3px 6px 3px/3px 6px 3px 5px;background:#231f21c0;pointer-events:none}#snowpow i{display:block;height:100%;width:0}
     #frost{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 34px rgba(190,232,255,.85),inset 0 0 26px 10px #fff;transition:opacity .25s}
-    #snowbar{position:absolute;right:24px;bottom:max(24px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;background:rgba(19,24,32,.62);box-shadow:inset 0 0 0 3px rgba(255,255,255,.34);display:grid;place-items:center;pointer-events:none;transition:transform .15s,box-shadow .15s}
-    #snowbar.hide{display:none}#snowbar svg{width:58px;height:58px}#snowbar.on{transform:scale(1.12);box-shadow:inset 0 0 0 4px #ffc534,0 0 18px rgba(255,197,52,.55)}
-    #snowbar b{position:absolute;left:-3px;top:-3px;width:26px;height:26px;border-radius:50%;background:#fff;color:#171916;font:800 16px/26px var(--f-cond);text-align:center}
+    #snowbar{position:absolute;right:24px;bottom:max(24px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:52% 48% 47% 53%/49% 53% 47% 51%;background:#231f21e0;box-shadow:inset 0 0 0 3px #f6efe2;display:grid;place-items:center;pointer-events:none;transition:transform .15s,box-shadow .15s}
+    #snowbar.hide{display:none}#snowbar svg{width:58px;height:58px}#snowbar.on{transform:scale(1.12);box-shadow:inset 0 0 0 5px #f3c34f}
+    #snowbar b{position:absolute;left:-3px;top:-3px;width:26px;height:26px;border-radius:50%;background:#fff;color:#171916;font:900 18px/25px var(--f-cond);text-align:center}
     body.touch #snowbar{width:58px;height:58px;right:calc(max(14px,env(safe-area-inset-right)) + 254px);bottom:max(14px,env(safe-area-inset-bottom))}body.touch #snowbar svg{width:40px;height:40px}
     @media(max-width:520px){body.touch #snowbar{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 296px)}}
+    #snowface{position:fixed;inset:-8%;pointer-events:none;opacity:0;background-size:100% 100%}
     .pips{display:flex;gap:5px;align-items:center}.pips i{width:13px;height:13px;border-radius:50%;border:2px solid #cfe6f8}.pips i.on{background:#fff}`;
 
   function build() {
@@ -760,6 +947,23 @@
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     g.storm = document.createElement('div'); g.storm.id = 'storm'; const hud = document.getElementById('hud'); hud.insertBefore(g.storm, hud.firstChild);
     g.frost = document.createElement('div'); g.frost.id = 'frost'; hud.insertBefore(g.frost, hud.firstChild);
+    g.face = document.createElement('div'); g.face.id = 'snowface'; hud.insertBefore(g.face, hud.firstChild);
+    { // a faceful of snow: thick in the middle, lumpy at the edges, with a few gaps to squint through
+      const c = document.createElement('canvas'); c.width = 640; c.height = 400; const x = c.getContext('2d'), r = LM.rng(41);
+      const dot = (px, py, q, col, a) => { x.globalAlpha = a; x.fillStyle = col; x.beginPath(); for (let k = 0; k <= 9; k++) { const t = k / 9 * 6.283, d = q * (.72 + r() * .4); x.lineTo(px + Math.cos(t) * d, py + Math.sin(t) * d * .9); } x.fill(); };
+      const at = () => { const a = r() * 6.28, d = Math.pow(r(), .6), k = 1 + .32 * Math.sin(a * 5 + 1) + .2 * Math.sin(a * 11); return [320 + Math.cos(a) * d * 255 * k, 195 + Math.sin(a) * d * 165 * k, 1.15 - d * .75]; };
+      x.filter = 'blur(2px)';
+      for (let i = 0; i < 420; i++) { const [px, py, k] = at(); dot(px, py + 5, (8 + r() * 30) * k, '#a9c6de', .8); }   // its shadow side
+      for (let i = 0; i < 520; i++) { const [px, py, k] = at(); dot(px, py - 2, (6 + r() * 27) * k, i % 4 ? '#f2f8fd' : '#dbe9f5', .92); }
+      x.filter = 'none';
+      for (let i = 0; i < 2600; i++) { const [px, py] = at(); dot(px, py, .6 + r() * 2.2, i % 3 ? '#ffffff' : '#b9d2e6', .75); }  // grains
+      x.globalAlpha = 1;
+      x.globalCompositeOperation = 'destination-out'; x.filter = 'blur(5px)';
+      for (let i = 0; i < 7; i++) { let px = 130 + r() * 380, py = 100 + r() * 180; for (let k = 0; k < 7; k++) { dot(px, py, 7 + r() * 13, '#000', .85); px += (r() - .5) * 26; py += 4 + r() * 11; } } // where it has slid off
+      x.filter = 'none'; x.globalAlpha = 1;
+      g.face.style.backgroundImage = 'url(' + c.toDataURL() + ')';
+    }
+    g.rolls = new Map(); g.faces = new Map();
     g.pow = document.createElement('div'); g.pow.id = 'snowpow'; g.pow.className = 'hide'; g.pow.innerHTML = '<i></i>'; hud.appendChild(g.pow);
     g.bar = document.createElement('div'); g.bar.id = 'snowbar'; g.bar.className = 'hide'; hud.appendChild(g.bar);
     g.white = new T.MeshPhongMaterial({ color: 0xffffff, emissive: 0x3c4c5c, shininess: 12 });
@@ -916,6 +1120,8 @@
     V.held.clear();
     for (const id of [...downs]) release(id);
     for (const b of V.bubbles.values()) if (b.parent) b.parent.remove(b);
+    for (const q of V.rolls.values()) E.scene.remove(q.mesh); V.rolls.clear(); clearHang(); own.slide = 0; V.face.style.opacity = 0;
+    for (const q of V.faces.values()) if (q.parent) q.parent.remove(q); V.faces.clear();
     V.bubbles.clear(); shove.clear(); dig.t = 0; if (V.clump) V.clump.visible = false; me3.down = false;
     for (const n of numbers.splice(0)) n.el.remove();
     papers.length = 0; if (V.paper) V.paper.count = 0;
@@ -924,6 +1130,100 @@
     V.edge.visible = V.wall.visible = V.flakes.visible = V.hand.visible = false;
     V.storm.style.opacity = 0; V.bar.classList.add('hide'); V.bar.dataset.k = ''; drink.t = 0; document.body.classList.remove('snowing'); stage = -1;
   }
+  // ---------- snow on the trees and icicles on the ceilings ----------
+  // Heaps of snow sit on every tree and icicles hang in bunches. Each one is an instance, moved only while it falls or grows back.
+  function clearHang() { if (V && V.hang) { for (const k of V.hang.kinds) { E.scene.remove(k.mesh); k.mesh.dispose?.(); } V.hang = null; } }
+  function buildHang(W) {
+    clearHang();
+    const L = overhead(), kinds = [{ n: 9, geo: V.dome, mat: V.white }, { n: 7, geo: V.icicle ||= (() => { const g = new T.ConeGeometry(.085, 1, 6); g.rotateX(Math.PI); g.translate(0, -.5, 0); return g; })(), mat: V.shardMat }], r = LM.rng(5);
+    const parts = L.map(([x, z, lo, hi, rad, ice], i) => {
+      const k = kinds[ice], list = [], at = (k.used = (k.used || 0) + k.n) - k.n;
+      for (let j = 0; j < k.n; j++) {
+        const a = j * 2.4 + i, t = ice ? Math.sqrt(j / k.n) : .05 + .8 * j / k.n, q = ice ? rad * .75 * t : rad * (1 - .84 * t) * .86, size = ice ? .5 + .5 * r() : rad * (.36 - .2 * t) * (.85 + r() * .3);
+        list.push([x + Math.cos(a) * q, ice ? hi : lo + (hi - lo) * t, z + Math.sin(a) * q, ice ? 1.1 : size, ice ? size * (1 - .4 * t) : size * .5, ice ? 1.1 : size, a]);
+      }
+      return { ice, at, list, x, z, lo, hi, rad, floor: ice ? 0 : E.groundBelow(x + rad * .6, z, 1), state: '' };
+    });
+    for (const k of kinds) { k.mesh = new T.InstancedMesh(k.geo, k.mat, Math.max(1, k.used || 0)); k.mesh.count = k.used || 0; k.mesh.frustumCulled = false; k.mesh.castShadow = k.geo !== V.dome && !E.mobile; k.mesh.receiveShadow = true; E.scene.add(k.mesh); }
+    V.hang = { world: W, parts, kinds };
+  }
+  function drawHang(c, now) {
+    const W = E.world(); if (!V.hang || V.hang.world !== W) buildHang(W);
+    const moved = new Set();
+    V.hang.parts.forEach((h, i) => {
+      const t = c.s.shed && c.s.shed[i], age = t === undefined ? 1e9 : Math.max(0, now - t), back = S.drop.again - 5;
+      const state = age < S.drop.fall ? 'fall' : age < back ? 'bare' : age < S.drop.again ? 'grow' : 'full';
+      if (state === h.state && (state === 'full' || state === 'bare')) return;
+      if (state === 'fall' && h.state !== 'fall') c.snd.at(h.ice ? 'bb_shatter' : 'snow_splat', h.x, h.lo, h.z, 1, 'hg' + i);
+      if (state === 'bare' && h.state === 'fall') {
+        c.snd.at(h.ice ? 'bb_shatter' : 'snow_smash', h.x, h.floor + .5, h.z, 1.2, 'hl' + i);
+        for (let k = 0; k < (h.ice ? 2 : 6); k++) { const a = k * 2.4, d = h.rad * .6 * Math.sqrt(k / 6); E.effects.snow([h.x + Math.cos(a) * d, h.floor + .4, h.z + Math.sin(a) * d], 4); }
+        if (h.ice) E.effects.sparks([h.x, h.floor + .3, h.z], 14, 4);
+      }
+      h.state = state; moved.add(h.ice);
+      const k = state === 'fall' ? age / S.drop.fall : 0, size = state === 'bare' ? 0 : state === 'grow' ? (age - back) / 5 : 1;
+      h.list.forEach(([x, y, z, sx, sy, sz, a], j) => { _pm.compose(_ps.set(x, y - (y - h.floor) * k * k, z).clone(), _pq.setFromEuler(_e.set(0, a, 0)), new T.Vector3(sx * size, sy * size, sz * size)); V.hang.kinds[h.ice].mesh.setMatrixAt(h.at + j, _pm); });
+    });
+    for (const k of moved) V.hang.kinds[k].mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- giant snowballs ----------
+  function drawRolls(c) {
+    const { s, m, dt } = c, keep = new Set();
+    for (const q of s.rolls || []) {
+      keep.add(q[ID]);
+      let o = V.rolls.get(q[ID]);
+      if (!o) {
+        if (!V.boulder) { const g = V.boulder = new T.IcosahedronGeometry(1, 4), a = g.attributes.position; for (let i = 0; i < a.count; i++) { _v.fromBufferAttribute(a, i); const k = 1 + .035 * Math.sin(_v.x * 7 + _v.y * 3) * Math.cos(_v.z * 6) + .025 * Math.sin(_v.y * 11 + _v.z * 9); a.setXYZ(i, _v.x * k, _v.y * k, _v.z * k); } g.computeVertexNormals(); V.boulderMat = E.texMat(0xffffff, 'snow').clone(); V.boulderMat.emissive = new T.Color(0x3d5878); }
+        o = { mesh: new T.Mesh(V.boulder, V.boulderMat), p: null, far: 0, r: q[RR] }; o.mesh.castShadow = o.mesh.receiveShadow = true; E.scene.add(o.mesh); V.rolls.set(q[ID], o);
+      }
+      const mine = q[WHO] === c.id && c.alive, v = !mine && q[WHO] && c.views.get(q[WHO]), body = mine ? m : v ? v.cur : null;
+      const at = body ? ahead(body.x, body.y, body.z, body.yaw, q[RR]) : [q[RX] + q[VX] * Math.min(.1, c.age), q[RZ] + q[VZ] * Math.min(.1, c.age), q[RY]];
+      o.p ||= [...at]; const k = Math.hypot(at[0] - o.p[0], at[1] - o.p[1]) > 3 ? 1 : 1 - Math.exp(-dt * (mine ? 26 : 15)), was = [...o.p];
+      for (let i = 0; i < 3; i++) o.p[i] += (at[i] - o.p[i]) * k;
+      o.r += (q[RR] - o.r) * Math.min(1, dt * 6);
+      const dx = o.p[0] - was[0], dz = o.p[1] - was[1], far = Math.hypot(dx, dz);
+      o.mesh.position.set(o.p[0], o.p[2] + o.r * .96, o.p[1]); o.mesh.scale.setScalar(o.r);
+      if (far > 1e-4) { _a.set(dz / far, 0, -dx / far); o.mesh.quaternion.premultiply(_q.setFromAxisAngle(_a, far / o.r)); }
+      if ((o.far += far) > .8) { o.far = 0; c.snd.at('snow_press', o.p[0], o.p[2] + .4, o.p[1], .5 + o.r * .7, 'rl' + q[ID]); E.effects.crumbs([o.p[0], o.p[2] + .15, o.p[1]], q[WHO] ? 3 : 8); }
+    }
+    for (const [id, o] of V.rolls) if (!keep.has(id)) {
+      V.rolls.delete(id); E.scene.remove(o.mesh);
+      if (s.ph !== 'pre') { for (let i = 0; i < 5; i++) E.effects.snow([o.p[0] + rand(-.5, .5) * o.r, o.p[2] + o.r * (.4 + i * .3), o.p[1] + rand(-.5, .5) * o.r], 4); c.snd.at('snow_smash', o.p[0], o.p[2] + .6, o.p[1], 1.3, 'gone' + id); }
+    }
+  }
+  // the giant snowball you could take over, if it lies still or nobody has it
+  const nearRoll = (s, m) => (s.rolls || []).find(q => !q[WHO] && Math.hypot(q[RX] - m.x, q[RZ] - m.z) < q[RR] + 1.5 && Math.abs(q[RY] - m.y) < 1.2);
+
+  // Slides and giant snowballs, before the ordinary controls. True: nothing else to do this frame.
+  let wasLow = false;
+  function control(c) {
+    const { IN, m, me, s, G, pushAct, toastNo, snd, send } = c, act = a => { pushAct(a); send(); }, live = s.ph === 'play' && !(me.rag > 0);
+    const low = !!m.crouch, fast = Math.hypot(m.hvx || 0, m.hvz || 0) > 4.5;
+    if (live && low && !wasLow && fast && m.og && !me.push && !(me.sl > 0) && !(own.slide > 0) && own.at <= 0 && !(me.dig > 0) && !(me.drink > 0)) {
+      act(['slide']); own.slide = S.slide.time; own.len = 0; own.at = S.slide.time + S.slide.rest; G.charge = 0; snd.play('dash', .8); snd.play('snow_press', .9);
+    }
+    wasLow = low;
+    if (!live) return false;
+    const use = IN.edge.e || (IN.touch && IN.edge.c), click = (IN.edge.a || IN.edge.throwBomb) && !IN.edge.e;
+    if (me.push) {
+      G.charge = 0;
+      if (click) { act(['shove', +m.yaw.toFixed(3)]); me.push = 0; m.swing = .8; snd.play('swing', 1); m.cool = .4; }
+      else if (use) { act(['letgo', +m.yaw.toFixed(3)]); me.push = 0; m.useCd = .3; }
+      return true;
+    }
+    if (use && !G.charge && m.useCd <= 0 && !(me.dig > 0) && !(dig.t > 0) && !(me.drink > 0)) {
+      const q = nearRoll(s, m), pile = me.ball >= S.max && near(s, m);
+      if (q || pile) {
+        m.useCd = .4;
+        if (!q && (s.rolls || []).length >= S.roll.most) toastNo('There are enough giant snowballs about');
+        else { act(['roll', q ? q[ID] : 0, pile ? pile[0] : 0]); snd.play('snow_dig', 1); }
+        return true;
+      }
+    }
+    return false;
+  }
+
   // the nearest pile you can scoop from
   function near(s, m) {
     let best = null, bd = 1e9;
@@ -946,9 +1246,10 @@
   }
   // a hit arrived from the host
   function struck(e, pid, snd) {
-    const [, , by, vic, n, , dmg, down, vx, vz, x, y, z] = e;
+    const [, , by, vic, n, , dmg, down, vx, vz, x, y, z, how] = e;
     if (dmg) shove.set(vic, [vx, vz]);
     if (by === pid) number(dmg ? '-' + dmg : 'Protected', x, y + .35, z, dmg ? ['#fff', '#fff', '#ffe27a', '#ffb52e', '#ff6a3c'][n] : '#9fdcff', dmg ? 28 + n * 7 : 22);
+    if (by === pid && vic !== pid && dmg && (how === 'face' || how === 'tree' || how === 'ice' || how === 'roll')) number({ face: 'In the face!', tree: 'Buried!', ice: 'Iced!', roll: 'Flattened!' }[how], x, y + .8, z, '#9fe3ff', 30);
     if (vic === pid && dmg) flash = .3 + n * .1;
     // the smack: a heavier one for big or hard throws. Loud and close if you threw it or took it.
     const b = [...seen].map(([id, q]) => [id, Math.hypot(q[0] - x, q[1] - y, q[2] - z)]).sort((p, q) => p[1] - q[1])[0];
@@ -975,7 +1276,7 @@
     if (p && dt > 0) { vx = (p.x - m.x) / dt; vz = (p.z - m.z) / dt; const l = Math.hypot(vx, vz); if (l > 45) { vx *= 45 / l; vz *= 45 / l; } }
     m.hvx = m.hvz = 0; E.move(m, vx, vz, dt, rad, hgt);
   }
-  const pace = (me) => me.dig > 0 || dig.t > 0 ? .3 : me.drink > 0 || drink.t > 0 ? .5 : me.slow > 0 ? S.icy : 1;
+  const pace = (me) => me.push ? between(S.roll.pace, me.load || 0) : me.dig > 0 || dig.t > 0 ? .3 : me.drink > 0 || drink.t > 0 ? .5 : me.slow > 0 ? S.icy : 1;
 
   // Icy skin and ghosts: swap every material for a frosted or see-through copy, and grow a few crystals.
   function skin(g, icy, ghost) {
@@ -1064,6 +1365,18 @@
       u.neck.rotation.y = mix(u.neck.rotation.y, .7, a);
       if (v.spd < 1) { u.legL.rotation.x += .32 * a; u.legR.rotation.x -= .3 * a; u.kneeR.rotation.x -= .22 * a; }
     }
+    const shoveK = to('snPush', pl.push && !(pl.rag > 0) ? 1 : 0, 10);
+    if (shoveK > .01) { // both palms on the ball, leaning in
+      u.waist.rotation.x = mix(u.waist.rotation.x, -.42, shoveK);
+      for (const [arm, el, q] of [[u.armR, u.elbR, -1], [u.armL, u.elbL, 1]]) { arm.rotation.set(mix(arm.rotation.x, 1.62, shoveK), 0, mix(arm.rotation.z, q * .12, shoveK)); el.rotation.x = mix(el.rotation.x, .3, shoveK); }
+      u.neck.rotation.x = mix(u.neck.rotation.x, .3, shoveK);
+    }
+    if (V) { // snow plastered over the face
+      let f = V.faces.get(v.id); const on = pl.blind > 0 && !(pl.rag > 0);
+      if (on && !f) { f = new T.Group(); for (const [x, y, k] of [[0, 0, .13], [-.09, .05, .09], [.09, .03, .1], [.03, -.08, .09]]) { const o = new T.Mesh(V.lump, V.white); o.position.set(x, y, 0); o.scale.set(k, k * .9, k * .5); o.userData.keep = 1; f.add(o); } V.faces.set(v.id, f); }
+      if (f) { if (f.parent !== u.neck) u.neck.add(f); f.visible = on; f.position.set(0, .15 - .05 * (1 - Math.min(1, pl.blind)), -.2); f.scale.setScalar(Math.min(1, .3 + pl.blind)); }
+    }
+    if (pl.slide > 0 && (v.skid = (v.skid || 0) - dt) <= 0) { v.skid = .05; E.effects.crumbs([v.cur.x, v.cur.y + .1, v.cur.z], 3); }
     if (pl.dig > 0) { if (!v.pack) v.pack = { t: 0, k: 0 }; v.pack.t += dt; } else if (d < .03) v.pack = null;
     const hold = v.pack && d > .03;
     if (hold) {
@@ -1208,7 +1521,7 @@
     while (t < 5 && !land) {
       const ox = x, oy = y, oz = z;
       x += vx * h; y += vy * h - S.gravity * h * h / 2; z += vz * h; vy -= S.gravity * h; t += h; run += Math.hypot(x - ox, y - oy, z - oz);
-      land = y < .03 || !!solidAt(x, y, z, rad * .4);
+      land = y < .03 || !!solidAt(x, y, z, rad * .4) || (y > 1.7 && hangAt(x, y, z) >= 0);
       if (run >= mark || land) {
         shown(_b, x, y, z);
         if (count < 90 && run > 1.2) {
@@ -1230,6 +1543,11 @@
     if (!V) build();
     document.body.classList.add('snowing');
     dig.t = c.alive && !(c.me.rag > 0) ? Math.max(0, dig.t - dt) : 0;
+    own.at = Math.max(0, own.at - dt); own.len += dt;
+    if (!c.alive || c.me.rag > 0) own.slide = 0;
+    else if (own.slide > 0) { if (!(onIce(m.x, m.z, m.y) && own.len < S.slide.ice)) own.slide = Math.max(0, own.slide - dt); if ((V.skid = (V.skid || 0) - dt) <= 0) { V.skid = .04; E.effects.crumbs([m.x - Math.sin(m.yaw) * .9, m.y + .1, m.z - Math.cos(m.yaw) * .9], 4); } }
+    drawHang(c, roundTime(s, c.rem)); drawRolls(c);
+    { const b = c.alive && s.ph === 'play' ? c.me.blind || 0 : 0; V.blind = b > 0 ? b : Math.max(0, (V.blind || 0) - dt * 2); V.face.style.opacity = Math.min(1, V.blind / .8).toFixed(2); V.face.style.transform = `translateY(${(Math.max(0, S.face - V.blind) * 3.2).toFixed(1)}%)`; }
     drink.t = c.alive && !(c.me.rag > 0) && c.slot === drink.kind ? Math.max(0, drink.t - dt) : 0;
     if (drink.t > 0) drinkFx(drink, 1 - drink.t / drink.len, drink.kind - 1, true, c.snd);
     V.hand.visible = false; // hand() shows it again while you are alive
@@ -1431,6 +1749,11 @@
       if (q.open > .01) { fists[0].visible = true; fists[0].position.set(x - .1 - .16 * (1 - q.open), y + .06 - .2 * (1 - q.open), z2 + .03); fists[0].rotation.set(-.2, .5, -.7); }
       return;
     }
+    if (me.push) { // palms on the giant snowball
+      const sway = Math.sin(t * 9) * .012 * Math.min(1, Math.hypot(m.hvx || 0, m.hvz || 0) / 3);
+      fists.forEach((f, i) => { const q = i ? 1 : -1; f.visible = true; f.position.set(q * .36, -.36 + q * sway, -.8 - q * sway); f.rotation.set(.75, -q * .2, q * .25); });
+      return;
+    }
     if (!n || m.swing > 0) return;
     V.hand.visible = true; V.hand.scale.setScalar(r);
     const a = charge > 0 ? Math.min(1, .45 + charge * .75) : 0, shake = charge >= 1 ? Math.sin(t * 55) * (.003 + .011 * clamp(held / S.hold, 0, 1)) : 0; // your arm tires
@@ -1448,7 +1771,7 @@
     return Math.abs(eyeK - 1) < .01 ? h : eyeK < 1 ? h * eyeK : Math.min(h * eyeK, Math.max(h, headroom(m.x, m.y, m.z) - .22));
   }
   // how far the eye dips while you bend down to scoop
-  const dip = () => { if (!(dig.t > 0)) return 0; const k = 1 - dig.t / dig.len; return .55 * soft(0, .18, k) * (1 - soft(.24, .6, k)); };
+  const dip = () => { if (own.slide > 0) return .3 * Math.min(1, own.slide * 5); if (!(dig.t > 0)) return 0; const k = 1 - dig.t / dig.len; return .55 * soft(0, .18, k) * (1 - soft(.24, .6, k)); };
   // and how far you look down, with a small nod at each press
   const nod = () => { if (!(dig.t > 0)) return 0; const a = packing(1 - dig.t / dig.len); return -.13 * a.reach - .012 * a.press; };
 
@@ -1457,6 +1780,7 @@
     return `<div class="stat">Health <b>${hp}</b></div><div class="bar"><i style="width:${Math.min(100, hp)}%;background:${hp < 30 ? '#ff5b5b' : '#7ed957'}"></i></div>` +
       `<div class="stat pips">Snow ${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')} ${n ? S.damage[n] + ' damage' : 'empty'}</div>` +
       (me.rag > 0 ? '<div class="stat" style="color:#9fdcff">Knocked over</div>' : me.inv > 0 ? '<div class="stat" style="color:#9fdcff">Protected</div>' : me.slow > 0 ? '<div class="stat" style="color:#9fdcff">Frozen stiff</div>' : '') +
+      (me.push ? `<div class="stat" style="color:#ffd23f">Giant snowball · ${Math.round(between(S.roll.damage, me.load || 0))} damage</div>` : '') + (me.blind > 0 ? '<div class="stat" style="color:#9fdcff">Snow in your eyes</div>' : '') +
       (me.fx ? `<div class="stat" style="color:${FX[me.fx][2]}">${FX[me.fx][0]} · ${Math.ceil(me.fxT)}s</div>` : '') + (me.soda > 0 ? '<div class="stat" style="color:#ff9d8a">Cola healing</div>' : '');
   };
   function top(s, rem) {
@@ -1466,7 +1790,7 @@
     return o;
   }
 
-  LM.snow = { S, zone, outside, near, lifts, liftUnder, headCam, ride, roundTime, digT: () => dig.t, frame, hand, stats, top, launch, pose, pace, dip, nod, kneels: pl => pl.dig > S.dig * .6, drag, struck, died, party, release, eye, sizeOf,
+  LM.snow = { S, zone, outside, overhead, hangAt, sliding, slideSpeed, control, nearRoll, near, lifts, liftUnder, headCam, ride, roundTime, digT: () => dig.t, frame, hand, stats, top, launch, pose, pace, dip, nod, kneels: pl => pl.dig > S.dig * .6, drag, struck, died, party, release, eye, sizeOf,
     // the spot to look at while you are on the floor, or null
     downed: () => me3.down ? E.ragdolls.at(me3.id) : null,
     digging: () => dig.t > 0, took, drank, startDrink(kind) { drink.t = drink.len = S.items.drink + .06; drink.k = 0; drink.kind = kind; }, stopDrink() { drink.t = 0; }, drinks: () => drink.t > 0,

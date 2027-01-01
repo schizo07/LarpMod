@@ -25,11 +25,17 @@
     MAX: 12,
   };
 
-  // Three neighbourhoods, each with its own physics (borrowed from the Jenga worlds).
+  // The neighbourhoods, each with its own physics (borrowed from the Jenga worlds). The last six stand in the old Deathrun worlds.
   N.WORLDS = {
     hmaple: Object.assign({}, J.WORLDS.jclassic, { title: 'Maple Rise', slip: .6, note: 'A tidy street with a long way down' }),
     hcrater: Object.assign({}, J.WORLDS.jmoon, { title: 'Crater Close', note: 'Low gravity. Everything floats further' }),
     hfrost: Object.assign({}, J.WORLDS.jwinter, { title: 'Frostbite Grove', slip: .45, foot: 20, note: 'Icy lawns. Hard to stop at the edge' }),
+    hmelt: Object.assign({}, J.WORLDS.jclassic, { title: 'Cinder Row', g: 13.5, slip: .6, note: 'Hot air rises, and so do you. Longer jumps' }),
+    hneon: Object.assign({}, J.WORLDS.jclassic, { title: 'Neon Heights', slip: .5, foot: 30, note: 'Rooftops in the rain. A little slippery' }),
+    hquay: Object.assign({}, J.WORLDS.jclassic, { title: 'Breakwater Quay', slip: .6, note: 'Dry decks on tall legs over cold water' }),
+    htemple: Object.assign({}, J.WORLDS.jclassic, { title: 'Temple Terrace', slip: .65, note: 'Old stones, good grip' }),
+    hclock: Object.assign({}, J.WORLDS.jclassic, { title: 'Belfry Close', slip: .6, note: 'Everybody lives on top of a clock tower' }),
+    hmesa: Object.assign({}, J.WORLDS.jclassic, { title: 'Red Mesa Halt', slip: .55, foot: 44, note: 'Loose sand. Give yourself room to stop' }),
   };
   for (const k in N.WORLDS) N.WORLDS[k].killY = S.killY;
   N.MAPS = Object.keys(N.WORLDS);

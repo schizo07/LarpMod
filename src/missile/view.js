@@ -10,96 +10,206 @@
   const keep = x => { own.push(x); return x; };
 
   // ---------- ground ----------
-  // Fine cells over the range, wider ones out to the horizon.
+  // Fine cells over the range, exactly the ones land.js keeps its heights on, and wide ones out to the horizon.
+  const LAND = LM.MissileLand, HALF = LAND.HALF;
   function axis() {
     const a = [];
-    for (let v = -560; v < -350; v += 10) a.push(v);
-    for (let v = -350; v < 350; v += 3) a.push(v);
-    for (let v = 350; v <= 560; v += 10) a.push(v);
+    for (let v = -HALF - 234; v < -HALF; v += 13) a.push(v);
+    for (let v = -HALF; v <= HALF; v += LAND.CELL) a.push(v);
+    for (let v = HALF + 13; v <= HALF + 234; v += 13) a.push(v);
     return a;
   }
-  const iceTint=new T.Color(0xb4e3ff);
-  const C = { sand: new T.Color(0xd8c38c), wet: new T.Color(0x9c8f68), grass: new T.Color(0x6f9a4a), dry: new T.Color(0x9aa45a), rock: new T.Color(0x8a7f72), dark: new T.Color(0x6d645a), snow: new T.Color(0xeef1f2), dust: new T.Color(0xb89c6c) };
+  const hex = h => new T.Color(h), mixed = new T.Color();
+  // the colours of each course: [low ground, dry ground, cliff, cliff in shade, high up, shore, sea bed]
+  const LOOK = {
+    mmbay: [0x567d3b, 0x7e8c47, 0x9a8a76, 0x6f6459, 0xeef1f2, 0xdcc78f, 0x8d8763],
+    mmice: [0xbdd0df, 0xdbe7ef, 0x8fd0ee, 0x4f9ccb, 0xffffff, 0xbfe2f2, 0x5b9dbb],
+    mmport: [0x76893f, 0x9d9450, 0xd39a6a, 0xa3694b, 0xe7cf9a, 0xefd9a0, 0x7f9a83],
+  };
+  for (const k in LOOK) LOOK[k] = LOOK[k].map(hex);
   function tint(x, z, h, slope, out) {
-    const n = .5 + .5 * Math.sin(x * .11 + Math.cos(z * .07) * 2) * Math.cos(z * .09 - x * .03);
-    if (h < -.5) out.copy(C.wet);
-    else if (h < 2.2) out.copy(C.sand);
-    else out.copy(C.grass).lerp(C.dry, n * .7);
-    const rocky = Math.min(1, Math.max(0, (slope - .55) * 2.2));
-    if (rocky > 0 && h > 1) out.lerp(n > .5 ? C.rock : C.dark, rocky);
-    if (h > 80) out.lerp(C.snow, Math.min(1, (h - 80) / 10) * (1 - rocky * .6));
-    const cd = Math.hypot(x - (X.CANYON[0] + X.CANYON[2]) / 2, z - (X.CANYON[1] + X.CANYON[3]) / 2) < 125 && h < 9 && h > 2 ? 1 : 0;
-    if (cd) out.lerp(C.dust, .6);
-    if(X.terrain==='mmice')out.lerp(C.snow,.65+.25*Math.sin(h*.09)).multiply(iceTint);
-    if(X.terrain==='mmport')out.lerp(h<4?C.sand:C.dry,.48);
+    const [low, dry, rock, dark, high, shore, bed] = LOOK[X.terrain], n = .5 + .5 * Math.sin(x * .07 + Math.cos(z * .05) * 2) * Math.cos(z * .06 - x * .02);
+    if (h < -.4) { out.copy(bed); return out.lerp(shore, Math.max(0, 1 + h / 3)); }
+    if (h < 2.2 && slope < .6 && X.terrain !== 'mmice') out.copy(shore); else out.copy(low).lerp(dry, n * .7);
+    const top = X.terrain === 'mmice' ? 200 : X.terrain === 'mmbay' ? 78 : 44;
+    if (h > top) out.lerp(high, Math.min(1, (h - top) / 10));
+    const steep = Math.min(1, Math.max(0, (slope - .6) * 2));
+    // cliffs in layers, a little tilted
+    if (steep > 0) { const band = Math.sin((h + x * .05 - z * .03) * (X.terrain === 'mmice' ? .55 : .95) + n * 1.5); out.lerp(mixed.copy(rock).lerp(dark, band > .35 ? .85 : band > -.2 ? .4 : .05), steep); }
     return out;
   }
+  // Where tunnels come out, the ground is not drawn: [end of the tube, a point a few metres in, radius]
+  const mouths = () => X.land.tubes.flatMap(t => { const p = t.tube, n = p.length, into = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), k = Math.min(1, 26 / l); return a.map((v, i) => v + (b[i] - v) * k); }; return t.kind === 'arch' ? [[p[0], p[n - 1], t.r]] : [[p[0], into(p[0], p[1]), t.r], [p[n - 1], into(p[n - 1], p[n - 2]), t.r]]; });
+  // Cut those tubes out of a material
+  function holed(mat, list, more) {
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.holeA = { value: list.map(h => new T.Vector4(...h[0], h[2])) }; sh.uniforms.holeB = { value: list.map(h => new T.Vector3(...h[1])) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;' + (more ? 'attribute float deep; varying float vDeep;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;' + (more ? 'vDeep = deep;' : ''));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;' + (more ? 'varying float vDeep;' : '') + (list.length ? '\nuniform vec4 holeA[' + list.length + ']; uniform vec3 holeB[' + list.length + '];' : ''))
+        .replace('void main() {', 'void main() {\n' + (more ? 'if (vDeep < -.05) discard;\n' : '') + (list.length ? 'for (int i = 0; i < ' + list.length + '; i++) { vec3 a = holeA[i].xyz, d = holeB[i] - a; float s = clamp(dot(vW - a, d) / dot(d, d), 0., 1.); vec3 c = a + d * s; if (distance(vW, c) < holeA[i].w' + (more ? ' - .3' : '') + ' && vW.y > c.y - holeA[i].w * ' + LAND.FLOOR.toFixed(2) + ' + .12) discard; }' : ''));
+      if (!more) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{ vec3 q = floor(vW * 1.35); float n = fract(sin(dot(q, vec3(12.99, 78.23, 37.72))) * 43758.5); diffuseColor.rgb *= .96 + .065 * n; }');
+    };
+    mat.customProgramCacheKey = () => 'mm' + list.length + !!more;
+    return mat;
+  }
   V.ground = function () {
-    const a = axis(), n = a.length, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), c = new T.Color();
+    const a = axis(), n = a.length, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), c = new T.Color(), g0 = X.ground;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = a[i], z = a[j], h = X.ground(x, z), k = (j * n + i) * 3;
-      const sx = (X.ground(x + 1.5, z) - X.ground(x - 1.5, z)) / 3, sz = (X.ground(x, z + 1.5) - X.ground(x, z - 1.5)) / 3;
+      const x = a[i], z = a[j], h = g0(x, z), k = (j * n + i) * 3;
       pos[k] = x; pos[k + 1] = h; pos[k + 2] = z;
-      tint(x, z, h, Math.hypot(sx, sz), c); col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+      tint(x, z, h, Math.hypot(g0(x + 2, z) - g0(x - 2, z), g0(x, z + 2) - g0(x, z - 2)) / 4, c); col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
     }
     const idx = [];
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const q = j * n + i; idx.push(q, q + n, q + 1, q + 1, q + n, q + n + 1); }
     const g = keep(new T.BufferGeometry());
     g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
-    g.setIndex(n * n > 65535 ? new T.Uint32BufferAttribute(idx, 1) : new T.Uint16BufferAttribute(idx, 1)); g.computeVertexNormals();
-    const m = new T.Mesh(g, keep(lambert(0xffffff, { vertexColors: true })));
+    g.setIndex(new T.Uint32BufferAttribute(idx, 1)); g.computeVertexNormals();
+    const m = new T.Mesh(g, keep(holed(new T.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, flatShading: true, shininess: X.terrain === 'mmice' ? 30 : 0, specular: X.terrain === 'mmice' ? 0x2c4450 : 0 }), mouths())));
     m.name = 'Missile ground'; m.receiveShadow = false;
     return m;
   };
-  // the sea and the lake share one surface at height 0
+  // the sea and the lakes share one surface at height 0
   V.water = function () {
-    const m = new T.Mesh(keep(new T.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2)), keep(new T.MeshPhongMaterial({ color: X.terrain==='mmice'?0x4c9eb9:X.terrain==='mmport'?0x156d70:0x2f78a6, transparent: true, opacity: .8, shininess: 60, specular: 0x9fd4ff, depthWrite: false })));
+    const m = new T.Mesh(keep(new T.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2)), keep(new T.MeshPhongMaterial({ color: X.land.c.water, transparent: true, opacity: .8, shininess: 60, specular: 0x9fd4ff, depthWrite: false })));
     m.position.y = .02; m.renderOrder = 1; m.name = 'Missile water';
     return m;
   };
-  V.rocks = function () {
-    const g = new T.Group(), geo = keep(new T.BoxGeometry(1, 1, 1));
-    for (const b of X.BOXES) {
-      const m = new T.Mesh(geo, keep(lambert(b[7])));
-      m.scale.set(b[3] * 2, b[4] * 2, b[5] * 2); m.position.set(b[0], b[1], b[2]); m.rotation.y = b[6];
-      g.add(m);
-      if (b === X.BRIDGE) for (const s of [-1, 1]) {   // railings
-        const r = new T.Mesh(geo, keep(lambert(0x6b4a30)));
-        r.scale.set(b[3] * 2, .8, .25); r.position.set(b[0] - Math.sin(b[6]) * s * (b[5] - .2), b[1] + b[4] + .4, b[2] - Math.cos(b[6]) * s * (b[5] - .2)); r.rotation.y = b[6];
-        g.add(r);
+  // ---------- tunnels ----------
+  // Each is a rough tube seen from inside, lit by its own lamps and by the daylight at its ends (worked out once, in
+  // its colours), with what belongs in it: timber frames and rails in a mine, steel ribs in a dock, icicles in an ice cave.
+  const INSIDE = { mine: [0x8a7560, 0xffc46b], cave: [0x8b8070, 0x7fd6e8], dock: [0x8d9698, 0xffe2a0], ice: [0x8fd8f6, 0x6fd0ff], arch: [0, 0] };
+  const _m = new T.Matrix4(), _q = new T.Quaternion(), _s = new T.Vector3(), _p = new T.Vector3(), _e = new T.Euler(), _x = new T.Vector3(), _y = new T.Vector3(), _z = new T.Vector3();
+  // many boxes (or another shape) of one colour: add(x, y, z, sx, sy, sz, yaw, pitch, roll) or add.at(matrix)
+  function pile(mat, geo) {
+    const list = [], add = (x, y, z, sx, sy, sz, yaw, pitch, roll) => list.push(new T.Matrix4().compose(_p.set(x, y, z), _q.setFromEuler(_e.set(pitch || 0, yaw || 0, roll || 0, 'YXZ')), _s.set(sx, sy, sz)));
+    add.at = m => list.push(m.clone());
+    add.mesh = () => { const o = new T.InstancedMesh(keep(geo ? geo() : new T.BoxGeometry(1, 1, 1)), keep(mat), Math.max(1, list.length)); o.count = list.length; list.forEach((m, i) => o.setMatrixAt(i, m)); o.frustumCulled = false; return o; };
+    return add;
+  }
+  V.tunnels = function () {
+    const g = new T.Group(); g.name = 'Missile tunnels'; if (!X.land) return g;
+    const rng = LM.rng ? LM.rng(77) : Math.random, tubes = X.land.tubes, basic = c => new T.MeshBasicMaterial({ color: c });
+    const ice = X.terrain === 'mmice', timber = pile(lambert(0x8a5f38)), steel = pile(basic(0x4a565c)), rail = pile(basic(0x8b8f96)), lamp = pile(basic(0xffe9b0)), cold = pile(basic(0xbdf2ff)), stone = pile(lambert(ice ? 0xbfe8fa : X.terrain === 'mmport' ? 0xcbb79a : 0xa79c8b)), stripe = pile(basic(0xe8b02c)), drip = pile(lambert(0xa8e6ff, { emissive: 0x1d5a78 }), () => new T.ConeGeometry(.5, 1, 6).rotateX(Math.PI));
+    for (const t of tubes) {
+      // points every 3 m along it, each with its own right, up and forward
+      const P = [], pts = t.tube; let total = 0;
+      for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(l / 3)); for (let k = 0; k < n + (i === pts.length - 2 ? 1 : 0); k++) P.push([a.map((v, j) => v + (b[j] - v) * k / n), total + l * k / n]); total += l; }
+      const dir = i => { const a = P[Math.max(0, i - 1)][0], b = P[Math.min(P.length - 1, i + 1)][0], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
+      const [base, glow] = INSIDE[t.kind].map(hex), SEG = 20, n = P.length, pos = [], col = [], deep = [], idx = [], c = new T.Color(), lampAt = k => (k - 14) % 24, arch = t.kind === 'arch', rough = t.kind === 'dock' ? .1 : 1.1, r = t.r;
+      P.forEach(([q, d], i) => {
+        const [ux, uz] = dir(i), end = Math.min(d, total - d) - 6;
+        for (let j = 0; j <= SEG; j++) {
+          const a = j % SEG / SEG * Math.PI * 2, w = r + .25 + rough * (.5 + .5 * Math.sin(a * 3 + d * .31) * Math.cos(a * 2 - d * .17 + 1)), y0 = Math.sin(a) * w, y = Math.max(-LAND.FLOOR * r, y0), side = Math.cos(a) * w * (y0 < y ? Math.min(1, .2 + .8 * Math.sqrt(Math.max(0, 1 - (y / r) ** 2)) / Math.max(.3, Math.abs(Math.cos(a)))) : 1);
+          const x = q[0] - uz * side, z = q[2] + ux * side; pos.push(x, q[1] + y, z); deep.push(X.ground(x, z) - q[1] - y);
+          if (arch) { tint(x, z, q[1] + y, 2, c); c.multiplyScalar(y > r * .4 ? .55 : .8); }
+          else {
+            const day = Math.exp(-Math.max(0, end) / 20), l = ((d - 14) % 24 + 24) % 24, near = Math.min(l, 24 - l), lit = Math.exp(-near * near / 46) * (.35 + .65 * Math.max(0, Math.sin(a)));
+            c.copy(base).multiplyScalar(.27 + .6 * day + .1 * Math.sin(d * 1.7 + a * 5)); c.r += glow.r * lit * .42; c.g += glow.g * lit * .42; c.b += glow.b * lit * .42;
+            if (ice) c.lerp(hex(0x2f86bd), .25 * (.5 + .5 * Math.sin(d * .4 + a * 3)));
+          }
+          col.push(c.r, c.g, c.b);
+        }
+        if (i) for (let j = 0; j < SEG; j++) { const b = i * (SEG + 1) + j, o = b - SEG - 1; idx.push(o, b, o + 1, o + 1, b, b + 1); }
+      });
+      const geo = keep(new T.BufferGeometry()); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.setAttribute('deep', new T.Float32BufferAttribute(deep, 1)); geo.setIndex(idx);
+      // where another tunnel crosses it, its walls are open
+      const other = tubes.filter(o => o !== t && !arch && o.kind !== 'arch').flatMap(o => o.tube.slice(1).map((b, i) => [o.tube[i], b, o.r])).filter(([a, b]) => P.some(([q]) => { const dx = b[0] - a[0], dz = b[2] - a[2], k = X.clamp(((q[0] - a[0]) * dx + (q[2] - a[2]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(q[0] - a[0] - dx * k, q[2] - a[2] - dz * k) < r + 10; }));
+      const mesh = new T.Mesh(geo, keep(holed(new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), other, true))); mesh.name = 'Missile tunnel'; g.add(mesh);
+      if (arch) continue;
+      const clearOf = q => !other.length || !X.land.tubes.some(o => o !== t && o.kind !== 'arch' && o.tube.slice(1).some((b, i) => { const a = o.tube[i], dx = b[0] - a[0], dz = b[2] - a[2], k = X.clamp(((q[0] - a[0]) * dx + (q[2] - a[2]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(q[0] - a[0] - dx * k, q[2] - a[2] - dz * k) < o.r + 3; }));
+      const fy = -LAND.FLOOR * r, half = r * Math.sqrt(1 - LAND.FLOOR ** 2);
+      let nextRib = 9, nextLamp = 14, nextTie = 6;
+      P.forEach(([q, d], i) => {
+        if (d < 6 || d > total - 6 || X.ground(q[0], q[2]) < q[1] + r + 2 || !clearOf(q)) return;
+        const [ux, uz] = dir(i), yaw = Math.atan2(-ux, -uz), put = (add, s, y, w, h, l, roll) => add(q[0] - uz * s, q[1] + y, q[2] + ux * s, w, h, l, yaw, 0, roll);
+        if (d >= nextRib) {
+          nextRib = d + (t.kind === 'mine' ? 9 : 12);
+          if (t.kind === 'mine') { for (const s of [-1, 1]) { put(timber, s * r * .86, r * .0, .7, r * 1.1, .7); put(timber, s * r * .62, r * .7, .6, r * .66, .6, s * .95); } put(timber, 0, r * .93, r * .95, .7, .8); }
+          if (t.kind === 'dock') for (let k = 0; k <= 8; k++) { const a = -.35 + k * (Math.PI + .7) / 8; put(steel, Math.cos(a) * (r - .1), Math.sin(a) * (r - .1), (Math.PI + .7) * r / 8 + .3, .55, .9, a + Math.PI / 2); }
+          if (t.kind === 'ice') for (let k = 0; k < 5; k++) { const a = .5 + rng() * 2.1, l = .9 + rng() * 1.5, w = r + .25 + rough * (.5 + .5 * Math.sin(a * 3 + d * .31) * Math.cos(a * 2 - d * .17 + 1)); put(drip, Math.cos(a) * w, Math.sin(a) * w - l / 2 + .25, .8, l, .8); }
+        }
+        if (d >= nextLamp) { nextLamp = d + 24; const add = t.kind === 'ice' || t.kind === 'cave' ? cold : lamp; if (t.kind === 'ice' || t.kind === 'cave') for (const s of [-1, 1]) for (let k = 0; k < 3; k++) put(add, s * (half - .6 + k * .3), fy + .5 + k * .2, .35, 1.1 + k * .5, .35, s * (.3 + k * .25)); else put(add, 0, r * .93 - .55, 1.6, .3, .8); }
+        if (d >= nextTie && t.kind === 'mine') { nextTie = d + 3; put(timber, 0, fy + .12, 3.6, .14, .5); for (const s of [-1.1, 1.1]) put(rail, s, fy + .28, .16, .2, 3.3); }
+        if (t.kind === 'dock') for (const s of [-1, 1]) { put(stripe, s * (r - .1), .9, .12, .5, i % 2 ? 1.6 : .01); put(stone, s * (half - .9), fy + .5, 1.8, 1.1, 3.1); }
+      });
+      // a dressed arch round each mouth
+      for (const e of [0, 1]) {
+        const a = e ? t.p[t.p.length - 1] : t.p[0], b = e ? t.p[t.p.length - 2] : t.p[1], l = Math.hypot(b[0] - a[0], b[2] - a[2]), ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l, yaw = Math.atan2(-ux, -uz), N = ice ? 15 : 13;
+        for (let k = 0; k < N; k++) {
+          const g = -.62 + k * (Math.PI + 1.24) / (N - 1), w = r + 1.3, j = ice ? .8 + rng() * .9 : k === (N - 1) / 2 ? 1.35 : 1, cx = a[0] + ux * 1.2, cz = a[2] + uz * 1.2;
+          stone(cx - uz * Math.cos(g) * w, a[1] + Math.sin(g) * w, cz + ux * Math.cos(g) * w, 2.3 * j, (Math.PI + 1.24) * w / (N - 1) * (ice ? .9 : .96), 5.5 * (ice ? .7 + rng() * .5 : 1), yaw, 0, g);
+        }
       }
+    }
+    for (const add of [timber, steel, rail, lamp, cold, stone, stripe, drip]) g.add(add.mesh());
+    return g;
+  };
+  // ---------- the bridge and the landmarks ----------
+  const MARK = {
+    light(add, e) { // a lighthouse
+      const cyl = (r0, r1, h, y, c) => { const m = new T.Mesh(new T.CylinderGeometry(r1, r0, h, 12), lambert(c)); m.position.y = y; add.g.add(m); }, H = e[1] * 2;
+      cyl(3.4, 3.1, 3, 1, 0x8b8478); for (let i = 0; i < 4; i++) cyl(2.7 - i * .24, 2.46 - i * .24, (H - 6) / 4, 2.5 + (i + .5) * (H - 6) / 4, i % 2 ? 0xf3ece0 : 0xd6452f);
+      cyl(2.5, 2.5, .5, H - 3.3, 0x39424c); const m = new T.Mesh(new T.CylinderGeometry(1.3, 1.3, 1.9, 10), new T.MeshBasicMaterial({ color: 0xfff0a8 })); m.position.y = H - 2.1; add.g.add(m); cyl(1.9, .1, 1.4, H - .5, 0xd6452f);
+    },
+    crane(add, e) { const H = e[1] * 2, y = 0xe0a02c, d = 0x3c4650; for (const a of [-1, 1]) for (const b of [-1, 1]) add(a * 2.7, H * .33, b * 2.7, .7, H * .7, .7, y); for (const k of [.3, .62]) for (const a of [-1, 1]) { add(0, H * k, a * 2.7, 5.8, .5, .5, y); add(a * 2.7, H * k, 0, .5, .5, 5.8, y); } add(0, H * .72, 0, 6.4, 1, 6.4, d); add(0, H * .82, .6, 3.2, 3.4, 3.6, y); add(0, H * .84, -1.3, 2.4, 1.5, .3, 0x9fdcf0); add(0, H * .97, -3.2, .9, .9, 12.5, y); add(0, H * .97, 3.8, 2.2, 1.6, 2, d); add(0, H * .8, -8.6, .16, 7.6, .16, d); add(0, H * .64, -8.6, .9, 1.1, .9, d); },
+    mast(add, e) { const H = e[1] * 2, r = 0xd6452f, w = 0xf0ebe0; for (let i = 0; i < 6; i++) { const h = H / 6, k = .95 - i * .13, c = i % 2 ? w : r; for (const a of [-1, 1]) for (const b of [-1, 1]) add(a * k, (i + .5) * h, b * k, .22, h + .1, .22, c); add(0, (i + 1) * h - .1, 0, k * 2 + .2, .16, k * 2 + .2, c); } add(0, H + .6, 0, .5, .8, .5, 0xff4030, 1); add(0, .4, 0, 3.4, 1, 3.4, 0x8b8478); add(1.1, H * .7, 0, 1.3, 1.7, .4, w); },
+    wreck(add, e) { const r = 0x8c4a34, d = 0x5b3428, w = 0xcfc7b4; for (let i = 0; i < 7; i++) { const z = -13 + i * 4.3, k = i < 2 ? .45 + i * .3 : i > 5 ? .8 : 1; add(0, 2.6, z, 7.6 * k, 5, 4.4, i % 3 ? r : d); add(0, 5.2, z, 8 * k, .4, 4.4, d); } add(0, 7, 8, 5, 3.4, 5, w); add(0, 9, 8, 3.4, 1.4, 3.6, w); add(.8, 10.6, 9.4, 1.4, 3, 1.4, 0xd6452f); add(0, 8, -5, .35, 7, .35, d); add(0, 9.4, -5, 4.4, .25, .25, d); },
+  };
+  V.rocks = function () {
+    const g = new T.Group(); g.name = 'Missile landmarks';
+    for (const b of X.BOXES) {
+      if (b[1] < -400) continue;
+      const o = new T.Group(), add = (x, y, z, w, h, d, c, glow) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), glow ? new T.MeshBasicMaterial({ color: c }) : lambert(c)); m.position.set(x, y, z); o.add(m); return m; }; add.g = o;
+      if (b === X.BRIDGE) {
+        const L = b[3] * 2, ice = X.terrain === 'mmice', deck = ice ? 0xcdeefb : 0x94683f, post = ice ? 0x7fc3e4 : 0x6b4a30;
+        for (let x = -b[3] + .6; x < b[3]; x += 1.25) add(x, b[4] - .25, 0, 1.1, .5, b[5] * 2, deck);
+        for (const s of [-1, 1]) {
+          add(0, -.25, s * (b[5] - .5), L, 1.5, .8, post); add(0, b[4] + 1.05, s * (b[5] - .2), L, .22, .25, post);
+          for (let x = -b[3] + 1.5; x < b[3]; x += 4) add(x, b[4] + .5, s * (b[5] - .2), .3, 1.3, .3, post);
+          // an arch of beams down to the rock on both sides
+          const n = 8, drop = Math.min(12, L * .28); for (let i = 0; i < n; i++) { const u = (i + .5) / n * 2 - 1, v = (i + .5) / n, y = -1 - drop * u * u, m = add(u * (b[3] - 2), y, s * (b[5] - .9), L / n * 1.15, .8, .7, post); m.rotation.z = -Math.atan(2 * drop * u / (b[3] - 2)); if (i % 2 || Math.abs(u) > .5) add(u * (b[3] - 2), (y - .7) / 2, s * (b[5] - .9), .4, Math.abs(y) + .4, .4, post); }
+        }
+        o.position.set(b[0], b[1], b[2]); o.rotation.y = b[6];
+      } else {
+        MARK[b.kind](add, b.slice(3, 6)); o.position.set(b[0], b[1] - b[4], b[2]); o.rotation.y = b[6];
+        if (b.kind === 'wreck') o.rotation.z = .12;
+      }
+      LM.Art.bakeParts(o); g.add(o);
     }
     return g;
   };
-  // Trees on gentle grass, the same everywhere (seeded)
+  // Trees on gentle ground and boulders under the cliffs, the same everywhere (seeded)
   V.trees = function () {
-    const rng = LM.rng ? LM.rng(4417) : Math.random, spots = [];
-    for (let i = 0; i < 1400 && spots.length < 420; i++) {
-      const x = (rng() - .5) * 650, z = (rng() - .5) * 650, h = X.ground(x, z);
-      if (h < 3 || h > 60 || Math.hypot(X.ground(x + 2, z) - X.ground(x - 2, z), X.ground(x, z + 2) - X.ground(x, z - 2)) > 2.2) continue;
+    const rng = LM.rng ? LM.rng(4417) : Math.random, spots = [], rocks = [], G0 = X.ground, port = X.terrain === 'mmport', ice = X.terrain === 'mmice';
+    const lanes = X.LANES.filter(l => !l.open).map(l => l.p), far = port || ice ? 380 : 470;
+    for (let i = 0; i < 5200 && (spots.length < (ice ? 260 : 760) || rocks.length < 340); i++) {
+      const x = (rng() - .5) * 2 * far, z = (rng() - .5) * 2 * far, h = G0(x, z), sl = Math.hypot(G0(x + 2, z) - G0(x - 2, z), G0(x, z + 2) - G0(x, z - 2)) / 4, size = rng();
       if (X.BUNKERS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 26)) continue;
-      spots.push([x, h, z, .8 + rng() * .7]);
+      const on = lanes.some(p => LAND.near(p, x, z)[0] < 13);   // keep the ways through clear
+      if (sl > .35 && sl < 1.6 && h > -2 && rocks.length < 340 && !on) rocks.push([x, h, z, .7 + size * size * 2.2]);
+      else if (sl < .5 && h > 3 && h < (ice ? 24 : port ? 60 : 64) && spots.length < (ice ? 260 : 760) && !on && Math.sin(x * .03 + 1) * Math.cos(z * .034) > -.35) spots.push([x, h, z, .8 + size * .8]);
     }
-    const top = new T.InstancedMesh(keep(new T.ConeGeometry(2.4, 4.5, 8)), keep(lambert(0xffffff)), spots.length * 3);
-    const stem = new T.InstancedMesh(keep(new T.CylinderGeometry(.35, .45, 2.4, 5)), keep(lambert(0x6a4b32)), spots.length);
-    const m = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3();
-    const up = new T.Vector3(0,1,0);
+    const TIERS = port ? 2 : 3, top = new T.InstancedMesh(keep(port ? new T.IcosahedronGeometry(2.6, 1).scale(1, .5, 1) : new T.ConeGeometry(2.4, 4.5, 8)), keep(lambert(0xffffff)), Math.max(1, spots.length * TIERS));
+    const stem = new T.InstancedMesh(keep(new T.CylinderGeometry(.3, .45, port ? 5 : 2.4, 5)), keep(lambert(port ? 0x8a6242 : 0x6a4b32)), Math.max(1, spots.length));
+    const m = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(0, 1, 0), cols = ice ? [0x1d4a4c, 0x3f7f80, 0xeaf6fb] : port ? [0x5f7d33, 0x86a144] : [0x174139, 0x24604d, 0x51805a];
     spots.forEach(([x, y, z, k], i) => {
-      for (let tier=0;tier<3;tier++) {
-        const scale=k*(1-tier*.167), ix=i*3+tier;
-        s.set(scale, scale, scale); p.set(x,y+(3.68+1.67*tier)*k,z);
-        q.setFromAxisAngle(up,i*1.71+tier*.4); m.compose(p,q,s); top.setMatrixAt(ix,m);
-        top.setColorAt(ix,new T.Color([0x174139,0x24604d,0x51805a][tier]).multiplyScalar(.78+.21*k));
+      for (let tier = 0; tier < TIERS; tier++) {
+        const sc = k * (1 - tier * (port ? .3 : .167)), ix = i * TIERS + tier;
+        s.set(sc, sc, sc); p.set(x + (port && tier ? Math.sin(i) * k : 0), y + (port ? 5 + tier * 1.1 : 3.68 + 1.67 * tier) * k, z + (port && tier ? Math.cos(i) * k : 0));
+        q.setFromAxisAngle(up, i * 1.71 + tier * .4); m.compose(p, q, s); top.setMatrixAt(ix, m);
+        top.setColorAt(ix, new T.Color(cols[tier]).multiplyScalar(.78 + .21 * k));
       }
-      s.set(k,k,k);
-      p.set(x, y + 1 * k, z); m.compose(p, q, s); stem.setMatrixAt(i, m);
+      s.set(k, k, k); p.set(x, y + (port ? 2.3 : 1) * k, z); m.compose(p, q, s); stem.setMatrixAt(i, m);
     });
-    const g = new T.Group(); g.add(top, stem); g.userData.count = spots.length;
+    const stone = new T.InstancedMesh(keep(new T.IcosahedronGeometry(1, 0)), keep(new T.MeshPhongMaterial({ flatShading: true, shininess: 0 })), Math.max(1, rocks.length)), rc = LOOK[X.terrain];
+    rocks.forEach(([x, y, z, k], i) => { q.setFromEuler(_e.set(i * 1.3, i * 2.1, i * .7)); m.compose(p.set(x, y + k * .15, z), q, s.set(k * 1.2, k * .8, k)); stone.setMatrixAt(i, m); stone.setColorAt(i, new T.Color().copy(rc[2]).lerp(rc[3], i % 5 / 5)); });
+    const g = new T.Group(); g.add(top, stem, stone); g.userData.count = spots.length; for (const o of [top, stem, stone]) o.frustumCulled = false;
+    top.count = spots.length * TIERS; stem.count = spots.length; stone.count = rocks.length;
     return g;
   };
   V.world = function () {
-    const g = new T.Group(); g.name = 'Missile Mania / Gannet Bay';
-    g.add(V.ground(), V.water(), V.rocks(), V.trees());
+    const g = new T.Group(); g.name = 'Missile Mania / ' + X.land.c.title;
+    g.add(V.ground(), V.water(), V.rocks(), V.trees(), V.tunnels());   // (client.js swaps the third when a landmark falls)
     return g;
   };
 

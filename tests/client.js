@@ -13,7 +13,7 @@ const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}
 const dom=new Map();
 function element() {return {style:{setProperty:noop},classList:{add:noop,remove:noop,toggle:noop,contains:()=>false},dataset:{},value:'',
   get firstChild(){return this.first ||= element();}, get firstElementChild(){return this.firstChild;}, get lastChild(){return this.last ||= element();},
-  children:[],textContent:'',on:{},getContext:()=>ctx,
+  children:[],textContent:'',on:{},getContext:()=>ctx,toDataURL:()=>'',
   addEventListener(k,f){(this.on[k] ||= []).push(f);},contains:()=>false,closest:()=>null,getBoundingClientRect:()=>({left:440,top:160,width:400,height:400}),remove:noop,setAttribute:noop,appendChild:noop,append:noop,insertBefore:noop,querySelector:select,querySelectorAll:()=>[]};}
 function select(k){if(!dom.has(k)) dom.set(k,element());return dom.get(k);}
 const document={...element(),head:element(),querySelectorAll:k=>k==='.tb'?['a','b','c','s','duck'].map(t=>Object.assign(select('#tb-'+t),{dataset:{t}})):[],exitPointerLock(){this.pointerLockElement=null;},createElement:element,body:element(),documentElement:element(),getElementById:select};
@@ -393,60 +393,51 @@ if(want('slash')) {
   console.log('Slasher cast, third person, vault, red light and killer markers OK');
 }
 
-// ---------- Dodgeball: E or Take pie picks up, click or Throw throws ----------
+// ---------- Dodgeball: grab, wind up and throw, catch, block, dive, with a mouse and by touch ----------
 if(want('dodge')) {
   const canvas=select('#c'), send=(el,k,e={})=>{for(const f of el.on[k]||[]) f({preventDefault:noop,stopPropagation:noop,changedTouches:[],...e});};
-  const tap=code=>{send(win,'keydown',{code,key:code}); step(); send(win,'keyup',{code,key:code});};
-  const click=(button=0)=>{send(canvas,'mousedown',{button}); step(); send(win,'mouseup',{button});};
   const step=(n=1)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}};
+  const tap=code=>{send(win,'keydown',{code,key:code}); step(); send(win,'keyup',{code,key:code});};
   const sent=f=>{const n=G.act.n; f(); return [...G.act.l.filter(a=>a[0]>n).map(a=>a[1])];};
-  const {play}=sfx; sfx.play=noop;
+  const {S,F}=win.LM.dodge, {play,at}=sfx, real=performance.now; sfx.play=sfx.at=noop;
+  let clock=real.call(performance); performance.now=()=>clock;
   for(const touch of [false,true]) {
-    // One idle opponent, so nothing ends the round early.
-    test.enterRoom('SOLO',true,'dodge',true); test.netStep(); H.start(G.hs,G.ros); step(); G.hs.rem=0; step(2);
-    G.hs.bots={};
-    const me=()=>G.hs.pl[test.pid], team=me().t;
-    const foe=Object.keys(G.hs.pl).find(id=>G.hs.pl[id].t!==team);
-    const roster={pid:foe,name:'Foe',cl:3,p:[7.5,0,team==='red'?-3:3,0,0],a:{s:'x',n:0,l:[]}};
-    G.hs.bots[foe]={nm:'Foe',cl:3,x:roster.p[0],y:0,z:roster.p[2],yaw:0,m:'',r:0,vy:0};
-    const calm=()=>{G.hs._.ai[foe]={shop:[roster.p[0],roster.p[2]],grab:1e9};}; calm();
+    test.enterRoom('SOLO',true,'dodge',true); test.netStep(); H.start(G.hs,G.ros); step(); G.hs.rem=0; step(2); assert.equal(G.st.ph,'play');
+    const me=()=>G.hs.pl[test.pid], foe=Object.keys(G.hs.pl).find(id=>G.hs.pl[id].t!==me().t), side=me().t==='red'?1:-1;
+    // one idle opponent out of the way, so nothing ends the round early
+    for(const id in G.hs.bots) if(id!==foe){delete G.hs.bots[id];delete G.hs.pl[id];}
+    G.hs.order=[test.pid,foe];
+    const calm=()=>{const b=G.hs.bots[foe]; Object.assign(b,{x:8,z:-side*12.5}); G.hs._.ai[foe]={eyes:1e9}; G.hs.rem=60;};
+    const go=(n=1)=>{for(let i=0;i<n;i++){calm();clock+=50;step();}}; go();
     document.pointerLockElement=canvas; IN.touch=touch; document.body.classList.contains=()=>touch;
-    const [tx,tz,,td]=E.world().def.pieTables.find(q=>q[4]===team), hint=()=>{test.renderHud(true); return select('#hint').textContent;};
-    const dim={}; for(const k of ['a','c']) select('#tb-'+k).classList.toggle=(n,v)=>{if(n==='unavailable') dim[k]=v;};
-    const buttons=()=>{test.renderHud(true); return ['a','b','c'].map(k=>select('#tb-'+k).textContent+(k in dim?dim[k]?' off':' on':''));}, stats=()=>{test.renderHud(true); return select('#stats').innerHTML;};
-    const away=()=>{Object.assign(G.me,{x:0,z:Math.sign(tz)*5,y:0,vy:0,useCd:0,yaw:team==='red'?0:Math.PI,pitch:1.2}); calm(); step(4);};
-    const atTable=()=>{Object.assign(G.me,{x:tx,z:tz-Math.sign(tz)*(td/2+.5),y:0,vy:0,useCd:0}); calm(); step(4);};
-    const press=k=>{const e={changedTouches:[{identifier:7,clientX:900,clientY:500}]}, b=select('#tb-'+k); send(b,'touchstart',e); step(); send(b,'touchend',e);};
-    const pickup=touch?()=>press('c'):()=>tap('KeyE');
-    const toss=touch?()=>press('a'):()=>click();
-    assert.equal(G.st.ph,'play');
-    away();
-    assert.equal(me().pie,0); assert.equal(hint(),''); assert.match(stats(),/No pie/);
-    assert.deepEqual(sent(pickup),[],'nothing to take out here');
-    assert.deepEqual(sent(toss),[],'nothing to throw');
-    if(touch) assert.deepEqual(buttons(),['Throw off','','Take pie off']);
-    atTable();
-    assert.match(hint(),touch?/^Tap Take pie$/:/^E · Take a pie$/);
-    if(touch) assert.deepEqual(buttons(),['Throw off','','Take pie on']);
-    assert.deepEqual(sent(toss),[],'throwing never picks one up'); step(5);
-    assert.deepEqual(sent(pickup),['take']); step(5);
-    assert.equal(me().pie,1); assert.equal(G.st.pl[test.pid].pie,1);
-    assert.equal(hint(),''); assert.match(stats(),/Pie in hand/);
-    if(touch) assert.deepEqual(buttons(),['Throw on','','Take pie off']);
-    assert.deepEqual(sent(pickup),[],'one at a time and picking up never throws'); assert.equal(me().pie,1);
-    away();
-    if(!touch) assert.deepEqual(sent(()=>{tap('KeyF'); click(2);}),[],'F and right click do nothing now');
-    assert.deepEqual(sent(toss),['pie']); assert.equal(me().pie,0); assert.equal(G.hs.pies.length,1);
-    G.hs.rem=1e3; const until=G.hs.rem-8; while(G.hs.rem>until && G.hs.ph==='play') {calm(); step();}
-    assert.equal(G.hs.ph,'play'); assert.equal(me().pie,0,'the hand stays empty'); assert.equal(G.hs.pies.length,0);
-    atTable(); assert.deepEqual(sent(pickup),['take']); assert.equal(me().pie,1,'back for another');
-    // Bots show the pie they carry.
-    G.hs.pl[foe].pie=1; G.hs._.ai[foe]={fire:1e9,move:1e9,x:roster.p[0],z:roster.p[2]}; step(3);
-    let shown=0; E.scene.traverse(o=>{if(o.scale.x===.8 && o.children.length===4 && o.visible) shown++;}); assert.equal(shown,1,'carried pie');
+    const press=(k,n=1)=>{const e={changedTouches:[{identifier:7,clientX:900,clientY:500}]}, b=select('#tb-'+k); send(b,'touchstart',e); go(n); send(b,'touchend',e); go();};
+    const click=(button=0,n=1)=>{send(canvas,'mousedown',{button}); go(n); send(win,'mouseup',{button}); go();};
+    const grab=touch?()=>press('c'):()=>tap('KeyE'), toss=n=>touch?press('a',n):click(0,n), hands=()=>touch?press(me().ball?'c':'a'):click(2), dive=()=>touch?press('b'):tap('KeyQ');
+    const text=id=>{test.renderHud(true); return select(id)[id==='#stats'?'innerHTML':'textContent'];}, buttons=()=>{test.renderHud(true); return ['a','b','c'].map(k=>select('#tb-'+k).textContent);};
+    const ball=G.hs.balls[0], lay=(x,z)=>{for(const b of G.hs.balls) Object.assign(b,{[F.X]:-8,[F.Y]:S.r,[F.Z]:-side*12,[F.VX]:0,[F.VY]:0,[F.VZ]:0,[F.LIVE]:''}); ball[F.X]=x; ball[F.Z]=z; go();};
+    Object.assign(G.me,{x:0,y:0,z:side*6,vy:0,useCd:0,yaw:side>0?0:Math.PI,pitch:.1});
+    lay(0,-side*10); assert.equal(text('#hint'),''); assert.deepEqual(sent(grab),[],'nothing in reach'); assert.match(text('#stats'),/Empty hands/);
+    if(touch) assert.deepEqual(buttons(),['Catch','Dive','Grab']);
+    lay(0,side*5); assert.match(text('#hint'),touch?/^Tap Grab$/:/^E · Grab the ball$/);
+    assert.deepEqual(sent(grab),['take']); go(2); assert.equal(me().ball,ball[0]); assert.match(text('#stats'),/Ball in hand/); assert.equal(text('#hint'),'');
+    if(touch) assert.deepEqual(buttons(),['Hold Throw','Dive','Block']);
+    ball[F.FRESH]=1; G.me.z=side*1; go(2); assert.deepEqual(sent(()=>toss(6)),[],'carry it back first'); assert.match(text('#stats'),/behind your line/);
+    G.me.z=side*6; go(2); assert.equal(ball[F.FRESH],0);
+    me().cd=0; G.st.pl[test.pid].cd=0; assert.deepEqual(sent(hands),['hands']); assert(me().catch>0,'a block'); assert.equal(me().ball,ball[0]); go(40);
+    assert.deepEqual(sent(()=>toss(8)),['aim','throw']); assert.equal(me().ball,0); assert.equal(ball[F.LIVE]||test.pid,test.pid);
+    assert(Math.hypot(ball[F.VX],ball[F.VZ])>S.speed[0]+2 || !ball[F.LIVE],'a longer hold is a faster throw');
+    lay(0,-side*10); go(10); assert.deepEqual(sent(hands),['hands'],'empty hands catch'); assert(me().catch>0); assert.deepEqual(sent(hands),[],'and then rest');
+    assert.deepEqual(sent(dive),[],'no dive standing still'); send(win,'keydown',{code:'KeyA',key:'a'}); if(touch) IN.joy=null; go(4);
+    if(!touch){ const x=G.me.x; assert.deepEqual(sent(dive),['dive']); go(5); assert(Math.abs(G.me.x-x)>1.6,'a dive covers ground'); assert.deepEqual(sent(dive),[],'one at a time'); } send(win,'keyup',{code:'KeyA',key:'a'});
+    if(!touch){ lay(G.me.x,G.me.z-side); go(30); G.me.useCd=0; grab(); go(2); assert(me().ball); assert.deepEqual(sent(()=>tap('KeyF')),['drop']); assert.equal(me().ball,0); }
+    // other people show the ball they hold, and every event has its own words
+    ball[F.HELD]=foe; G.hs.pl[foe].ball=ball[0]; go(3);
+    { let n=0; E.scene.traverse(o=>{ if(o.parent && o.geometry?.type==='SphereGeometry' && o.visible && Math.abs(o.scale.x-S.r)<1e-6 && o.parent!==E.scene) n++; }); assert(n>=1,'a carried ball'); }
+    for(const e of [['dt',foe,.5],['dc',foe,test.pid],['db',test.pid,foe,1],['rv',test.pid,foe],['ol'],['ds'],['dh',test.pid]]) assert.equal(win.LM.dodge.event([1,...e],{id:test.pid,name:String,at:()=>[0,0,0],say:noop,toast:noop,snd:sfx,feed:noop}),true,e[0]);
     test.leave();
   }
-  IN.touch=false; document.body.classList.contains=()=>false; sfx.play=play;
-  console.log('Dodgeball pickup and throw controls OK');
+  IN.touch=false; document.body.classList.contains=()=>false; sfx.play=play; sfx.at=at; performance.now=real;
+  console.log('Dodgeball controls OK');
 }
 
 // ---------- Missile Mania: the build screen, launch, steer, split, cloak, the gun, the HUD and touch ----------
@@ -502,7 +493,7 @@ if(want('missile')) {
   assert(d().mini && !d().mini.hidden,'the map in the corner'); assert(!d().panel.hidden && /Hammer/.test(d().panel.innerHTML),'the three missiles');
   // radar: a missile coming in that the mast can see sets off the warning and the arrow; an EMP blinds it, and a cloak hides it
   { const g=W(), bot=[...g.pl.values()].find(p=>p.bot), o=X.devAt(me.slot,'radar'); let from=null;
-    for(let k=0;k<72&&!from;k++){const a=k*Math.PI/36,p=[o[0]+Math.cos(a)*150,o[1]+25,o[2]+Math.sin(a)*150]; if(Math.abs(p[0])<200&&Math.abs(p[2])<200&&X.sight(o[0],o[1]+.5,o[2],...p)) from=p;}
+    for(let k=0;k<72&&!from;k++){const a=k*Math.PI/36,p=[o[0]+Math.cos(a)*150,o[1]+45,o[2]+Math.sin(a)*150]; if(Math.abs(p[0])<440&&Math.abs(p[2])<440&&X.sight(o[0],o[1]+.5,o[2],...p)) from=p;}
     const q=X.launch(bot.id,bot.slot,X.design(X.PRESETS[0].code)); Object.assign(q,{x:from[0],y:from[1],z:from[2]});
     const yaw=Math.atan2(-(me.x-from[0]),-(me.z-from[2])); X.setPose(q,yaw,-.1,0,60); q.stage=q.d.stages.length-1; q.fuel=5; q.fy=yaw; q.fp=-.1; q.steer=1; g.missiles.set(bot.id,q); bot.state='fly';
     step(1); assert(d().dir && !d().dir.hidden,'the arrow points at it'); assert.match(d().warn.innerHTML,/Radar: incoming/);

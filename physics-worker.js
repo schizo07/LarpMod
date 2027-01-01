@@ -1,4 +1,4 @@
-﻿'use strict';
+﻿﻿'use strict';
 // One match per worker. The shared mode scripts have a single current world,
 // and a slow Rapier step must never block the WebSocket relay.
 const {parentPort,workerData}=require('node:worker_threads');
@@ -36,10 +36,10 @@ async function start(){
     brawl:['brawl/sim','brawl/BrawlAssetManifest','brawl/arenas','brawl/bots'],
     trash:['brawl/sim','jenga/sim','jenga/maps'],
     hood:['brawl/sim','jenga/sim','hood/sim','hood/fits','hood/maps','hood/events','hood/antics','hood/bots'],
-    missile:['missile/sim','missile/blocks','missile/bunker','missile/bots']
+    missile:['missile/land','missile/sim','missile/blocks','missile/bunker','missile/bots']
   };
   const name=mode==='trash'?'jenga':mode;
-  for(const file of [...(classic?['prophunt','guesswho','modes','snow','moving','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
+  for(const file of [...(classic?['prophunt','guesswho','modes','snow','dodge','moving-sites','moving','shuffle']:[...scripts[mode],'guesswho','modes',name+'/mode'])])require('./src/'+file);
   if(mode==='move') LM.move.setRapier(R);
   else if(R)Object.assign((mode==='trash'?LM.Jenga:mode==='hood'?LM.Hood:mode==='missile'?LM.Missile:LM.Brawl).engine,{R,state:'ready'});
   const H=LM.H, hs=H.newState(mode), roster=new Map(players.map(p=>[p.pid,p]));

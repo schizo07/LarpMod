@@ -112,7 +112,7 @@
     // ---------- ghosts: anyone not playing. Red ghosts are fired Hunters; blue ones stay hidden from living Hunters ----------
     function face() {
       const c = document.createElement('canvas'); c.width = c.height = 128;
-      const x = c.getContext('2d'); x.font = '900 74px "Barlow Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#101725'; x.fillText(':3', 64, 62);
+      const x = c.getContext('2d'); x.font = '900 74px "Londrina Solid", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#101725'; x.fillText(':3', 64, 62);
       return new T.CanvasTexture(c);
     }
     let faceMap = null;

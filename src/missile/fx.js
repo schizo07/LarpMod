@@ -90,7 +90,7 @@ vec3 c = mix(mix(t.rgb * vCol.rgb, uTint, vFog * .85), vCol.rgb * (.35 + .65 * t
         p.t += dt; if (p.t >= p.life) { live[i] = live[live.length - 1]; live.pop(); continue; }
         const k = Math.exp(-p.drag * dt); p.vx *= k; p.vz *= k; p.vy = p.vy * k + (p.rise - p.g) * dt;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.spin * dt;
-        if (p.floor) { const g = X.floor(p.x, p.z) + .2; if (p.y < g) { p.y = g; p.vy = Math.abs(p.vy) * .35; p.vx *= .6; p.vz *= .6; } }
+        if (p.floor) { const g = X.floorAt(p.x, p.y, p.z) + .2; if (p.y < g) { p.y = g; p.vy = Math.abs(p.vy) * .35; p.vx *= .6; p.vz *= .6; } }
       }
       // the furthest first, so near smoke covers far smoke
       const cam = E.camera && E.camera.position; order.length = 0;
@@ -122,6 +122,8 @@ vec3 c = mix(mix(t.rgb * vCol.rgb, uTint, vFog * .85), vCol.rgb * (.35 + .65 * t
     const few = (n, x, y, z) => { const c = E.camera && E.camera.position, d = c && x !== undefined ? Math.hypot(x - c.x, y - c.y, z - c.z) : 0; return Math.max(1, Math.round(n * (E.mobile ? .5 : 1) * (d > 300 ? .5 : 1))); };
     const ball = (s, up) => { const a = R(0, PI2), h = R(up === undefined ? -1 : up, 1), q = Math.sqrt(1 - h * h); return [Math.cos(a) * q * s, h * s, Math.sin(a) * q * s]; };
     const sparks = fx.sparks = (x, y, z, n, speed, o) => { for (let i = few(n, x, y, z); i > 0; i--) { const v = ball(speed * R(.35, 1), o && o.up); put(Object.assign({ x, y, z, vx: v[0], vy: v[1], vz: v[2], size: [.22, .08], long: 2.4, life: R(.35, .9), ramp: 'spark', tile: BAR, drag: 1.1, g: 16 }, o)); } };
+    // dust hanging in a tunnel, streaking past: [x, y, z] is ahead of the missile, v its velocity, t the tunnel
+    fx.rush = (x, y, z, v, r) => { const l = Math.hypot(...v) || 1, d = v.map(c => c / l), s = [-d[2], 0, d[0]]; for (let i = few(2); i > 0; i--) { const a = R(0, PI2), w = r * R(.45, .85), c = Math.cos(a) * w, u = Math.sin(a) * w; put({ x: x + s[0] * c, y: y + u, z: z + s[2] * c, vx: -d[0] * 14, vy: -d[1] * 14, vz: -d[2] * 14, size: [.07, .07], long: R(2, 4.5), life: R(.35, .6), ramp: 'white', tile: BAR, a: R(.25, .5), drag: 0, soft: .3 }); } };
     fx.smoke = (x, y, z, n, size, life, ramp, o) => { for (let i = few(n, x, y, z); i > 0; i--) { const v = ball(size * .5); put(Object.assign({ x: x + v[0] * .5, y: y + v[1] * .5, z: z + v[2] * .5, vx: v[0], vy: v[1] + size * .25, vz: v[2], size: [size * .5, size * R(1, 1.5)], life: life * R(.7, 1.2), ramp: ramp || 'smoke', a: .55, drag: 2.2, rise: 1 }, o)); } };
     // dust running out along the ground
     const skirt = fx.skirt = (x, y, z, size, n, ramp, o) => { n = few(n, x, y, z); for (let i = 0; i < n; i++) { const a = i / n * PI2 + R(-.1, .1), v = size * R(1.5, 2.3); put(Object.assign({ x: x + Math.cos(a) * size * .25, y: y + size * .08, z: z + Math.sin(a) * size * .25, vx: Math.cos(a) * v, vy: R(.2, 1.4), vz: Math.sin(a) * v, size: [size * .22, size * R(.5, .8)], life: R(.9, 1.7), ramp: ramp || 'dust', a: .6, drag: 2.1, rise: .6 }, o)); } };
@@ -149,14 +151,14 @@ vec3 c = mix(mix(t.rgb * vCol.rgb, uTint, vFog * .85), vCol.rgb * (.35 + .65 * t
     };
     // an explosion size metres across
     const boom = fx.boom = function (x, y, z, size, o) {
-      o = o || {}; const s = size, low = y - X.floor(x, z) < s * .7;
+      o = o || {}; const s = size, fl = X.floorAt(x, y, z), low = y - fl < s * .7;
       put({ x, y, z, size: [s * 1.6, s * 2.6], life: .12, ramp: 'white', tile: STAR, drag: 0 });
       put({ x, y, z, size: [s * 2.4, s * 3.4], life: .26, ramp: 'flame', tile: HALO, a: .8, drag: 0 });
       for (let i = few(7 + s * .5, x, y, z); i > 0; i--) { const v = ball(s * R(.8, 2.4), low ? -.1 : -1); put({ x: x + v[0] * .06, y: y + v[1] * .06, z: z + v[2] * .06, vx: v[0], vy: v[1] + s * .3, vz: v[2], size: [s * .35, s * R(.75, 1.1)], life: R(.7, 1.25), ramp: 'fire', tile: i % 3 ? FIRE : SMOKE, drag: 3.2, rise: 3 }); }
       for (let i = few(4 + s * .4, x, y, z); i > 0; i--) { const v = ball(s * .8, 0); put({ x, y: y + s * .2, z, vx: v[0], vy: v[1] + s * .35, vz: v[2], size: [s * .5, s * R(1.1, 1.6)], life: R(1.6, 2.8), ramp: 'soot', a: .6, delay: R(.05, .25), soft: .15, drag: 1.5, rise: 1.6 }); }
       sparks(x, y, z, 10 + s, s * 4.2, { up: low ? 0 : -1, long: s * .22, floor: 1, life: R(.5, 1.1) });
-      if (low) skirt(x, X.floor(x, z), z, s * .9, 14);
-      wave(x, low ? X.floor(x, z) + .5 : y, z, s * 1.9, .42, low ? { a: .55 } : { ball: 1, a: .22 });
+      if (low) skirt(x, fl, z, s * .9, 14);
+      wave(x, low ? fl + .5 : y, z, s * 1.9, .42, low ? { a: .55 } : { ball: 1, a: .22 });
       fx.flash(x, y + 2, z, Math.min(5, 1.4 + s * .25), s * 7);
     };
     // into the sea: a column of water, a ring of foam and drops coming back down

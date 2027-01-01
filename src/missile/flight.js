@@ -65,7 +65,7 @@
     const c = el.getContext('2d'); if (!c || !c.arc) return;
     c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, W, HH);
     // ink under paper, so it reads over sky and rock alike
-    const text = (s, x, y, size, col, al, font) => { c.font = '700 ' + size + 'px ' + (font || '"Barlow Condensed","Arial Narrow",sans-serif'); c.textAlign = al || 'left'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText(s, x, y); c.fillStyle = col || PAPER; c.fillText(s, x, y); };
+    const text = (s, x, y, size, col, al, font) => { c.font = '700 ' + size + 'px ' + (font || '"Londrina Solid","Arial Narrow",sans-serif'); c.textAlign = al || 'left'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText(s, x, y); c.fillStyle = col || PAPER; c.fillText(s, x, y); };
     text(String(Math.round(m.v)), W / 2 - 14, 46, 42, m.boosting ? AMBER : PAPER, 'center'); text('m/s', W / 2 + 34, 46, 13, PAPER, 'center');
     // abilities on board
     const on = AB.filter(a => X.has(m.ab, a[0])), step = Math.min(118, (W - 8) / Math.max(1, on.length)); let x = W / 2 - (on.length - 1) * step / 2;

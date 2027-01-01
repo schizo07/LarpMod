@@ -64,7 +64,8 @@
 
   // The procedural surface sits at the existing pit height. Blend the last
   // ripples into a reflected sky colour before the panorama takes over.
-  function liquid(k,root,y,deep,shoal,crest,fog,magma=false,patch) {
+  // reach: how far you see ripples, in metres. Worlds looked at from high up need more than the old runs did.
+  function liquid(k,root,y,deep,shoal,crest,fog,magma=false,patch,reach=99) {
     const [x1,x2,z1,z2] = k.def.bounds, time={value:0};
     const material=new T.ShaderMaterial({
       uniforms:{time,deep:{value:new T.Color(deep)},shoal:{value:new T.Color(shoal)},
@@ -113,10 +114,10 @@
             vec3 c=mix(deep,shoal,n*.67+a*.25);
             c=mix(c,crest,smoothstep(.67,.795,a*.48+b*.29+n*.23)*.88);
           #endif
-          gl_FragColor=vec4(mix(c,haze,smoothstep(19.,99.,viewZ)),1.);
+          gl_FragColor=vec4(mix(c,haze,smoothstep(${(reach*.19).toFixed(1)},${reach.toFixed(1)},viewZ)),1.);
         }`
     });
-    const [x,z,w,d]=patch||[(x1+x2)/2,(z1+z2)/2,480,480];
+    const [x,z,w,d]=patch||[(x1+x2)/2,(z1+z2)/2,Math.max(480,reach*3.4),Math.max(480,reach*3.4)];
     const mesh=new T.Mesh(new T.PlaneGeometry(w,d),material);
     mesh.rotation.x=-PI/2;mesh.position.set(x,y,z);
     root.add(mesh);

@@ -181,6 +181,8 @@ These 44 mono effects (and four made from scratch: the music-box note `sh_note`,
 | Death by Shuffle | Paper1, Paper2 | click01, boxDrop, bellHigh |
 | Worst Neighbours Ever | Wood_Crit_Impact1, Wood_Norm_Impact2, Metal Clunk 2, trickysplash, eat1, ChainReel, cliffgrind, Explosion Deep Flare, Electocute | woodDebrisFall, swip, bellHigh, bellLow, alarm, foghorn, ding, dingSmallHigh, bellMed, pop01, corkPop, freeze, shatter, hiss, stickyImpact, raceBeep1, splatter, healthPowerup, shieldUp, swish2, swish3, powerup01, powerdown01, sparkle01, laser, punchSwish |
 | Missile Mania | Explosion Deep Flare, rpgincoming, Chain_throw, Chain_Glide, Paper1 | hiss, activateBeep, explosion03, metalHit, swip, bellLow |
+| Dodgeball | Unarmed - Slappy | impactMedium, impactMedium2, footImpact02, punchSwish, punchStrong01, boxingBell, powerdown01, spawn, dingSmallHigh, refWhistle, woo, woo2, woo3 |
+| Winning and losing | | orchestraHit, orchestraHitBig2, bellHigh, drumRoll, foghorn, bombDrop01 |
 
 The Gameplay and Interface credit files list these Freesound contributors for the collections as a whole. They do not identify the contributor or licence for each recording.
 

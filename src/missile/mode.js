@@ -31,7 +31,7 @@
   const MAX = X.MAX = 8, SHOW = 7;
   X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
   const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer', 'thrust', 'hook', 'slow', 'snap', 'split', 'cloak'], EDGE = X.EDGE = ['launch', 'flare', 'det', 'boost', 'split', 'cloak'], EDGES = EDGE.length;
-  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy', 'cr', 'wave', 'perk', 'site', 'split', 'veil', 'pip'];
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy', 'cr', 'wave', 'perk', 'site', 'split', 'veil', 'pip', 'fell', 'run'];
 
   // ---------- the physics engine: the same Rapier the other physics modes use ----------
   const engine = X.engine;

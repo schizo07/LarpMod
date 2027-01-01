@@ -10,6 +10,8 @@
       exits(k,w);
       huts(k);
       corners(k);
+      yards(k);
+      halls(k);
       build(k,w,root);
     }};
   }
@@ -155,6 +157,169 @@
       });
     }
   }
+  // The free-standing pieces between the landmarks (LM yards in maps.js), each in its map's own material. Detail
+  // stays within a hand's width of the real box, so what you see is what you bump into.
+  function yards(k) {
+    for(const [piece,x,z,w,h,d] of k.def.yards||[]) {
+      const turned=w<d, len=turned?d:w, thick=turned?w:d;
+      k.at(x,0,z,turned?PI/2:0,()=>{
+        const bulk=piece==='stack'||piece==='block'||piece==='low';
+        if(k.name==='camp') (bulk?timbers:bramble)(k,len,h,thick,piece);
+        else if(k.name==='farm') (piece==='block'?shed:piece==='low'?drystone:bales)(k,len,h,thick);
+        else if(k.name==='timber') (bulk&&piece!=='low'?timbers:planks)(k,len,h,thick,piece);
+        else if(k.name==='abbey') (bulk?tomb:ruin)(k,len,h,thick);
+        else if(!bulk) pipes(k,len,h,thick);
+        else if(piece==='low') crate(k,len,h,thick);
+      });
+    }
+  }
+  const ends=(k,half,draw)=>{ for(const s of sides) k.at(0,0,0,s>0?0:PI,()=>draw(half,s)); };
+  // A hedge of brambles: a dark core with leaves breaking its outline.
+  function bramble(k,len,h,t) {
+    const n=Math.max(2,Math.round(len/1.05));
+    for(let i=0;i<n;i++) {
+      const u=(i+.5)*len/n-len/2;
+      Art.bush(k,u,h-.62,0,.92+k.r()*.24,i%3?0x86a878:0xa9b779);
+      for(const s of sides) {
+        Art.bush(k,u+k.r()*.3-.15,.12+k.r()*.2,s*(t*.5-.2),.86+k.r()*.2,i%2?0x6d9168:0x87a06c);
+        Art.bush(k,u+k.r()*.4-.2,1.02+k.r()*.25,s*(t*.5-.24),.82+k.r()*.2,0x7c9e70);
+      }
+    }
+    for(const s of sides) for(const y of [.14,.95,1.7]) for(const u of [-.24,.24]) Art.bush(k,s*(len/2-.12),y+k.r()*.15,u*t,.8+k.r()*.2,y>1?0x86a878:0x6d9168);
+    k.detail(()=>{ for(let i=0;i<n*3;i++) { const s=i%2?1:-1; k.box((k.r()-.5)*len*.92,.5+k.r()*1.7,s*(t*.5+.1),.06,.06,.06,0xb8394a); } });
+  }
+  // Cut trunks laid lengthways between posts.
+  function timbers(k,len,h,t,piece) {
+    const r=piece==='low'?.24:.29, rows=Math.max(1,Math.floor(h/(r*1.84)));
+    for(let j=0;j<rows;j++) for(const s of sides) {
+      const y=r+j*(h-2*r)/Math.max(1,rows-1), c=(j+s)%3?0x7f5b3d:0x6a4a33;
+      k.pipe([-len/2-.05,y,s*(t/2-r*.78)],[len/2+.05,y,s*(t/2-r*.78)],r,c,'wood',9);
+    }
+    const cols=Math.max(2,Math.floor(t/(r*1.9)));
+    ends(k,len/2,half=>k.at(half,0,0,PI/2,()=>{
+      for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
+        const y=r+j*(h-2*r)/Math.max(1,rows-1), u=(i-(cols-1)/2)*(t-2*r)/Math.max(1,cols-1);
+        k.pipe([u,y,-.02],[u,y,.075],r*.94,(i+j)%3?0xc79a63:0xb0814c,'wood',9);
+        k.pipe([u,y,.07],[u,y,.084],r*.42,0x946538,'paint',8);
+      }
+    }));
+    if(piece!=='low') for(const s of sides) for(const u of sides) {
+      k.box(u*len*.34,h*.52,s*(t/2+.1),.15,h*1.04,.12,0x4b3527,'wood');
+      k.box(u*len*.34,h*.97,s*(t/2+.1),.19,.1,.16,iron);
+    }
+    for(let i=0;i<3;i++) Art.tuft(k,(k.r()-.5)*len,0,(i%2?1:-1)*(t/2+.1),.6);
+  }
+  // Two courses of straw bales with twine, the upper one laid across the joints.
+  function bales(k,len,h,t) {
+    for(let j=0;j<3;j++) {
+      const high=h/3, n=Math.max(1,Math.round(len/1.5)), shift=j%2?.5:0;
+      for(let i=0;i<=n;i++) {
+        const a=Math.max(0,i-shift)*len/n, b=Math.min(len,(i+1-shift)*len/n); if(b-a<.08) continue;
+        const u=(a+b)/2-len/2, puff=.02+k.r()*.05;
+        k.box(u,high*(j+.5),0,b-a-.05+(a===0||b===len?.1:0),high-.04,t+puff*2,[0xb58a45,0xa67b38,0xc09a55][(i+j)%3],'wood');
+        for(let q=0;q<3;q++) for(const s of sides) k.beam([u+(k.r()-.5)*(b-a)*.8,high*(j+k.r()),s*(t/2+puff+.012)],[u+(k.r()-.5)*(b-a)*.8,high*(j+k.r()),s*(t/2+puff+.012)],.022,k.r()<.5?0xe3c27a:0x8a6430);
+        if(b-a>.7) for(const q of sides) for(const s of sides) k.box(u+q*(b-a)*.27,high*(j+.5),s*(t/2+puff+.008),.035,high-.05,.02,0x8a4a35);
+      }
+    }
+    for(let i=0;i<Math.ceil(len);i++) for(const s of sides) Art.tuft(k,(k.r()-.5)*len,-.02,s*(t/2+.07),.44+k.r()*.2,0xe3c06f);
+  }
+  function drystone(k,len,h,t) {
+    for(let j=0;j<3;j++) for(let i=0;i<7;i++) for(const s of sides)
+      Art.rock(k,((i+.5+(j%2)*.3)/7-.5)*len*.96,h*(j+.5)/3,s*(t/2-.09),len/7.2,h/3+.03,.34,[0x8a857a,0x747067,0x9b9484][(i+j)%3]);
+    for(let i=0;i<6;i++) Art.rock(k,((i+.5)/6-.5)*len,h+.02,0,len/6.4,.2,t*.86,0x9a9385);
+    Art.tuft(k,len*.3,0,t/2+.05,.7); Art.tuft(k,-len*.34,0,-t/2-.05,.7);
+  }
+  // A lean-to with a tin roof, doors chained shut.
+  function shed(k,len,h,t) {
+    k.box(0,h+.1,0,len+.5,.1,t+.5,0x59606a,'works',.05);
+    for(const s of sides) k.at(0,0,s*t/2,s>0?0:PI,()=>{
+      for(let i=0;i<7;i++) k.box(((i+.5)/7-.5)*len,h/2,.02,len/7-.05,h,.05,i%2?0x8c4433:0x7d3a2c,'wood');
+      for(const q of sides) { k.box(q*len*.19,1.03,.06,len*.36,2.02,.05,0x9b5240,'wood'); k.beam([q*.06,.14,.1],[q*len*.35,1.9,.1],.1,0xd3c19a); }
+      k.box(0,1.12,.11,.4,.07,.05,iron); k.box(0,1,.13,.14,.18,.06,gold,'works');
+    });
+    ends(k,len/2,half=>k.at(half,0,0,PI/2,()=>{ for(let i=0;i<6;i++) k.box(((i+.5)/6-.5)*t,h/2,.02,t/6-.05,h,.05,0x7d3a2c,'wood'); }));
+  }
+  function planks(k,len,h,t) {
+    const rows=Math.round(h/.25);
+    for(let j=0;j<rows;j++) for(const s of sides) {
+      const o=(k.r()-.5)*.1;
+      k.box(o,h*(j+.5)/rows,s*(t/2+.01),len-.06,h/rows-.045,.07,[0xb98a55,0xa67a48,0xc89c64][j%3],'wood');
+      k.box(s*(len/2+.01),h*(j+.5)/rows,0,.07,h/rows-.045,t-.06,j%2?0xd8b27a:0xc79c63,'wood');
+    }
+    for(const u of sides) for(const s of sides) k.box(u*len*.32,h/2,s*(t/2+.055),.09,h+.04,.05,iron);
+    for(let i=0;i<4;i++) k.box(((i+.5)/4-.5)*len*.9,h+.05,0,.13,.1,t+.16,0x6d4b31,'wood');
+  }
+  // A broken wall: courses of block, a ragged top and ivy.
+  function ruin(k,len,h,t) {
+    const n=Math.max(2,Math.round(len/1.1));
+    for(let i=0;i<n;i++) {
+      const u=((i+.5)/n-.5)*len, up=.06+k.r()*.5;
+      k.box(u,h+up/2,(k.r()-.5)*.1,len/n-.06,up,t*.86,i%2?0x7f7b86:0x6a6672,'stone');
+      for(const s of sides) for(let j=0;j<4;j++) if(k.r()<.55)
+        k.box(u+(k.r()-.5)*.3,h*(j+.5)/4,s*(t/2+.012),.5+k.r()*.34,h/4-.1,.05,[0x85818d,0x77737f,0x94909a][(i+j)%3],'stone');
+    }
+    for(const s of sides) { k.box(0,.14,s*(t/2+.05),len+.06,.28,.12,0x5d5965,'stone'); }
+    for(let i=0;i<Math.ceil(len/1.6);i++) {
+      const s=i%2?1:-1, u=(k.r()-.5)*len*.86;
+      for(let j=0;j<3;j++) Art.spray(k,0,u+(k.r()-.5)*.4,h-.2-j*.55,s*(t/2+.09),1.05-j*.2,.95,s>0?0:PI,-.12,0x6f9277);
+      Art.tuft(k,u,0,s*(t/2+.12),.66);
+    }
+  }
+  function tomb(k,len,h,t) {
+    k.box(0,.16,0,len+.24,.32,t+.24,0x5d5965,'stone');
+    k.box(0,h+.07,0,len+.26,.16,t+.26,0x8e8a95,'stone');
+    k.box(0,h+.22,0,len-.1,.16,t-.1,0x77737f,'stone');
+    for(const s of sides) k.at(0,0,s*t/2,s>0?0:PI,()=>{
+      for(const u of [-.42,0,.42]) k.box(u*len,h*.53,.04,.2,h-.4,.1,0x918d98,'stone');
+      for(const u of [-.21,.21]) { k.box(u*len,h*.5,.015,len*.3,h*.56,.05,0x3c3945,'stone'); k.box(u*len,h*.52,.05,.07,h*.34,.04,0xb5a697); k.box(u*len,h*.6,.05,.25,.07,.04,0xb5a697); }
+      if(h>2) { k.cyl(0,h*.5+.3,.17,.05,.2,cream); k.cyl(0,h*.5+.45,.17,.03,.08,warm,'lit',6,.004); k.halo(0,h*.5+.45,.18,warm,.9,.5); }
+      Art.tuft(k,len*.36,0,.16,.7);
+    });
+  }
+  // A long tool chest: lids, clasps and a striped kick plate.
+  function crate(k,len,h,t) {
+    k.box(0,h+.03,0,len+.08,.09,t+.1,iron,'works');
+    for(const s of sides) k.at(0,0,s*t/2,s>0?0:PI,()=>{
+      k.hazard(0,.14,.03,len-.1,.2);
+      for(let i=0;i<4;i++) { const u=((i+.5)/4-.5)*len; k.box(u,h*.56,.03,len/4-.14,h*.56,.06,0x8f4f2e,'works'); k.box(u,h*.8,.08,.2,.12,.06,gold); }
+    });
+    ends(k,len/2,half=>k.box(half+.03,h*.52,0,.07,h*.86,t-.12,iron,'works'));
+  }
+  // A rack of ducts between uprights.
+  function pipes(k,len,h,t) {
+    for(const [j,y] of [.34,.98,1.62,2.2].entries()) for(const s of sides) {
+      k.pipe([-len/2+.04,y,s*(t/2-.16)],[len/2-.04,y,s*(t/2-.16)],.235,[0x9a5233,0x4f6673,0xb8813a,0x3f525e][j],'works',10);
+      for(const u of sides) k.pipe([u*len*.22-.07,y,s*(t/2-.16)],[u*len*.22+.07,y,s*(t/2-.16)],.275,iron,'works',10);
+    }
+    for(let i=0;i<=2;i++) k.box((i/2-.5)*(len-.16),h/2,0,.16,h+.06,t+.12,iron,'works');
+    for(const s of sides) { k.box(len*.27,1.3,s*(t/2+.1),.34,.34,.05,gold); k.halo(len*.27,1.3,s*(t/2+.16),0xffae4a,.9,.35); }
+  }
+  // The hall's roof, door frames and lights.
+  function halls(k) {
+    const steel=k.name==='shift', stone=k.name==='abbey';
+    const skin=steel?'works':stone?'stone':'wood', trim=steel?gold:stone?0x9a95a0:0xc79a62;
+    const title={camp:'MESS  HALL',farm:'MILKING  SHED',shift:'PRESS  HALL',timber:'DRYING  SHED',abbey:'CHAPTER  HOUSE'}[k.name];
+    for(const [x,z,turns] of k.def.halls||[]) k.at(x,0,z,-turns*PI/2,()=>{
+      if(!steel) k.roof(0,3.24,0,11.9,13.9,2.3,stone?0x3b3944:k.name==='farm'?0x61271e:0x473a36,skin,PI/2,trim);
+      else for(const u of [-4,0,4]) { k.box(u,3.52,0,1.5,.56,5.4,iron,'works'); k.vent(u,3.52,2.72,1.2,.36,0,4); k.vent(u,3.52,-2.72,1.2,.36,PI,4); }
+      for(const s of sides) k.at(0,0,0,s>0?PI:0,()=>{ // the door is at x -3.9 on the -z face, turned to face +z here
+        const face=5.5+.25;
+        for(const u of [2.9,4.9]) k.box(u,1.15,face+.02,.16,2.3,.1,trim,skin);
+        k.box(3.9,2.36,face+.02,2.16,.15,.1,trim,skin);
+        k.board(3.9,2.68,face+.05,2.2,.36,title,0,ink,cream);
+        k.lamp(5.4,2.3,face+.08,.4,0,warm,.9);
+        k.spill(3.9,.2,face+.8,0xff9f51,.7,3.2,2.4,3);
+        for(const u of [-4.9,-1.2]) k.window(u,1.6,face,1.5,1.05,0,u<-3?'lit':'night',trim,2);
+        k.box(0,.12,face+.03,13.1,.24,.1,iron);
+      });
+      // tables along the partitions and a low light in each bay
+      for(const s of sides) {
+        k.lamp(s*3.4,2.5,s*-3.7,.7,0,warm,.5,PI/2); k.spill(s*3.4,1,s*-3.7,warm,.95,3.4,2.4,2.4);
+        k.box(s*-.5,2.64,s*-1.9,7.06,.08,.38,trim,skin);
+      }
+      k.spill(0,.5,0,warm,.85,3.6,2.4,2.2);
+    });
+  }
   function huts(k) {
     let i=0;
     const steel=k.name==='shift',stone=k.name==='abbey',mill=k.name==='timber';
@@ -225,9 +390,9 @@
       k.pipe([s*16,3.249,s*18],[s*18,3.249,s*20],.041,iron);
     }
     if(k.name==='farm') k.cable([-19,7.06,15],[19,8.07,-2],2.412,.029,ink,'paint',19);
-    for (const [j,[x,z,h=2.2]] of (k.def.lamps||[]).entries()) {
+    for (const [j,[x,z,h=2.2,top]] of (k.def.lamps||[]).entries()) {
       const hy=h+.247;
-      const hook=hooks[k.name]?.[j] || (k.name==='camp'&&x===-40?[x,8.45,z]:
+      const hook=top ? [x,top,z] : hooks[k.name]?.[j] || (k.name==='camp'&&x===-40?[x,8.45,z]:
         k.name==='camp'&&x===22?[x,3.05,z]:k.name==='camp'&&x===17?[17,3,22]:[x,2.61,z]);
       k.cyl(x,hy,z,.207,.152,iron,'paint',10,.084);
       k.cyl(x,hy-.073,z,.206,.029,0xffcd84,'lit',10);

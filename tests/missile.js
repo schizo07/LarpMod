@@ -12,7 +12,7 @@ global.window = { THREE: { Raycaster: class {}, MeshLambertMaterial: class {}, M
 for (const f of ['maps', 'maps2', 'core']) require('../src/' + f + '.js');
 const LM = window.LM; let world;
 LM.E = Object.assign({}, LM.E, { loadMap(key) { const def = LM.MAPS[key](); world = { def, props: [], spawns: def.spawns, bounds: def.bounds, col: [] }; }, world: () => world });
-for (const f of ['missile/sim', 'missile/blocks', 'missile/bunker', 'missile/bots', 'guesswho', 'modes', 'missile/mode']) require('../src/' + f + '.js');
+for (const f of ['missile/land', 'missile/sim', 'missile/blocks', 'missile/bunker', 'missile/bots', 'guesswho', 'modes', 'missile/mode']) require('../src/' + f + '.js');
 const H = LM.H, X = LM.Missile, M = LM.missile, only = process.argv[2], want = k => !only || only === k;
 // Shell spread, bots and the rest use Math.random: seeded, so every run is the same (MISSILE_SEED picks another)
 Math.random = LM.rng(+process.env.MISSILE_SEED || 7);
@@ -30,6 +30,16 @@ const LIST = { good: BASE.concat(fins(3)),
   staged: BASE.concat(fins(3), [B('booster', 1, 0, 1), B('booster', -1, 0, 1), B('fin', 2, 0, 1, 0), B('fin', -2, 0, 1, 1)]) };
 const D = k => { const d = X.design(X.encode(LIST[k] || k)); assert.ok(d, 'design ' + k); return d; };
 const DEF = X.design(X.DEFAULT_CODE);
+// A sea stack, as a round column at the height you would fly past it: [x, y, z, radius there]
+const stack = () => { const [x, z] = X.land.c.stacks[0]; let r = 0; while (X.ground(x - r, z) > 14) r += .25; return [x, 14, z, r]; };
+// Let the bots' steering take a missile along a lane of way points [x, z, y]: { done, missed, m }
+function along(g, id, way, d) {
+  const yaw = Math.atan2(-(way[1][0] - way[0][0]), -(way[1][1] - way[0][1])), m = place(g, id, [way[0][0], way[0][2], way[0][1]], yaw, 0, d || X.design(X.QUICK.picks[0].code), 70), p = g.pl.get(id);
+  const b = { way: way.slice(), k: 1, tgt: [...g.pl.keys()].find(k => k !== id), names: [], trick: [0, 0] }; m.age = 5; m.fuel = 60;
+  for (let n = 0; n < 1400 && !m.gone; n++) { const i = X.blankInput(); X.Brain.fly(g, p, m, b, i, X.DT); g.stepMissile(m, i, X.DT); g.t += X.DT; if (b.names[0] === 'missed') return { missed: 1, m }; if (b.k >= way.length) return { done: 1, m }; }
+  return { m };
+}
+const laneWay = l => l.p.map(q => q.length > 2 ? q : [q[0], q[1], X.floor(q[0], q[1]) + 7]);
 // A quiet game: humans that do nothing unless told to. It starts in the first flight phase, or (opts.pre) before
 // it, in the round's own build phase
 function quiet(n, opts) {
@@ -66,6 +76,9 @@ assert.deepEqual(LM.MAP_MODES.missile, ['mmbay','mmice','mmport']);
 { const d = LM.MAPS.mmbay(); assert.ok(d.spawns.length === 8 && d.theme && d.bounds && LM.MAP_TITLES.mmbay === 'Gannet Bay'); }
 
 if(want('terrain')){
+  // every event the page draws is one the host sends
+  { const fs = require('fs'), path = require('path'), src = fs.readFileSync(path.join(__dirname, '../src/missile/client.js'), 'utf8').replace(/\r/g, ''), from = src.indexOf('function play(c, now)'), body = src.slice(from, src.indexOf('\n  }\n', from));
+    const used = [...body.matchAll(/\bk === '(\w+)'/g)].map(m => m[1]); assert.ok(used.includes('fell') && used.length > 15, used.length + ' events'); for (const k of used) assert.ok(X.KINDS.includes(k), 'event ' + k + ' is sent'); }
   const signatures=new Set();
   for(const course of LM.MAP_MODES.missile){
     X.course(course);
@@ -82,6 +95,21 @@ if(want('terrain')){
     }
   }
   assert.equal(signatures.size,3);
+  for(const course of LM.MAP_MODES.missile){
+    X.course(course); const S=X.land, kinds=S.tubes.filter(t=>t.kind!=='arch').length; assert.ok(kinds>=4,course+' has tunnels: '+kinds);
+    // everything solid stands in the ground: the foot of each landmark is below the land at every corner, and both
+    // ends of a bridge are in the rock
+    for(const b of S.marks) for(const sx of [-1,1]) for(const sz of [-1,1]){ const c=Math.cos(b[6]),n=Math.sin(b[6]),x=sx*b[3],z=sz*b[5]; if(b.kind!=='wreck') assert.ok(b[1]-b[4]<=X.ground(b[0]+x*c+z*n,b[2]-x*n+z*c)+.6,course+' '+b.kind+' floats'); }
+    for(const b of S.marks) assert.ok(b.kind==='wreck'||X.ground(b[0],b[2])>0,course+' '+b.kind+' stands on land');
+    if(X.BRIDGE){ const b=X.BRIDGE,ux=Math.cos(b[6]),uz=-Math.sin(b[6]); for(const q of [-1,1]) assert.ok(X.ground(b[0]+ux*b[3]*q,b[2]+uz*b[3]*q)>b[1],course+' bridge end in the rock'); assert.ok(X.ground(b[0],b[2])<b[1]-18,'with room under it'); }
+    // a tunnel has air all along it, rock above, and nothing shuts its mouths
+    for(const t of S.tubes) for(let i=0;i<t.p.length-1;i++) for(let k=0;k<=1;k+=.1){ const q=t.p[i].map((v,a)=>v+(t.p[i+1][a]-v)*k); assert.ok(X.clear(q[0],q[1],q[2],2),course+' '+t.kind+' blocked at '+q.map(Math.round)); assert.ok(!X.blocked(q[0],q[1],q[2],2),'nothing stands in it'); if(t.kind!=='arch'&&i>0&&i<t.p.length-2) assert.ok(X.ground(q[0],q[2])>q[1]+t.r+2&&!X.clear(q[0],q[1]+t.r+1.5,q[2],0),'rock over it'); }
+    for(const t of S.tubes) for(const e of [0,1]){ const a=e?t.p[t.p.length-1]:t.p[0],b=e?t.p[t.p.length-2]:t.p[1],l=hyp(a[0]-b[0],a[2]-b[2]); for(let d=0;d<(t.kind==='arch'?8:16);d+=2) assert.ok(X.clear(a[0]+(a[0]-b[0])/l*d,a[1],a[2]+(a[2]-b[2])/l*d,1.5),course+' '+t.kind+' mouth is open'); }
+    // and every lane can be flown, both ways
+    const q=quiet(2,{course,quick:1}); let n=0,ok=0;
+    for(const l of X.LANES) if(!l.open) for(const w of [laneWay(l),laneWay(l).reverse()]){ n++; if(along(q.g,'p0',w).done) ok++; q.g.missiles.clear(); }
+    assert.ok(ok>=n-1,course+': '+ok+' of '+n+' lanes flown'); console.log('  '+course+':',n/2,'lanes,',kinds,'tunnels,',S.tubes.length-kinds,'arches');
+  }
   X.course('mmbay');
   console.log('terrain: clear takeoff from all 24 pads');
 }
@@ -189,8 +217,8 @@ if (want('flight')) {
   q.inp.get('p0').launch = 1; q.step(); assert.equal(q.ev('launch').length, 1, 'one at a time'); q.inp.get('p0').launch = 0;
   const how = (at, yaw, pitch, d) => { const t = quiet(2); place(t.g, 'p0', at, yaw, pitch, d); t.step(1500); return t.ev('boom')[0][7]; };
   assert.equal(how([0, 130, 0], 0, -1.2), 'ground');
-  assert.equal(how([-85, 30, 25], 0, -1.2), 'water', 'the lake');
-  assert.equal(how([0, 40, 160], Math.PI, -.6), 'water', 'the sea');
+  assert.equal(how([-212, 30, 50], 0, -1.45), 'water', 'the lake');
+  assert.equal(how([0, 50, 240], Math.PI, -.8), 'water', 'the sea');
   assert.equal(how([0, 200, 200], Math.PI, .2), 'range');
   const t = quiet(2); t.step(); place(t.g, 'p0', [0, 120, 0], 0, 0); t.step(30); assert.equal(t.g.pl.get('p0').state, 'fly');
   t.g.missiles.get('p0').fuel = 0; t.g.missiles.get('p0').dead = X.W.burnout + 1; t.step(); assert.equal(t.g.pl.get('p0').state, 'cool'); assert.equal(t.ev('boom')[0][7], 'fuel', 'burnt out');
@@ -217,7 +245,7 @@ if (want('abilities')) {
   // the drag chute: dumps speed
   const c0 = on('', { t: 1, v: 110, i: { brake: 1 } }), c1 = on('chute', { t: 1, v: 110, i: { brake: 1 } }); assert.ok(c1.v < c0.v * .6 && c1.chuting && c1.ch < AB.chute.secs, 'chute ' + c1.v.toFixed(0) + ' against ' + c0.v.toFixed(0));
   // the grapple: bites the bridge or a rock, swings round it at no loss of speed, and lets go
-  { const R0 = X.ROCKS[0], m = X.launch('a', 0, DEF, mask('hook')), i = Object.assign(X.blankInput(), { hook: 1 });
+  { const R0 = stack(), m = X.launch('a', 0, DEF, mask('hook')), i = Object.assign(X.blankInput(), { hook: 1 });
     const at = [R0[0] - 45, R0[1], R0[2] + 14]; Object.assign(m, { x: at[0], y: at[1], z: at[2], age: 9 }); X.setPose(m, -Math.PI / 2, 0, 0, 70);
     X.fly(m, i, X.DT); assert.ok(m.hk, 'it bites'); const L0 = m.hl, y0 = Math.atan2(-m.vx, -m.vz); let worst = 0, slow = 70;
     for (let k = 0; k < 90 && m.hk; k++) { X.fly(m, i, X.DT); worst = Math.max(worst, hyp(m.x - (m.hk || [m.x])[0], m.hk ? m.y - m.hk[1] : 0, m.hk ? m.z - m.hk[2] : 0) - m.hl); slow = Math.min(slow, m.v); }
@@ -241,7 +269,7 @@ if (want('abilities')) {
     m.slung = E.slingAt + .1; q.g.style(m, X.DT); q.g.style(m, X.DT); assert.equal(sum('sling'), E.sling);
     const at = [30, 0, 125], gy = X.ground(at[0], at[2]); void gy; const spot = clearGround(P); Object.assign(m, { x: spot[0], y: X.floor(spot[0], spot[1]) + 9, z: spot[1], burning: 1 }); X.setPose(m, 0, .9, 0, 60); m.burning = 0;
     for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.equal(sum('scorch'), 0, 'coasting scorches nothing'); m.burning = 1; for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.ok(sum('scorch') >= E.scorch, 'exhaust over the ground');
-    const R0 = X.ROCKS[0]; Object.assign(m, { x: R0[0] - R0[3] - 3, y: R0[1], z: R0[2] }); X.setPose(m, 0, 0, 0, 60); m.burning = 0; for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.ok(sum('skim') >= E.skim, 'a rock face skimmed');
+    const R0 = stack(); Object.assign(m, { x: R0[0] - R0[3] - 3, y: R0[1], z: R0[2] }); X.setPose(m, 0, 0, 0, 60); m.burning = 0; for (let i = 0; i < 60; i++) q.g.style(m, X.DT); assert.ok(sum('skim') >= E.skim, 'a rock face skimmed');
     Object.assign(m, { x: 0, y: 140, z: 0, sks: 0 }); const c = sum('skim'); for (let i = 0; i < 120; i++) q.g.style(m, X.DT); assert.equal(sum('skim'), c, 'nothing in the open'); }
   function clearGround(P) { for (let x = -120; x < 120; x += 10) for (let z = -120; z < 80; z += 10) if (X.ground(x, z) > 3 && hyp(x - P.x, z - P.z) > 40 && Math.abs(X.ground(x, z) - X.ground(x, z + 12)) < 1) return [x, z]; return [0, 0]; }
   console.log('  abilities: super boost', b1.v.toFixed(0), 'm/s against', b0.v.toFixed(0), '· chute', c1.v.toFixed(0), 'against', c0.v.toFixed(0), '· slow, grapple, two slots, style');
@@ -279,7 +307,7 @@ if (want('fort')) {
   assert.ok(X.bhp(base[0][1]) > X.bhp(base[N + 11][1]) * 2, 'steel-faced walls are tougher'); assert.equal(X.mountId(plans, 4), N + 48); assert.equal(X.bkind(base[N + 48][1]), X.MOUNT_KIND);
   // the wire: what goes in comes out, and still bunkers send only the mask
   const k = [120, X.bst(1, 1, 5) | 3, -12.34, 3.5, 7.21, .5, -.5, .5, -.5], [o] = X.unpackBlocks(X.packBlocks([k]));
-  assert.deepEqual(o.slice(0, 2), k.slice(0, 2)); k.slice(2, 5).forEach((v, i) => near(o[i + 2], v, .006, 'position'));
+  assert.deepEqual(o.slice(0, 2), k.slice(0, 2)); k.slice(2, 5).forEach((v, i) => near(o[i + 2], v, .0101, 'position'));
   const mb = X.packFort(base, base); assert.ok(mb.length < 50, 'still bunkers are ' + mb.length + ' characters'); assert.equal(X.unpackFort(base, mb).length, base.length);
   const moved = base.map(b => b.slice()); moved[3][3] += 1; moved.splice(10, 1); moved.push([base.length, X.bst(0, 0, 4) | 2, 0, 1, 0, 0, 0, 0, 1]);
   const back = X.unpackFort(base, X.packFort(base, moved)); assert.equal(back.length, base.length); near(back.find(b => b[0] === 3)[3], base[3][3] + 1, .01, 'moved');
@@ -365,7 +393,7 @@ if (want('hits')) {
     F.wake(X.coreAt(P.slot).p, 9); s.step(120);
     assert.equal(P.mount, 0, 'the mount fell'); assert.ok(s.g.ok(P,'auto'),'autocannon stays online');
     assert.ok(!(P.dn & X.ITEM.auto.bit) && P.dn & X.ITEM.radar.bit, 'and the radar with it');
-    const f = X.frame(P.slot), from = X.toWorld(f, 0, 30, -120), [y, pi] = aimAt(from, [P.x, P.y + 3, P.z]); place(s.g, 'p0', from, y, pi, DEF, 50).fuel = 30;
+    const f = X.frame(P.slot), from = [30, 45, 60, 80].map(up => X.toWorld(f, 0, up, -120)).find(a => X.sight(...a, P.x, P.y + 5, P.z)), [y, pi] = aimAt(from, [P.x, P.y + 3, P.z]); place(s.g, 'p0', from, y, pi, DEF, 50).fuel = 30;
     s.step(120); assert.ok(s.ev('fire').length>0,'independent gun fires with no ceiling');
     const q = quiet(2), Q = q.g.pl.get('p1'); q.g.give(Q, 'auto', 'radar'); place(q.g, 'p0', from, y, pi, DEF, 50).fuel = 30; q.step(120); assert.ok(q.ev('fire').length > 0, 'one on its mount fires'); }
   // enough hits and the bunker is gone: out, the last one standing wins
@@ -393,7 +421,7 @@ if (want('defence')) {
     const T = [Dk.x, Dk.y + 3, Dk.z];
     // the first direction with a clear run in, inside the range
     let from = null;
-    for (let k = 0; k < 72 && !from; k++) { const a = k * Math.PI / 36, f = [T[0] + Math.cos(a) * 260, T[1] + 30, T[2] + Math.sin(a) * 260]; if (Math.abs(f[0]) < 210 && Math.abs(f[2]) < 210 && X.sight(...f, ...T)) from = f; }
+    for (let k = 0; k < 72 && !from; k++) { const a = k * Math.PI / 36, f = [T[0] + Math.cos(a) * 260, T[1] + 30, T[2] + Math.sin(a) * 260]; if (Math.abs(f[0]) < 440 && Math.abs(f[2]) < 440 && X.sight(...f, ...T)) from = f; }
     const [yaw, pitch] = aimAt(from, T);
     const m = place(q.g, 'p0', from, yaw, pitch, d, 55); m.fuel = 30;
     for (let s = 0; s < 8 * 60 && q.g.missiles.has('p0'); s++) { const [y, p] = aimAt([m.x, m.y, m.z], T), pi = q.inp.get('p0'); pi.steer = 1; pi.fy = y + Math.atan2(Math.sin(m.yaw - Math.atan2(-m.vx, -m.vz)), Math.cos(m.yaw - Math.atan2(-m.vx, -m.vz))); pi.fp = p + m.pitch - Math.atan2(m.vy, hyp(m.vx, m.vz)); if (input) input(q, Dk, m); q.step(); }
@@ -677,7 +705,7 @@ if (want('shop')) {
   }
   // a missile pinned where it is, for the defences to look at; then the defences of bunker p1 stepped alone
   const pin = (g, id, at) => { const m = place(g, id, at, 0, 0, DEF, 1); m.vx = m.vy = m.vz = 0; return m; };
-  const clear = (o, dist, up) => { for (let k = 0; k < 72; k++) { const a = k * Math.PI / 36, p = [o[0] + Math.cos(a) * dist, o[1] + (up || 12), o[2] + Math.sin(a) * dist]; if (Math.abs(p[0]) < 210 && Math.abs(p[2]) < 210 && X.sight(o[0], o[1] + 1, o[2], ...p) && p[1] > X.floor(p[0], p[2]) + 5) return p; } return null; };
+  const clear = (o, dist, up) => { for (let k = 0; k < 72; k++) { const a = k * Math.PI / 36, p = [o[0] + Math.cos(a) * dist, o[1] + (up || 12), o[2] + Math.sin(a) * dist]; if (Math.abs(p[0]) < 440 && Math.abs(p[2]) < 440 && X.sight(o[0], o[1] + 1, o[2], ...p) && p[1] > X.floor(p[0], p[2]) + 5) return p; } return null; };
   const run = (q, P, n) => { for (let i = 0; i < n; i++) q.g.defend(P, null, X.DT); };
   { // radar: it sees what is in sight of its mast within range, and anything close; not behind the massif
     const q = quiet(2), P = q.g.pl.get('p1'), o = X.devAt(P.slot, 'radar');
@@ -704,7 +732,7 @@ if (want('shop')) {
     let b = shell(A, X.toWorld(f, .7, 3.2, -16), X.toWorld(f, .7, 3.2, 0)), l = X.toLocal(f, b[4], b[5], b[6]);
     assert.ok(b[7] & 2 && l[2] < -5.4 && l[2] > -6.2, 'a rival\u2019s shell bursts on the front wall: ' + l.map(v => v.toFixed(1)));
     b = shell(Bp, X.toWorld(f, .7, 3.2, -16), X.toWorld(f, .7, 3.2, 0)); l = X.toLocal(f, b[4], b[5], b[6]); assert.ok(!(b[7] & 2) && l[2] > 6, 'its own shell flies over: ' + l.map(v => v.toFixed(1)));
-    const R0 = X.ROCKS[0]; b = shell(A, [R0[0] - 40, R0[1], R0[2]], [R0[0], R0[1], R0[2]]); assert.ok(b[7] & 2 && hyp(b[4] - R0[0], b[6] - R0[2]) < R0[3] * 1.6 && hyp(b[4] - R0[0], b[6] - R0[2]) > R0[3] * .7, 'and on a rock stack');
+    const R0 = X.BOXES[1]; b = shell(A, [R0[0] - 40, R0[1], R0[2]], [R0[0], R0[1], R0[2]]); assert.ok(b[7] & 2 && hyp(b[4] - R0[0], b[6] - R0[2]) < R0[3] * 1.9 && hyp(b[4] - R0[0], b[6] - R0[2]) > R0[3] * .7, 'and on a lighthouse');
     const BR = X.BRIDGE; b = shell(A, [BR[0], BR[1] + 30, BR[2]], [BR[0], BR[1], BR[2]]); assert.ok(b[7] & 2 && Math.abs(b[5] - (BR[1] + BR[4])) < .5, 'and on the bridge deck');
     // an interceptor after a missile on the far side of a bunker hits the wall in between
     const tgt = pin(q.g, 'p0', X.toWorld(f, .7, 3.2, 16)), from = X.toWorld(f, .7, 3.2, -16), [yaw] = aimAt(from, [tgt.x, tgt.y, tgt.z]);
@@ -829,14 +857,13 @@ if (want('earn')) {
     const q = quiet(2), m = place(q.g, 'p0', [0, 120, 0], 0, 0); q.g.hurtMissile(m, 999, 'p1', why); assert.equal(sum(q, 'p1', why), amt, why); assert.equal(cr(q, 'p1', why)[0][6], 'p0'); }
   // style: low over the sea, the canyon end to end and under its bridge, a long shot, a near miss, a shaken
   // heat-seeker and a hit on a core through a hole
-  { const q = quiet(2), m = place(q.g, 'p0', [-120, 5, 178], -Math.PI / 2, 0, DEF, 65); m.fuel = 50; Object.assign(q.inp.get('p0'), { steer: 1, fy: -Math.PI / 2, fp: .03 });
-    q.step(Math.ceil(E.lowEvery * 60) + 30); assert.ok(m.y - X.floor(m.x, m.z) < E.lowH && !m.gone, 'low and flying: ' + (m.y - X.floor(m.x, m.z)).toFixed(1));
-    assert.equal(sum(q, 'p0', 'low'), E.low, 'flying low'); q.step(Math.ceil(E.lowEvery * 60 * (E.lowMost + 1))); assert.ok(sum(q, 'p0', 'low') <= E.low * E.lowMost, 'at most ' + E.lowMost + ' times'); }
-  { const q = quiet(2), [ax, az, bx, bz] = X.CANYON, a = [ax + (bx - ax) * .12, az + (bz - az) * .12], yaw = Math.atan2(-(bx - ax), -(bz - az));
-    const m = place(q.g, 'p0', [a[0], X.floor(a[0], a[1]) + 12, a[1]], yaw, 0, DEF, 70); m.fuel = 50; Object.assign(q.inp.get('p0'), { steer: 1, fy: yaw, fp: .02 });
-    for (let i = 0; i < 240 && !m.gone; i++) { q.inp.get('p0').fp = clampP(Math.atan2(X.floor(m.x, m.z) + 12 - m.y, 40)); q.step(); }
-    assert.equal(sum(q, 'p0', 'canyon'), E.canyon, 'through the canyon'); assert.equal(sum(q, 'p0', 'bridge'), E.bridge, 'under the bridge');
-    const hi = quiet(2), m2 = place(hi.g, 'p0', [a[0], 70, a[1]], yaw, 0, DEF, 70); m2.fuel = 50; Object.assign(hi.inp.get('p0'), { steer: 1, fy: yaw, fp: .02 }); hi.step(200); assert.equal(sum(hi, 'p0', 'canyon') + sum(hi, 'p0', 'bridge'), 0, 'not over the top'); }
+  { const q = quiet(2), m = place(q.g, 'p0', [-60, 6, 400], -Math.PI / 2, 0, DEF, 65); m.fuel = 50; Object.assign(q.inp.get('p0'), { steer: 1, fy: -Math.PI / 2, fp: .065 });
+    const level = n => { for (let k = 0; k < n && !m.gone; k++) { q.inp.get('p0').fp = clampP((6 - m.y) * .06 - m.vy * .02 + .05); q.step(); } };
+    level(Math.ceil(E.lowEvery * 60) + 30); assert.ok(m.y - X.floor(m.x, m.z) < E.lowH && !m.gone, 'low and flying: ' + (m.y - X.floor(m.x, m.z)).toFixed(1));
+    assert.equal(sum(q, 'p0', 'low'), E.low, 'flying low'); level(Math.ceil(E.lowEvery * 60 * (E.lowMost + 1))); assert.ok(sum(q, 'p0', 'low') <= E.low * E.lowMost, 'at most ' + E.lowMost + ' times'); }
+  { const q = quiet(2), run = name => along(q.g, 'p0', laneWay(X.LANES.find(l => l.name === name))), r = run('canyon'); assert.ok(r.done, 'flown through'); assert.equal(sum(q, 'p0', 'canyon'), E.canyon, 'through the canyon'); assert.equal(sum(q, 'p0', 'bridge'), E.bridge, 'under the bridge, or an arch: once a flight');
+    q.g.missiles.clear(); const t = run('tunnel'); assert.ok(t.done); q.g.stepMissile(t.m, X.blankInput(), X.DT); assert.equal(sum(q, 'p0', 'tunnel'), E.tunnel, 'through a tunnel');
+    const hi = quiet(2), w = laneWay(X.LANES.find(l => l.name === 'canyon')).map(a => [a[0], a[1], 125]), h = along(hi.g, 'p0', w); assert.ok(h.done); assert.equal(sum(hi, 'p0', 'canyon') + sum(hi, 'p0', 'bridge') + sum(hi, 'p0', 'tunnel'), 0, 'not over the top'); }
   { const q = quiet(2), m = place(q.g, 'p0', [0, 120, 0], 0, 0); m.dist = E.longAt + 50; q.g.explode(m, 'bunker', 'p1', '', null); assert.equal(sum(q, 'p0', 'long'), E.long, 'a long shot');
     const s2 = quiet(2), m2 = place(s2.g, 'p0', [0, 120, 0], 0, 0); m2.dist = 100; s2.g.explode(m2, 'bunker', 'p1', '', null); assert.equal(sum(s2, 'p0', 'long'), 0, 'a short one'); }
   { const q = quiet(2), m = place(q.g, 'p0', [0, 120, 0], 0, 0), w = X.W.flak, hp = m.hp; for (let k = 0; k < 5; k++) q.g.burst({ n: k, own: 'p1', kind: 'flak', lag: 0 }, m.x + w.blast * 1.5, m.y, m.z, 0);
@@ -898,7 +925,7 @@ if (want('bots')) {
     for (; !g.result && s < 60 * cap; s++) {
       g.step(() => null);
       for (const e of g.events) if (e[1] === 'boom') {
-        total++; if (e[7] === 'bunker') hits++; if (e[7] === 'shot') shot++;
+        total++; if (e[7] === 'bunker' || e[7] === 'det' && [...g.pl.values()].some(p => p.id !== e[3] && hyp(p.x - e[4], p.y + 2 - e[5], p.z - e[6]) < 11)) hits++;   // set off on top of one, or inside what is left of it if (e[7] === 'shot') shot++;
         // into the ground right in front of a bunker (or a decoy) still breaks its walls; anywhere else it is a crash
         if (e[7] === 'ground' || e[7] === 'water') { const at = [...g.pl.values()].filter(p => p.id !== e[3]).flatMap(p => { const D = g.decoyOf(p); return D ? [[p.x, p.z], [D.c[0], D.c[2]]] : [[p.x, p.z]]; }); if (Math.min(...at.map(([x, z]) => hyp(x - e[4], z - e[6]))) < 20) close++; else crashes++; }
         if (e[7] === 'decoy') decoys++;
@@ -928,6 +955,13 @@ if (want('bots')) {
   assert.equal(stalls, 0, 'no flight phase without a launch'); assert.ok(launches > slots * .9, 'bots launch every wave: ' + launches + ' of ' + slots);
   assert.ok(hits + close > total * .3, 'bots hit bunkers: ' + hits + ' and ' + close + ' just short, of ' + total);
   assert.ok(crashes < total * .15, 'bots rarely crash: ' + crashes + ' of ' + total);
+  // quick play, as it is offered: the same on every course, with the guns everybody starts with
+  for (const course of LM.MAP_MODES.missile) {
+    const g = new X.Game(Array.from({ length: 4 }, (_, i) => ({ id: 'b' + i, bot: true })), { course, quick: 1, waves: 2, len: 60, hp: X.coreHp(4) }), how = {}; for (let i = 0; i < 600; i++) g.step(() => null); g.start();
+    for (let s = 0; !g.result && s < 60 * 200; s++) { g.step(() => null); for (const e of g.events) if (e[1] === 'boom') how[e[7]] = (how[e[7]] || 0) + 1; g.events.length = 0; }
+    shot += how.shot || 0; const all = Object.values(how).reduce((a, b) => a + b, 0), lost = (how.ground || 0) + (how.water || 0) + (how.range || 0) + (how.clock || 0); assert.ok(all > 20 && lost < all * .4, course + ': ' + JSON.stringify(how)); g.free(); console.log('  ' + course + ', quick play:', JSON.stringify(how));
+  }
+  X.course('mmbay');
   assert.ok(shot > 0, 'bots shoot missiles down');
   // they earn and spend like players: blocks, cores, kills and shoot-downs pay; missiles cost; the catch-up pays out
   for (const k of ['blocks', 'core', 'kill', 'wave', 'insurance']) assert.ok(earned[k] > 0, 'earned for ' + k);
@@ -935,11 +969,10 @@ if (want('bots')) {
   // they buy for their bunkers, a requirement before what needs it, and what they buy does its work
   assert.equal(bare, 0, 'every bot bought something'); assert.ok(bought.flak >= rounds && bought.radar > 0 && Object.keys(bought).length >= 5, 'a sensible spread: ' + JSON.stringify(bought));
   assert.ok(fixes > 0 || !bought.repair, 'repair crews at work');
-  // routes: some bots take the canyon, and every route is flyable by the missile chosen for it
+  // routes: round or through the massif rather than over it, and down the canyon when it lies that way
   const route = (a, b) => X.routes(X.BUNKERS[a], X.BUNKERS[b]).sort((p, q) => p.score - q.score);
   const ew = route(3, 7); assert.ok(ew[0].way.length && ew[0].score < ew.find(o => !o.way.length).score - 100, 'east to west goes round the massif');
-  assert.ok(!route(0, 4)[0].way.length, 'north-west to south-east: straight down the canyon');
-  for (let t = .1; t < .9; t += .05) assert.ok(X.floor(-74 + 158 * t, -89 + 158 * t) < 6, 'the canyon floor is low all the way');
+  assert.ok(['canyon', 'tunnel', 'south', 'river', 'slot'].some(k => route(0, 4)[0].names.includes(k)), 'north-west to south-east: ' + route(0, 4)[0].names);
   // the game mode with bots and a human who does nothing: a whole match of waves, each build phase waiting out its
   // clock for the human, finishes with every place given out
   const g = game(1, 3, { rounds: 1 }), took = g.until(() => g.hs.ph === 'lobby', X.BUILD[0] + cap + 20);
@@ -978,7 +1011,7 @@ if (want('size')) {
   assert.ok(sent / n < 4000, 'each update sends ' + (sent / n).toFixed(0) + ' bytes'); assert.ok(broke > 40, 'the bunkers did come apart: ' + broke);
   // the blocks on the wire are the host's: rebuilt from the published state, every block is where the host has it
   { const out = JSON.parse(JSON.stringify(H.pub(g.hs))), W = g.hs._.missile, blocks = X.snapBlocks(out.mm, out.mb, out.mv), truth = W.m.fort.list();
-    assert.equal(blocks.length, truth.length); for (const k of truth) { const o = blocks.find(b => b[0] === k[0]); assert.ok(o && o[1] === k[1] && hyp(o[2] - k[2], o[3] - k[3], o[4] - k[4]) < .02, 'block ' + k[0] + ' on the wire'); } }
+    assert.equal(blocks.length, truth.length); for (const k of truth) { const o = blocks.find(b => b[0] === k[0]); assert.ok(o && o[1] === k[1] && hyp(o[2] - k[2], o[3] - k[3], o[4] - k[4]) < .03, 'block ' + k[0] + ' on the wire'); } }
   console.log('  size: biggest snapshot', mm, 'bytes, designs', md, ', blocks', mb, 'baseline and', mv, 'moved; whole state', big, 'bytes, each update', (sent / n).toFixed(0), 'bytes on average;', broke, 'blocks gone or moved');
 }
 

@@ -11,17 +11,17 @@
   const counts = [0, 0, 0], held = [0, 0, 0]; let last = null, sent = null, sentAt = 0, prop = 0;
   let own = null, led = false, drawn = null;
   const style = `#hood-feed{position:fixed;left:50%;top:max(62px,10%);transform:translateX(-50%);z-index:7;width:min(560px,92vw);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
-.hood-row{transform:skewX(-6deg);min-width:min(420px,84vw);max-width:100%;padding:6px 20px 8px;text-align:center;box-shadow:0 5px 0 #0007;outline:3px solid #171925;transition:opacity .3s,transform .3s;animation:hood-in .22s ease-out}
-.hood-row b{display:block;font:800 clamp(22px,4vw,38px)/1 var(--f-cond);text-transform:uppercase;letter-spacing:.02em}.hood-row span{display:block;margin-top:3px;font:600 clamp(13px,1.9vw,17px)/1.2 var(--f-body)}
-.hood-row.old{padding:1px 14px 3px;min-width:0;opacity:.94}.hood-row.old b{display:inline;font-size:clamp(15px,2.2vw,19px)}.hood-row.old span{display:inline;margin:0 0 0 8px;font-size:13px}.hood-row.gone{opacity:0;transform:skewX(-6deg) translateY(-10px)}
-.hood-row.me{outline-color:#fff;box-shadow:0 5px 0 #0007,0 0 0 7px #171925}@keyframes hood-in{from{opacity:0;transform:skewX(-6deg) scale(1.18)}}
-.hood-ev{display:inline-block;margin:2px 4px 0 0;padding:1px 7px;font:700 13px/1.5 var(--f-cond);text-transform:uppercase;color:#fff}
+.hood-row{transform:rotate(-.8deg);min-width:min(420px,84vw);max-width:100%;padding:4px 22px 8px;text-align:center;box-shadow:3px 5px 0 #1a100c8c;border:3px solid var(--c-ink);border-radius:4px 9px 3px 8px/8px 3px 9px 4px;transition:opacity .3s,transform .3s;animation:hood-in .22s ease-out}
+.hood-row b{display:block;font:900 clamp(25px,4.4vw,43px)/1 var(--f-cond)}.hood-row span{display:block;margin-top:3px;font:600 clamp(13px,1.9vw,17px)/1.2 var(--f-body)}
+.hood-row.old{padding:1px 14px 3px;min-width:0;opacity:.94}.hood-row:nth-child(2n){transform:rotate(.7deg)}.hood-row.old b{display:inline;font-size:clamp(17px,2.4vw,22px)}.hood-row.old span{display:inline;margin:0 0 0 8px;font-size:13px}.hood-row.gone{opacity:0;transform:translateY(-10px)}
+.hood-row.me{box-shadow:0 0 0 4px #fff8ea,0 0 0 7px var(--c-ink),4px 10px 0 4px #1a100c8c}@keyframes hood-in{from{opacity:0;transform:rotate(3deg) scale(1.18)}}
+.hood-ev{display:inline-block;margin:3px 5px 0 0;padding:0 8px 1px;font:400 15px/1.4 var(--f-cond);color:#fff;border-radius:3px 6px 4px 5px}
 #hood-dark{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}#hood-dark.dark{opacity:1;background:radial-gradient(circle at 50% 54%,#05070f55 0,#05070fd9 23%,#05070ff7 46%)}#hood-dark.snow{opacity:1;background:radial-gradient(circle at 50% 50%,#e8f4ff11 0,#dcecf98c 80%,#eef7ffc0)}#hood-dark.hot{opacity:1;background:radial-gradient(circle at 50% 50%,#ff5a1c00 40%,#ff5a1c99)}#hood-dark.ice{opacity:1;background:radial-gradient(circle at 50% 50%,#8fe3ff22 20%,#c9f2ffcc 90%)}#hood-dark.nap{opacity:1;background:radial-gradient(ellipse at 50% 50%,#0a0c1c66 0,#0a0c1cf2 62%)}#hood-dark.flash{opacity:0;transition:none;animation:hood-flash 3.2s ease-in;background:radial-gradient(circle at 50% 50%,#fffffff2 30%,#fffbe6d9 100%)}
 @keyframes hood-flash{0%,25%{opacity:1}to{opacity:.12}}
-#hood-vote{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:min(740px,94vw);background:#12182bee;border-left:5px solid #ffc534;padding:10px 14px 12px;color:#fffdf5;pointer-events:auto}
-#hood-vote h3{margin:0 0 8px;font:700 20px/1.1 var(--f-cond);text-transform:uppercase;letter-spacing:.03em}.hood-ballot{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.hood-ballot button{min-height:74px;padding:7px 9px;text-align:left;border:2px solid #ffffff2e;background:#1f252b;color:#fffdf5;font:700 18px/1.1 var(--f-cond);cursor:pointer}.hood-ballot button.on{border-color:#ffc534;background:#4a3d1c}.hood-ballot button:hover{border-color:#fff}.hood-ballot button:focus-visible{outline:3px solid #fff}
-.hood-ballot small{display:block;margin-top:4px;font:400 13px/1.25 var(--f-body);opacity:.85}.hood-ballot b{float:right;color:#ffc534}body.touch #hood-vote{bottom:auto;top:58px}
+#hood-vote{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8;width:min(760px,94vw);background:none;border:3px solid transparent;border-image:var(--cut-board) 24 fill/24px/8px stretch;padding:10px 16px 16px;color:var(--c-ink);pointer-events:auto}
+#hood-vote h3{margin:0 0 8px;font:900 26px/1.1 var(--f-cond)}.hood-ballot{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.hood-ballot button{min-height:74px;padding:7px 9px;text-align:left;--hue:var(--c-bone);background:linear-gradient(var(--hue),var(--hue)) center/calc(100% - 6px) calc(100% - 6px) no-repeat;border:3px solid transparent;border-image:var(--cut-bone) var(--sheet);color:var(--c-ink);font:900 20px/1.05 var(--f-cond);cursor:pointer}.hood-ballot button.on{--hue:var(--c-butter);border-image-source:var(--cut-butter)}.hood-ballot button:hover{transform:rotate(-1deg)}.hood-ballot button:focus-visible{outline:3px solid #fff}
+.hood-ballot small{display:block;margin-top:4px;font:500 13px/1.25 var(--f-body)}.hood-ballot b{float:right;color:#b53824}body.touch #hood-vote{bottom:auto;top:58px}
 @media(max-width:640px){.hood-ballot{grid-template-columns:repeat(2,1fr)}.hood-ballot button{min-height:56px}}
 body.touch #hood-feed{top:52px;gap:3px}
 @media(max-height:520px){.hood-row{min-width:0;padding:2px 16px 4px;outline-width:2px}.hood-row b{font-size:21px}.hood-row span{font-size:12px;margin-top:1px}.hood-row:nth-child(n+3){display:none}}`;
@@ -131,7 +131,7 @@ body.touch #hood-feed{top:52px;gap:3px}
     if (L.kind === 'lots' && L.gm !== 'hill') { put('crane', V.crane(L)); fx.crane.visible = true; }
     put('drone', V.model('drone')); put('guard', V.model('drone')); put('crown', V.model('crown')); put('speaker', V.model('speaker')); put('nuke', V.model('nuke')); put('sat', V.model('satellite')); put('sea', V.sea()); if (L.kind === 'disc') { put('bar', V.model('sweeper')); fx.bar.visible = true; }
     fx.drone.position.set(0, 12, 0); fx.guard.position.set(0, 14, 0);
-    const twister = put('twister', new T.Group()), mist = new T.MeshLambertMaterial({ color: key === 'hfrost' ? 0xdfe9f2 : 0x8d8a9e, transparent: true, opacity: .45, side: T.DoubleSide, depthWrite: false }); V.geo(mist);
+    const twister = put('twister', new T.Group()), mist = new T.MeshLambertMaterial({ color: N.LOOK[key].mist || 0x8d8a9e, transparent: true, opacity: .45, side: T.DoubleSide, depthWrite: false }); V.geo(mist);
     for (let i = 0; i < 6; i++) { const m = new T.Mesh(V.geo(new T.CylinderGeometry(1.3 + i * 1.15, .7 + i * 1.1, 3.4, 16, 1, true)), mist); m.position.y = 1.7 + i * 3.2; twister.add(m); }
     for (let i = 0; i < 7; i++) { const m = V.part(twister, new T.TorusGeometry(1.1 + i * 1.1, .07 + i * .02, 5, 26, 4.4), i % 2 ? 0xf2f0fa : 0x5a566e, Math.cos(i * 2) * .3, .8 + i * 2.7, Math.sin(i * 2) * .3); m.rotation.set(pi / 2 + .12 * Math.sin(i), 0, i * 1.9); }   // bands of wind, off centre so it whirls
     for (let i = 0; i < 12; i++) { const m = V.part(twister, new T.BoxGeometry(.5, .3, .3), [0x8a6a4a, 0x7fbf5a, 0xc9995c][i % 3], 0, 0, 0); m.name = 'debris'; m.userData.a = i * 2.1; m.userData.r = 2 + (i % 4) * 1.4; m.userData.y = 1 + i * 1.3; }
@@ -181,7 +181,7 @@ body.touch #hood-feed{top:52px;gap:3px}
     const slots=p.pack.slice();slots[p.slot]=holding(c.id);
     const html=slots.map((a,j)=>{
       const item=N.ITEMS[a?.[0]],active=j===p.slot&&item;
-      return `<button data-slot="${j}" style="vertical-align:bottom;margin:2px;position:relative;width:clamp(46px,10vw,82px);height:68px;border:2px solid ${active?'#ffc64c':'#ffffff55'};border-radius:9px;background:${active?'#413321ef':'#141724ce'};color:white;font:700 12px/1.1 system-ui;white-space:normal;overflow-wrap:anywhere;padding:16px 3px 2px;box-shadow:0 3px 0 #10101abc"><b style="position:absolute;left:6px;top:3px;color:#ffce67">${j+1}</b>${item?esc(item.n):''}<small style="position:absolute;right:5px;top:3px">${item&&a[1]>1?Math.ceil(a[1]):''}</small></button>`;
+      return `<button data-slot="${j}" style="vertical-align:bottom;margin:2px;position:relative;width:clamp(46px,10vw,82px);height:68px;border:3px solid transparent;border-image:var(--cut-${active?'butter':'night'}) 15 fill/15px/4px stretch;background:none;color:var(--${active?'c-ink':'chalk'});font:400 15px/1 var(--f-cond);white-space:normal;overflow-wrap:anywhere;padding:16px 3px 2px"><b style="position:absolute;left:5px;top:1px;font-size:17px;color:${active?'#b53824':'#f3c34f'}">${j+1}</b>${item?esc(item.n):''}<small style="position:absolute;right:5px;top:3px">${item&&a[1]>1?Math.ceil(a[1]):''}</small></button>`;
     }).join('');
     if(belt.last!==html){belt.innerHTML=html;belt.last=html;}
   }
@@ -469,7 +469,7 @@ body.touch #hood-feed{top:52px;gap:3px}
     if (it === 'blower' && m[4] & F.BLOW && Math.random() < c.dt * 16) { const d = J.dir(m[3], 0); burst([m[0] + d[0] * 1.6, m[1] + 1, m[2] + d[2] * 1.6], [0xc98b2a, 0x9fbf3a, 0xd9a441], 2, 5, .22); }
     if (m[4] & F.ZAP && Math.random() < c.dt * 20) burst([m[0], m[1] + 1, m[2]], [0xffb526, 0xffffff], 2, 4, .15);
     if (it === 'shoes' && m[5] > 7 && !air && Math.random() < c.dt * 14) burst([m[0], m[1] + .1, m[2]], [0xffffff, 0xd8c7a4], 1, 1.5, .2);
-    if (!air) { if (v.air > .35) LM.sfx.at('land', m[0], m[1], m[2], h[2] === 'giant' ? 1.4 : .8, 'hl' + id); v.air = 0; v.step += m[5] * c.dt; if (v.step > 2.1 * v.sy) { v.step = 0; LM.sfx.at(key === 'hcrater' ? 'step_concrete' : 'step_grass', m[0], m[1], m[2], mine ? .45 : .75, 'hs' + id); } } else v.air = (v.air || 0) + c.dt;
+    if (!air) { if (v.air > .35) LM.sfx.at('land', m[0], m[1], m[2], h[2] === 'giant' ? 1.4 : .8, 'hl' + id); v.air = 0; v.step += m[5] * c.dt; if (v.step > 2.1 * v.sy) { v.step = 0; LM.sfx.at(N.LOOK[key].step || 'step_grass', m[0], m[1], m[2], mine ? .45 : .75, 'hs' + id); } } else v.air = (v.air || 0) + c.dt;
   }
   // What falls out of the sky, by its number (FALL in antics.js): the size of its circle, its model and its colour.
   const SKY = [{ r: 4.6, m: 'shell' }, { r: 4.2, m: 'snow', c: 0x8fe3ff }, { r: 3.4, m: 'kettle', c: 0xff8a2e }, { r: 4.6, m: 'shell', c: 0xff3fd0, lead: 1 }, { r: 1.7, c: 0xffe63c, lead: 1 }, { r: 6.5, m: 'pod' }, { r: 2.6, m: 'icicle', c: 0x8fe3ff }, { r: 3.6, m: 'meteor', c: 0xff7a2e }, { r: 5.2, m: 'nuke', c: 0xb05cff }, { r: 4, m: 'star0', c: 0xffe14a }];

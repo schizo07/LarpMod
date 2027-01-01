@@ -186,14 +186,14 @@
   const b64 = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
   const raw = t => { try { const s = atob(typeof t === 'string' ? t : ''), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i); return u; } catch (e) { return new Uint8Array(0); } };
   const btoa = root.btoa || (s => Buffer.from(s, 'binary').toString('base64')), atob = root.atob || (s => Buffer.from(s, 'base64').toString('binary'));
-  const cm = v => clamp(Math.round(v * 100), -32767, 32767);
+  const cm = v => clamp(Math.round(v * 50), -32767, 32767);   // to 2 cm, out to 655 m
   function putXf(dv, o, k) {
     for (let j = 0; j < 3; j++) dv.setInt16(o + j * 2, cm(k[2 + j]));
     const sg = k[8] < 0 ? -1 : 1;
     for (let j = 0; j < 3; j++) dv.setInt16(o + 6 + j * 2, Math.round(clamp(k[5 + j] * sg, -1, 1) * 32767));
   }
   function getXf(dv, o, out) {
-    for (let j = 0; j < 3; j++) out.push(dv.getInt16(o + j * 2) / 100);
+    for (let j = 0; j < 3; j++) out.push(dv.getInt16(o + j * 2) / 50);
     const q = [0, 1, 2].map(j => dv.getInt16(o + 6 + j * 2) / 32767);
     out.push(...q, Math.sqrt(Math.max(0, 1 - q[0] * q[0] - q[1] * q[1] - q[2] * q[2])));
     return out;

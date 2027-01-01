@@ -11,7 +11,7 @@ window.LM.createBindings = function (store, modes) {
     mur:[['Shoot / stab','Mouse0'],['Throw knife','Mouse2','KeyF'],['Disguise','KeyE'],['Draw / hide knife','KeyR'],['Examine evidence / cut lights','KeyV']],
     gw:[['Shoot / use','Mouse0'],['Task / hideout','KeyE'],['Track next task','KeyQ'],['Question local / disguise together','KeyV']],
     dr:[['Attack / trap','Mouse0'],['Activate trap','KeyE']],
-    dodge:[['Throw pie','Mouse0'],['Pick up pie','KeyE']],
+    dodge:[['Wind up throw / catch','Mouse0'],['Catch / block','Mouse2'],['Grab ball','KeyE'],['Dive','KeyQ'],['Drop ball','KeyF']],
     move:[['Hold to grip','Mouse0'],['Pick up / put down / help','KeyE'],['Throw / sell / buy','KeyF'],
       ['Rotate load / shove / swing bat','Mouse2'],['Pull closer / previous gear','WheelUp'],['Push away / next gear','WheelDown']],
     shuf:[['Card 1','KeyQ'],['Card 2','KeyE'],['Card 3','KeyR'],['Card 4','KeyF']],

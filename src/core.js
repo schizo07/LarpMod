@@ -918,11 +918,6 @@
       });
     });
     LM.Art?.instanceProps?.(W,set?.visibility);
-    for (const [x,z,,,team] of def.pieTables || []) {
-      const stall=pieStall(team);
-      stall.position.set(x,0,z); stall.rotation.y=z>0?0:Math.PI;
-      stall.receiveShadow=true; root.add(stall);
-    }
     for (const [x,y,z,w,h,d,color] of def.gates || []) {
       const c = { minx: x - w / 2, maxx: x + w / 2, miny: y, maxy: y + h, minz: z - d / 2, maxz: z + d / 2, gate: 1, k: 'wood' };
       W.col.push(c);
@@ -977,8 +972,8 @@
       for (let i = 0; i < 6; i++) { const lg = new T.Mesh(new T.CylinderGeometry(.08, .08, .9, 6), mat(0x4a3020)); lg.rotation.z = Math.PI / 2; lg.rotation.y = i * Math.PI / 3; lg.position.set(x, .1, z); root.add(lg); }
       W.fire = { light: fl, mesh: fire };
     }
-    for (const [x, z, y] of def.lamps || []) {
-      const l = new T.PointLight(0xffc27a, .9, 9, 2); l.position.set(x, y || 2.2, z); root.add(l);
+    for (const [x, z, y, baked] of def.lamps || []) { // a baked lamp is lit by the scenery only
+      if (!baked) { const l = new T.PointLight(0xffc27a, .9, 9, 2); l.position.set(x, y || 2.2, z); root.add(l); }
       const bulb = new T.Mesh(new T.SphereGeometry(.09, 6, 5), new T.MeshBasicMaterial({ color: 0xffe2a8 })); bulb.position.set(x, (y || 2.2) + .1, z); root.add(bulb);
       lampHalo(root,x,(y||2.2)+.1,z,1.72);
     }
@@ -1655,60 +1650,6 @@
     return mesh;
   }
 
-  // Pastry Park stall, 3.4 x .9 m. The front faces -z. The solid part is an invisible box in the map.
-  const pieStall = team => assembly('pie-stall:'+team,(box,tube,add)=>{
-    const red=team==='red', color=red?0xd93f3d:0x2a74cf, deep=red?0x9c2a30:0x1d4f97;
-    const cream=0xfff0d6, wood=0xa8693a, dark=0x6e4024, tin=0xb9c0c6;
-    const pie=(x,y,z,s,top)=>{
-      add(new T.CylinderGeometry(.215*s,.155*s,.07*s,14),tin,x,y+.035*s,z);
-      add(new T.CylinderGeometry(.225*s,.215*s,.035*s,14),0xd98f3c,x,y+.085*s,z);
-      for(let i=0;i<10;i++) {
-        const a=i*Math.PI/5;
-        box(.05*s,.035*s,.05*s,i%2?0xf0ad55:0xe59d45,x+Math.sin(a)*.2*s,y+.108*s,z+Math.cos(a)*.2*s,0,a);
-      }
-      add(new T.SphereGeometry(.185*s,12,5,0,Math.PI*2,0,Math.PI/2).scale(1,.55,1),0xfff8e4,x,y+.098*s,z);
-      add(new T.SphereGeometry(.085*s,8,4,0,Math.PI*2,0,Math.PI/2),0xffffff,x,y+.185*s,z);
-      add(new T.SphereGeometry(.045*s,8,5),top,x,y+.285*s,z);
-    };
-    // oak top on turned legs, with a slatted shelf for the spare pies
-    box(3.4,.06,.9,wood,0,.87,0);
-    box(3.2,.1,.74,dark,0,.79,0);
-    for(const x of [-1.54,1.54]) for(const z of [-.34,.34]) {
-      add(new T.CylinderGeometry(.052,.04,.78,10),dark,x,.39,z);
-      for(const y of [.14,.6]) add(new T.CylinderGeometry(.07,.07,.05,10),wood,x,y,z);
-    }
-    for(let i=0;i<4;i++) box(3.1,.035,.15,wood,0,.25,-.27+i*.18);
-    for(let i=0;i<7;i++) pie(-1.26+i*.42,.268,i%2?.12:-.1,.8,0xde1d36);
-    // checked runner hanging over the front edge
-    box(3.24,.012,.92,cream,0,.906,0);
-    for(let i=0;i<18;i++) for(let j=0;j<2;j++)
-      box(.18,.105,.014,(i+j)%2?color:cream,-1.53+i*.18,.853-j*.105,-.464);
-    for(let i=0;i<18;i++) box(.127,.127,.012,i%2?cream:color,-1.53+i*.18,.697,-.463,0,0,Math.PI/4);
-    // front row on the cloth, back row on a raised step
-    box(3.1,.2,.36,wood,0,1.01,.23); box(3.14,.022,.4,cream,0,1.12,.23);
-    for(let i=0;i<7;i++) {
-      pie(-1.32+i*.44,.912,-.2,1,0xde1d36);
-      pie(-1.32+i*.44,1.131,.23,1,i%2?0xde1d36:0x4b2a86);
-    }
-    // striped awning on two rear posts, with a giant pie for a sign
-    for(const x of [-1.62,1.62]) {
-      add(new T.CylinderGeometry(.045,.045,2.62,10),cream,x,1.31,.38);
-      for(let i=0;i<4;i++) box(.098,.09,.098,color,x,.55+i*.6,.38);
-      box(.05,.05,1.0,dark,x,2.36,-.09,-.29);
-    }
-    for(let i=0;i<12;i++) {
-      const x=-1.65+i*.3, c=i%2?cream:color;
-      box(.3,.035,1.2,c,x,2.42,-.1,-.29);
-      add(new T.CylinderGeometry(.15,.15,.03,12,1,false,Math.PI/2,Math.PI),c,x,2.25,-.68,-Math.PI/2);
-    }
-    box(1.5,.42,.07,deep,0,2.78,.4); box(1.4,.32,.02,cream,0,2.78,.36);
-    // "PIES" in blocks, read from the court
-    ['75744','72227','74647','34216'].forEach((rows,n)=>[...rows].forEach((bits,j)=>{
-      for(let i=0;i<3;i++) if(+bits>>(2-i)&1) box(.053,.053,.02,color,.365-(n*4+i)*.052,2.884-j*.052,.342);
-    }));
-    pie(0,2.99,.4,1.5,0xde1d36);
-  });
-
   // Work in waist space so crouches, breathing, running and high pitches
   // cannot detach either hand. Both arm segments are .31 m long.
   let poseGun;
@@ -1896,7 +1837,7 @@
   E.label = function (text, color, big) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64;
     const x = c.getContext('2d');
-    x.font = (big ? 'bold 40px ' : 'bold 30px ') + '"Barlow Condensed", system-ui, sans-serif';
+    x.font = (big ? 'bold 40px ' : 'bold 30px ') + '"Londrina Solid", system-ui, sans-serif';
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.75)'; x.strokeText(text, 128, 34);
     x.fillStyle = color || '#fff'; x.fillText(text, 128, 34);

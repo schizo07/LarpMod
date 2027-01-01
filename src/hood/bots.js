@@ -11,7 +11,7 @@
     return [Math.hypot(Math.max(0, dx), Math.max(0, dz)), B.y - A.y];
   }
   // How far somebody can jump up (dy), in this street's gravity.
-  const canHop = (W, g, dy) => dy < 1.05 && g < (W.key === 'hcrater' ? 7.5 : 4.9) - Math.max(0, dy) * 1.7;
+  const canHop = (W, g, dy) => dy < 1.05 && g < (W.key === 'hcrater' ? 7.5 : W.key === 'hmelt' ? 5.3 : 4.9) - Math.max(0, dy) * 1.7;
   // The planks between two lots of the toll bridges, those still lying there: [x, z] of the middle of the nearer one.
   function plank(W, i, j, p) {
     const S_ = W.L.spans, n = S_.findIndex(s => s.a === i && s.b === j || s.a === j && s.b === i); if (n < 0) return null;

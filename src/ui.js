@@ -60,6 +60,7 @@
         'Use F to revive a nearby teammate or drop a peel. Right click fires the air cannon once your bat is spent. Bubble wrap and insurance attach to the next item you grab.',
         '<b>Heavy things</b> like the sofa, the bed or the piano crawl along with one person. A teammate who presses <kbd>E</kbd> on it helps carry, and you both move much faster.',
         '<b>Light things</b> can be thrown: press F (or <b>Throw</b>). Throw them out of windows, straight into your van, or at a rival to knock them over.',
+        '<b>Upstairs</b> has some of the best loot. Carry it down, or drop it off a balcony: whatever lands on the mattresses, the hay or in the pool under a <b>Drop zone</b> sign is not damaged. Heavy things slide down the stairs and up the ramp into the van. Lifts go between floors while you carry.',
         '<b>Fragile loot:</b> rough handling costs money. A hard landing, a wall, a person, a fall or being knocked out of someone\'s hands all knock the price down, more the harder it hits. The TV, computer, globe, candelabra, mug, lamps, microwave and the golden kettle are fragile; bins, boxes, the toolbox, the wheelbarrow and the bench barely mind. Putting something down gently is free, and at $0 the item shatters. Anyone can grab the other end. Hold right click and move the mouse to rotate. Scroll to change reach. At the yellow exchange, F sells your load for spending money instead of van score. Scroll and press F to buy equipment. A $150 bat gives two swings. Each hit knocks a rival down for 15 seconds, followed by 5 seconds of protection. Grip boosts add 35% pulling power per level. A $45 cushion absorbs three damaging impacts.',
         '<b>Shove:</b> right click with empty hands to push a rival over. They drop whatever they are carrying.',
         'Nothing is safe in a van. Anyone can walk in and take it back out.',
@@ -79,16 +80,22 @@
         '<b>Points:</b> 5 for the last one seated, 3 for second, 2 for third, and 1 for everybody you killed.'],
     },
     dodge: {
-      blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
-      how: ['You start empty-handed. Go to a pie table at the back of your half and press <kbd>E</kbd> or tap <b>Take pie</b>. You can carry one at a time.',
-        'Click or tap <b>Throw</b> to send it across the stripe. Aim ahead of moving players. Every throw means another trip to the table.',
-        'One hit puts you out. Eliminate the other team or have more players standing when time runs out. Each knockout and team win earns a point.'],
+      blurb: 'Gym class rules. Get hit and you are out. Catch one and they are out, and a teammate comes back.',
+      how: ['Sprint for the balls on the centre line and press <kbd>E</kbd> (or <b>Grab</b>). Carry your first one back behind your line before you throw it.',
+        'Hold click to wind up and let go to throw. Move sideways as you let go and the ball bends that way. It can only get somebody out until it touches the floor or a wall.',
+        'Right click puts your hands out for a moment. Face the throw and time it: a catch puts the thrower out and brings your longest-out teammate back. With a ball in your hands it blocks instead.',
+        '<kbd>Q</kbd> dives the way you are moving. You can also duck or jump. Hold a ball for 10 seconds and it slips out.',
+        'For the last 20 seconds the centre line drops and you can go anywhere. Level at the end means sudden death.',
+        '<b>Points:</b> 1 for a hit, 2 for a catch, 2 for everybody on the winning team.'],
     },
     snow: {
       blurb: 'Pack snow, throw it at your friends and stay ahead of the storm. Last one standing wins.',
       how: ['Stand by snow and press <kbd>E</kbd> (or <b>Scoop</b>) to pack one stack. Up to four stacks: 10, 15, 20 or 25 damage. Big drifts hold 10 and slowly fill up again. Small piles hold up to 4 and appear around the map.',
         'Hold click (or <b>Throw</b>) to wind up and let go to throw. The longer you hold, the faster and farther it flies. The line shows its path. Right click cancels. A full charge flies by itself after 5 seconds.',
         'A hit heals you for 2, 3, 4 or 5 health and knocks the other player over. Bigger and harder throws push farther and keep them down longer. They can’t be hurt while down or just after, then they are icy and slow for a moment.',
+        'With a full snowball, press <kbd>E</kbd> at a pile again to start a <b>giant snowball</b>. Push it ahead of you: it grows as it rolls, stops snowballs, and a click sends it off to flatten whoever is in the way for 18 to 45 damage. It breaks on walls and leaves snow to scoop.',
+        'Crouch while sprinting to <b>slide</b> under snowballs and sweep people off their feet. Sliding through a small pile picks some up, and on a frozen pond you slide much farther.',
+        'Snow sits on every tree and icicles hang in the tunnels. Hit them with a snowball and they come down on whoever is underneath. A hit in the face fills somebody’s eyes with snow.',
         'You can carry one drink, a cola or a potion. Press <kbd>1</kbd> to take it out or put it away, then click to drink. It takes 3 seconds and a hit interrupts it. Cola gives back 10 health. A potion is a surprise for 15 seconds: almost invisible, tiny (hard to hit, but hits hurt more) or huge (easy to hit, but hits hurt less).',
         'The zone stays still for the first minute, then shrinks without stopping until nothing is left. Watch the blue wall and stay inside it. Outside, you slowly lose health, faster the smaller the zone gets.',
         'Lifts wait at the bottom. Step in and press <kbd>E</kbd>: it goes up, waits 3 seconds and comes back down.',
@@ -110,6 +117,7 @@
       blurb: 'Your house, your lot, and a street where something terrible is announced every few seconds. Last one standing wins.',
       how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick, jump with <kbd>Space</kbd> and sprint with <kbd>Shift</kbd>. Every gap can be jumped. Falling off is the end of you, and so is losing all 100 HP: health hardly ever comes back.',
         '<b>Every round is a different street.</b> Seventeen kinds, each with a rule of its own, from Quiet Street and Rush Hour to House Share, Volcano Views, Toll Bridges and Eviction Day. Between rounds everybody votes for the next one. The host can also pick one in the lobby.',
+        '<b>Nine neighbourhoods.</b> Crater Close has low gravity, Cinder Row has hot air that carries you further, and the lawns of Frostbite Grove and the wet roofs of Neon Heights are slippery.',
         '<b>Over 100 events</b> come every few seconds and pile up. They hit one lot (it grows, tips over, turns to ice, takes off), one neighbour (a rocket launcher, a ticking parcel, extremely wide) or everybody (acid rain, a rising sea, low gravity). What happens to a lot or to you usually stays that way.',
         '<b>Read the banner.</b> It says what is coming and to whom. A white edge means you. A lot about to go shakes and turns red, and circles on the ground show where something lands.',
         '<b>Gear</b> comes from events and from crates on parachutes. Use what you hold with a click or <kbd>E</kbd>. It barely hurts, but it sends people flying. A roof keeps out acid rain; a room is a bad place to be when the lot tips over.',
@@ -119,7 +127,7 @@
       blurb: 'Build up your bunker, take an upgrade, then fly missile after missile into everybody else. Last bunker standing wins.',
       how: ['<b>Build:</b> before the first wave and after every wave you look down on your bunker. Click a see-through box to put a piece there: blast walls, corner towers, roof plates and a decoy bunker. Amber boxes are what has been shot away; click one to put it back. You start with 6 pieces and get 3 more after every wave. Rubble stays where it falls.',
         '<b>Upgrades:</b> take one of three each time. They last for the round and stack. <b>Splinter</b> breaks your missile into several (<kbd>LMB</kbd>), and the others go for the bunker you are flying at, so the guns have more to hit. <b>Ghost</b> makes it vanish for a few seconds (<kbd>C</kbd>): nobody sees it, and neither do radar, guns or interceptors. Others make your missile hit harder, last longer, drill through walls or swing round rocks (<kbd>R</kbd>), or give your bunker tougher walls, an autocannon, interceptors, a repair crew, a faster flak cannon or a jammer.',
-        '<b>Fly:</b> pick one of three missiles with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> and press <kbd>Space</kbd> to launch where you are looking. Steer with the mouse or <kbd>WASD</kbd>; the motor looks after itself. <kbd>Space</kbd> again is a boost, right click is slow motion, <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up early. The next missile is ready a second after the last one is gone, so keep firing.',
+        '<b>Fly:</b> pick one of three missiles with <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> and press <kbd>Space</kbd> to launch where you are looking. Steer with the mouse or <kbd>WASD</kbd>; the motor looks after itself. <kbd>Space</kbd> again is a boost, right click is slow motion, <kbd>F</kbd> drops a flare and <kbd>E</kbd> blows it up early. Every course has low roads: canyons, arches and tunnels that no radar sees into. Fly a canyon or a tunnel from end to end and you get a boost back. Lighthouses, cranes and masts come down when you hit them. The next missile is ready a second after the last one is gone, so keep firing.',
         '<b>Defend:</b> between flights you man your flak cannon: hold click to shoot incoming missiles down. <kbd>Q</kbd> switches from your missile to the gun and back. Your radar points at what is coming, unless it is cloaked. While your missile is in the air your bunker takes a quarter more damage.',
         '<b>Win:</b> walls protect the command core in the middle; when that goes, the whole bunker goes up. Hits on cores count for more every wave. The last bunker standing wins, or after the last wave the one with the most core left. Places give 5, 3, 2 and 1 points, and every bunker you finish off gives 1 more.'],
     },
@@ -655,7 +663,7 @@
     if (s.length > 3900 && p.h) {
       p.h = Object.assign({}, p.h, { ev: p.h.ev.slice(-4) });
       s = JSON.stringify(p);
-      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, pie:q.pie,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,hd:q.hd,ld:q.ld,cd:q.cd,dv:q.dv,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,who:q.who,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g,sq:q.sq }; } p.h.pl = pl; delete p.h.order; }
+      if (s.length > 3900) { const pl = {}; for (const k in p.h.pl) { const q = p.h.pl[k]; pl[k] = { t: q.t, hp: q.hp, al: q.al, sc: q.sc, outs: q.outs, kos: q.kos, nm: q.nm, cl: q.cl, sp: q.sp, m: q.m, cn: q.cn, gn: q.gn, lo: q.lo, sl: q.sl, br: q.br, sk: q.sk, catch:q.catch,dive:q.dive,grip:q.grip,ball:q.ball,dig:q.dig,aim:q.aim,rag:q.rag,hd:q.hd,ld:q.ld,cd:q.cd,dv:q.dv,inv:q.inv,slow:q.slow,fx:q.fx,fxT:q.fxT,soda:q.soda,cola:q.cola,potion:q.potion,hold:q.hold,drink:q.drink,who:q.who,power:q.power,active:q.active,cooldown:q.cooldown,hidden:q.hidden,down:q.down,guard:q.guard,stun:q.stun,blind:q.blind,immune:q.immune,beam:q.beam,shown:q.shown,task:q.task,help:q.help,revives:q.revives,by:q.by,g:q.g,sq:q.sq }; } p.h.pl = pl; delete p.h.order; }
     }
     if (s.length > 3900 && p.ch) p.ch = { n: p.ch.n, l: p.ch.l.slice(-1) };
     G.net.presence(p);
@@ -829,9 +837,9 @@
       if (s.mode === 'slash') say(mine && mine.t === 'k' ? 'Patrol the stations' : 'Restore power', mine && mine.t === 'k' ? 'Markers show every generator. Watch for windows and pallets' : 'Find generators with amber lamps. Two are spares');
       if (s.mode === 'mur') say(mine && mine.t === 'm' ? 'Get them one by one' : 'Stay together', mine && mine.t === 'm' ? 'Collect clues as cover. Strike when nobody is watching.' : mine && mine.gn ? 'You have the revolver. Find the murderer' : 'Collect seven green clues for a revolver');
       if (s.mode === 'dr') say(mine && mine.t === 'd' ? 'Set off the traps' : 'Go!', mine && mine.t === 'd' ? 'Stand at a window button and tap Trap' : 'Reach the end room');
-      if (s.mode==='dodge') say('Grab a pie!',IN.touch?'Tap Take pie at the table behind you, then Throw':'E at the table behind you, then click to throw');
+      if (s.mode==='dodge') { say('Go!','Get to the balls first'); SND.play('dg_whistle'); }
       if (s.mode === 'brawl') say('Brawl!', LM.Brawl.ARENAS[s.map].hint, 3000);
-      if (s.mode==='snow') say('Snowball fight!',IN.touch?'Scoop snow, then hold Throw':'E to scoop. Hold click to throw. Walk over drinks to pocket them.');
+      if (s.mode==='snow') say('Snowball fight!','Scoop, throw and stay in the zone');
       if (s.mode === 'trash') say(...LM.jenga.go(mine?.t));
       if (s.mode === 'hood') G.msgUntil = 0;   // its street was announced in the warm-up
       if (s.mode === 'bomb') say('Go!', LM.bomb.intro(s)[1], 2600);
@@ -841,6 +849,7 @@
       LM.snow.struck(e, pid, SND);
       if (e[3] === pid && e[6]) { G.charge = 0; G.shake = Math.max(G.shake || 0, .25 + .1 * e[4]); }
     }
+    else if (s.mode==='dodge' && LM.dodge.event(e, { id: pid, name: plName, at: posOf, say, toast, snd: SND, feed })) { }
     else if (k === 'it') LM.snow.took(e, pid, { say, toast, snd: SND, at: posOf(e[2]), touch: IN.touch });
     else if (k === 'dk') { LM.snow.drank(e, pid, { say, toast, snd: SND, at: posOf(e[2]) }); if (e[2]===pid && !(mine?.[e[3]?'potion':'cola']>0)) G.slot = 0; }
     else if (k === 'k') {
@@ -849,7 +858,7 @@
       { const dm = Math.hypot(x - G.me.x, z - G.me.z); if (vic === pid) G.shake = Math.max(G.shake || 0, .9); else if (dm < 6) G.shake = Math.max(G.shake || 0, .35 * (1 - dm / 6)); }
       if (s.mode==='snow') LM.snow.release(vic);
       const body=fallen(vic,[x,gy,z],by && posOf(by),how);
-      if (s.mode==='snow' && how==='snow') LM.snow.died(vic);
+      if (s.mode==='snow' && how!=='storm') LM.snow.died(vic);
       const bloody = s.mode!=='dodge' && s.mode!=='snow' && how!=='fall' && how!=='water';
       if (bloody) {
         E.fx('blood', [x, gy + 1.2, z], {from:by && posOf(by)});
@@ -865,15 +874,15 @@
       if (s.mode === 'mur') line = how === 'g' ? codeOf(by) + ' shot ' + codeOf(vic) : how === 'ww' ? 'The sheriff ' + codeOf(vic) + ' shot an innocent and died' : codeOf(vic) + ' was killed';
       else if (s.mode === 'dr') line = how === 'fall' ? plName(vic) + ' fell' : how === 'trap' || !by ? plName(vic) + ' was caught by a trap' : plName(by) + ' won the duel against ' + plName(vic);
       else if (s.mode === 'gw') line = plName(by) + ' found ' + plName(vic);
-      else if (s.mode==='dodge') { line=plName(by)+' pied '+plName(vic); SND.play('thud',.65); }
-      else if (s.mode==='snow') { line = !by ? plName(vic)+' froze in the storm' : how==='storm' ? plName(by)+' knocked '+plName(vic)+' into the storm' : plName(by)+' snowballed '+plName(vic); if (by===pid) line+=' · +'+LM.snow.S.score.knockout+' points'; else if (Array.isArray(e[8]) && e[8].includes(pid)) line+=' · Assist +'+LM.snow.S.score.assist; }
+      else if (s.mode==='dodge') { line=how==='caught' ? '' : plName(by)+' got '+plName(vic); SND.at('dg_hit',x,gy+1.2,z,1,'dh'+vic); if (how!=='caught' && vic!==pid && by!==pid && mine) SND.play('dg_cheer',.35); }
+      else if (s.mode==='snow') { line = !by ? plName(vic)+(how==='storm' ? ' froze in the storm' : ' brought it down on their own head') : how==='roll' ? plName(by)+' flattened '+plName(vic)+' with a giant snowball' : how==='slide' ? plName(by)+' swept '+plName(vic)+' off their feet' : how==='tree' ? plName(by)+' buried '+plName(vic)+' under a tree' : how==='ice' ? plName(by)+' dropped an icicle on '+plName(vic) : how==='storm' ? plName(by)+' knocked '+plName(vic)+' into the storm' : plName(by)+' snowballed '+plName(vic); if (by===pid) line+=' · +'+LM.snow.S.score.knockout+' points'; else if (Array.isArray(e[8]) && e[8].includes(pid)) line+=' · Assist +'+LM.snow.S.score.assist; }
       else line = by ? plName(by) + ' got ' + plName(vic) : plName(vic) + ' shot too much furniture';
-      if (s.mode !== 'mur') feed(line); // Murder keeps deaths secret, like the original
+      if (s.mode !== 'mur' && line) feed(line); // Murder keeps deaths secret, like the original
       if (vic === pid) {
         if (s.mode === 'ph') say(mine && mine.t === 'h' ? 'You ran out of health' : 'You were found!', 'You can watch the others now');
         else if (s.mode === 'mur') say(how === 'g' ? 'You were shot' : how === 'kt' ? 'A thrown knife got you' : 'You were killed', 'You can watch the others now');
         else if (s.mode === 'dr') say(how === 'fall' ? 'You fell' : how === 'trap' || !by ? 'A trap got you' : 'You lost the duel', 'You can watch the others now');
-        else if (s.mode==='dodge') say('Splattered!', 'Watch your team');
+        else if (s.mode==='dodge') say(how==='caught'?'They caught it!':'You\'re out!', 'A catch by your team brings you back');
         else if (s.mode==='snow') say(how==='storm'?'Frozen solid':'Snowed under','You can watch the others now');
         else if (s.mode === 'gw') say('You were found!', 'You are a ghost now. Hunters cannot see you.');
         else say('You were caught', 'You can watch the others now');
@@ -1107,10 +1116,10 @@
       case 'move':
         add('E','Pick up / help / put down','Pick up'); add('Hold LMB','Grip / release','Grip'); add('RMB','Rotate / shove','Shove'); add('Wheel','Reach / select gear',''); add('F','Throw / trade at stall','Trade'); break;
       case 'hood': add('1-4 / Wheel','Select inventory slot','Tap an item'); add('LMB / E','Use what you hold','Use item'); add('Mouse / F Q','Aim / change prop on the crane','Next prop'); break;
-      case 'dodge': add('E','Pick up at table','Take pie');add('LMB','Throw','Throw');break;
+      case 'dodge': add('LMB','Wind up, let go to throw','Throw');add('RMB','Catch / block','Catch');add('E','Grab a ball','Grab');add('Q','Dive','Dive');break;
       case 'dr': if(t==='d') add('E / LMB','Activate trap','Trap');else add('1-4','Choose finale','Finale');
         add('LMB','Duel attack','Attack');break;
-      case 'snow': add('E','Scoop / lift','Scoop');add('Hold LMB','Charge and release','Throw');
+      case 'snow': add('E','Scoop / giant snowball / lift','Scoop');add('C','Slide, while sprinting','Duck');add('Hold LMB','Charge and release','Throw');
         add('RMB / F','Cancel throw','Cancel');add('1','Equip drink','Drink slot');add('LMB','Drink when held','Drink');break;
     }
     card.classList.toggle('bomb-keys',mode==='bomb');
@@ -1131,7 +1140,7 @@
     }
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
     else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
-    else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Pies are on the tables behind you. One hit puts you out.');
+    else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Race for the balls on the line. One hit puts you out.');
     else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], IN.touch ? 'Hold an arm button and drag fast to swing. Keep still on someone to grab' : 'Hold a mouse button to stretch that arm, then flick the mouse to swing');
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode==='move') say(...LM.move.role(t, IN.touch));
@@ -1387,24 +1396,11 @@
         setTimeout(() => { const q = meP(); if (q && q.al === 1 && q.gn) SND.play('revolver_reload', .7); }, 1700);
       } else if (me.gn && IN.edge.a && s.ph === 'play' && m.cool > 0) SND.play('dryfire', .6);
     } else if (mode==='dodge' && s.ph==='play') {
-      // E (or Take pie) only picks up. Click (or Throw) only throws.
-      if ((IN.edge.e || (IN.touch && IN.edge.c)) && m.useCd<=0) {
-        if (pieHeld()) toastNo('You can only carry one pie');
-        else if (!pieNear()) toastNo('Go to a pie table on your side');
-        else {
-          pushAct(['take']); m.useCd=.2; m.threw=0; SND.play('pick');
-          if (G.host) netStep(true);
-        }
-      } else if (IN.edge.a && !IN.edge.e && m.useCd<=0) {
-        if (!pieHeld()) toastNo('Take a pie from your table first');
-        else if (Math.cos(m.yaw)*(t==='red'?1:-1)<=0) toastNo('Face the other team');
-        else {
-          pushAct(['pie',m.yaw,m.pitch]); m.threw=performance.now(); m.swing=1; m.useCd=.2; SND.play('swing',.75);
-          if (G.host) netStep(true);
-        }
-      }
+      LM.dodge.input({ IN, m, me, s, G, id: pid, pushAct, toastNo, snd: SND, send: () => { if (G.host) netStep(true); } });
     } else if (mode==='move') {
       LM.move.input({ IN, m, me, s, id: pid, pushAct, toastNo, snd: SND, host: G.host, netStep });
+    } else if (mode==='snow' && LM.snow.control({ IN, m, me, s, G, pushAct, toastNo, snd: SND, send: () => { if (G.host) netStep(true); } })) {
+      if (G.slot) setSlot(0);
     } else if (mode==='snow') {
       const down=me.rag>0, busy=me.dig>0 || me.drink>0 || LM.snow.digging() || LM.snow.drinks(), live=s.ph==='play' && !down;
       const scoop=IN.edge.e || (IN.touch && IN.edge.c), click=(IN.edge.a || IN.edge.throwBomb) && !IN.edge.e;
@@ -1495,12 +1491,7 @@
     }
   }
   // Dodgeball: empty-handed beside one of your own pie tables, by the same test as the host
-  function pieNear() {
-    const s = G.st, me = meP(), m = G.me, W = E.world();
-    return !!W && s.mode==='dodge' && s.ph==='play' && me?.al===1 && !me.pie && H.pieTable(W.def,me.t,m.x,m.y,m.z)>=0;
-  }
   // A thrown pie leaves the hand at once, without waiting for the host's next update.
-  const pieHeld = () => !!meP()?.pie && !(performance.now()-G.me.threw<600);
   // Slasher windows and pallets
   function obstacleHere() {
     const m = G.me, W = E.world();
@@ -1534,10 +1525,6 @@
         const e = s.exits?.[i] || {};
         list.push([g[0], 2.4, g[2], e.open ? 'done' : 'exit', 'EXIT', e.open ? 'Open' : me.t === 's' && e.p > 0 ? Math.floor(e.p / H.gateTime * 100) + '%' : 'Closed']);
       });
-    }
-    if (G.screen === 'room' && s?.mode === 'dodge' && s.ph === 'play' && me?.al === 1 && !me.pie && !pieNear()) {
-      const own = (E.world()?.def.pieTables || []).filter(q => q[4] === me.t).sort((a, b) => Math.abs(a[0] - G.me.x) - Math.abs(b[0] - G.me.x))[0];
-      if (own) list.push([own[0], 1.5, own[1], 'gen', 'PIES', 'Take one']);
     }
     const cam = E.camera, w = innerWidth, h = innerHeight, used = [];
     list.forEach(([x, y, z, kind, name, state], i) => {
@@ -1787,7 +1774,7 @@
   function clearViews() {
     gwc.clear();
     E.ragdolls.clear();
-    clearRoundItems();
+    LM.dodge.clear();
     G.feet = {};
     clearPrints();
     for (const v of views.values()) dropView(v);
@@ -1871,7 +1858,7 @@
       // footsteps (and landings) for everyone else, from where they are and how fast they move
       if(!pl.blow)feet(G.feet[e.id] || (G.feet[e.id] = {}), dt, v.cur.x, v.cur.y, v.cur.z, v.spd, !air, { key: 'f' + e.id, crouch: !!e.cr && !isProp, vy: v.vy, vol: isProp ? .45 : 1 });
       const fp = G.fpId === e.id; // seen from their own eyes while spectating
-      v.sit = e.si | 0;
+      v.sit = s.mode==='snow' && s.pl[e.id]?.slide>0 ? 2 : e.si | 0;
       if (isProp) {
         // the shape the host agreed to (it refuses swaps that come too fast)
         const type = (typeof pl.m === 'string' && LM.PROPS[pl.m] ? pl.m : e.m) || 'smallbox';
@@ -1888,7 +1875,7 @@
         const look = charLook(e, pl, s);
         if (v.charKind !== look.key) {
           if (v.char) v.root.remove(v.char);
-          v.pie = null; v.char = E.makeChar(look.color, look.opts); v.charCol = look.opts && look.opts.killer ? 0x1c1c1e : look.color;
+          v.dgBall = null; v.char = E.makeChar(look.color, look.opts); v.charCol = look.opts && look.opts.killer ? 0x1c1c1e : look.color;
           v.charKind = look.key; v.root.add(v.char); v.hgun = null; v.knife=null;
         }
         const cross = v.vault;
@@ -1912,16 +1899,11 @@
           (v.char.userData.handR || v.char.userData.armR).add(v.knife);
         }
         if (v.knife) v.knife.visible=!!drawn;
-        // a carried pie rides on the outstretched hand, so everyone can see who is armed
-        const carrying=s.mode==='dodge' && !!pl.pie, hauling=s.mode==='move' && LM.move.carrying(pl);
-        if (carrying && !v.pie) {
-          v.pie=creamPie(); v.pie.scale.setScalar(.8); v.pie.rotation.x=-Math.PI/2; v.pie.position.set(0,-.42,-.12);
-          (v.char.userData.handR || v.char.userData.armR).add(v.pie);
-        }
-        if (v.pie) v.pie.visible=carrying;
+        const hauling=s.mode==='move' && LM.move.carrying(pl);
         v.recoil = Math.max(0,(v.recoil || 0) - dt * 6);
-        E.animChar(v.char, v.spd, dt, v.swing, armed || carrying || hauling, { gun: armed && v.hgun, kick:v.recoil, vault: v.vault ? v.vault.t / v.vault.time : 0, climb: pl.t === 'k', air: air && !v.sit && !v.vault, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
+        E.animChar(v.char, v.spd, dt, v.swing, armed || hauling, { gun: armed && v.hgun, kick:v.recoil, vault: v.vault ? v.vault.t / v.vault.time : 0, climb: pl.t === 'k', air: air && !v.sit && !v.vault, vy: v.vy, pitch: v.cur.pitch, crouch: !!e.cr || !!pl.down || (s.mode==='snow' && LM.snow.kneels(pl)), sit: v.sit });
         if (s.mode==='snow') LM.snow.pose(v,pl,dt,SND);
+        else if (s.mode==='dodge') LM.dodge.pose(v,pl,dt);
         // Slasher: the killer glows faint red for 2 s for a survivor they have just spotted
         if (pl.t === 'k' && (v.char.userData.glow || (G.glow && G.glow.id === e.id))) {
           const left = G.glow && G.glow.id === e.id ? (G.glow.until - Date.now()) / 2000 : 0;
@@ -2043,39 +2025,17 @@
   let worldKnife = null;
   const lootMeshes = [], gunMeshes = [];
   function pool(arr, make, n) { while (arr.length < n) { const m = make(); E.scene.add(m); arr.push(m); } for (let i = 0; i < arr.length; i++) arr[i].visible = i < n; }
-  const pies=[];
-  function creamPie() {
-    const g=new T.Group();
-    function layer(geo,y,color) {
-      const m=new T.Mesh(geo,E.mat(color)); m.position.y=y; g.add(m); return m;
-    }
-    layer(new T.CylinderGeometry(.3,.23,.11,16),0,0xc98030);
-    layer(new T.CylinderGeometry(.29,.31,.045,16),.05,0xffbd57);
-    layer(new T.SphereGeometry(.27,14,8),.07,0xfff8de).scale.y=.48;
-    layer(new T.SphereGeometry(.055,8,6),.21,0xde1d36);
-    return g;
-  }
-  function clearRoundItems() {
-    for (const pie of pies) pie.visible=false;
-  }
-  function roundItems(s,dt) {
+  function roundItems(s) {
     // Restore searchable remains on late join or after missed events.
     if (s?.mode==='mur') for (const [id,x,z,y] of s.bd || []) {
       if (!E.ragdolls.has(id)) fallen(id,[x,y,z],null,'body');
     }
-    const shots=s?.mode==='dodge'?s.pies||[]:[];
-    pool(pies,creamPie,shots.length);
-    const lead=Math.min(.08,Math.max(0,(Date.now()-G.stAt)/1000));
-    shots.forEach(([,x,y,z,vx,vy,vz],i)=>{
-      pies[i].position.set(x+vx*lead,y+vy*lead-1.5*lead*lead,z+vz*lead);
-      pies[i].rotation.x=G.gt*9;
-    });
   }
   const copies=new Map();
   function updateItems(dt) {
     const s = G.st, t = Date.now() / 1000;
     const play = s && inPlay();
-    roundItems(play ? s : null,dt);
+    roundItems(play ? s : null);
     const dark=play&&s.mode==='mur'&&s.ph==='play'&&s.rem>s.outage;
     if(canvas.style)canvas.style.filter=dark?'brightness(.22) saturate(.42)':'';
     const present=new Set();
@@ -2091,6 +2051,7 @@
     for(const [id,o] of copies)if(!present.has(id)){E.scene.remove(o);copies.delete(id);}
     LM.move.frame({ look:id=>charLook({id,cl:s.pl[id].cl|0},s.pl[id],s), s: play ? s : null, m: G.me, views, dt, id: pid, alive: meP()?.al === 1 });
     LM.shuffle.frame(shufCtx(dt, { s: play ? s : null }));
+    LM.dodge.frame({ s: play ? s : null, me: meP(), m: G.me, dt, id: pid, snd: SND, age: (Date.now()-G.stAt)/1000, charge: G.charge || 0, touch: IN.touch });
     LM.snow.frame({ held: snowHeld(), slot: G.slot, touch: IN.touch, s: play ? s : null, me: meP(), m: G.me, views, dt, rem: remLeft(), age: (Date.now()-G.stAt)/1000, alive: meP()?.al===1, say, snd: SND, id: pid, charge: G.charge || 0, look: id => ({ ...charLook({ id, cl: s.pl[id].cl | 0 }, s.pl[id], s), size: LM.snow.sizeOf(s.pl[id]), ghost: s.pl[id].fx==='ghost' }) });
     const lt = play && s.mode === 'mur' && Array.isArray(s.lt) ? s.lt.filter(l => Array.isArray(l) && fin(l[0]) && fin(l[1])) : [];
     pool(lootMeshes, () => E.makeClue(), lt.length);
@@ -2255,7 +2216,6 @@
     }
     torch.scale.setScalar(.7); torch.position.set(.26, -.25, -.5);
   })();
-  const handPie=creamPie(); handPie.scale.setScalar(.45); vm.add(handPie);
   const spot = new T.SpotLight(0xfff2d0, 0, 26, .5, .55, 1.2);
   E.camera.add(spot); spot.position.set(0, 0, 0);
   const spotT = new T.Object3D(); spotT.position.set(0, 0, -1); E.camera.add(spotT); spot.target = spotT;
@@ -2307,7 +2267,7 @@
   function updateCamera(dt) {
     const s = G.st, m = G.me, me = meP(), cam = E.camera, W = E.world();
     for (const hand of fists) hand.visible=false;
-    handPie.visible = gun.visible = blade.visible = torch.visible = false;
+    gun.visible = blade.visible = torch.visible = false;
     for (const g of phGuns) g.visible = false;
     spot.intensity = 0; spot.position.set(0, 0, 0); spotT.position.z = -1;
     G.fpId = '';
@@ -2441,11 +2401,7 @@
       const fnd = s.mode === 'dr' && s.fn && s.fn.st === 'duel' && (s.fn.w === pid || s.fn.d === pid) ? s.fn.m : '';
       const hasGun = (s.mode === 'ph' && me.t === 'h') || (s.mode === 'mur' && me.t !== 'm' && me.gn) || (s.mode === 'gw' && me.t === 's' && !!m.aim) || fnd === 'pistol';
       const swX = Math.sin(G.bobP) * .012 * G.bobA, swY = Math.abs(Math.cos(G.bobP)) * .012 * G.bobA - (m.sprint && spd > 3 ? .05 : 0);
-      if (s.mode==='dodge' && pieHeld()) {
-        handPie.visible=true;
-        handPie.position.set(.22+swX,-.21+swY,-.46);
-        handPie.rotation.set(.22,0,-.12);
-      }
+      LM.dodge.hand(vm, s, me, m, swX, swY, fists, G.charge || 0, dt);
       LM.snow.hand(vm, s, me, m, swX, swY, fists, G.charge || 0, G.slot, snowHeld());
       if (hasGun) {
         const hg = s.mode === 'ph' ? phGuns[m.w | 0] : gun;
@@ -2739,8 +2695,9 @@
   function renderHome() {
     const available = availableModes();
     if (!available.includes(selection)) selection = available[0];
-    $('#modecards').innerHTML = available.map((k, i) =>
-      `<button class="cut" data-a="select" data-m="${k}"><small>${String(i+1).padStart(2,'0')}</small>${esc(H.MODES[k].name)}</button>`).join('');
+    $('#modecards').innerHTML = available.map(k =>
+      `<button class="cut" data-a="select" data-m="${k}" style="${LM.EMBLEM.tint(k)}">${LM.EMBLEM.svg(k)}${esc(H.MODES[k].name)}</button>`).join('');
+    $('#home h1').innerHTML = LM.EMBLEM.title('LarpMod');
     selectGame(selection);
     netStatus();
   }
@@ -2750,7 +2707,7 @@
     const offline = reconnecting();
     $('#reconnecting').hidden = !offline || G.solo || G.screen !== 'room';
     if (offline) el.textContent = 'Connection lost. Reconnecting to the server…';
-    else if (G.netKind === 'server') el.textContent = 'Online / Share your room code with friends on this server.';
+    else if (G.netKind === 'server') el.textContent = 'Online. Share your room code with friends.';
     else if (G.netKind === 'online') el.textContent = 'Online. Friends who open this page can see your room and join with the code.';
     else if (G.netKind === 'local') el.textContent = 'Test mode: rooms work between tabs in this browser. To play with friends, open the page on claude.ai or run the LarpMod server (server.js).';
     else if (G.netKind === 'off') el.textContent = 'Multiplayer is not available in this view right now. You can still practice with bots.';
@@ -2817,7 +2774,7 @@
     else if (mode === 'mur') sets = `<label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [300, '5 min'], [420, '7 min']], cfg.time)}</label>`;
     else if (mode === 'hood') sets = `<label class="field">Street ${sel('gm', [[0, 'Drawn each round'], ...LM.Hood.GAMES.map((g, i) => [i + 1, g.n])], cfg.gm || 0)}</label><label class="field">Rounds ${sel('rounds', [[3, '3'], [5, '5'], [8, '8']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[120, '2 min'], [180, '3 min'], [240, '4 min']], cfg.time)}</label>`;
     else if (mode === 'trash') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min'], [180, '3 min']], cfg.time)}</label>`;
-    else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
+    else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[60,'1 min'],[90,'90 s'],[120,'2 min']],cfg.time)}</label>`;
     else if (mode === 'missile') sets = `<label class="field">Rounds ${sel('rounds', [[1, '1'], [2, '2'], [3, '3']], cfg.rounds)}</label><label class="field">Waves ${sel('waves', [[2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8']], cfg.waves || 4)}</label><label class="field">Wave length ${sel('len', [[45, '45 s'], [60, '1 min'], [90, '1½ min'], [120, '2 min']], cfg.len || 60)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
     else if (mode==='shuf') sets = `<label class="field">Tables ${sel('rounds',[[1,'1'],[3,'3'],[5,'5']],cfg.rounds)}</label>`;
@@ -2828,13 +2785,13 @@
     const maps = H.mapsFor(mode, s), pick = s.mp || s.map;
     const mapName = (k) => k === '?' ? 'Random start' : (LM.MAP_TITLES && LM.MAP_TITLES[k]) || k;
     if (mode === 'trash') sets += `<div class="field" style="grid-column:1/-1">Vote for the first map<div class="jenga-ballot">${LM.jenga.ballot(s, G.jv, true)}</div></div>`;
-    else sets = `<label class="field">First map · rotates every round ${host ? `<select data-map="1">${['?', ...maps].map(k => `<option value="${k}" ${pick === k ? 'selected' : ''}>${esc(mapName(k))}</option>`).join('')}</select>` : `<b>${esc(mapName(pick))}</b>`}</label>` + sets;
+    else sets = `<label class="field wide">First map ${host ? `<select data-map="1">${['?', ...maps].map(k => `<option value="${k}" ${pick === k ? 'selected' : ''}>${esc(mapName(k))}</option>`).join('')}</select>` : `<b>${esc(mapName(pick))}</b>`}</label>` + sets;
     const n = players.length;
     const hostName = plName(G.hostPid);
     const results = s.results && Array.isArray(s.results.rows) ? s.results : null;
     const expanded = $('#last-scores')?.open;
     const least = H.least(s);
-    const startButton = host ? `<button class="btn" data-a="start" style="width:100%;font-size:18px" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? (mode==='bomb'?'Instant rematch · ':'Play again · ') : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
+    const startButton = host ? `<button class="btn" data-a="start" style="width:100%" ${n < least ? 'disabled' : ''}>${n < least ? 'Need ' + least + ' or more players (add a bot)' : (results?.mode === mode ? (mode==='bomb'?'Instant rematch · ':'Play again · ') : 'Start ') + esc(H.MODES[mode].name)}</button>` : `<div class="small">Waiting for ${esc(hostName)} to start.</div>`;
     const helpKeys=text=>IN.touch?text:bindings.hint(mode,text);
     const controls = mode==='missile' ? (IN.touch ? 'Tap the boxes round your bunker to build, tap Launch and steer with a drag. Fire shoots your flak cannon between flights.' : 'Click the boxes round your bunker to build. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick a missile, <kbd>Space</kbd> launches and then boosts, the mouse steers, right click is slow motion. Between flights hold click to fire your flak cannon.')
       : mode==='bomb' ? (IN.touch
@@ -2842,22 +2799,22 @@
       : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')
       : IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
-      <div class="ticket"><div><div class="small" style="color:var(--ink)">${G.solo ? 'Practice room' : 'Room code'}${!G.solo && G.netKind==='server' ? ' · <span id="roomPing">'+(latency??'…')+' ms</span>' : ''}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
+      <div class="ticket"><div><div class="small">${G.solo ? 'Practice room' : 'Room code'}${!G.solo && G.netKind==='server' ? ' · <span id="roomPing">'+(latency??'…')+' ms</span>' : ''}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
         <div class="row">${G.solo ? '' : '<button class="btn alt" data-a="copy">Copy code</button>'}<button class="btn alt" data-a="leave">Leave</button></div></div>
       ${results ? finalScores(results, expanded) : ''}
-      <div class="card">
-        ${results ? `<h3 class="logo" style="font-size:20px;margin:0 0 10px">${host ? 'Choose the next game' : 'Next game · ' + esc(H.MODES[mode].name)}</h3>` : ''}
-        <div class="tabs">${availableModes().map(k => `<button class="tab ${k === mode ? 'on' : ''}" data-a="mode" data-m="${k}" ${host ? '' : 'disabled'}>${esc(H.MODES[k].name)}</button>`).join('')}</div>
-        ${results || IN.touch ? `<div style="margin-top:10px">${startButton}</div>` : ''}
+      <div class="card games">
+        ${results ? `<h3 class="logo" style="margin:0 0 12px">${host ? 'Choose the next game' : 'Next game · ' + esc(H.MODES[mode].name)}</h3>` : ''}
+        <div class="tabs">${availableModes().map(k => `<button class="tab ${k === mode ? 'on' : ''}" data-a="mode" data-m="${k}" ${host ? '' : 'disabled'} style="${LM.EMBLEM.tint(k)}">${LM.EMBLEM.svg(k)}${esc(H.MODES[k].name)}</button>`).join('')}</div>
+        ${IN.touch ? `<div style="margin-top:12px">${startButton}</div>` : ''}
         <p class="how" style="margin:12px 0 4px">${esc(info.blurb)}</p>
         <div class="sets" style="margin-top:10px">${sets}</div></div>
 
-      <div class="card"><div class="row" style="justify-content:space-between"><h3 class="logo" style="font-size:20px">Players (${n})</h3>
+      <div class="side"><div class="card tape"><div class="row" style="justify-content:space-between"><h3 class="logo">${n} ${n === 1 ? 'player' : 'players'}</h3>
         ${host ? '<div class="row"><button class="btn alt" data-a="bot-" aria-label="Remove a bot">− Bot</button><button class="btn alt" data-a="bot+" aria-label="Add a bot">+ Bot</button></div>' : ''}</div>
         <div class="plist">${players.map(p => `<div class="pl"><span class="dot" style="background:${hex(COLORS[p.cl] || 0xffffff)}"></span>${esc(p.nm)}${p.id === pid ? ' <span class="badge">you</span>' : ''}${p.id === G.hostPid ? ' <span class="badge">host</span>' : ''}${p.bot ? ' <span class="badge">bot</span>' : ''}${mode === 'gw' && s.odds && s.odds[p.id] !== undefined ? ' <span class="badge">Hunter ' + s.odds[p.id] + '%</span>' : ''}</div>`).join('')}</div>
-        ${results || IN.touch ? '' : startButton}
-      </div>
-      <div class="card how"><b>How to play</b><ul>${info.how.map(h => `<li>${helpKeys(h)}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${helpKeys(controls)}</p></div>`;
+        ${IN.touch ? '' : startButton}
+      </div></div>
+      <div class="card how rules"><b>How to play</b><ul>${info.how.map(h => `<li>${helpKeys(h)}</li>`).join('')}</ul><p class="small" style="margin:8px 0 0">${helpKeys(controls)}</p></div>`;
   }
 
   // ---------- HUD ----------
@@ -2931,8 +2888,7 @@
     let st = '';
     if (me && me.al === 1) {
       if (mode==='dodge') {
-        st+='<div class="stat">'+(me.t==='red'?'Red':'Blue')+' team / '+(me.pie?'Pie in hand':'No pie')+'</div>';
-        st+='<div class="stat" style="font-size:13px">'+(me.pie?(IN.touch?'Tap Throw':'Click to throw'):IN.touch?'Table behind you':'Take one from a table behind you')+'</div>';
+        st+=LM.dodge.stats(me,s,pid);
       } else if (mode==='snow') st+=LM.snow.stats(me);
       else if (mode==='move') st+=LM.move.stats(me, s, pid, IN.touch);
       else if (mode === 'brawl') st += LM.brawl.stats(me, pid, s);
@@ -3029,7 +2985,7 @@
     // hint near the crosshair
     let hint = '';
     if (me && me.al === 1 && inPlay()) {
-      if (mode==='dodge' && pieNear()) hint = IN.touch ? 'Tap Take pie' : 'E · Take a pie';
+      if (mode==='dodge') hint=LM.dodge.hint(me,s,m,IN.touch);
       if (mode === 'ph' && me.t === 'p') { const p = aimProp(); if (p && p.type !== m.m) hint = 'Become ' + (LM.PROPS[p.type] || {}).n; }
       if (mode === 'slash' && me.t === 's' && me.task?.[0]!=='repair') { const u = survivorUse(); if (u) hint = u[0]==='vault' ? (IN.touch?'Tap Vault':'Space · vault') : u[0]==='drop' ? (IN.touch?'Tap Drop':'Space · drop pallet') : me.task?.[0]===u[0] && me.task[1]===u[1] ? ({repair:'Repairing',gate:'Opening exit'}[u[0]]||'Rescuing')+' · Stay close' : (IN.touch?'Tap ':'E · ')+(u[0]==='gate'?'open exit':u[0]); }
       if (mode === 'slash' && me.t === 'k' && !m.vault && s.ph === 'play' && me.task?.[0]!=='break') { const o = obstacleHere(); if (o) hint = (IN.touch?'Tap ':'Space · ')+(o[0]==='break'?'break pallet':'climb through'); }
@@ -3045,9 +3001,12 @@
         if (LM.snow.outside(z,m.x,m.z)) hint=z.r>.3?'You are in the storm':'No safe zone left. Outlast them!';
         else if (snowLift(m,s)>=0) hint=IN.touch?'Tap Lift to go up':'Press E to go up';
         else if (G.slot && !LM.snow.drinks()) hint=(IN.touch?'Tap Drink':'LMB to drink')+' · 3 seconds';
-        else if (me.ball<LM.snow.S.max && !G.charge && !LM.snow.digging() && !(me.rag>0)) {
+        else if (me.push) hint=IN.touch?'Push it to make it grow. Tap Shove to send it':'Push it to make it grow · LMB to send it · E to let go';
+        else if (!G.charge && !LM.snow.digging() && !(me.rag>0)) {
           const pile=LM.snow.near(s,m);
-          if (pile) hint=(IN.touch?'Tap Scoop':'Press E')+' to pack snow · '+Math.floor(pile[4])+' left';
+          if (LM.snow.nearRoll(s,m)) hint=(IN.touch?'Tap Roll':'Press E')+' to push the giant snowball';
+          else if (pile && me.ball>=LM.snow.S.max) hint=(IN.touch?'Tap Roll':'Press E')+' to start a giant snowball';
+          else if (pile) hint=(IN.touch?'Tap Scoop':'Press E')+' to pack snow · '+Math.floor(pile[4])+' left';
         }
       }
       if (mode === 'dr' && me.t === 'd' && s.ph === 'play') { if (nearTrap() >= 0) hint = IN.touch ? 'Tap Trap' : 'Press E to set off the trap'; }
@@ -3113,8 +3072,8 @@
     else if (!alive) { if (mode !== 'gw' && mode !== 'bomb') { a = 'Next'; b = 'Prev'; } }
     else if (mode === 'brawl') { a = 'Both arms'; b = 'Head'; c = 'Kick'; }
     else if (mode==='move') [a, b, c] = LM.move.buttons(s, me, G.me, pid);
-    else if (mode==='dodge' && s.ph==='play') { a='Throw'; c='Take pie'; } // both stay put, so a double tap on one never lands on the other
-    else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':'Scoop'; }
+    else if (mode==='dodge' && s.ph==='play') [a,b,c]=LM.dodge.buttons(me,G.charge);
+    else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':me.push?'Let go':LM.snow.nearRoll(s,G.me) || (me.ball>=LM.snow.S.max && LM.snow.near(s,G.me))?'Roll':'Scoop'; if (me.push) { a='Shove'; b=''; } }
     else if (mode === 'ph') { if (me.t === 'h') { a = 'Shoot'; b = 'Switch'; c = 'Reload'; } else { a = 'Disguise'; b = G.tauntMenu ? 'Close' : 'Taunt'; c = G.me.rlock ? 'Unlock' : 'Lock'; } }
     else if (mode === 'bomb') { a = 'Punch'; b = 'Bomb'; c = 'Grab'; }
     else if (mode === 'missile') [a, b, c] = LM.missile.buttons(s, pid);
@@ -3126,15 +3085,11 @@
     }
     else if (mode === 'gw') [a, b, c] = gwc.buttons();
     else if (mode === 'slash') { if (me.t === 'k') { a = 'Strike'; b = me.power; } else { c = me.down?'':me.power; a = me.down?'':me.task?.[0]==='repair'?'Sync':({rescue:'Rescue',vault:'Vault',drop:'Drop',gate:'Open'})[survivorUse()?.[0]]||'Repair'; b = 'Light'; } }
-    const throwing = mode === 'snow' && !!a && alive;
+    const throwing = (mode === 'snow' || (mode === 'dodge' && !!me?.ball)) && !!a && alive;
     A.classList.toggle('bomb-throw', throwing);
     A.classList.toggle('charging', throwing && G.charge > 0);
     if (throwing) A.style.setProperty('--power', Math.round((G.charge || 0) * 100) + '%');
     B.classList.toggle('knife-throw', b === 'Throw knife');
-    const pies = c === 'Take pie';
-    A.classList.toggle('unavailable', pies && !pieHeld());
-    C.classList.toggle('unavailable', pies && !pieNear());
-    C.classList.toggle('take-pie', pies);
     A.textContent = a || '·'; A.classList.toggle('hide', !a);
     B.textContent = b; B.classList.toggle('hide', !b);
     C.textContent = c; C.classList.toggle('hide', !c);
@@ -3155,11 +3110,12 @@
     const S = $('#tb-s'); if (S) S.classList.toggle('hide', !alive || (mode === 'slash' && me.t === 'k') || mode === 'missile' && !extra[1]);
   }
   const points = v => Math.round((+v || 0) * 10) / 10; // Snowball Fight gives half points
+  let boardHtml = '';
   function renderBoard() {
     const s = G.st, el = $('#board');
     const show = s && G.screen === 'room' && inPlay() && G.board;
     el.classList.toggle('hide', !show);
-    if (!show) return;
+    if (!show) { boardHtml = ''; return; }
     const role = s.mode==='snow' || s.mode === 'brawl'?{f:'','':'Watching'}:s.mode==='dodge'?{red:'Red',blue:'Blue'}:s.mode==='move'?{red:'Red',blue:'Blue','':'Watching'}:s.mode==='shuf'?{s:'At the table','':'Watching'}:s.mode === 'bomb' ? { red: 'Red', blue: 'Blue', us: '', f: '', '': 'Watching' } : s.mode === 'trash' ? { boss: 'Attacker', v: 'Survivor', '': 'Watching' } : s.mode === 'hood' ? { v: 'Neighbour', '': 'Watching' } : s.mode === 'gw' ? { h: 'Hider', s: 'Hunter', '': 'Ghost' } : s.mode === 'dr' ? { r: 'Runner', d: 'Death', '': 'Watching' } : { h: 'Hunter', p: 'Prop', b: '', k: 'Slasher', s: 'Survivor', '': 'Watching' };
     const roleOf = (r) => s.mode === 'slash' && H.slashCast[r.t]?.[r.who] ? role[r.t] + ' · ' + H.slashCast[r.t][r.who].name : s.mode !== 'mur' ? (role[r.t || ''] || '') : (r.cn !== undefined ? CODE_NAMES[(r.cn | 0) % CODE_NAMES.length] : '') + ((r.t === 'm' && (r.id === pid || s.ph === 'end' || (meP() && meP().t === 'm'))) ? ' (murderer)' : '');
     const rows = Object.keys(s.pl || {}).map(id => {
@@ -3170,12 +3126,15 @@
       }
       return row;
     }).sort((a, b) => (b.sc || 0) - (a.sc || 0));
-    el.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 class="logo" style="font-size:26px">Scores</h2><button class="btn alt" data-a="board">Close</button></div>
+    const html = `<div class="card"><div class="row" style="justify-content:space-between"><h2 class="logo">Scores</h2><button class="btn alt" data-a="board">Close</button></div>
       ${scoreTable(rows, s.mode, roleOf)}</div>`;
+    if (html === boardHtml) return;   // drawing it again would start its entrance again
+    const open = !!boardHtml; boardHtml = html; el.innerHTML = html;
+    if (open && el.firstElementChild?.style) el.firstElementChild.style.animation = 'none';
   }
   function finalScores({ mode, rows, awards }, expanded) {
     const top = rows.length ? points(rows[0].sc) : 0, champs = rows.filter(r => points(r.sc) === top).map(r => r.id === pid ? 'You' : clean(r.nm) || 'Player');
-    const champ = rows.length ? `<p style="margin:6px 0 0;font-weight:800">${champs.length > 2 ? 'A tie at the top' : esc(champs.join(' and ')) + (champs.length > 1 || champs[0] === 'You' ? ' win' : ' wins')} with ${top} ${top === 1 ? 'point' : 'points'}</p>` : '';
+    const champ = rows.length ? `<p class="logo" style="margin:2px 0 0">${champs.length > 2 ? 'A tie at the top' : esc(champs.join(' and ')) + (champs.length > 1 || champs[0] === 'You' ? ' win' : ' wins')} with ${top} ${top === 1 ? 'point' : 'points'}</p>` : '';
     let show='';
     if(mode==='bomb'&&rows.length){
       const name=p=>esc(p.id===pid?'You':clean(p.nm)||'Player');
@@ -3187,7 +3146,7 @@
       }).join('');
       show=`<div class="bb-podium">${podium}</div><div class="bb-awards">${badges}</div>`;
     }
-    return `<div class="card">${champ}${show}
+    return `<div class="card last">${champ}${show}
       <details id="last-scores" ${expanded ? 'open' : ''}>
         <summary>Final scores · ${esc(H.MODES[mode]?.name || 'Last game')}</summary>
         ${scoreTable(rows, mode)}
@@ -3209,7 +3168,7 @@
     if (!el) {
       el=document.createElement('div'); el.id='modNotice';
       el.setAttribute('role','status');
-      el.style.cssText='position:fixed;top:18%;left:50%;transform:translateX(-50%);background:#182333;color:#fff;padding:10px 16px;z-index:110;pointer-events:none;text-align:center';
+      el.style.cssText='position:fixed;top:18%;left:50%;transform:translateX(-50%);padding:5px 18px 8px;z-index:110;pointer-events:none;text-align:center;font:400 20px var(--f-cond);color:var(--c-ink);border:3px solid transparent;border-image:var(--cut-butter) var(--sheet)';
       document.body.appendChild(el);
     }
     el.textContent=m.text+(m.vote?' Open the menu to vote.':'');
@@ -3230,15 +3189,15 @@
     const el = $('#menu');
     el.classList.toggle('hide', !G.menu);
     if (!G.menu) return;
-    el.innerHTML = `<div class="card"><h2 class="logo" style="font-size:26px">Menu</h2>
+    el.innerHTML = `<div class="card"><h2 class="logo">Menu</h2>
       <div style="display:grid;gap:10px;margin-top:12px">
       ${MODE_INFO[G.st?.mode] ? `<details class="how"><summary>How to play · ${esc(H.MODES[G.st.mode].name)}</summary><ul>${MODE_INFO[G.st.mode].how.map(h=>'<li>'+h+'</li>').join('')}</ul></details>` : ''}
       <label class="field">${IN.touch ? 'Swipe speed' : 'Look speed'} <select data-a="sens">${[[.5, 'Slow'], [.75, 'Steady'], [1, 'Normal'], [1.4, 'Fast'], [2, 'Very fast']].map(([v, l]) => `<option value="${v}" ${G.sens === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${IN.touch ? '<label class="field">Joystick sprint<select data-a="autoRun"><option value="1" '+(G.autoRun?'selected':'')+'>Push past ring</option><option value="0" '+(!G.autoRun?'selected':'')+'>Button only</option></select></label>' : ''}
       ${G.st?.mode === 'missile' ? LM.Missile.Pilot.html(IN.touch) : ''}
       <label class="field">Graphics <select data-a="gfx"><option value="high" ${E.high ? 'selected' : ''}>Best (shadows)</option><option value="low" ${E.high ? '' : 'selected'}>Faster</option></select></label>
-      <div class="field" style="color:var(--acc)">Sound</div>
-      ${[['master', 'Master'], ['sfx', 'Effects'], ['music','Arena music'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" style="width:100%;accent-color:var(--acc);min-height:28px"></label>`).join('')}
+      <h3 class="logo" style="font-size:24px;margin-top:4px">Sound</h3>
+      ${[['master', 'Master'], ['sfx', 'Effects'], ['music','Arena music'], ['taunts', 'Voice and taunts'], ['ambience', 'Ambience'], ['ui', 'Interface']].map(([k, l]) => `<label class="field">${l} <input type="range" min="0" max="1" step="0.05" value="${LM.sfx.getVol(k)}" data-vol="${k}" aria-label="${l} volume" ></label>`).join('')}
       <button class="btn alt" data-a="mute">${LM.sfx.isMuted() ? 'Turn sound on' : 'Turn sound off'}</button>
       ${IN.touch ? '<button class="btn alt" data-a="full">Full screen</button>' : ''}
       ${G.host || G.authority===pid ? '<button class="btn alt" data-a="tolobby">End the game, back to the room</button>' : ''}
