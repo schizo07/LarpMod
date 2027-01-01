@@ -32,7 +32,7 @@
     }
     // a: the packed input without its number
     input(a, now) {
-      const i = { mx: a[1] / 100, mz: a[2] / 100 };
+      const i = { mx: a[1] / 100, mz: a[2] / 100, aim: X.readAim(a[0]) };
       X.BUTTONS.forEach((k, b) => { i[k] = a[0] >> b & 1; });
       return this.line.send(a.join(), i, now);
     }

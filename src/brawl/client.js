@@ -22,7 +22,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
   let playback=-Infinity;
   let snaps = [], history = [], lastWb = null, offset = null, heard = -1, shown = null, live = null;
   let replay = null, lastOut = null, cam = null, dist = 4.3, steps = new Map(), countWas = '';
-  const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], touch = { kick: 0 };
+  const counts = [0, 0, 0, 0, 0], held = [0, 0, 0, 0, 0], down = { l: 0, r: 0 };
   const arms = { sw: new B.Swing(), yaw: 0, pitch: 0, l: 0, r: 0 }; let last = null, sent = 0;   // your own hands, ahead of the host
 
   // ---------- frames ----------
@@ -603,21 +603,20 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     const i = B.blankInput();
     i.mx = cy * x - sy * z; i.mz = -sy * x - cy * z; i.yaw = m.yaw + Math.PI; i.pitch = clamp(m.pitch * 1.1 + .34, -1.25, 1.3);
     const edge = [0, 0, 0, 0, 0];
-    if (IN.touch) {   // three arm buttons: both, left and right. Dragging on them turns the aim, which swings.
+    if (IN.touch) {   // three hand buttons: both, left and right. A tap punches; held, they reach out, and dragging on them turns the aim.
       if (IN.edge.a) edge[0] = edge[1] = 1;
       i.gl = IN.fire || IN.crouch ? 1 : 0; i.gr = IN.fire || IN.run ? 1 : 0;
-      i.jump = IN.jhold ? 1 : 0; if (IN.edge.j) edge[2] = 1; if (IN.edge.b) edge[3] = 1;
-      if (IN.edge.c) { edge[2] = 1; touch.kick = .5; }
-      if (touch.kick > 0) { touch.kick -= dt; if (touch.kick < .32) i.kick = 1; }
+      i.jump = IN.jhold ? 1 : 0; if (IN.edge.j) edge[2] = 1; if (IN.edge.b) edge[4] = 1;
     } else {
-      i.gl = IN.fire ? 1 : 0; i.gr = IN.alt ? 1 : 0; i.jump = keys.Space ? 1 : 0; i.head = keys.KeyE || keys.KeyF ? 1 : 0; i.kick = keys.ShiftLeft || keys.ShiftRight ? 1 : 0;
-      if (IN.edge.a && !IN.edge.e) edge[0] = 1; if (IN.edge.alt) edge[1] = 1; if (IN.edge.j) edge[2] = 1; if (IN.edge.e || (IN.edge.b && !IN.edge.alt)) edge[3] = 1;
+      i.gl = IN.fire ? 1 : 0; i.gr = IN.alt ? 1 : 0; i.jump = keys.Space ? 1 : 0; i.kick = keys.KeyE || keys.KeyF || keys.ShiftLeft || keys.ShiftRight ? 1 : 0;
+      if (IN.edge.a && !IN.edge.e) edge[0] = 1; if (IN.edge.alt) edge[1] = 1; if (IN.edge.j) edge[2] = 1; if (IN.edge.e || (IN.edge.b && !IN.edge.alt)) edge[4] = 1;
     }
     let changed = false;
     X.BUTTONS.forEach((k, b) => { const on = i[k] ? 1 : 0; if (edge[b] || (on && !held[b])) { counts[b] = (counts[b] + 1) & 7; changed = true; } if (on !== held[b]) changed = true; held[b] = on; });
     const a = X.packInput(i, counts), k = 1 - Math.exp(-dt * 13);
     arms.sw.update(i.yaw, i.pitch, Math.max(.001, dt), !!(i.gl || i.gr));
-    arms.yaw = i.yaw; arms.pitch = i.pitch; arms.l += (i.gl - arms.l) * k; arms.r += (i.gr - arms.r) * k;
+    arms.yaw = i.yaw; arms.pitch = i.pitch; // a quick tap is a punch, and the host draws that
+    for (const q of ['l', 'r']) { const on = q === 'l' ? i.gl : i.gr; down[q] = on ? down[q] + dt : 0; arms[q] += ((down[q] > B.TAP ? 1 : 0) - arms[q]) * k; }
     // a swing is a moving aim, so with a hand out it is sent about 30 times a second rather than 20
     const now = performance.now(), aim = !!(i.gl || i.gr) && now - sent > 30 && !!last && (last[3] !== a[3] || last[4] !== a[4]);
     if(lead){
@@ -635,7 +634,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
   Object.assign(X, {
     frame, camera, control, close,
     // everything let go, for when the page loses focus
-    rest() { held.fill(0); touch.kick = 0; arms.l = arms.r = 0; last = last ? [0, 0, 0, last[3], last[4], last[5]] : X.packInput(B.blankInput(), counts); return lead?lead.input(last,performance.now()/1000):last; },
+    rest() { held.fill(0); down.l = down.r = 0; arms.l = arms.r = 0; last = last ? [0, 0, 0, last[3], last[4], last[5]] : X.packInput(B.blankInput(), counts); return lead?lead.input(last,performance.now()/1000):last; },
     replaying: () => !!(replay && replay.on),
     watching: id => !!(shown && shown.men.has(id)),
     // events from the host. Returns true when handled here.
@@ -645,7 +644,7 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
         const [, , who, by] = e, m = shown && shown.men.get(who);
         c.feed(by && by !== who ? c.name(by) + ' knocked out ' + c.name(who) : c.name(who) + ' is out cold');
         if (m) burst([m.xf[14], m.xf[15] + .2, m.xf[16]], [0xffd23f, 0xffffff], 14, 3, .08, { life: .7, g: 4 });
-        if (who === c.id) c.say('Knocked out', c.touch ? 'Tap Both arms and Jump to wake up faster' : 'Mash the mouse buttons and Space to wake up faster', 1800);
+        if (who === c.id) c.say('Knocked out', c.touch ? 'Tap Both and Jump to wake up faster' : 'Mash the mouse buttons and Space to wake up faster', 1800);
         else if (by === c.id) c.mark(false);
         return true;
       }
@@ -679,11 +678,11 @@ body.brawl-replay #msg,body.brawl-replay #spec,body.brawl-replay #stats,body.bra
     hint(id, touchOn) {
       const m = live && live.men.get(id), f = m ? m.flags : 0;
       if (!m) return '';
-      if (f & F.KO) return touchOn ? 'Tap Both arms and Jump to wake up' : 'Mash the buttons to wake up';
+      if (f & F.KO) return touchOn ? 'Tap Both and Jump to wake up' : 'Mash the buttons to wake up';
       if (f & F.LIFT) return touchOn ? 'Let go of the arm button to throw' : 'Let go of the mouse to throw';
       if ((f & F.HOLD_L) && (f & F.HOLD_R) && !(f & F.AIR)) return touchOn ? 'Hold Jump to lift' : 'Hold Space to lift';
       if ((f & (F.HOLD_L | F.HOLD_R)) && (f & F.AIR)) return touchOn ? 'Hold Jump to climb' : 'Hold Space to climb';
-      if (!(f & (F.HOLD_L | F.HOLD_R)) && Math.max(arms.l, arms.r) > .9 && arms.sw.speed < B.SWING.rate) return touchOn ? 'Drag fast to swing · Hold still on someone to grab' : 'Flick the mouse to swing · Hold still on someone to grab';
+      if (!(f & (F.HOLD_L | F.HOLD_R)) && Math.max(arms.l, arms.r) > .9 && arms.sw.speed < B.SWING.rate) return 'Touch someone with that hand to grab them';
       return '';
     },
     // names and numbers for tests

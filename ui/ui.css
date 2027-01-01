@@ -326,6 +326,8 @@ body.touch #top-l{left:max(8px,env(safe-area-inset-left))}
 #gwdark{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(circle,rgba(0,0,6,.35) 0,rgba(0,0,6,.97) 46%)}
 
 /* ---------- Bomb Brawl ---------- */
+#bb-aim{position:fixed;left:-17px;top:-17px;width:34px;height:34px;z-index:5;pointer-events:none}
+#bb-aim svg{display:block;fill:none;stroke-linecap:round}#bb-aim path:first-child{stroke:#231a1e;stroke-width:6.5}#bb-aim path:last-child{stroke:#fff3d6;stroke-width:3}
 @keyframes bb-rise{from{transform:translateY(9px);opacity:0}to{transform:none;opacity:1}}
 .bb-podium,.bb-awards{display:flex;gap:9px;align-items:end;margin:12px 0}
 .bb-podium>div{flex:1;min-width:0;text-align:center;padding:7px 3px 10px;overflow-wrap:anywhere;font-weight:700;border:3px solid transparent;border-image:var(--cut-steel) var(--sheet)}

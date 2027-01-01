@@ -82,7 +82,7 @@
     const W = { hs, rd: hs.rd, key: hs.map, seed: hs.ws | 0, T: hs.cfg.brawl.time, A: 0, t: 0, acc: 0, feeds: new Map(), bots: new Map(), who: new Map(), sounds: [], sn: 0, frameAt: 0, cheer: 0, alone: 0 };
     const old = Array.isArray(hs.wb) ? hs.wb : null;   // a snapshot from the last host
     if (old) { W.A = +old[0] || 0; W.t = +old[1] || 0; W.sn = (old[4] || []).reduce((m, s) => Math.max(m, s[0] | 0), 0); }
-    const sim = W.sim = new B.Sim(R, { killY: a.killY });
+    const sim = W.sim = new B.Sim(R, { killY: a.killY, moves: 1 });
     W.arena = a.build(sim, W);
     sim.risky = W.arena.risky;
     sim.movers.push(dt => W.arena.update(dt));

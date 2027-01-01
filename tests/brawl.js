@@ -93,6 +93,33 @@ const run = (sim, n, fn) => { for (let i = 0; i < n; i++) { if (fn) fn(i); sim.s
     assert.ok(lag < .5, 'the chest follows the aim, behind by ' + lag.toFixed(2));
   }
 
+  { // punches and kicks: the way you move picks the move, a tap throws it, and each one does its job
+    const go = (mx, mz, btn, z, seed, air, hold) => {
+      const sim = new B.Sim(R, { moves: 1 }); sim.addBox(0, -.5, 0, 12, .5, 12); const a = sim.addFighter('a'), b = sim.addFighter('b', { z, yaw: Math.PI }); a.s.seed = seed; b.s.seed = seed + 5;
+      const st = (n, i) => run(sim, n, () => sim.setInput(a, Object.assign(B.blankInput(), { pitch: .05 }, i)));
+      st(50); if (air) { st(1, { jump: 1 }); st(9); }
+      const q = { ...b.bodies[0].translation() }, o = { a, b, sim, low: 9, top: 0, mine: 9, kind: '' };
+      st(hold || 5, { mx, mz, [btn]: 1 }); for (let k = 0; k < 70; k++) { st(1); if (a.s.mv) o.kind = a.s.mv.k; o.low = Math.min(o.low, b.bodies[2].translation().y); o.top = Math.max(o.top, b.bodies[0].translation().y); o.mine = Math.min(o.mine, a.bodies[2].translation().y); }
+      const p = b.bodies[0].translation(); o.x = p.x - q.x; o.z = p.z - q.z; o.hits = hits(sim); return o;
+    };
+    const want = [['jab', 0, 0, 'gl'], ['haymaker', 0, 1, 'gr'], ['hook', 1, 0, 'gl'], ['hook', -1, 0, 'gr'], ['uppercut', 0, -1, 'gr'], ['slam', 0, 0, 'gr', 1], ['front', 0, 0, 'kick'], ['lunge', 0, 1, 'kick'], ['roundhouse', 1, 0, 'kick'], ['roundhouse', -1, 0, 'kick'], ['sweep', 0, -1, 'kick']], seen = {};
+    for (const [k, mx, mz, btn, air] of want) for (const z of [.7, .85]) for (const seed of [1, 7]) {
+      const o = go(mx, mz, btn, z, seed, air); assert.equal(o.kind || o.hits[0]?.kind, k); assert.equal(o.hits.length, 1, k + ' hits once from ' + z + ' m'); assert.equal(o.hits[0].kind, k);
+      assert.ok(o.mine > .8, k + ' leaves its owner standing'); (seen[k + (mx || '')] = seen[k + (mx || '')] || []).push(o); o.sim.free();
+    }
+    const mean = (k, f) => seen[k].reduce((n, o) => n + f(o), 0) / seen[k].length;
+    assert.ok(mean('front', o => o.z) > mean('jab', o => o.z) * 1.8, 'a kick shoves further than a jab'); assert.ok(mean('uppercut', o => o.top) > .9, 'an uppercut lifts them'); assert.ok(mean('sweep', o => o.low) < .5, 'a sweep puts them on the floor');
+    assert.ok(mean('hook1', o => o.x) < -.1 && mean('hook-1', o => o.x) > .1, 'a hook sends them the way it swings');
+    const far = go(0, 0, 'gl', 1.6, 3); assert.equal(far.hits.length, 0, 'out of reach'); assert.equal(far.b.s.stam, 100);
+    const held = go(0, 0, 'gl', .7, 3, 0, 60); assert.equal(held.hits.length, 0, 'holding the button is a reach, not a punch');
+    // a jab beats a haymaker that is still winding up
+    const s = new B.Sim(R, { moves: 1 }); s.addBox(0, -.5, 0, 12, .5, 12); const a = s.addFighter('a'), b = s.addFighter('b', { z: .7, yaw: Math.PI }); run(s, 50);
+    for (let i = 0; i < 60; i++) { s.setInput(a, Object.assign(B.blankInput(), { mz: i < 8 ? 1 : 0, gl: i < 2 ? 1 : 0 })); s.setInput(b, Object.assign(B.blankInput(), { yaw: Math.PI, gr: i > 2 && i < 5 ? 1 : 0 })); s.step(); }
+    assert.deepEqual(hits(s).map(e => e.by + e.kind), ['bjab'], 'a jab stops a wind-up');
+    // the same buttons do nothing of the kind in the games that only borrow these bodies
+    const plain = world(), c = plain.addFighter('c'); plain.addFighter('d', { z: .7, yaw: Math.PI }); run(plain, 50); run(plain, 80, i => plain.setInput(c, { gl: i % 10 < 4 ? 1 : 0, kick: i % 20 < 4 ? 1 : 0 })); assert.equal(hits(plain).length, 0);
+  }
+
   { // jump and headbutt presses a moment too early still count
     const sim = world(), a = sim.addFighter('a'); run(sim, 60);
     run(sim, 1, () => sim.setInput(a, { jump: 1 })); run(sim, 5, () => sim.setInput(a, { jump: 0 })); assert.ok(a.s.air, 'jumps at once');

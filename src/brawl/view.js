@@ -106,9 +106,8 @@
       }
       mesh.visible=t<until;
       if(!mesh.visible) { path[0].copy(tip); return; }
-      const tail=path.pop();
       if(path[0].distanceTo(tip)>.62) { until=-1; mesh.visible=false; path[0].copy(tip); return; }
-      path.unshift(tail.copy(tip));
+      path.unshift(path.pop().copy(tip));   // after the check above, or the trail gets shorter every time it is cut
       const span=Math.min(n-1,Math.ceil(.08/dt));
       for(let j=0;j<n;j++) {
         const p=path[j], width=.048*Math.max(0,1-j/span)*Math.min(1,(until-t)/.045);

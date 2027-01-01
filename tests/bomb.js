@@ -221,6 +221,17 @@ if (!only || only === 'rules') {
     const far = (runs, jumps) => { const s = world({}, [0, 8]), f = s.men[0]; if (runs) { f.in.mz = -1; f.in.run = 1; run(s, .6); } tap(s, f, 'bomb'); if (jumps) { tap(s, f, 'jump'); run(s, .1); } const z = f.z, b = f.hold; tap(s, f, 'bomb'); let top = 0; run(s, 1, () => { top = Math.max(top, b.y); }); return [z - b.z, top]; };
     const a = far(0, 0), b = far(1, 0), c = far(0, 1); assert.ok(b[0] > a[0] * 1.4, 'running throw ' + b + ' / ' + a); assert.ok(c[1] > a[1] + .4, 'jump throw ' + c);
   }
+  { // a bomb thrown at the mouse comes down there, inside the arc ahead and no farther than a full throw
+    const go = (aim, keep, o) => {
+      const s = world(o || {}, [0, 0]), f = s.men[0]; f.yaw = Math.PI; run(s, .2); f.in.bomb = 1; s.step(); if (!keep) f.in.bomb = 0; run(s, .7);   // faces +z
+      const b = s.bombs[0]; f.in.aim = X.readAim(X.packAim(aim)); const want = X.lob(f, f.in.aim, X.FULL, b.type, s); tap(s, f, 'punch'); let at = null, vy = 0;
+      run(s, 1.2, () => { if (!at && vy < -2 && b.vy > vy + 2) at = { x: b.x, z: b.z }; vy = b.vy; }); return { at, want, d: Math.hypot(at.x, at.z), turn: Math.atan2(at.x, at.z) };
+    };
+    for (const aim of [{ x: 0, z: 1.5 }, { x: 1, z: 2.2 }, { x: -1.6, z: 1.6 }]) { const r = go(aim); near(r.at.x, aim.x, .35, 'lands at the mouse, x'); near(r.at.z, aim.z, .35, 'lands at the mouse, z'); near(r.at.x, r.want.x, .3, 'where the ring is, x'); near(r.at.z, r.want.z, .3, 'where the ring is, z'); }
+    const far = go({ x: 0, z: 12 }), back = go({ x: .5, z: -3 }), held = go({ x: 0, z: 2 }, true), ledge = go({ x: 0, z: 2.4 }, false, { solids: [...FLAT.solids, X.solid([0, .5, 3], [3, .5, 1.2])] });
+    near(ledge.at.z, 2.4, .4, 'and on a step up');
+    assert.ok(far.d > 2.5 && far.d < 4.5, 'a far mouse is a full throw: ' + far.d.toFixed(1)); assert.ok(Math.abs(back.turn) < 1.3, 'never behind you: ' + back.turn.toFixed(2)); assert.ok(held.at.z > 1.4, 'holding the bomb key no longer lobs it backwards');
+  }
   { // leaning into a throw carries it farther, and a snatched object has little swing in it
     const speed = (aim, held) => { const s = world({}, [0, 0]), f = s.men[0]; s.addBomb('normal', 0, .3, -.8); tap(s, f, 'grab'); run(s, held); const b = f.hold; f.in.mz = -aim; s.release(f); return -b.vz; };
     assert.ok(speed(1, .6) > speed(0, .6) * 1.2, 'leaning in');
@@ -496,7 +507,7 @@ if (!only || only === 'rules') {
   }
   { // A bot aims its throws: the bomb goes off on a standing target near or far, and the thrower backs clear.
     for (const [D, type] of [[3, 'normal'], [5, 'normal'], [7, 'normal'], [5, 'impact']]) {
-      const s = world({ view: [-19, 19, 0, 0, -19, 19] }, [0, 0], [D, 1]), [f, g] = s.men, B = new X.Brain({ sim: s, arena: s.arena, game: {} }, f); let at = null;
+      const s = world({ view: [-19, 19, 0, 0, -19, 19] }, [0, 0], [D, 1]), [f, g] = s.men, B = new X.Brain({ sim: s, arena: s.arena, game: {} }, f); let at = null, vy = 0;
       f.type = type; s.pull(f);
       run(s, 4, () => { if (at) { f.in = X.blank(); return; } f.in = B.think(); const e = said(s, 'blast')[0]; if (e) at = [e[2], e[4], g.x, g.z]; });
       assert.ok(at, `${type} at ${D} m goes off`); near(Math.hypot(at[0] - at[2], at[1] - at[3]), 0, 1.3, `${type} thrown ${D} m`);

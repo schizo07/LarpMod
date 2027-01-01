@@ -879,7 +879,9 @@ if(want('bomb')){
   for(const [key,x,z] of [['KeyW',0,-1],['KeyS',0,1],['KeyA',-1,0],['KeyD',1,0]]){ send(win,'keydown',{code:key}); run(1); assert.deepEqual([bi().mx,bi().mz],[x,z],key); send(win,'keyup',{code:key}); run(1); }
   send(win,'keydown',{code:'KeyF'}); run(1); assert(only('punch'),'F punches'); send(win,'keyup',{code:'KeyF'}); run(12);
   send(canvas,'mousedown',{button:2}); run(1); assert(only('grab'),'right click grabs'); send(win,'mouseup',{button:2}); run(12);
-  send(canvas,'mousedown',{button:0}); run(1); assert(only('bomb'),'left click pulls a bomb'); send(win,'mouseup',{button:0}); run(12); assert(only(''));
+  send(canvas,'mousedown',{button:0}); run(1); assert(only('punch'),'left click punches'); send(win,'mouseup',{button:0}); run(12); assert(only(''));
+  send(win,'mousemove',{movementX:40,movementY:5}); send(win,'keydown',{code:'KeyE'}); run(1); assert(only('bomb'),'E pulls a bomb'); send(win,'keyup',{code:'KeyE'}); run(12); assert(only(''));
+  assert(G.hs._.bomb.m.sim.man(test.pid).in.aim,'and the mouse aims it');
   // and it reaches the physics: you are holding a lit bomb a moment later
   assert(M.debug().bombs.size>0,'a bomb came out');
   const timed=[...M.debug().bombs.values()].find(o=>o.userData.wick);
@@ -914,10 +916,10 @@ if(want('bomb')){
   send(select('#bind-open'),'click');
   for(const mode of Object.values(H.MODES))assert(select('#bind-mode').innerHTML.includes(mode.name));
   const chooseSlot=slot=>send(bindList,'click',{target:{closest:()=>({dataset:{slot}})}});
-  chooseSlot('Mouse0');send(dialog,'keydown',{code:'KeyF'});
+  chooseSlot('Mouse0');send(dialog,'keydown',{code:'KeyE'});
   assert.equal(win.LM.bindings.slot('ph','Mouse0'),'Mouse0');
-  send(win,'keydown',{code:'KeyF'});run(1);assert(only('bomb'));send(win,'keyup',{code:'KeyF'});run(12);
-  send(canvas,'mousedown',{button:0});run(1);assert(only('punch'));send(win,'mouseup',{button:0});run(12);
+  send(win,'keydown',{code:'KeyE'});run(1);assert(only('punch'));send(win,'keyup',{code:'KeyE'});run(12);
+  send(canvas,'mousedown',{button:0});run(1);assert(only('bomb'));send(win,'mouseup',{button:0});run(12);
   chooseSlot('KeyW');send(dialog,'mousedown',{button:1});
   assert.equal(win.LM.bindings.slot('bomb','KeyW'),undefined);
   send(canvas,'mousedown',{button:1});run(1);assert.equal(bi().mz,-1);
@@ -1074,6 +1076,7 @@ if(want('brawl')){
   send(canvas,'mousedown',{button:0}); run(1); assert.equal(hands(),'10','left button, left arm');
   send(canvas,'mousedown',{button:2}); run(1); assert.equal(hands(),'11','both at once');
   send(win,'mouseup',{button:0}); run(1); assert.equal(hands(),'01','each lets go on its own');
+  const kick=()=>bi().kick; for(const k of ['KeyE','ShiftLeft']){ IN.keys[k]=true; run(1); assert.equal(kick(),1,k+' kicks'); IN.keys[k]=false; run(1); assert.equal(kick(),0); } run(14);
   // the aim answers on the next frame, and a violent flick is limited instead of ignored
   for(let i=0;i<4;i++) send(win,'mousemove',{movementX:1,movementY:0});
   const yaw=()=>bi().yaw, turn=(x)=>{const a=yaw(); send(win,'mousemove',{movementX:x,movementY:0}); run(1); return Math.abs(Math.atan2(Math.sin(yaw()-a),Math.cos(yaw()-a)));};
@@ -1086,7 +1089,7 @@ if(want('brawl')){
   const real=el=>{const c=new Set(); el.classList={add:k=>c.add(k),remove:k=>c.delete(k),contains:k=>c.has(k),toggle:(k,on)=>{(on===undefined?!c.has(k):on)?c.add(k):c.delete(k);}};};
   const A=select('#tb-a'), L=select('#tb-duck'), R=select('#tb-s'), pad=select('#touch'); [A,L,R].forEach(real);
   IN.touch=true; test.renderHud(true);
-  assert.equal(A.textContent,'Both arms'); assert.equal(L.textContent,'Left arm'); assert.equal(R.textContent,'Right arm');
+  assert.equal(A.textContent,'Both'); assert.equal(L.textContent,'Left'); assert.equal(R.textContent,'Right'); assert.equal(select('#tb-b').textContent,'Kick');
   for(const b of [A,L,R]) assert(!b.classList.contains('hide'));
   const finger=(id,x,b)=>({target:{closest:k=>b&&/arm/.test(k)&&b.classList.contains('arm')?b:null},changedTouches:[{identifier:id,clientX:x,clientY:300,target:{closest:k=>b&&/arm|^\.tb$/.test(k)?b:null}}]});
   for(const [b,want] of [[A,'11'],[L,'10'],[R,'01']]){

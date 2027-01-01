@@ -615,6 +615,7 @@
     for (const k of marks) { root.remove(k.o); k.o.geometry.dispose(); k.o.material.dispose(); } marks.length = 0; if (gameMarks) { root.remove(gameMarks); V.dispose(gameMarks); gameMarks = null; }
   }
   function close() {
+    if (cross) { cross.remove(); cross = null; } spot = null; ground = null; groundKey = '';
     if (count) { count.remove(); count = null; } countWas = ''; if (!root) return;
     clear(); if (chips) { chips.m.geometry.dispose(); chips.m.material.dispose(); chips.m.dispose(); chips = null; } V.dispose(stage); E.scene.remove(root); root = stage = null; key = ''; reset();
   }
@@ -1439,19 +1440,54 @@
       const t=(1-introAge/1.45)**3;
       cm.position.y+=view.d*.075*t*Math.sin(PITCH);cm.position.z+=view.d*.075*t*Math.cos(PITCH);
     }
+    drawAim(c, c.IN);
     const fog = E.scene.fog; if (fog) { fog.near = view.d * 1.09; fog.far = view.d * 1.66; }
     const m = live && live.men.get(c.id); if (m) { c.G.me.x = m.x; c.G.me.y = m.y; c.G.me.z = m.z; c.G.me.yaw = m.yaw; }
   }
 
   // ---------- your controls ----------
-  // Screen directions, so no aiming: you punch and throw where you face. Returns the packed form for the host.
-  function control({ IN, dt }) {
+  // The mouse points at the arena. Bombs go there, as far as your arm and your facing allow (X.lob). Somebody who
+  // hasn't touched the mouse for a while throws the way they face.
+  const mouse = { x: .5, y: .4, at: -1e9 }; let cross = null, spot = null, ground = null, groundKey = '';
+  function point(x, y, exact) {
+    if (exact) { mouse.x = x / innerWidth; mouse.y = y / innerHeight; } else { mouse.x += x / innerWidth; mouse.y += y / innerHeight; }
+    mouse.x = clamp(mouse.x, .01, .99); mouse.y = clamp(mouse.y, .01, .99); mouse.at = performance.now();
+  }
+  const pointing = (IN, m) => !IN.touch && m && performance.now() - mouse.at < 12000;
+  function mouseAim(m) {
+    const cm = E.camera; _v.set(mouse.x * 2 - 1, 1 - mouse.y * 2, .5).unproject(cm).sub(cm.position);
+    const o = cm.position, far = 200, a = [o.x, o.y, o.z]; let t = null; _v.normalize();
+    // whatever the pointer is on: a ramp, a deck below, or else the height you stand at
+    if (groundKey !== key) { groundKey = key; ground = new X.Sim(X.ARENAS[key]); }
+    const b = [o.x + _v.x * far, o.y + _v.y * far, o.z + _v.z * far];
+    for (const s of ground.solids) { const n = s.wall ? null : X.cut(s, a, b); if (n !== null && n > 0 && (t === null || n < t)) t = n; }
+    if (t === null && _v.y > -.01) return null; const k = t === null ? (m.y - o.y) / _v.y : t * far; return { x: cm.position.x + _v.x * k - m.x, z: cm.position.z + _v.z * k - m.z };
+  }
+  // the pen cross that stands in for the pointer, and a ring where what you hold will come down
+  function drawAim(c, IN) {
+    const m = c.s.ph === 'play' && live && live.men.get(c.id), on = IN && pointing(IN, m) && !(m.fl & FL.DEAD);
+    if (!cross && on) {
+      cross = document.createElement('div'); cross.id = 'bb-aim'; cross.innerHTML = '<svg viewBox="0 0 32 32"><path d="M16 3v8M16 21v8M3 16h8M21 16h8"/><path d="M16 3v8M16 21v8M3 16h8M21 16h8"/></svg>'; document.body.appendChild(cross);
+    }
+    if (cross) { cross.hidden = !on; if (on) cross.style.transform = `translate(${mouse.x * innerWidth}px,${mouse.y * innerHeight}px)`; }
+    const held = on && m.hold && live.bombs.get(m.hold), a = held && mouseAim(m);
+    if (!a) { if (spot) spot.visible = false; return; }
+    if (!spot || spot.parent !== root) {
+      spot = new T.Group(); const flat = (r0, r1, color, n) => { const o = new T.Mesh(new T.RingGeometry(r0, r1, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide })); o.renderOrder = n; spot.add(o); };
+      flat(.36, .64, 0x231a1e, 6); flat(.42, .58, 0xfff3d6, 7); flat(0, .15, 0x231a1e, 6); flat(0, .1, 0xffc534, 7); root.add(spot);
+    }
+    const q = X.lob({ x: m.x, y: m.y, z: m.z, yaw: m.yaw, vx: m.vx, vy: 0, vz: m.vz }, a, X.FULL, held.type, ground), y = ground.ground(q.x, q.z, m.y + 2, .1);
+    spot.visible = true; spot.position.set(q.x, (y === null || y === undefined ? m.y : y) + .06, q.z); spot.scale.setScalar(1 + .06 * Math.sin(performance.now() / 120));
+  }
+  // Screen directions: you punch where you face and throw at the mouse. Returns the packed form for the host.
+  function control({ IN, dt, id }) {
     const k = IN.keys, i = X.blank(), t = IN.touch; i.mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + IN.jx; i.mz = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0) + IN.jy; const L = Math.hypot(i.mx, i.mz); if (L > 1) { i.mx /= L; i.mz /= L; }
     const e=IN.edge;
-    const edge=[e.bbPunch || (t && e.a && !e.e),e.bbGrab || (t?e.c:e.alt),e.bbBomb || e.e || (t ? e.b : e.a),e.j,0];
-    i.punch = (t && IN.fire) || k.KeyF || k.KeyJ ? 1 : 0; i.grab = !t && IN.alt || k.KeyL ? 1 : 0; i.bomb = (!t && IN.fire) || k.KeyE || k.KeyK ? 1 : 0; i.jump = k.Space || IN.jhold ? 1 : 0; i.run = k.ShiftLeft || k.ShiftRight || IN.outer || IN.run ? 1 : 0;
+    const edge=[e.bbPunch || (e.a && !e.e),e.bbGrab || (t?e.c:e.alt),e.bbBomb || e.e || (t && e.b),e.j,0];
+    i.punch = IN.fire || k.KeyF || k.KeyJ ? 1 : 0; i.grab = !t && IN.alt || k.KeyL ? 1 : 0; i.bomb = k.KeyE || k.KeyK ? 1 : 0; i.jump = k.Space || IN.jhold ? 1 : 0; i.run = k.ShiftLeft || k.ShiftRight || IN.outer || IN.run ? 1 : 0;
     let changed = false;
     M.BUTTONS.forEach((b, n) => { if (edge[n]) tapT[n] = .12; tapT[n] -= dt; const on = i[b] || tapT[n] > 0 ? 1 : 0; i[b] = on; if ((edge[n] && !(held[n] && i[b] && !tapT[n])) || (on && !held[n])) { if (!held[n] || edge[n]) { counts[n] = (counts[n] + 1) & 7; changed = true; } } if (on !== held[n]) changed = true; held[n] = on; });
+    const m = live && live.men.get(id); if (pointing(IN, m) && (m.hold || (fore && fore.f && fore.f.hold) || i.punch || i.grab || i.bomb)) i.aim = mouseAim(m);
     // a new direction goes out at once too, not with the next regular update
     const a = M.pack(i, counts), now = performance.now() / 1000;
     if (Math.hypot(a[1] - way[0], a[2] - way[1]) > 25 || (way[0] || way[1]) && !(a[1] || a[2])) { changed = true; way = [a[1], a[2]]; }
@@ -1471,7 +1507,7 @@
   const stateOf = s => (live && live.g && live.g.k ? live.g : s.bb && s.bb.g) || {}, val = n => Math.floor((+n || 0) + 1e-6), aim = g => { try { return X.GAMES[g.k].aim({ g, list: g.l }); } catch (e) { return ''; } };
   const chip = (c, str) => `<span class="bb-s" style="background:${text(c)}">${str}</span>`, esc = s => String(s).replace(/[&<>"]/g, q => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[q]);
   Object.assign(M, {
-    frame, camera, control, close, stateOf, title,
+    frame, camera, control, close, point, stateOf, title,
     rest() { held.fill(0); tapT.fill(0); way = [0, 0]; const a = M.pack(X.blank(), counts); if (fore) a.push(fore.input(a, performance.now() / 1000)); return a; },
     // what to say as a round begins
     intro(s) { const g = s.bb && s.bb.g || stateOf(s); return [g.k ? title(g) : 'Bomb Brawl', g.k ? aim(g) : '']; },

@@ -25,13 +25,13 @@
   // ---------- player input ----------
   // A press counter (0 to 7) per button travels along, so a quick tap between two updates still lands.
   const blankFeed = () => ({ cur: X.blank(), seen: null, pend: [0, 0, 0, 0, 0], was: [0, 0, 0, 0, 0] });
-  const pack = (i, counts) => [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), Math.round(i.mx * 100), Math.round(i.mz * 100), counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0)];
+  const pack = (i, counts) => [BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), i.aim ? X.packAim(i.aim) : 0), Math.round(i.mx * 100), Math.round(i.mz * 100), counts.reduce((n, c, b) => n | (c & 7) << b * 3, 0)];
   // a[5], when sent, is the match time (ms) the page was showing everyone else at when it made this input.
   function feed(q, a) {
     if (Array.isArray(a) && a.length > 4 && a[4] !== q.seq && a.every(Number.isFinite)) { q.seq = a[4]; q.age = 0; q.view = a.length > 5 ? a[5] / 1000 : null; q.fresh = true; }
     if (!Array.isArray(a) || a.length < 4 || !a.every(v => typeof v === 'number' && isFinite(v))) return;
     let mx = a[1] / 100, mz = a[2] / 100; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
-    q.cur = { mx, mz }; BUTTONS.forEach((k, b) => { q.cur[k] = a[0] >> b & 1; });
+    q.cur = { mx, mz, aim: X.readAim(a[0]) }; BUTTONS.forEach((k, b) => { q.cur[k] = a[0] >> b & 1; });
     const n = a[3] | 0;
     if (q.seen !== null) for (let b = 0; b < 5; b++) q.pend[b] = Math.min(2, q.pend[b] + ((n >> b * 3) - (q.seen >> b * 3) & 7));
     q.seen = n;

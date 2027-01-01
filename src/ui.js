@@ -33,8 +33,8 @@
     bomb: {
       blurb: 'Bombs, fists and a long way down. Throw them, punch them or carry your friends off the edge. Sixteen games and Stunt Practice across three playlists.',
       how: ['<b>Move</b> with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the stick. Hold <kbd>Shift</kbd> or push the stick to its outer edge to sprint. On the rink you skate instead. The view never turns, so up is always up the screen.',
-        '<b>Bomb:</b> use left click, <kbd>E</kbd>, <kbd>K</kbd> or <b>Bomb</b> to pull one out with the fuse already burning, then press again to throw. It blows three seconds after you took it out, even in your hands.',
-        '<b>Punch:</b> <kbd>F</kbd>, <kbd>J</kbd> or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
+        '<b>Bomb:</b> <kbd>E</kbd>, <kbd>K</kbd> or <b>Bomb</b> pulls one out with the fuse already burning. Point the mouse where you want it and press again, or left click, to throw. The ring shows where it comes down: you can only throw so far, and only ahead of you. On a phone or with keys alone it goes the way you face. It blows three seconds after you took it out, even in your hands.',
+        '<b>Punch:</b> left click, <kbd>F</kbd>, <kbd>J</kbd> or <b>Punch</b>. Run and turn into the punch for a stronger hook. Enough damage puts you on the floor, and 100% puts you out. The numbers that pop up are the damage.',
         '<b>Grab:</b> right click, <kbd>L</kbd> or <b>Grab</b> picks up a player, a lit bomb, a flag or a crate of TNT. Do it again to throw. Punch to break free immediately. If the grabber has a shield, mash <kbd>Space</kbd> or <b>Jump</b> to wriggle free.',
         'Explosions set off other bombs. Ice freezes you for five seconds, and one good hit while frozen shatters you.',
         'Boxes give new bombs, boxing gloves, a shield, a med pack and more for 20 seconds. The odd one is cursed: find a med pack before the count runs out.'],
@@ -102,13 +102,13 @@
         '<b>Points:</b> 0.5 for a hit, 1 for a hit with a full snowball, 3 for a knockout, 1 for an assist and 5 for surviving the round. If you hit someone and the storm finishes them within 10 seconds, the knockout is yours.'],
     },
     brawl: {
-      blurb: 'Wobbly wrestlers on a floor that won’t last. Swing, grab, lift and throw everyone else out.',
-      how: ['<b>Arms:</b> hold the left or right mouse button to stretch out that arm. A click alone does nothing: with the arm out, flick the mouse to swing your fist into somebody. Faster swings hit harder, and swinging back hits again.',
-        '<b>Grab:</b> keep a stretched-out hand steady on a person, a crate, a ledge or a rope and it takes hold. Swing the free arm while you hold them.',
-        '<b>On a phone:</b> hold <b>Left</b>, <b>Right</b> or <b>Both arms</b>, then drag that same thumb fast to swing, or keep it still to grab.',
+      blurb: 'Wobbly wrestlers on a floor that won’t last. Punch, kick, grab and throw everyone else out.',
+      how: ['<b>Punch:</b> left click is your left fist, right click is your right. <b>Kick:</b> <kbd>E</kbd> or <kbd>Shift</kbd>. On a phone, tap <b>Left</b>, <b>Right</b> or <b>Kick</b>.',
+        '<b>Your feet pick the move.</b> Standing still is quick: a jab or a shove kick. Forward is heavy: a haymaker or a flying kick. Sideways goes round: a hook or a roundhouse. Backing away is sneaky: an uppercut or a leg sweep. In the air you slam down or dropkick.',
+        '<b>Big moves</b> take a moment to wind up, leave you open if they miss, and can be stopped by a quick jab.',
+        '<b>Grab:</b> hold the button instead of clicking, and that hand reaches out and takes hold of a person, a crate or a ledge. Kick while you hold somebody to headbutt them.',
         '<b>Throw:</b> hold somebody with both hands, hold <kbd>Space</kbd> (or <b>Jump</b>) to lift them over your head, turn to the edge and let go. Out cold is easier: they can’t hold on.',
-        '<b>Balance:</b> hits wear it down. At zero you are knocked out for a few seconds. Mash your buttons to wake up sooner.',
-        '<b>More moves:</b> <kbd>E</kbd> headbutts at close range. Jump and press <kbd>Shift</kbd> for a dropkick. <kbd>Space</kbd> jumps.',
+        '<b>Balance:</b> hits wear it down, and the less you have, the further you fly. At zero you are knocked out for a few seconds. Mash your buttons to wake up sooner.',
         '<b>Climb:</b> over the edge isn’t out. Grab the ledge or somebody’s leg and hold <kbd>Space</kbd> to climb back up. Your grip gets tired after a few seconds.',
         '<b>Arenas fall apart.</b> Cloudline Gondolas lose their cables, Gristle & Sons has a belt that runs into a grinder, and Skyhook Ring drops its floor tile by tile. Cinderworks sinks lane by lane into the slag, and Aurora Array’s outer decks drift away from the hub. Red lights and shaking come 3 seconds before.',
         'Last one standing wins the round. First to the set number of wins takes the match.'],
@@ -261,7 +261,7 @@
   // Some browsers report one huge jump right after the mouse is grabbed or when the window
   // regains focus. Those jumps are what made the camera snap, so they are ignored.
   addEventListener('mousemove', (e) => {
-    if (!locked()) { if (G.tauntMenu && !IN.touch) pointWheel(e.clientX, e.clientY); return; }
+    if (!locked()) { if (G.tauntMenu && !IN.touch) pointWheel(e.clientX, e.clientY); else if (G.st?.mode === 'bomb' && !IN.touch) LM.bomb.point(e.clientX, e.clientY, true); return; }
     if (G.skipMouse > 0) { G.skipMouse--; return; }
     const mx = e.movementX || 0, my = e.movementY || 0;
     if (Math.abs(mx) > 220 || Math.abs(my) > 220) {
@@ -271,6 +271,7 @@
     }
     if (G.tauntMenu) { aimWheel(G.wheel.x + mx * .9, G.wheel.y + my * .9, true); return; }
     IN.lx += mx; IN.ly += my;
+    if (G.st?.mode === 'bomb') LM.bomb.point(mx, my);
   });
   document.addEventListener('pointerlockchange', () => { G.skipMouse = 3; if (!locked() && !IN.touch) {showTaunts(false);if(G.st?.mode==='move')IN.fire=false;} });
   addEventListener('focus', () => { G.skipMouse = 3; });
@@ -1087,18 +1088,19 @@
       add('Q F / Wheel','Cycle props','Next prop'); add('1-3','Select prop','');
     }else{
       add(mode==='bomb'?'WASD / Arrows':'WASD',mode==='bomb'?'Move / roll when down':'Move','Stick');
-      if(mode!=='bomb') add('Mouse',mode==='brawl'?'Turn / swing':'Look','Drag');
+      if(mode!=='bomb') add('Mouse',mode==='brawl'?'Look / aim':'Look','Drag');
       if(['mur','ph','gw','slash'].includes(mode))add('V',mode==='gw'?'Question local':mode==='ph'?(t==='p'?'Leave a decoy':'Scan for decoys'):mode==='mur'?(t==='m'?'Cut power':'Examine body'):t==='s'?'Bandage or locate escape hatch':'Track the hatch','');
-      if(!hunter) add('Shift',mode==='brawl'?'Dropkick in air':'Sprint',mode==='brawl'?'Kick':'Sprint');
+      if(!hunter && mode!=='brawl') add('Shift','Sprint','Sprint');
       add('Space',mode==='brawl'?'Jump / lift / climb':mode==='bomb'?'Jump / mash to escape':'Jump','Jump');
       if(!['bomb','brawl','trash','hood'].includes(mode) && !(mode==='ph' && t==='p')) add('C / Ctrl','Crouch','Crouch');
     }
     switch(mode){
       case 'bomb':
-        add('F / J','Punch / escape / drop','Punch');add('LMB / E / K','Pull bomb / throw','Bomb');add('RMB / L','Grab / throw','Grab');break;
+        add('LMB / F / J','Punch / throw','Punch');add('E / K','Pull bomb / throw','Bomb');add('Mouse','Aim the throw','');add('RMB / L','Grab / throw','Grab');break;
       case 'brawl':
-        add('LMB / RMB','Hold to reach and grab','Left / Right');
-        add('Both + Space','Lift, release to throw','Both + Jump');add('E / F','Headbutt','Head');break;
+        add('LMB / RMB','Punch, or hold to grab','Left / Right');add('E / Shift','Kick','Kick');
+        add('WASD + hit','Changes the move','Stick + hit');
+        add('Both + Space','Lift, release to throw','Both + Jump');break;
       case 'slash':
         add('Q',p.power||'Ability',p.power||'Ability');
         add('Space',t==='k'?'Vault / break pallet':'Vault / drop pallet','Jump');
@@ -1141,7 +1143,7 @@
     else if (s.mode === 'mur') { const me = meP(); say(t === 'm' ? 'You are the Murderer' : me && me.gn ? 'Bystander with a gun' : 'You are a Bystander', 'Your code name is ' + codeOf(pid)); }
     else if (s.mode === 'dr') say(t === 'd' ? 'You are Death' : 'You are a Runner', t === 'd' ? 'Walk your corridor and set off traps from the windows' : 'Wait for Go. Jump gaps and bait traps before crossing.');
     else if (s.mode==='dodge') say(t==='red'?'Red team':'Blue team','Race for the balls on the line. One hit puts you out.');
-    else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], IN.touch ? 'Hold an arm button and drag fast to swing. Keep still on someone to grab' : 'Hold a mouse button to stretch that arm, then flick the mouse to swing');
+    else if (s.mode === 'brawl') say(LM.MAP_TITLES[s.map], 'Punch or kick. Your feet pick the move');
     else if (s.mode==='snow') say('Snowball Fight','Last one standing wins. Stay out of the storm.');
     else if (s.mode==='move') say(...LM.move.role(t, IN.touch));
     else if (s.mode==='shuf') return; // the Dealer already announces the act
@@ -1249,7 +1251,7 @@
     }
     if (s.mode === 'bomb') {
       if (!me || me.al !== 1 || !inPlay()) { G.bi = null; return; }
-      const q = LM.bomb.control({ IN, dt });
+      const q = LM.bomb.control({ IN, dt, id: pid });
       G.bi = q.a;
       // Clear the reference once fighting starts so it can't cover the left lane.
       if(s.rd===1 && s.ph==='play' && q.changed && (q.a[0]&7))$('#round-keys').hidden=true;
@@ -2317,7 +2319,7 @@
       return;
     }
     if (s.mode === 'bomb') {
-      LM.bomb.camera({...brawlCtx(dt),wheel:IN.wheel,next:IN.edge.a,prev:IN.edge.b||IN.edge.alt}, [shakeX, shakeY, shakeR]);
+      LM.bomb.camera({...brawlCtx(dt),IN,wheel:IN.wheel,next:IN.edge.a,prev:IN.edge.b||IN.edge.alt}, [shakeX, shakeY, shakeR]);
       IN.wheel = 0; G.camSnap = true;
       return;
     }
@@ -2796,7 +2798,7 @@
     const controls = mode==='missile' ? (IN.touch ? 'Tap the boxes round your bunker to build, tap Launch and steer with a drag. Fire shoots your flak cannon between flights.' : 'Click the boxes round your bunker to build. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick a missile, <kbd>Space</kbd> launches and then boosts, the mouse steers, right click is slow motion. Between flights hold click to fire your flak cannon.')
       : mode==='bomb' ? (IN.touch
       ? 'Drag the stick to move and face your target. Tap Bomb or Grab again to throw. Push to the outer edge to sprint. Punch to release what you carry.'
-      : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. F / J punches. LMB / E / K pulls a bomb. RMB / L grabs. Repeat Bomb or Grab to throw.')
+      : 'Move and face your target with <kbd>WASD</kbd> or Arrows. Hold <kbd>Shift</kbd> to sprint and press <kbd>Space</kbd> to jump. LMB / F / J punches. E / K pulls a bomb: point the mouse and press again to throw it there. RMB / L grabs.')
       : IN.touch ? 'Drag left to move and swipe right to look. Push past the joystick ring to sprint or use Sprint. Change this in Menu.' : 'Click the game to grab the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse looks, <kbd>Space</kbd> jumps, <kbd>C</kbd> crouches, <kbd>Tab</kbd> shows scores, <kbd>Esc</kbd> frees the mouse.';
     $('#lobbyin').innerHTML = `
       <div class="ticket"><div><div class="small">${G.solo ? 'Practice room' : 'Room code'}${!G.solo && G.netKind==='server' ? ' · <span id="roomPing">'+(latency??'…')+' ms</span>' : ''}</div><div class="code">${esc(G.solo ? 'SOLO' : G.code)}</div></div>
@@ -2823,6 +2825,12 @@
   function toast(t) { feed(t); }
   function toastNo(t) { SND.play('ui_error', .8); feed(t); }
   function feed(t) { G.feed.push({ t, at: Date.now() }); G.feed = G.feed.slice(-5); renderHud(true); }
+  // One element per line, added once and removed once, so a line's entrance plays only when it arrives.
+  const feedEls = new Map(); let msgHtml = '';
+  function drawFeed(lines) {
+    for (const [f, el] of feedEls) if (!lines.includes(f)) { el.remove(); feedEls.delete(f); }
+    for (const f of lines) if (!feedEls.has(f)) { const el = document.createElement('div'); el.textContent = f.t; $('#feed').appendChild(el); feedEls.set(f, el); }
+  }
   let hudT = 0;
   function renderHud(force) {
     const s = G.st;
@@ -2880,10 +2888,10 @@
       }):null;
     }
     $('#feed').classList.toggle('bomb-feed',mode==='bomb');
-    $('#feed').innerHTML = mode==='bomb' && s.ph==='end'?'':G.feed.filter(f => t - f.at < 6500).map(f => `<div>${esc(f.t)}</div>`).join('');
+    drawFeed(mode==='bomb' && s.ph==='end' ? [] : G.feed.filter(f => t - f.at < 6500));
     const msg = $('#msg');
-    if (G.msg && t < G.msgUntil) msg.innerHTML = `<div class="big">${esc(G.msg.big)}</div><div class="sub">${esc(G.msg.sub || '')}</div>`;
-    else msg.innerHTML = '';
+    const mh = G.msg && t < G.msgUntil ? `<div class="big">${esc(G.msg.big)}</div><div class="sub">${esc(G.msg.sub || '')}</div>` : '';
+    if (mh !== msgHtml) { msgHtml = mh; msg.innerHTML = mh; }
     // stats
     let st = '';
     if (me && me.al === 1) {
@@ -3070,7 +3078,7 @@
     if (mode === 'trash') { if (!alive) { if (s.ph === 'play') { a = 'Watch'; b = G.specId ? 'Island' : ''; } } else if (me.t === 'boss' && s.ph !== 'end') { a = 'Hold to fire'; b = 'Next prop'; } }
     else if (mode === 'hood') [a, b] = LM.hood.buttons(pid, s, alive);
     else if (!alive) { if (mode !== 'gw' && mode !== 'bomb') { a = 'Next'; b = 'Prev'; } }
-    else if (mode === 'brawl') { a = 'Both arms'; b = 'Head'; c = 'Kick'; }
+    else if (mode === 'brawl') { a = 'Both'; b = 'Kick'; }
     else if (mode==='move') [a, b, c] = LM.move.buttons(s, me, G.me, pid);
     else if (mode==='dodge' && s.ph==='play') [a,b,c]=LM.dodge.buttons(me,G.charge);
     else if (mode==='snow' && s.ph==='play') { a=G.slot?(LM.snow.drinks()?'':'Drink'):me.ball?(G.charge>0?'Release':'Hold Throw'):''; b=G.charge>0?'Cancel':G.slot?'Put away':me.cola?'Cola':me.potion?'Potion':''; c=snowLift(G.me,s)>=0?'Lift':me.push?'Let go':LM.snow.nearRoll(s,G.me) || (me.ball>=LM.snow.S.max && LM.snow.near(s,G.me))?'Roll':'Scoop'; if (me.push) { a='Shove'; b=''; } }
@@ -3101,7 +3109,7 @@
     // Brawl uses the crouch and sprint buttons for the left and right arm
     const extra = mode === 'missile' && alive ? LM.missile.extra(s, pid) : ['', ''];
     const arms = !!alive && mode === 'brawl', sprint = $('#tb-s');
-    duck.textContent = arms ? 'Left arm' : 'Crouch'; if (sprint) sprint.textContent = arms ? 'Right arm' : 'Sprint';
+    duck.textContent = arms ? 'Left' : 'Crouch'; if (sprint) sprint.textContent = arms ? 'Right' : 'Sprint';
     for (const b of [A, duck, sprint]) if (b) b.classList.toggle('arm', arms);
     const hideDuck = !alive || (mode === 'ph' && me.t === 'p') || mode === 'bomb' || mode === 'missile' && !extra[0] || mode === 'hood' || !!G.me.sit;
     if (mode === 'missile') { duck.textContent = extra[0]; if (sprint) sprint.textContent = extra[1]; }

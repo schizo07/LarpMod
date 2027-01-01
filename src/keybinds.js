@@ -5,7 +5,7 @@ window.LM.createBindings = function (store, modes) {
   const $ = id => document.querySelector('#'+id);
   const dialog=$('bindings'), list=$('bind-list'), select=$('bind-mode'), note=$('bind-note');
   const special={
-    bomb:[['Pull / throw bomb','Mouse0','KeyE','KeyK'],['Punch / escape','KeyF','KeyJ'],['Grab / throw','Mouse2','KeyL']],
+    bomb:[['Punch / throw','Mouse0','KeyF','KeyJ'],['Pull / throw bomb','KeyE','KeyK'],['Grab / throw','Mouse2','KeyL']],
     ph:[['Fire / copy prop','Mouse0'],['Copy prop','KeyE'],['Reload / lock rotation','KeyR'],['Switch weapon / random taunt','KeyF','Mouse2'],['Taunt wheel','KeyG'],['Place / detect decoy','KeyV']],
     slash:[['Strike / repair','Mouse0'],['Repair / rescue / gate / break pallet','KeyE'],['Ability','KeyQ'],['Torch / killer ability','KeyF','Mouse2'],['Survivor ability','KeyR'],['Bandage / locate hatch','KeyV']],
     mur:[['Shoot / stab','Mouse0'],['Throw knife','Mouse2','KeyF'],['Disguise','KeyE'],['Draw / hide knife','KeyR'],['Examine evidence / cut lights','KeyV']],
@@ -16,7 +16,7 @@ window.LM.createBindings = function (store, modes) {
       ['Rotate load / shove / swing bat','Mouse2'],['Pull closer / previous gear','WheelUp'],['Push away / next gear','WheelDown']],
     shuf:[['Card 1','KeyQ'],['Card 2','KeyE'],['Card 3','KeyR'],['Card 4','KeyF']],
     snow:[['Charge throw / drink','Mouse0'],['Scoop / lift','KeyE'],['Cancel throw','Mouse2','KeyF'],['Equip drink','Digit1']],
-    brawl:[['Left arm','Mouse0'],['Right arm','Mouse2'],['Headbutt','KeyE','KeyF']],
+    brawl:[['Left punch / hold to grab','Mouse0'],['Right punch / hold to grab','Mouse2'],['Kick','KeyE','ShiftLeft','KeyF','ShiftRight']],
     trash:[['Charge / launch','Mouse0'],['Previous prop','KeyQ'],['Next prop','KeyF','Mouse2']],
     hood:[['Use what you hold / fire the crane','Mouse0','KeyE'],['Previous prop on the crane','KeyQ'],['Next prop on the crane','KeyF','Mouse2']],
     missile:[['Split missile / fire flak','Mouse0'],['Slow motion','Mouse2'],['Grapple hook','KeyR'],['Vanish','KeyC'],['Snap nose to view','ControlLeft','ControlRight'],
@@ -38,7 +38,7 @@ window.LM.createBindings = function (store, modes) {
       rows.push([mode==='missile'?{Forward:'Steer up',Left:'Steer left',Back:'Steer down',Right:'Steer right'}[dir]:dir,'Key'+key,...(mode==='bomb'?['Arrow'+arrow]:[])]);
     }
     rows.push([mode==='shuf'?'Duck / push / pull':mode==='brawl'?'Jump / lift / climb':mode==='slash'?'Jump / vault / pallet':mode==='missile'?'Launch / boost / ready':'Jump','Space'],
-      [mode==='gw'?'Sprint / aim':mode==='brawl'?'Dropkick':mode==='missile'?'Boost':'Sprint','ShiftLeft','ShiftRight']);
+      ...(mode==='brawl'?[]:[[mode==='gw'?'Sprint / aim':mode==='missile'?'Boost':'Sprint','ShiftLeft','ShiftRight']]));
     if(!['bomb','brawl','trash','hood','missile'].includes(mode))rows.push([mode==='shuf'?'Pay a card to pass':'Crouch','KeyC','ControlLeft','ControlRight']);
     if(!rows.some(row=>row.includes('Mouse2')))rows.push(['Previous spectator target','Mouse2']);
     rows.push(['Scoreboard','Tab'],['Chat','KeyT','Enter']);

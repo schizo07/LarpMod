@@ -20,7 +20,7 @@
   B.startSandbox = async function (canvas) {
     const R = await B.loadRapier();
     const params = B.loadTune(Object.assign({}, B.DEFAULTS));
-    const sim = new B.Sim(R, { params, killY: -10 });
+    const sim = new B.Sim(R, { params, killY: -10, moves: 1 });
     buildArena(sim);
     const spots = [[0, -2, 0], [-2.5, 2, Math.PI], [2.5, 2, Math.PI], [0, 3.5, Math.PI]];
     const me = sim.addFighter('you', { x: spots[0][0], z: spots[0][1], yaw: spots[0][2], color: COLORS[0] });
@@ -50,7 +50,7 @@
     // A tap that starts and ends between two physics steps still counts: presses are latched until a step reads them.
     const keys = {}, mouse = { l: 0, r: 0 }, tap = {};
     let camYaw = 0, camPitch = -.25, camDist = 4.6, botsOn = true, slow = false, help = true;
-    const TAPS = { Space: 'jump', KeyE: 'head', KeyF: 'head', ShiftLeft: 'kick', ShiftRight: 'kick' };
+    const TAPS = { Space: 'jump', KeyE: 'kick', KeyF: 'kick', ShiftLeft: 'kick', ShiftRight: 'kick' };
     root.addEventListener('keydown', e => {
       keys[e.code] = 1;
       if (TAPS[e.code] && !e.repeat) tap[TAPS[e.code]] = 1;
@@ -84,7 +84,7 @@
       return {
         mx, mz, yaw: camYaw, pitch: Math.max(-1.1, Math.min(1.3, -camPitch * .9 + .1)),
         gl: mouse.l || tap.gl ? 1 : 0, gr: mouse.r || tap.gr ? 1 : 0, jump: keys.Space || tap.jump ? 1 : 0,
-        head: keys.KeyE || keys.KeyF || tap.head ? 1 : 0, kick: keys.ShiftLeft || keys.ShiftRight || tap.kick ? 1 : 0,
+        head: 0, kick: keys.KeyE || keys.KeyF || keys.ShiftLeft || keys.ShiftRight || tap.kick ? 1 : 0,
       };
     }
 

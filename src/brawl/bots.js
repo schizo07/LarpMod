@@ -1,5 +1,6 @@
 // Wobble Royale bots. A bot only produces the same inputs a player would, so it never touches physics
-// directly. Bots stretch out an arm and swing it by turning their aim, grab, headbutt, dropkick, and try to carry a knocked-out fighter to an edge.
+// directly. Bots tap out punches and kicks, step back from big wind-ups, grab, dropkick, and try to carry a knocked-out
+// fighter to an edge. Without sim.moves they swing a stretched-out arm by turning their aim instead.
 // In the arenas they feel for the floor with rays, so they cope with ground that moves, tips or falls away.
 (function (root) {
   'use strict';
@@ -14,7 +15,7 @@
       this.sim = sim; this.f = f; this.bounds = opt.bounds || null; this.skill = opt.skill === undefined ? .6 : opt.skill;
       this.target = null; this.retarget = 0; this.next = rnd(.2, .6); this.hold = 0; this.holdSide = 'l';
       this.jumpAt = -1; this.kickAt = -1; this.mash = 0; this.wander = rnd(0, 6.28); this.carry = false;
-      this.swing = null; this.probe = 0; this.bad = []; this.leap = 0; this.flee = null; this.edge = null; this.mind = rnd(.5, 1.1);
+      this.tap = null; this.chain = 0; this.swing = null; this.probe = 0; this.bad = []; this.leap = 0; this.flee = null; this.edge = null; this.mind = rnd(.5, 1.1);
     }
 
     // Is there safe ground under this spot, near height y? sim.risky knows what is about to give way.
@@ -127,8 +128,9 @@
         if (this.jumpAt > .8) this.jumpAt = -1;
       }
 
-      // close range: swings, grabs and headbutts
-      if (this.swing) this.swingArm(i, dt, Math.atan2(chest.x - p.x, chest.z - p.z), Math.max(-.7, Math.min(.6, Math.atan2(chest.y - mine.y + .06, Math.max(.4, dist)))));
+      // close range: punches and kicks, or swings, grabs and headbutts
+      if (sim.moves && this.hold <= 0) { if (this.fight(i, t, dist, dx, dz, p, dt)) return i; }
+      else if (this.swing) this.swingArm(i, dt, Math.atan2(chest.x - p.x, chest.z - p.z), Math.max(-.7, Math.min(.6, Math.atan2(chest.y - mine.y + .06, Math.max(.4, dist)))));
       else if (this.hold > 0) {
         this.hold -= dt;
         i[this.holdSide === 'l' ? 'gl' : 'gr'] = 1;
@@ -147,6 +149,38 @@
         }
       }
       return this.edges(i, p);
+    }
+
+    // Picks moves the way a player does: a direction and a quick tap. Returns true while a tap is going on.
+    fight(i, t, dist, dx, dz, p, dt) {
+      const s = this.f.s, ux = dx / (dist || 1), uz = dz / (dist || 1);
+      if (this.tap) {
+        const w = this.tap; w.t += dt;
+        i[w.b] = w.t < .07 ? 1 : 0; i.mx = ux * w.f + uz * w.l; i.mz = uz * w.f - ux * w.l;
+        if (w.t > .1) this.tap = null;
+        return true;
+      }
+      // somebody winding up a big one: step out of reach, if quick enough to see it
+      const m = t.s.mv; if (m && !m.thrown && m !== this.saw) { this.saw = m; if (B.MOVES[m.k].wind > .1 && Math.random() < this.skill * .45) this.back = .3; }
+      if (this.back > 0) { this.back -= dt; i.mx = -ux; i.mz = -uz; return false; }
+      if (dist > 1.35 || s.mv || Math.abs(t.bodies[0].translation().y - p.y) > .9) return false;
+      this.next -= dt; if (this.next > 0) return false;
+      const fist = Math.random() < .5 ? 'gl' : 'gr', side = Math.random() < .5 ? 1 : -1, tap = (b, f, l) => { this.tap = { b, f, l: l || 0, t: 0 }; };
+      const open = this.bounds || this.floor(p.x + ux * 1.9, p.z + uz * 1.9, p.y), brink = !this.bounds && !this.floor(p.x + ux * (dist + 1.3), p.z + uz * (dist + 1.3), p.y);
+      if (this.chain > 0) { this.chain--; tap(fist, 0); this.next = rnd(.14, .24); return false; }
+      let r = Math.random();
+      if (brink && r < .3) tap('kick', open && dist > .9 ? 1 : 0);   // their back is to a drop: shove them
+      else if (dist > .98) { r = Math.random(); if (!open) return false; if (r < .4) tap(fist, 1); else if (r < .75) tap('kick', 1); else tap('kick', 0, side); }
+      else if (t.s.down > 0 || t.s.daze > .2) tap(fist, open ? 1 : 0);
+      else if (r < .3) { tap(fist, 0); this.chain = 1 + (Math.random() < this.skill ? 1 : 0); }
+      else if (r < .45) tap(fist, 0, side);
+      else if (r < .56) tap(fist, -1);
+      else if (r < .67) tap('kick', 0);
+      else if (r < .78) tap('kick', -1);
+      else if (r < .87) tap('kick', 0, side);
+      else { this.hold = rnd(.7, 1.6); this.holdSide = Math.random() < .5 ? 'l' : 'r'; }
+      this.next = rnd(.3, .8) / (.5 + this.skill);
+      return false;
     }
 
     // One swing: the same thing a player does with a held button and the mouse.

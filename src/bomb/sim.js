@@ -89,6 +89,24 @@
   X.rng = seed => { let s = (seed >>> 0) || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   X.blank = () => ({ mx: 0, mz: 0, punch: 0, grab: 0, bomb: 0, jump: 0, run: 0 });
 
+  // ---------- aiming a throw with the mouse ----------
+  // in.aim is { x, z }, metres from the thrower to where the mouse points. Bots, pads and phones leave it out and throw
+  // the way they face. On the wire it shares the number that holds the buttons (bit 5 up).
+  const ARC = 1.05, AIMED = 32;   // radians either side of where you face
+  X.packAim = a => { const d = Math.hypot(a.x, a.z), t = Math.round((Math.atan2(a.x, a.z) / (2 * Math.PI) + 1) * 128) & 127; return AIMED | t << 6 | Math.min(63, Math.round(d / .2)) << 13; };
+  X.readAim = n => { if (!(n & AIMED)) return null; const t = (n >> 6 & 127) / 128 * 2 * Math.PI, d = (n >> 13 & 63) * .2; return { x: Math.sin(t) * d, z: Math.cos(t) * d }; };
+  // The direction that gives, kept inside the arc in front of you.
+  X.aimLine = (yaw, a) => { const t = yaw + clamp(angle(yaw, Math.atan2(-a.x, -a.z)), -ARC, ARC); return { x: -Math.sin(t), z: -Math.cos(t), d: Math.hypot(a.x, a.z) }; };
+  // A bomb thrown at the mouse comes down there, or as far as a full throw reaches. f: who throws. power: see release().
+  // sim: for the height of the ground there.
+  X.lob = (f, a, power, type, sim) => {
+    const l = X.aimLine(f.yaw, a), g = sim.ground(f.x + l.x * l.d, f.z + l.z * l.d, f.y + 2, 0), up = g === null ? 0 : clamp(g - f.y, -4, 2), k = .05 / (HEFT[type] || HEFT.normal) * U, vy = f.vy + 80 * power * k, T = (vy + Math.sqrt(vy * vy + 2 * P.gravity * (P.bombHeight - .3 - up))) / P.gravity;
+    const ox = -Math.sin(f.yaw) * .5, oz = -Math.cos(f.yaw) * .5, far = 50 * power * k + Math.max(0, f.vx * l.x + f.vz * l.z);
+    let vx = (l.x * l.d - ox) / T, vz = (l.z * l.d - oz) / T; const v = Math.hypot(vx, vz), m = v > far ? far / v : 1; vx *= m; vz *= m;
+    return { vx, vy, vz, x: f.x + ox + vx * T, z: f.z + oz + vz * T };
+  };
+  X.FULL = (.8 - .1) * 1.15;   // the power of a throw with the stick pushed all the way
+
   // ---------- arena blocks ----------
   // Every solid is a box: centre c, half sizes h and three axes. Most are straight; ramps and rink corners are turned.
   const STRAIGHT = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -126,6 +144,7 @@
     return t0;
   }
 
+  X.cut = cut;
   // The renderer can check a jump before its apex without taking away control.
   X.canLand = function(solids,f,margin){
     return solids.some(s=>{
@@ -378,7 +397,7 @@
         f.throwT = .3; this.emit('throw', f.x, f.y + 1.2, f.z, 1, f.id); return;
       }
       // Power grows with how far the stick is pushed, and is cut back for 0.5 s after a pick-up.
-      const mx = f.in.mx || 0, mz = f.in.mz || 0, aim = Math.min(1, Math.hypot(mx, mz));
+      const at = f.in.aim, line = at && X.aimLine(f.yaw, at), mx = line ? line.x : f.in.mx || 0, mz = line ? line.z : f.in.mz || 0, aim = Math.min(1, Math.hypot(mx, mz));
       let tp = .8 * (.6 + .4 * aim); const since = this.t - f.tookT; if (since < .5) tp *= .4 + .6 * Math.max(0, since) / .5;
       let power = (tp < .1 ? -.2 - (.1 - tp) : tp - .1) * 1.15;
       // Thrown the way the stick points (50 out, 80 up), or ahead and up (60, 60) with no direction held.
@@ -386,9 +405,10 @@
       if (aim > 0) { const k = Math.min(1, aim / .1), ax = mx / aim * 50, az = mz / aim * 50; fx = k * ax + (1 - k) * fx; fy = k * 80 + (1 - k) * fy; fz = k * az + (1 - k) * fz; }
       // The pro trick: throw with another button while the bomb button is still held, and it lobs gently backward.
       let back = -.25;
-      if (how !== 'bomb' && f.in.bomb) { power *= -.2; back = -1; }
+      if (how !== 'bomb' && f.in.bomb && !at) { power *= -.2; back = -1; }
       const m = person ? HEFT.man : HEFT[h.type] || HEFT.normal, k = .05 / m * U, kb = .05 / P.mass * U;
       const push = [fx * power, Math.abs(fy * power), fz * power];
+      if (at && h.bomb) { const q = X.lob(f, at, power, h.type, this); push[0] = (q.vx - f.vx) / k; push[2] = (q.vz - f.vz) / k; }
       if(person){
         h.flight={by:f.id,x:f.x,z:f.z,until:this.t+1.2};
         this.onRecord?.('toss',f.id,0);

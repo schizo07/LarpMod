@@ -254,7 +254,45 @@
     return i;
   };
 
-  const ARM = side => ({ side, mode: 'idle', t: 0, cd: 0, rest: 0, out: 0, v: null, joint: null, other: null, otherF: null, a2: null, support: null });
+  // ---------- punches and kicks ----------
+  // Two fists and one kick. The way you are moving picks the move, by the same rule for both:
+  //   still: quick    forward: heavy, and it carries you in    sideways: round    back: up or low    in the air: from above
+  // wind, hit, rest: seconds. miss: extra rest after hitting nobody. dmg: balance lost. push, up: m/s given to whoever
+  // is hit. step: m/s you move in with. round: how much of the push goes sideways. trip: seconds on the floor.
+  const MOVES = B.MOVES = {
+    jab: { wind: .04, hit: .14, rest: .1, miss: 0, dmg: 8, push: 1, up: .1, step: 1.3, slow: .8 },
+    haymaker: { wind: .26, hit: .16, rest: .2, miss: .3, dmg: 27, push: 2.8, up: .7, step: 2.4, slow: .4 },
+    hook: { wind: .13, hit: .2, rest: .14, miss: .12, dmg: 16, push: 2, up: .2, step: 1.9, slow: .5, round: .7 },
+    uppercut: { wind: .16, hit: .18, rest: .2, miss: .25, dmg: 18, push: .8, up: 3.3, step: 3.2, slow: .1 },
+    slam: { wind: .08, hit: .4, rest: .08, miss: .1, dmg: 20, push: 1.4, up: -1.5, step: 1.3, slow: 1 },
+    front: { wind: .12, hit: .16, rest: .16, miss: .12, dmg: 9, push: 3.1, up: .5, step: 2.1, slow: .3 },
+    lunge: { wind: .2, hit: .24, rest: .2, miss: .35, dmg: 17, push: 3.6, up: 1, step: 3.4, slow: .3 },
+    roundhouse: { wind: .12, hit: .34, rest: .14, miss: .3, dmg: 22, push: 2.7, up: .6, step: 2, slow: .3, round: .8, spin: 1 },
+    sweep: { wind: .14, hit: .34, rest: .2, miss: .3, dmg: 6, push: .2, up: .3, step: 2.2, slow: .1, round: .9, spin: 1, trip: .95 },
+  };
+  const PUNCHES = { '': 'jab', f: 'haymaker', l: 'hook', r: 'hook', b: 'uppercut' }, KICKS = { '': 'front', f: 'lunge', l: 'roundhouse', r: 'roundhouse', b: 'sweep' };
+  const TAP = B.TAP = .2;        // s; a hand button let go sooner than this is a punch, held longer it reaches out and grabs
+  const FOOT = { x: 0, y: -.17, z: .02 };
+  // Which way somebody moves as they see it: '' still, 'f' forward, 'b' back, 'l' or 'r'. Diagonals count as forward or back.
+  B.heading = (mx, mz, yaw) => {
+    if (Math.hypot(mx, mz) < .35) return '';
+    const fw = mx * Math.sin(yaw) + mz * Math.cos(yaw), left = mx * Math.cos(yaw) - mz * Math.sin(yaw);
+    return Math.abs(left) > Math.abs(fw) * 1.35 ? left > 0 ? 'l' : 'r' : fw > 0 ? 'f' : 'b';
+  };
+  const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+  // Where a fist is meant to be, in metres from its shoulder: [outward, up, forward]. u runs 0 to 1 through each part.
+  const FIST = {
+    jab: (ph, u, y) => ph ? [-.06, y * .5, .5] : [.1, -.12, .1],
+    haymaker: (ph, u, y) => ph ? [-.08, y * .5, .52] : [.24, .06, -.32],
+    hook: (ph, u, y) => { const a = ph ? 1.7 - 2.5 * Math.min(1, u * 1.25) : 1.9; return [Math.sin(a) * .49, .03 + y * .4, Math.cos(a) * .49]; },
+    uppercut: (ph, u) => ph ? mix([.02, -.34, .42], [-.04, .34, .46], Math.min(1, u * 1.5)) : [.08, -.44, .06],
+    slam: (ph, u) => ph ? mix([.02, .46, .2], [-.06, -.36, .42], Math.min(1, u * 2)) : [.1, .5, -.1],
+  };
+  // The kicking leg: [hip, knee] in radians, a hip below 0 lifts the leg forward. Then how far the body leans back.
+  const LEG = { front: [[-1.1, 1.7], [-1.5, 0]], lunge: [[-.8, 1.8], [-1.55, 0]], roundhouse: [[-.9, 1.5], [-1.38, 0]], sweep: [[-.6, 1.2], [-1, 0]] };
+  const LEANS = { jab: [0, -.12], haymaker: [.2, -.38], hook: [0, -.1], uppercut: [-.35, .22], slam: [.3, -.5], front: [.1, .45], lunge: [-.1, .7], roundhouse: [0, .35], sweep: [-.1, .1] };
+
+  const ARM = side => ({ side, press: false, mode: 'idle', t: 0, cd: 0, rest: 0, out: 0, v: null, joint: null, other: null, otherF: null, a2: null, support: null });
 
   class Sim {
     constructor(R, opt) {
@@ -277,6 +315,7 @@
       this.flow = new Map();    // collider handle -> surface velocity of a belt
       this.hazard = null;       // (x, y, z) -> how a fighter there dies, or ''
       this.slick = new Set();   // collider handles nobody can hold on to
+      this.moves = !!opt.moves; // punches and kicks. Chaos Jenga and Worst Neighbours Ever use these bodies without them.
     }
 
     // ---------- arena ----------
@@ -368,6 +407,7 @@
         yaw: f.spawn.yaw, phase: 0, gait: 0, muscle: 1, grounded: false, ground: 9, stam: 100, lastHit: -9,
         ko: 0, koDur: 0, koN: 0, mashCut: 0, daze: 0, down: 0, wake: 0, jumpT: 0, jcd: 0, jumpQ: 0, coyote: 0, headQ: 0, air: false, wy: 0, reach: 0, swing: new Swing(), swingHit: new Set(), swingN: 0, ay: 0, ap: 0,
         kickUsed: false, dk: 0, dkLand: false, dkHit: null, hb: 0, hbcd: 0, hbHit: null, twist: 0, liftF: null, liftT: 0, lifting: false, stoop: 0, climbing: false,
+        mv: null, mvQ: null, squat: 0, reel: 0, trip: 0, legN: 0,
         grip: 1, gvx: 0, gvy: 0, gvz: 0, danger: 0, alive: true, thudAt: -9, stepSide: 0, seed: Math.random() * 100, lastBy: null, lastByT: -9,
         arms: { l: ARM('l'), r: ARM('r') },
       };
@@ -415,7 +455,7 @@
     }
     flagsOf(f) {
       const s = f.s, L = s.arms.l.mode === 'held', Rr = s.arms.r.mode === 'held';
-      return (s.ko > 0 ? F_KO : 0) | (s.daze > 0 || s.down > 0 ? F_DAZE : 0) | (L ? F_HOLD_L : 0) | (Rr ? F_HOLD_R : 0) | (s.lifting ? F_LIFT : 0) | (s.climbing ? F_CLIMB : 0) | (s.air ? F_AIR : 0);
+      return (s.ko > 0 ? F_KO : 0) | (s.daze > 0 || s.down > 0 || s.trip > 0 ? F_DAZE : 0) | (L ? F_HOLD_L : 0) | (Rr ? F_HOLD_R : 0) | (s.lifting ? F_LIFT : 0) | (s.climbing ? F_CLIMB : 0) | (s.air ? F_AIR : 0);
     }
 
     // ---------- the fixed step ----------
@@ -449,9 +489,11 @@
     control(f) {
       const p = this.p, s = f.s, inp = f.input, bd = f.bodies;
       const pel = bd[0], tor = bd[1];
-      s.muscle = s.ko > 0 ? 0 : s.down > 0 ? .3 : s.daze > 0 ? .35 : 1;
+      s.muscle = s.ko > 0 ? 0 : s.trip > 0 ? .06 : s.down > 0 ? .3 : s.daze > 0 ? .35 : 1;
       if (s.wake > 0) s.muscle *= 1 - s.wake / .5;
       const m = s.muscle;
+      s.reel = Math.max(0, s.reel - DT); s.trip = Math.max(0, s.trip - DT);
+      const mv = s.mv, M = mv && MOVES[mv.k], part = !mv ? -1 : mv.t < M.wind ? 0 : mv.t < M.wind + M.hit ? 1 : 2, done = part === 1 ? (mv.t - M.wind) / M.hit : part === 2 ? 1 : 0;
 
       // ground probe below the pelvis, ignoring this fighter's own limbs
       const pp = pel.translation();
@@ -471,17 +513,18 @@
       else if (s.ground > p.rideHeight + .5) s.air = true;
 
       // facing: aim while using hands or headbutting, otherwise the walking direction
-      const mv = Math.hypot(inp.mx, inp.mz), arms = s.arms;
-      const busy = arms.l.mode !== 'idle' || arms.r.mode !== 'idle' || s.hb > 0;
+      const go = Math.hypot(inp.mx, inp.mz), arms = s.arms;
+      const busy = arms.l.mode !== 'idle' || arms.r.mode !== 'idle' || s.hb > 0 || !!mv;
       let want = s.yaw;
-      if (busy) want = inp.yaw; else if (mv > .15) want = Math.atan2(inp.mx, inp.mz);
+      if (mv) want = mv.yaw + (M.spin ? mv.way * (Math.PI * 2 + .9) * clamp((mv.t - M.wind * .5) / (M.wind * .5 + M.hit), 0, 1) : 0);
+      else if (busy) want = inp.yaw; else if (go > .15) want = Math.atan2(inp.mx, inp.mz);
       const hold = arms.l.support ? arms.l : arms.r;
       if (hold.support && !s.grounded) {
         const grip = toWorld(hold.other, hold.a2);
         if (Math.hypot(grip.x-pp.x,grip.z-pp.z) > .25)
           want = Math.atan2(grip.x-pp.x,grip.z-pp.z);
       }
-      const turn = busy ? 18 : 9;
+      const turn = mv && M.spin ? 30 : busy ? 18 : 9;
       const dyaw = clamp(angDiff(s.yaw, want), -turn * DT, turn * DT);
       s.yaw += dyaw;
       s.wy += (dyaw / DT - s.wy) * .4;   // how fast the body should be turning, so damping doesn't hold it back
@@ -494,7 +537,7 @@
 
       const v = pel.linvel(), hs = Math.hypot(v.x - s.gvx, v.z - s.gvz);   // speed over the ground
       // the gait only runs while walking (or scrambling up a ledge), so a standing fighter settles
-      const walking = (mv > .1 && hs > .25) || s.climbing;
+      const walking = (go > .1 && hs > .25) || s.climbing;
       s.gait += ((walking ? 1 : 0) - s.gait) * Math.min(1, DT * 6);
       s.phase += DT * Math.PI * clamp(hs / .55, 1.2, 9) * (s.climbing ? 2 : 1) * s.gait;
       if (m <= 0) return;
@@ -502,10 +545,11 @@
       // reaching for something low: bend the knees and lean over it
       const low = !s.lifting && s.grounded && (arms.l.mode === 'reach' || arms.l.mode === 'held' || arms.r.mode === 'reach' || arms.r.mode === 'held') ? clamp((-.35 - inp.pitch - s.ap) / .7, 0, 1) : 0;
       s.stoop += (low - s.stoop) * Math.min(1, DT * 9);
+      s.squat += ((mv && mv.k === 'sweep' && part < 2 ? 1 : 0) - s.squat) * Math.min(1, DT * 16);
 
       // suspension: a bouncy spring that holds the pelvis up off the ground
       if (s.grounded && !s.climbing) {
-        const err = p.rideHeight - .24 * s.stoop - s.ground;
+        const err = p.rideHeight - .24 * s.stoop - .2 * s.squat - s.ground;
         const F = clamp(TOTAL_MASS * (p.gravity + p.rideK * err - p.rideC * (v.y - s.gvy)), 0, TOTAL_MASS * p.gravity * 3);
         pel.applyImpulse({ x: 0, y: F * DT * m, z: 0 }, true);
         // the platform carries that weight where the feet are, so it tips
@@ -513,11 +557,12 @@
       }
 
       // drive toward the wished velocity
-      const sp = p.moveSpeed * (s.lifting ? .6 : 1) * Math.min(1, mv);
-      const dx = (mv > .01 ? inp.mx / mv * sp : 0) + s.gvx, dz = (mv > .01 ? inp.mz / mv * sp : 0) + s.gvz;
+      const sp = p.moveSpeed * (s.lifting ? .6 : 1) * (mv ? M.slow : 1) * Math.min(1, go);
+      const dx = (go > .01 ? inp.mx / go * sp : 0) + s.gvx, dz = (go > .01 ? inp.mz / go * sp : 0) + s.gvz;
       const ctrl = s.climbing ? .04 : s.grounded ? 1 : .25;   // pressing into the wall while climbing only adds friction
       const ax = clamp((dx - v.x) * 7, -16, 16), az = clamp((dz - v.z) * 7, -16, 16);
-      const k = TOTAL_MASS * DT * m * ctrl;
+      // somebody knocked back slides before their feet find the ground again, and so does a lunge
+      const k = TOTAL_MASS * DT * m * ctrl * (s.reel > 0 ? .1 : part === 1 ? .25 : 1);
       pel.applyImpulse({ x: ax * k * .55, y: 0, z: az * k * .55 }, true);
       tor.applyImpulse({ x: ax * k * .45, y: 0, z: az * k * .45 }, true);
 
@@ -529,12 +574,15 @@
       let lean = -clamp(hs * .05, 0, .2) - s.stoop * 1.1 - s.reach * .28;
       if (s.hb > 0) lean = s.hb > .26 ? .25 : -.55;  // headbutt: rock back, then snap forward
       if (s.dk > 0) lean = .9;
+      if (mv) lean = part === 2 ? 0 : LEANS[mv.k][part];
       if (s.lifting) lean = .25;
       const balance = m * (s.lifting || s.climbing ? 2 : 1);
       s.reach += ((arms.l.mode === 'reach' || arms.r.mode === 'reach' ? 1 : 0) - s.reach) * Math.min(1, DT * 12);
       // one arm out: turn that shoulder forward for a longer reach
       const lead = (arms.r.mode === 'reach' ? 1 : 0) - (arms.l.mode === 'reach' ? 1 : 0);
-      s.twist += (lead * .7 - s.twist) * Math.min(1, DT * 12);
+      // a punch turns the shoulders: back first, then through
+      if (mv && mv.side && part < 2) s.twist += ((mv.side === 'r' ? 1 : -1) * (part ? .85 : mv.k === 'jab' ? -.1 : -.8) - s.twist) * Math.min(1, DT * 26);
+      else s.twist += (lead * .7 - s.twist) * Math.min(1, DT * 12);
       this.pdQuat(f, 0, qmul(qy, qaxis(0, 0, 1, wob * .6)), p.uprightKp * balance, p.uprightKd, -1, s.wy);
       this.pdQuat(f, 1, qmul(qmul(qy, qaxis(0, 1, 0, s.twist)), qmul(qaxis(1, 0, 0, -lean), qaxis(0, 0, 1, wob))), p.uprightKp * balance, p.uprightKd, -1, s.wy);
       this.pdQuat(f, 2, qmul(qy, qaxis(1, 0, 0, s.hb > 0 && s.hb <= .26 ? .2 : -wob * .5)), p.uprightKp * m * .8, p.uprightKd, -1, s.wy);
@@ -547,8 +595,10 @@
         if (s.air && !s.climbing) { hip = -.35; knee = .7; }
         if (s.dk > 0) { hip = -1.45; knee = 0; }
         hip -= s.stoop * .75; knee += s.stoop * 1.35;
-        this.pdQuat(f, u, qmul(qy, qaxis(1, 0, 0, hip)), p.limbKp * m, p.limbKd, 0);
-        this.pdQuat(f, l, qmul(qy, qaxis(1, 0, 0, hip + knee)), p.limbKp * .8 * m, p.limbKd, u);
+        const kicks = mv && mv.leg === u && part < 2; if (kicks) [hip, knee] = LEG[mv.k][part]; else if (s.squat > .05) { hip -= s.squat * .8; knee += s.squat * 1.5; }
+        const stiff = kicks ? 3.2 : 1;
+        this.pdQuat(f, u, qmul(qy, qaxis(1, 0, 0, hip)), p.limbKp * m * stiff, p.limbKd * (kicks ? 1.5 : 1), 0);
+        this.pdQuat(f, l, qmul(qy, qaxis(1, 0, 0, hip + knee)), p.limbKp * .8 * m * stiff, p.limbKd * (kicks ? 1.5 : 1), u);
       }
       // footstep sounds on each half stride
       const half = Math.floor(ph / Math.PI);
@@ -561,6 +611,10 @@
       const lift = s.lifting || s.climbing;
       for (const a of [arms.l, arms.r]) {
         const u = a.side === 'l' ? 3 : 5, l = u + 1, out = a.side === 'l' ? 1 : -1;
+          if (mv && mv.side === a.side && part < 2 && a.mode !== 'held' && !(a.mode === 'reach' && this.falling(f))) {
+            const [o, y, z] = FIST[mv.k](part, done, Math.sin(mv.pitch)), sy = Math.sin(mv.yaw), cy = Math.cos(mv.yaw), side = o * out;
+            this.fling(f, u, { x: z * sy + side * cy, y, z: z * cy - side * sy }, m, part); continue;
+          }
         if (a.mode === 'reach' || a.mode === 'held') {
           let dir = B.armAim(s.yaw + clamp(angDiff(s.yaw, inp.yaw), -.6, .6) + s.ay, inp.pitch + s.ap, sw, a.side, a.mode === 'reach' ? p.swingLead : p.swingLead * .4);
           if (lift) dir = { x: dir.x * .35, y: .94, z: dir.z * .35 };
@@ -647,6 +701,109 @@
       const q = B.armQuat(dir);
       this.pdQuat(f, u, q, p.limbKp * 2 * m, p.limbKd, 1, sw.ry); this.pdQuat(f, u + 1, q, p.limbKp * m, p.limbKd, u, sw.ry);
     }
+    // Drives a punching fist to a point measured from its shoulder, hard once the punch is thrown.
+    fling(f, u, d, m, thrown) {
+      const p = this.p, lo = f.bodies[u + 1], tor = f.bodies[1], sh = toWorld(tor, JOINT_PARENT[u]), tip = toWorld(lo, HAND_TIP), vh = pointVel(lo, tip), vs = pointVel(tor, sh);
+      const k = thrown ? 1100 : 500, c = 2 * Math.sqrt(k) * .75, M = 2.2 * m / (1 + c * DT + k * DT * DT) * DT;
+      const F = { x: ((sh.x + d.x - tip.x) * k + (vs.x - vh.x) * c) * M, y: ((sh.y + d.y - tip.y) * k + (vs.y - vh.y) * c + p.gravity) * M, z: ((sh.z + d.z - tip.z) * k + (vs.z - vh.z) * c) * M };
+      const mag = vlen(F), cap = p.armForce * (thrown ? 1.5 : 1) * DT;
+      if (mag > cap) { F.x *= cap / mag; F.y *= cap / mag; F.z *= cap / mag; }
+      lo.applyImpulseAtPoint(F, tip, true);
+      tor.applyImpulse(vmul(F, -.5), true);
+      if (thrown) { const q = B.armQuat(d); this.pdQuat(f, u, q, p.limbKp * m, p.limbKd, 1); this.pdQuat(f, u + 1, q, p.limbKp * .6 * m, p.limbKd, u); }
+      else this.pdAxis(f, u, d, p.limbKp * .5 * m, p.limbKd, 1);
+    }
+
+    // Asks for a punch (side 'l' or 'r') or a kick. One asked for during another follows straight after it.
+    ask(f, kind, side, press, way) {
+      const s = f.s, inp = f.input, want = { kind, side, press: press || 0, way: B.heading(inp.mx, inp.mz, inp.yaw) || way || '', left: .32 };
+      if (s.mv) s.mvQ = want; else this.startMove(f, want);
+    }
+    startMove(f, q) {
+      const s = f.s, inp = f.input;
+      if (s.ko > 0 || s.muscle <= .3 || s.lifting || s.climbing || s.dk > 0 || s.hb > 0) return;
+      if (q.kind === 'kick' && s.air) return;   // that is the dropkick
+      const k = q.kind === 'kick' ? KICKS[q.way] : s.air ? 'slam' : PUNCHES[q.way], M = MOVES[k];
+      const way = q.way === 'r' ? -1 : q.way === 'l' ? 1 : q.side === 'l' || (!q.side && s.legN & 1) ? -1 : 1;   // + turns left
+      const mv = s.mv = { k, side: q.side || '', way, t: Math.min(q.press, M.wind - .02), yaw: inp.yaw, pitch: inp.pitch, hits: new Set(), leg: 0, last: null, thrown: false };
+      if (q.kind === 'kick') mv.leg = M.spin ? (way > 0 ? 9 : 7) : s.legN & 1 ? 7 : 9;
+      s.legN++; s.mvQ = null;
+      this.lean(f, mv);
+    }
+    // Turns a move toward whoever stands in front, so being a little off still connects.
+    lean(f, mv) {
+      const at = f.bodies[1].translation(), inp = f.input; let best = null, score = 1.9;
+      for (const g of this.fighters) {
+        if (g === f || !g.s.alive) continue;
+        const q = g.bodies[g.s.ko > 0 || mv.k !== 'jab' ? 1 : 2].translation(), dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz), turn = angDiff(inp.yaw, Math.atan2(dx, dz));
+        if (d > 1.7 || Math.abs(turn) > 1 || Math.abs(q.y - at.y) > 1.2) continue;
+        const n = d + Math.abs(turn) * .7 + (g.s.ko > 0 ? .5 : 0); if (n < score) { score = n; best = { turn, pitch: Math.atan2(q.y - at.y - .1, Math.max(.3, d)) }; }
+      }
+      mv.yaw = inp.yaw + (best ? best.turn * .85 : 0); mv.pitch = best ? clamp(best.pitch, -1.1, .8) : clamp(inp.pitch, -.5, .6);
+    }
+    moveStep(f, can) {
+      const s = f.s, mv = s.mv, bd = f.bodies;
+      if (!mv) { if (s.mvQ) { const q = s.mvQ; s.mvQ = null; if (can) this.startMove(f, q); } return; }
+      if (!can || s.lifting || s.climbing) { s.mv = s.mvQ = null; return; }
+      const M = MOVES[mv.k]; mv.t += DT;
+      if (s.mvQ && (s.mvQ.left -= DT) <= 0) s.mvQ = null;
+      if (mv.t < M.wind) { this.lean(f, mv); return; }
+      if (!mv.thrown) {
+        mv.thrown = true;
+        const drop = mv.k === 'lunge' ? 1.1 : mv.k === 'slam' ? Math.min(0, -3.2 - bd[0].linvel().y) : 0;   // a slam brings you down with it
+        const x = Math.sin(mv.yaw) * M.step, z = Math.cos(mv.yaw) * M.step;
+        bd.forEach((b, i) => b.applyImpulse({ x: x * PARTS[i][4], y: drop * PARTS[i][4], z: z * PARTS[i][4] }, true));
+        this.snd('brawl_punch_whoosh', bd[1].translation(), clamp(.3 + M.dmg / 35, .35, 1));
+      }
+      if (mv.t < M.wind + M.hit) this.connect(f, mv, M);
+      else if (mv.t >= M.wind + M.hit + M.rest + (mv.hits.size ? 0 : M.miss)) s.mv = null;
+    }
+    // Is the fist or foot on somebody? Checked along the way it moved in this step, so a fast one can't skip past.
+    connect(f, mv, M) {
+      const i = mv.side ? mv.side === 'l' ? 4 : 6 : mv.leg + 1, tip = toWorld(f.bodies[i], mv.side ? HAND_TIP : FOOT), was = mv.last || tip, r = mv.side ? .13 : .17;
+      mv.last = tip;
+      const pts = [vmul(vadd(tip, was), .5), tip]; if (mv.leg) pts.push(f.bodies[i].translation(), toWorld(f.bodies[i], JOINT_LOCAL[i]));
+      for (const g of this.fighters) {
+        if (g === f || !g.s.alive || mv.hits.has(g)) continue;
+        const c = g.bodies[1].translation(); if (Math.hypot(c.x - tip.x, c.z - tip.z) > 1.3) continue;
+        let best = -1, bd = r;
+        for (const pt of pts) for (let n = 0; n < g.cols.length; n++) {
+          const q = g.cols[n].projectPoint(pt, true), d = !q ? 9 : q.isInside ? 0 : vlen(vsub(q.point, pt));
+          if (d < bd - (n > 2 ? .02 : 0)) { bd = d; best = n; }
+        }
+        if (best >= 0) { mv.hits.add(g); this.land(f, g, best, mv, M); }
+      }
+      // crates fly too, and hurt whoever they hit
+      for (const b of this.boxes) {
+        if (b.kind !== 'crate' || !b.dynamic || mv.hits.has(b)) continue;
+        const q = b.col.projectPoint(tip, true); if (!q || (!q.isInside && vlen(vsub(q.point, tip)) > r)) continue;
+        mv.hits.add(b); b.by = f; b.grabTime = this.t;
+        const v = (M.push + 1) * Math.min(b.body.mass(), 30);
+        b.body.applyImpulseAtPoint({ x: Math.sin(mv.yaw) * v, y: v * .3, z: Math.cos(mv.yaw) * v }, tip, true); this.snd('brawl_body_thud', tip, .8);
+      }
+    }
+    land(f, g, i, mv, M) {
+      const s = g.s, side = M.round || 0, fw = Math.sqrt(1 - side * side * .6), sy = Math.sin(mv.yaw), cy = Math.cos(mv.yaw);
+      // a round blow carries them the way it was going: a left hook and a turn to the right both go right
+      const across = (M.spin ? mv.way : mv.side === 'l' ? -1 : 1) * side * .75, dir = { x: sy * fw + cy * across, z: cy * fw - sy * across };
+      // the worse your balance, the further you go
+      const v = M.push * (.55 + .95 * (1 - s.stam / 100)) * (s.ko > 0 ? .7 : 1), up = s.ko > 0 ? Math.min(M.up, 1) : M.up;
+      g.bodies.forEach((b, n) => { const k = PARTS[n][4] * (n === i ? 1.6 : 1); b.applyImpulse({ x: dir.x * v * k, y: up * k, z: dir.z * v * k }, true); });
+      s.reel = Math.max(s.reel, .06 + M.push * .035); if (up > 1.5) { s.jumpT = .16; s.air = true; }
+      if (M.trip && s.ko <= 0) {   // the legs go one way and the rest the other
+        for (const n of [7, 8, 9, 10]) g.bodies[n].applyImpulse({ x: dir.x * 5 * PARTS[n][4], y: 1.4 * PARTS[n][4], z: dir.z * 5 * PARTS[n][4] }, true);
+        for (const n of [1, 2]) g.bodies[n].applyImpulse({ x: -dir.x * 2 * PARTS[n][4], y: 0, z: -dir.z * 2 * PARTS[n][4] }, true);
+        s.down = Math.max(s.down, M.trip); s.trip = .5;
+      }
+      const dmg = M.dmg * (g.cols[i] === g.cols[2] ? 1.25 : 1), at = g.bodies[i].translation();
+      this.snd(dmg >= 15 ? 'brawl_hit_heavy' : 'brawl_hit_light', at, clamp(.35 + dmg / 40, .4, 1), { x: dir.x, y: .15, z: dir.z });
+      this.emit({ t: 'hit', by: f.id, who: g.id, part: PARTS[i][0], kind: mv.k, dmg: Math.round(dmg) });
+      // a slow wind-up can be beaten by anything quicker; a heavy blow stops whatever they were doing
+      if (s.mv && (dmg >= 14 || (!s.mv.thrown && MOVES[s.mv.k].wind >= .2))) s.mv = s.mvQ = null;
+      for (const a of [s.arms.l, s.arms.r]) if (a.mode === 'held' && (a.otherF === f || dmg >= 16)) { this.release(g, a, true); a.mode = 'idle'; a.cd = .5; }
+      this.damage(g, dmg, f);
+    }
+
     // PD toward a target orientation. parent >= 0 gets the opposite torque (a muscle), -1 means none.
     pdQuat(f, i, qt, kp, kd, parent, wy) {
       if (kp <= 0) return;
@@ -710,10 +867,12 @@
         const held = !!inp[a.side === 'l' ? 'gl' : 'gr'], arm = a.side === 'l' ? 4 : 6, lo = bd[arm], hc = f.cols[arm];
         a.cd = Math.max(0, a.cd - DT);
         if (!can) { if (a.mode === 'held') this.release(f, a, true); a.mode = 'idle'; a.out = 0; continue; }
-        if (a.mode === 'idle' && held) { a.mode = 'reach'; a.t = a.out = a.rest = 0; }
+        if (a.mode === 'idle' && held) { a.mode = 'reach'; a.t = a.out = a.rest = 0; a.press = this.moves && !pr[a.side === 'l' ? 'gl' : 'gr']; a.way = B.heading(inp.mx, inp.mz, inp.yaw); }
         if (a.mode === 'reach') {
           a.t += DT;
-          if (!held) { a.mode = 'idle'; a.out = 0; continue; }
+          const tap = a.press && a.t < TAP;
+          if (!held) { a.mode = 'idle'; a.out = 0; if (tap) this.ask(f, 'punch', a.side, a.t, a.way); continue; }
+          if (tap && !this.falling(f)) continue;   // not a grab until it has been held
           // stretched out: the fist is nearly a whole arm away from the shoulder
           const sh = toWorld(bd[arm - 1], JOINT_LOCAL[arm - 1]);
           if (vlen(vsub(toWorld(lo, HAND_TIP), sh)) > .38) a.out += DT;
@@ -724,7 +883,7 @@
           if (!held || !a.other || !a.joint || !a.joint.isValid()) this.release(f, a, true);
           else {
             const sep = vlen(vsub(toWorld(lo, HAND_TIP), toWorld(a.other, a.a2)));
-            if (p.grabStiffness * sep > p.grabBreakForce) { this.release(f, a, true); a.mode = held ? 'reach' : 'idle'; a.t = a.out = a.rest = 0; a.cd = .4; }
+            if (p.grabStiffness * sep > p.grabBreakForce) { this.release(f, a, true); a.mode = held ? 'reach' : 'idle'; a.t = a.out = a.rest = 0; a.press = false; a.cd = .4; }
           }
         }
       }
@@ -767,6 +926,11 @@
         f.bodies.forEach((b, i) => b.applyImpulse({ x: 0, y: PARTS[i][4] * p.jumpSpeed, z: 0 }, true));
         s.jumpT = .25; s.jcd = .45; s.air = true; s.kickUsed = false; s.grounded = false;
       }
+      // one kick button: a headbutt while you hold somebody, a dropkick in the air, or the kick your feet pick
+      if (this.moves && can && inp.kick && !pr.kick) {
+        if (L.otherF || Rr.otherF) s.headQ = .2; else if (!s.air && s.jumpT <= 0) this.ask(f, 'kick', '');
+      }
+      if (this.moves) this.moveStep(f, can);
       // dropkick: kick held in the air launches both feet forward
       if (can && inp.kick && s.air && !s.kickUsed && s.jumpT <= .2) {
         s.kickUsed = true; s.dk = .45; s.dkHit = new Set(); s.dkLand = true;
