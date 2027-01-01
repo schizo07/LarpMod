@@ -47,9 +47,8 @@ async function until(predicate,label){
         assert.equal(first.motion[p.pid].si,1,'seated before the first input');
         const view=p.frames[0].h,other=both.find(q=>q!==p);
         assert(view.pl[p.pid].sq.h.every(Boolean),'player receives their own cards');
-        const visible=view.sh.b==='open';
-        assert(view.pl[other.pid].sq.h.every(k=>visible?!!k:k===null),'card identities obey the table rule');
-        assert(!view.sh.deck && !view.sh.nx,'the draw order stays on the server');
+        assert(view.pl[other.pid].sq.h.length&&view.pl[other.pid].sq.h.every(k=>k===null)&&!view.pl[other.pid].sq.of.length,'hands and offers are private');
+        assert(!('hid' in view.sh)&&!('nx' in view.sh)&&!('want' in view.sh),'the host keeps its secrets');
       }
       await p.net.presence({h:null,p:[900,900,900,0,0],view:[1,0],walk:[[first.rd,1,.016,1,0,0],[first.rd,2,.016,1,0,0]]});
     }
@@ -67,7 +66,7 @@ async function until(predicate,label){
     for(const p of both){
       p.frames.length=0;
       await p.net.presence({lm:1,nm:p.pid,pid:p.pid,gc:'PLAY',hj:1,jv:map,bi:null,ji:null,a:{s:'1',n:0,l:[]},
-        h:p===a?{v:1,ph:'lobby',mode,mp:map,bots:{},cfg:{bomb:{list:2,game:1,len:1,rounds:1,mod:1},missile:{rounds:1,waves:5},hood:{rounds:1,gm:4}}}:null});
+        h:p===a?{v:1,ph:'lobby',mode,mp:map,bots:{},cfg:{bomb:{list:2,game:1,len:1,rounds:1,mod:1},missile:{rounds:1,waves:5,quick:0},hood:{rounds:1,gm:4}}}:null});
     }
     await until(()=>a.net.peers().some(q=>q.presence.pid===b.pid),'joined');
     a.net.physicsCommand('start');
@@ -75,7 +74,7 @@ async function until(predicate,label){
     assert.equal(a.frames[0].h.map,map);
     assert.deepEqual(JSON.stringify(a.frames[0]),JSON.stringify(b.frames[0]));
     // Lobby settings must survive the server's whitelist.
-    if(mode==='missile')assert.equal(a.frames[0].h.cfg.missile.waves,5);
+    if(mode==='missile')assert(a.frames[0].h.cfg.missile.waves===5&&a.frames[0].h.cfg.missile.quick===0);
     if(mode==='hood')assert.equal(a.frames[0].h.cfg.hood.gm,4);
     for(const p of both){
       // Missile Mania's build phase ends when everyone presses Ready; a buys the flak cannon (item 0) on the way,

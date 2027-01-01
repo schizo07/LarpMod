@@ -14,7 +14,7 @@ window.LM.createBindings = function (store, modes) {
     dodge:[['Throw pie','Mouse0'],['Pick up pie','KeyE']],
     move:[['Hold to grip','Mouse0'],['Pick up / put down / help','KeyE'],['Throw / sell / buy','KeyF'],
       ['Rotate load / shove / swing bat','Mouse2'],['Pull closer / previous gear','WheelUp'],['Push away / next gear','WheelDown']],
-    shuf:[['Pay the Dealer','KeyB'],['Duck / pass the cake','KeyF'],['Ready in the shop','KeyR']],
+    shuf:[['Card 1','KeyQ'],['Card 2','KeyE'],['Card 3','KeyR'],['Card 4','KeyF']],
     snow:[['Charge throw / drink','Mouse0'],['Scoop / lift','KeyE'],['Cancel throw','Mouse2','KeyF'],['Equip drink','Digit1']],
     brawl:[['Left arm','Mouse0'],['Right arm','Mouse2'],['Headbutt','KeyE','KeyF']],
     trash:[['Charge / launch','Mouse0'],['Previous prop','KeyQ'],['Next prop','KeyF','Mouse2']],
@@ -30,17 +30,17 @@ window.LM.createBindings = function (store, modes) {
   const valid=k=>typeof k==='string' && /^(Key[A-Z]|Digit[0-9]|Mouse[0-4]|Arrow(Up|Down|Left|Right)|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|CapsLock|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|Numpad(Enter|[0-9]|Add|Subtract|Multiply|Divide|Decimal)|F[1-9]|F1[0-2]|WheelUp|WheelDown)$/.test(k);
   for(const mode of Object.keys(modes)){
     const rows=layouts[mode]=[...(special[mode]||[])];
-    const count={ph:3,trash:3,dr:4,hood:4,shuf:7,missile:3}[mode]||0;
-    for(let i=1;i<=count;i++)rows.push([{ph:'Weapon ',trash:'Prop ',dr:'Finale ',hood:'Inventory / crane slot ',shuf:'Card ',missile:'Missile '}[mode]+i,'Digit'+i]);
+    const count={ph:3,trash:3,dr:4,hood:4,shuf:9,missile:3}[mode]||0;
+    for(let i=1;i<=count;i++)rows.push([{ph:'Weapon ',trash:'Prop ',dr:'Finale ',hood:'Inventory / crane slot ',shuf:'Person / trinket / wire ',missile:'Missile '}[mode]+i,'Digit'+i]);
     if(mode==='brawl')rows.push(['Zoom in','WheelUp'],['Zoom out','WheelDown']);
     if(mode==='ph'||mode==='trash'||mode==='hood')rows.push(['Cycle back','WheelUp'],['Cycle forward','WheelDown']);
     for(const [dir,key] of [['Forward','W'],['Left','A'],['Back','S'],['Right','D']]){
       const arrow={W:'Up',S:'Down',A:'Left',D:'Right'}[key];
       rows.push([mode==='missile'?{Forward:'Steer up',Left:'Steer left',Back:'Steer down',Right:'Steer right'}[dir]:dir,'Key'+key,...(mode==='bomb'?['Arrow'+arrow]:[])]);
     }
-    rows.push([mode==='brawl'?'Jump / lift / climb':mode==='slash'?'Jump / vault / pallet':mode==='missile'?'Launch / thrust / ready':'Jump','Space'],
+    rows.push([mode==='shuf'?'Duck / push / pull':mode==='brawl'?'Jump / lift / climb':mode==='slash'?'Jump / vault / pallet':mode==='missile'?'Launch / thrust / ready':'Jump','Space'],
       [mode==='gw'?'Sprint / aim':mode==='brawl'?'Dropkick':mode==='missile'?'Super boost':'Sprint','ShiftLeft','ShiftRight']);
-    if(!['bomb','brawl','trash','hood','missile'].includes(mode))rows.push(['Crouch','KeyC','ControlLeft','ControlRight']);
+    if(!['bomb','brawl','trash','hood','missile'].includes(mode))rows.push([mode==='shuf'?'Pay a card to pass':'Crouch','KeyC','ControlLeft','ControlRight']);
     if(!rows.some(row=>row.includes('Mouse2')))rows.push(['Previous spectator target','Mouse2']);
     rows.push(['Scoreboard','Tab'],['Chat','KeyT','Enter']);
     const keys=rows.flatMap(row=>row.slice(1)), values=keys.map(k=>saved[mode]?.[k]??k);

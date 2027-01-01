@@ -1,133 +1,99 @@
-// Death by Shuffle: everyone sits at one round table while the Dealer, Mortimer Deuce, flips Doom cards at them.
-// The map, the host's rules and the drawing for the mode, kept in one file like snow.js. Loads after modes.js
-// (it registers itself with H.addMode) and before ui.js (which calls LM.shuffle).
+// Death by Shuffle: everyone sits at one round table. Mortimer Deuce cranks his music box, something nasty pops out
+// and it is somebody's problem. Last one seated wins. Rules, the map, the drawing and the overlay are all in here,
+// like snow.js. Loads after modes.js (it registers itself with H.addMode) and before ui.js (which calls LM.shuffle).
 //
-// Three acts advance clockwise. Social decisions can queue an extra threat, and a redirected
-// threat keeps its serial. Heat breaks targeting priority for Finger Point.
-// Physics rooms filter hands and sealed decisions per viewer before sending snapshots.
+// A table runs: draft (pick a trinket) → wind (the music box) → pop (what came out, and for whom) → do (the event)
+// → show (what happened) → wind ... with another draft after some of the deaths.
+// Adding an event: a row in EVENTS, a start in START, its timeout in ENDS, its actions in DO and a bot in BOT.
+// Every death goes through kill(), which is where cards and trinkets get to save people.
 //
-// Published state:  sh  { a act 1-3, s stage ('act' 'flip' 'social' 'trial' 'ans' 'pot' 'show' 'shop'), b boss key, n dooms this act,
-//                         na dooms the act lasts (0: until one is left), sv last doom serial, ns seats at the table,
-//                         d the Doom on the table { i serial, k key, t target ('' for everyone), ch passes, from who
-//                           passed it last, gag 1 if hushed, en 1 if an encore is queued, re 1 if it is an encore,
-//                           cue (duck Dooms) the clock reading when it drops, rx seconds to duck },
-//                         r the last result { i, k, t, o outcome, c card or '', by },
-//                         nx the next Doom key (Glass Eye owners see it), q queued encores [[key, target], ...],
-//                         pot the ticking cake { h holder, dir 1 or -1, held seconds, n passes } }
+// Published state:  sh  { s stage ('deal' 'draft' 'wind' 'pop' 'do' 'show' 'done'), ns seats, n events so far, sv last serial,
+//                         out how many are out, dr drafts so far, cuff [a, b, last event it holds for],
+//                         nx the next event, want who Mortimer picks next, hid what only the host may know (the live
+//                         chamber, the good wire, the secret shooter, what was given): the server strips these three,
+//                         r the last result { i, k, l [[who, outcome, by], ...], x extra },
+//                         d the event { i serial, k key, t whose turn, w seconds it started with, hot [ids in danger],
+//                           by who sent it, n count, and per event: step, v (victim), pair, votes, open, can, nb, tip,
+//                           good, need, got, bal, cue, rx, sec { id: secret } } }
 //                   rem   seconds left of the current stage
-// Player fields:    t 's' at the table, al 1 seated / 0 out, sq { st seat, h hand [card keys], c chips, m charms,
-//                         o shop offers [[kind 'c' or 'm', key, price, sold]], rr rerolls, rd ready, b payments made,
-//                         lb Lucky Button used this act, lg Ledger value, bet [serial, 1 someone falls / 0 all live, stake],
-//                         gs bet streak, g ghost card key, ac acts survived, out place they went out (1 first) }
-// Actions:          ['play', serial, handIndex, cardKey, arg]  ['pay', serial]  ['duck', serial, clientRem]
-//                   ['pass', serial]  ['bet', serial, 0|1]  ['ghost', serial, arg]
-//                   ['buy', offerIndex]  ['sell', charmIndex]  ['reroll']  ['ready']
-// Events:           ['sa', act, boss] act starts   ['sf', serial, key, target] a Doom flips   ['ss'] the shop opens
-//                   ['sp', by, card, to, serial] a card is played   ['sr', serial, key, target, outcome, by] resolved
-//                   ['so', victim, key, by] someone is out   ['sx', passes, by] combo   ['pk', by, target] peek
-//                   ['pp', from, to] the cake moves   ['sw', id, won, streak] a bet paid out   ['sg', id, card] ghost card
-//                   ['sn', id, why] refused   ['sd', act] sudden death
+// Player fields:    t 's' at the table, al 1 seated / 0 out, sq { st seat, h cards, m trinkets, of trinkets offered,
+//                         arm [serial, card] a card armed for this event, out place they went out (1 first), ko kills,
+//                         ey 1 if they see every hand, sw 1 once Second Wind is spent, hv who this ghost haunts }
+// Actions:          ['play', serial, handIndex, cardKey, who]  ['take', offerIndex]  ['haunt', who]
+//                   ['aim'|'throw'|'shoot'|'vote', serial, who]  ['duck', serial, clientRem]  ['tip'|'cut', serial, wire]
+//                   ['give', serial, handIndex, cardKey]  ['mash', serial, presses]  ['pull'|'skip', serial]
+// Events:           ['sw', serial] the box winds   ['se', serial, key, who] it pops   ['ss', serial, step, who, by] a new step
+//                   ['sc', by, card, who] a card is played   ['sk', who] a click   ['so', who, how, by] someone is out
+//                   ['sv', who, how, other] someone was saved   ['sr', serial, key] the event is over
+//                   ['tk', who, trinket, 1 if just taken] a trinket did something   ['sq'] a draft opens   ['sn', who, why] refused
 (function () {
   'use strict';
   const LM = window.LM, E = LM.E, H = LM.H;
-  const { ev, end, rand, shuffle } = H.kit;
+  const { ev, end, rand, shuffle, r2 } = H.kit;
 
   // ---------- numbers to tune ----------
   const S = {
-    tableR: 2.55, holeR: .95, seatR: 3.3,       // the ring table and where the chairs stand
-    start: { chips: 4, cards: 3 }, hand: 5, charms: 3, draw: 2,
-    window: [14, 12, 10],                           // seconds to answer, by act
-    cue: [2.8, 4.6], react: 1.55, lag: .45,           // duck Dooms: wait before it drops, seconds to duck, network slack
-    flip: 3.2, show: 4.4, out: 5, intro: 6, shop: 28, pre: 7,
-    pay: [3, 3, 3],                              // paying the Dealer costs pay[0] + pay[1] * act + pay[2] * times paid
-    survive: 2, income: 4, interest: { per: 5, max: 5 },
-    heat: 4,                                     // every this many chips adds one to your weight
-    pot: { fuse: [8, 15], hold: .7 },
-    chainMax: 6,                                 // a Doom can be passed at most this many times
-    sudden: 14,                                  // after this many Dooms in act 3 every Doom is deadly and quick
-    points: { act: 2, win: 6, chips: 5 },        // per act survived, for the winner, one per this many chips at the end
-    bet: 2, streak: 2, betFor: 3,              // ghosts stake this much, a streak this long earns a ghost card, bets close this long into a Doom
+    tableR: 2.55, holeR: .95, seatR: 3.3,        // the ring table and where the chairs stand
+    pre: 4, hand: 2, trinkets: 3,
+    draft: 10, draftAfter: [2, 4],                // a trinket at the start, and after these many deaths
+    wind: [2.8, 2, 1.5], pop: 1.7,                // the music box: the first time, usually, and with three or fewer left
+    show: 2.2, dead: 3.3,
+    gun: { pick: 9, next: 6, aim: 2.6, live: .68, chain: 3 },
+    duck: { wait: [1.1, 2.7], rx: .82, faster: .86, least: .36, lag: .45, most: 7 },   // each dodge makes the next throw quicker
+    cake: { fuse: [7, 13], hold: .45 },
+    jury: 9, dark: 7, guess: 10, wire: 13, host: 9, saw: 8, roul: 6,
+    mash: { push: .034, most: 14 },               // how far one press moves the saw, and presses a second that count
+    points: [5, 3, 2],                            // first, second and third; every kill is one more
   };
-  // t: 'def' the target plays it, 'med' anyone else does, 'any' at any time, 'pas' works by itself from the hand
-  // p: shop price, w: how often it is dealt
+  // t: when it can be played. 'hot' while you are in danger, 'gun' while a gun is out, 'any' whenever, 'pas' by itself
   const CARDS = {
-    side: { n: 'Sidestep', t: 'def', p: 4, w: 4, d: 'Lean out of the way. The Doom misses.' },
-    tray: { n: 'Silver Tray', t: 'def', p: 5, w: 3, d: 'Hold it up. The Doom bounces off.' },
-    glass: { n: 'Looking Glass', t: 'def', p: 6, w: 2, d: 'Bounce the Doom to the player on your left or right.', arg: 'dir' },
-    point: { n: 'Finger Point', t: 'def', p: 5, w: 2, d: 'Send the Doom to the other player with most Heat.' },
-    nine: { n: 'Ninth Life', t: 'pas', p: 11, w: .4, d: 'Keep it. It saves you once, all by itself.' },
-    swap: { n: 'Swap Places', t: 'med', p: 5, w: 2, d: 'Move the Doom to a player you pick.', arg: 'who' },
-    enc: { n: 'Encore', t: 'med', p: 4, w: 2, d: 'After this Doom, it flips again at the target\'s neighbour.' },
-    pick: { n: 'Pickpocket', t: 'med', p: 3, w: 3, d: 'Take a random card from the target.' },
-    hush: { n: 'Hush', t: 'med', p: 6, w: 1.2, d: 'The target cannot play cards or pay on this Doom.' },
-    peek: { n: 'Peephole', t: 'any', p: 2, w: 2, d: 'Look at one player\'s hand.', arg: 'who' },
+    plate: { n: 'Tin Plate', t: 'hot', w: 4, d: 'Nothing can kill you this event.' },
+    mirror: { n: 'Hand Mirror', t: 'hot', w: 2.5, d: 'If this would kill you, whoever sent it dies instead. Nobody sent it? Then anybody.' },
+    swap: { n: 'Hot Potato', t: 'hot', w: 2.5, d: 'Hand your trouble to someone else.', arg: 1 },
+    dud: { n: 'Dud Round', t: 'gun', w: 2, d: 'The next shot is only a click.' },
+    thief: { n: 'Sticky Fingers', t: 'any', w: 2.5, d: 'Steal a card.', arg: 1 },
+    wink: { n: 'The Wink', t: 'any', w: 2.5, d: 'Mortimer picks them next.', arg: 1 },
+    nine: { n: 'Ninth Life', t: 'pas', w: .6, d: 'Saves you once, all by itself.' },
   };
-  const CHARMS = {
-    seal:{n:'Mayor’s Seal',p:5,d:'Passive · Your pardon vote counts twice.'},
-    lucky: { n: 'Lucky Button', p: 7, d: 'The first Doom that would take you out each act misses.' },
-    vulture: { n: 'Vulture Ring', p: 5, d: 'When a player beside you goes out, take a card from their hand.' },
-    eye: { n: 'Glass Eye', p: 5, d: 'You can see the next Doom card.' },
-    cushion: { n: 'Velvet Cushion', p: 5, d: 'Two more seconds to answer, and longer to duck.' },
-    spoon: { n: 'Silver Spoon', p: 6, d: 'Three more chips every time you survive a Doom.' },
-    cold: { n: 'Cold Shoulder', p: 6, d: 'The Dealer counts only half your chips for Heat.' },
-    sleeve: { n: 'Card Sleeve', p: 6, d: 'Hold two more cards, and draw one more each act.' },
-    steady: { n: 'Steady Hands', p: 4, d: 'Half as much again time to duck.' },
-    coupon: { n: 'Coupon Book', p: 5, d: 'Everything in the shop costs one chip less.' },
-    ledger: { n: 'Ledger', p: 5, d: 'Grows by one every Doom you survive. Pays what it is worth at every shop.' },
-    spite: { n: 'Spite Locket', p: 4, d: 'If a passed Doom takes you out, whoever passed it loses 3 chips and a card.' },
-    piggy: { n: 'Piggy Bank', p: 5, d: 'Interest can reach 9 chips instead of 5.' },
+  // Trinkets stay on you for the whole table and work with each other. Three at most.
+  const TRINKETS = {
+    sock: { n: 'Lucky Sock', d: 'Live through danger and you draw a card.' },
+    pockets: { n: 'Deep Pockets', d: 'Hold two more cards. Draw one now.' },
+    echo: { n: 'Echo Bell', d: 'Half the time, a card you play comes back.' },
+    pin: { n: 'Voodoo Pin', d: 'Each card you play makes someone else drop one.' },
+    vulture: { n: 'Vulture Ring', d: 'Take a card from everyone who dies.' },
+    clock: { n: 'Slow Clock', d: 'More time to duck, cut, pull and throw.' },
+    eye: { n: 'Glass Eye', d: 'You see everyone\'s cards.' },
+    seat: { n: 'Back Row', d: 'Mortimer picks you half as often.' },
+    loud: { n: 'Loud Voice', d: 'Your votes count double.' },
+    steady: { n: 'Steady Hands', d: 'Your gun never clicks, and you push a saw harder.' },
+    ribbon: { n: 'Black Ribbon', d: 'Whoever kills you comes too.' },
+    second: { n: 'Second Wind', d: 'Once, with no cards in hand, you do not die.' },
+    copy: { n: 'Copycat', d: 'Copies the newest trinket of whoever sits on your left.' },
   };
-  // k: 'kill' out unless answered, 'duck' out unless you duck in time (or answer), 'prank' costs you something,
-  //    'all' and 'gift' touch everyone seated, 'cake' is passed seat to seat until it goes off
-  // w: weight in the Doom deck for acts 1, 2 and 3
-  const DOOMS = {
-    auction:{n:'Blind Auction',k:'social',d:'Highest unique bid buys a mystery card. Tied bids cancel.'},
-    shield:{n:'Human Shield',k:'social',d:'Pick a neighbour to protect. If they survive the next threat, both earn 4 chips.'},
-    execute:{n:'The Executioner',k:'social',d:'First seat picks a challenger. Stop closer to gold to avoid the trapdoor.'},
-    switch:{n:'Dead Man\'s Switch',k:'social',d:'Volunteer to take the cake for 6 chips or leave it with the first seat.'},
-    inquiry:{n:'Interrogation',k:'social',d:'Find the cursed seat. Majority suspect faces the trapdoor. Catch them for 4 chips.'},
-    saw:{n:'Chainsaw',k:'trial',d:'Three pulls each. Hit gold to push the saw toward your rival. The loser faces the trapdoor.'},
-    debt:{n:'Debt Collector',k:'social',d:'Pay 4 chips, discard a card or risk a trapdoor for 5 chips.'},
-    jury:{n:'The Last Pardon',k:'social',d:'Vote to protect one seat. A tie protects both.'},
-    ransom:{n:'Buy Their Freedom',k:'social',d:'Sacrifice one card each to free the captive.'},
-    pact:{n:'Partners in Crime',k:'social',d:'Both trust for a card each. A lone traitor takes a card. Two traitors pay 3 chips.'},
-    draft:{n:'Choose your insurance',k:'social',d:'Choose a free card. A full hand trades its last card.'},
-    vault: { n:'Crack the Vault', k:'trial', w:[3,3,1], d:'Stop the needle in gold for 5 chips. Miss and lose 2.' },
-    greed: { n:'Honour Among Thieves', k:'trial', w:[2,3,1], d:'Share for 3 each. A lone thief takes 8. Two thieves lose 3 each.' },
-    fusebox: { n:'Cut the Wire', k:'trial', w:[2,2,2], d:'Match the three lights before the lid closes. Fail and lose a card.' },
-    ink: { n: 'Spilled Ink', k: 'prank', w: [4, 2, 0], d: 'Lose 3 chips.' },
-    mouse: { n: 'Mousetrap', k: 'prank', w: [4, 2, 1], d: 'Lose a random card.' },
-    plate: { n: 'Collection Plate', k: 'prank', w: [2, 3, 1], d: 'Lose half your chips.' },
-    chairs: { n: 'Musical Chairs', k: 'all', w: [2, 2, 1], d: 'Everyone passes a random card to the left.' },
-    interval: { n: 'Intermission', k: 'gift', w: [2, 1, 0], d: 'Everyone still seated gets 3 chips.' },
-    door: { n: 'Trapdoor', k: 'kill', w: [2, 4, 5], d: 'The floor opens under your chair.' },
-    chand: { n: 'Chandelier', k: 'duck', w: [2, 3, 4], d: 'Duck the moment it snaps.', rx: 1 },
-    piano: { n: 'Grand Piano', k: 'duck', w: [0, 2, 3], d: 'Duck the moment it drops. Quick!', rx: .72 },
-    cake: { n: 'Ticking Cake', k: 'cake', w: [1, 2, 2], d: 'Pass it on before it goes off.' },
-    bow: { n: 'Curtain Call', k: 'kill', w: [0, 1, 3], d: 'A Sidestep will not save you.', noside: 1 },
+  // min: seated players it needs. w: how often it is in the bag. duel: fine for the last two.
+  const EVENTS = {
+    gun: { n: 'The Revolver', d: 'Pick who to shoot. If it clicks, they get the gun.', min: 3, w: 2 },
+    duck: { n: 'The Cleaver', d: 'Duck when it flies. Not before.', min: 2, w: 2, duel: 1 },
+    cake: { n: 'The Ticking Cake', d: 'Throw it to somebody. Quickly.', min: 2, w: 2, duel: 1 },
+    jury: { n: 'The Jury', d: 'Vote one of them out. The dead vote too.', min: 3, w: 2 },
+    cuffs: { n: 'Handcuffs', d: 'If one of them dies, so does the other.', min: 4, w: 1 },
+    dark: { n: 'Lights Out', d: 'One of you has the gun.', min: 4, w: 1 },
+    wire: { n: 'The Wire Bomb', d: 'One wire is safe. Only their neighbours know which.', min: 3, w: 1 },
+    host: { n: 'The Hostage', d: 'Give up enough cards between you, or they die.', min: 4, w: 1 },
+    saw: { n: 'The Saw', d: 'Hammer the button. Push it into the other one.', min: 2, w: 1, duel: 1 },
+    roul: { n: 'Roulette', d: 'Pull for a card, or pay a card to pass it on.', min: 3, w: 1 },
   };
-  const SUDDEN = { door: 3, bow: 3, piano: 2, chand: 2, cake: 1 };
-  const BOSS = {
-    open: { n: 'Cards on the Table', d: 'Every hand is played face up.' },
-    tarn: { n: 'Tarnished Silver', d: 'Silver Trays do not work this act.' },
-    fuse: { n: 'Short Fuse', d: 'Half the time to answer.' },
-    greed: { n: 'Greedy House', d: 'Heat counts double.' },
-    purse: { n: 'Closed Purse', d: 'The Dealer takes no payment.' },
-    twice: { n: 'Double Feature', d: 'Every Doom comes back for an encore.' },
-  };
-  const BOSS_POOL = [['purse','open'], ['tarn','greed'], ['twice','fuse']];
-  const GHOST = ['pick', 'enc', 'hush', 'swap'];
-  const LETHAL = { kill: 1, duck: 1, cake: 1 };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const one = list => list[Math.floor(Math.random() * list.length)];
   const pickW = (keys, w) => { let t = 0; for (const k of keys) t += w(k); let r = Math.random() * t; for (const k of keys) { r -= w(k); if (r <= 0) return k; } return keys[keys.length - 1]; };
 
   // ---------- reading the table ----------
   const sqOf = (hs, id) => (hs.pl[id] && hs.pl[id].sq) || null;
-  const seatedIds = hs => Object.keys(hs.pl).filter(id => hs.pl[id].al === 1 && hs.pl[id].sq).sort((a, b) => hs.pl[a].sq.st - hs.pl[b].sq.st);
+  const alive = (hs, id) => !!(hs.pl[id] && hs.pl[id].al === 1 && hs.pl[id].sq);
+  const seatedIds = hs => Object.keys(hs.pl).filter(id => alive(hs, id)).sort((a, b) => hs.pl[a].sq.st - hs.pl[b].sq.st);
   const ghostIds = hs => Object.keys(hs.pl).filter(id => hs.pl[id].al !== 1 && hs.pl[id].sq && hs.pl[id].on !== 0);
-  const has = (q, charm) => !!q && Array.isArray(q.m) && q.m.includes(charm);
-  const limit = q => S.hand + (has(q, 'sleeve') ? 2 : 0);
   // where seat i of n is: [x, z, yaw facing the middle]
   function seat(i, n) {
     // At a two-player table the Dealer would hide a directly opposite seat.
@@ -136,7 +102,7 @@
     const x = Math.sin(a) * S.seatR, z = Math.cos(a) * S.seatR;
     return [x, z, Math.atan2(x, z)];
   }
-  // the next seated player around the table from id, going dir (1 left, -1 right)
+  // the next seated player around the table from id, going dir (-1 left, 1 right)
   function neighbour(hs, id, dir) {
     const n = hs.sh ? hs.sh.ns : 0, me = sqOf(hs, id);
     if (!me || !n) return '';
@@ -145,589 +111,430 @@
     for (let s = 1; s < n; s++) { const k = bySeat[((me.st + dir * s) % n + n) % n]; if (k && k !== id) return k; }
     return '';
   }
-  // the heat weight the Dealer uses to pick a target
-  function heat(hs, id) {
+  // does id have this trinket, or a Copycat next to someone whose newest one it is
+  function has(hs, id, k) {
     const q = sqOf(hs, id);
-    if (!q) return 0;
-    const chips = q.c * (has(q, 'cold') ? .5 : 1) * (hs.sh && hs.sh.b === 'greed' ? 2 : 1);
-    return 1 + chips / S.heat;
+    if (!q || !Array.isArray(q.m)) return false;
+    if (q.m.includes(k)) return true;
+    return q.m.includes('copy') && copied(hs, id) === k;
   }
-  function pickTarget(hs, not) {
-    const ids = seatedIds(hs).filter(id => id !== not);
-    if (!ids.length) return '';
-    const last = hs.sh.r && hs.sh.r.t;
-    return pickW(ids, id => heat(hs, id) * (id === last && ids.length > 1 ? .35 : 1));
-  }
+  function copied(hs, id) { const q = sqOf(hs, neighbour(hs, id, -1)), k = q && q.m[q.m.length - 1]; return k && k !== 'copy' ? k : ''; }
+  const limit = (hs, id) => S.hand + (has(hs, id, 'pockets') ? 2 : 0);
+  const slow = (hs, id) => has(hs, id, 'clock') ? 1.4 : 1;
+  const others = (hs, id) => seatedIds(hs).filter(k => k !== id);
+
+  // ---------- cards and trinkets ----------
   const drawCard = () => pickW(Object.keys(CARDS), k => CARDS[k].w);
-  function drawDoom(hs) {
-    const a = clamp(hs.sh.a, 1, 3) - 1;
-    if (hs.sh.a >= 3 && hs.sh.n >= S.sudden) return pickW(Object.keys(SUDDEN), k => SUDDEN[k]);
-    const keys = Object.keys(DOOMS).filter(k => DOOMS[k].w?.[a] > 0);
-    return pickW(keys, k => DOOMS[k].w[a]);
+  const giveCard = (hs, id, k) => { const q = sqOf(hs, id); if (!q || q.h.length >= limit(hs, id)) return false; q.h.push(k || drawCard()); return true; };
+  const loseCard = (hs, id) => { const q = sqOf(hs, id); return q && q.h.length ? q.h.splice(Math.floor(Math.random() * q.h.length), 1)[0] : ''; };
+  const trinket = (hs, id, k, n) => ev(hs, ['tk', id, k, n || 0]);
+  const hot = (hs, id) => { const d = hs.sh && hs.sh.d; return !!(d && hs.sh.s === 'do' && d.hot && d.hot.includes(id)); };
+  const gunOut = hs => { const d = hs.sh && hs.sh.d; return !!(d && hs.sh.s === 'do' && (d.k === 'gun' || d.k === 'roul' || d.k === 'dark' && d.step === 'dark')); };
+  // why a card cannot be played right now, or '' when it can
+  function why(hs, id, key) {
+    const sh = hs.sh, card = CARDS[key];
+    if (!sh || !card || !alive(hs, id) || hs.ph !== 'play') return 'Not now';
+    if (card.t === 'pas') return 'Works by itself';
+    if (card.t === 'any') return ['wind', 'pop', 'do', 'show'].includes(sh.s) ? '' : 'Not now';
+    if (card.t === 'gun') return gunOut(hs) ? '' : 'Only when a gun is out';
+    if (!hot(hs, id)) return 'Only when you are in danger';
+    const arm = sqOf(hs, id).arm;
+    if (key !== 'swap' && arm && arm[0] === sh.d.i) return 'You are already covered';
+    if (key === 'swap' && sh.d.k === 'dark') return 'You can\'t see a thing';
+    return '';
   }
-  const price = (q, p) => Math.max(1, p - (has(q, 'coupon') ? 1 : 0));
-  const payCost = (hs, q) => S.pay[0] + S.pay[1] * hs.sh.a + S.pay[2] * (q.b | 0);
-  const giveCard = (q, k) => { if (q.h.length < limit(q)) { q.h.push(k); return true; } return false; };
-  const takeRandom = q => q.h.length ? q.h.splice(Math.floor(Math.random() * q.h.length), 1)[0] : '';
-  function windowFor(hs, id) {
-    let w = S.window[clamp(hs.sh.a, 1, 3) - 1];
-    if (hs.sh.b === 'fuse' || (hs.sh.a >= 3 && hs.sh.n > S.sudden)) w *= .55;
-    if (has(sqOf(hs, id), 'cushion')) w += 2;
-    return w;
-  }
-  function reactFor(hs, id, key) {
-    let r = (DOOMS[key].rx || 1) * S.react;
-    const q = sqOf(hs, id);
-    if (has(q, 'steady')) r *= 1.5;
-    if (has(q, 'cushion')) r += .25;
-    if (hs.sh.b === 'fuse') r *= .8;
-    return r;
+  // after any card: the trinkets that care
+  function played(hs, id, key) {
+    if (has(hs, id, 'echo') && Math.random() < .5 && giveCard(hs, id, key)) trinket(hs, id, 'echo');
+    if (has(hs, id, 'pin')) { const rich = others(hs, id).filter(k => sqOf(hs, k).h.length); if (rich.length) { const k = one(rich); loseCard(hs, k); trinket(hs, id, 'pin'); } }
   }
 
-  // ---------- the Dealer's turn ----------
-  function flip(hs, key, target, encore) {
-    const sh = hs.sh;
-    sh.sv = (sh.sv | 0) + 1;
-    const lone = DOOMS[key].k === 'social' || DOOMS[key].k === 'trial' || DOOMS[key].k === 'all' || DOOMS[key].k === 'gift';
-    sh.d = { i: sh.sv, k: key, t: lone ? '' : target, ch: 0, from: '', gag: 0, en: 0, re: encore ? 1 : 0 };
-    if(DOOMS[key].k==='social'){
-      const ids=seatedIds(hs),first=target||ids[0];
-      Object.assign(sh.d,{pair:[first,neighbour(hs,first,1)],votes:{},need:Math.max(1,Math.floor(ids.length/3))});
+  // ---------- death ----------
+  // Somebody should die. Returns what happened to them; cards and trinkets are spent here and nowhere else.
+  function kill(hs, id, how, by, again) {
+    const sh = hs.sh, d = sh.d, q = sqOf(hs, id), list = sh.r.l;
+    if (!alive(hs, id)) return '';
+    const saved = (what, other) => { list.push([id, what, other || '']); ev(hs, ['sv', id, what, other || '']); return what; };
+    const arm = q.arm && d && q.arm[0] === d.i ? q.arm[1] : '';
+    if (arm === 'plate') { q.arm = null; return saved('plate'); }
+    if (arm === 'mirror' && !again) {
+      q.arm = null;
+      const to = by && by !== id && alive(hs, by) ? by : one(others(hs, id));
+      if (to) { saved('mirror', to); kill(hs, to, 'shards', id, true); return 'mirror'; }
     }
-    if(key==='inquiry')sh.d.cursed=shuffle(seatedIds(hs))[0];
-    if(key==='saw'){
-      sh.d.pair=sh.duel||shuffle(seatedIds(hs)).slice(0,2);
-      sh.d.pulls={};sh.d.balance=0;
-    }
-    sh.duel=null;
-    sh.s = 'flip'; hs.rem = S.flip; sh.pot = null;
-    for (const id of ghostIds(hs)) { const q = sqOf(hs, id); if (q.bet && q.bet[0] !== sh.sv) q.bet = null; }
-    ev(hs, ['sf', sh.sv, key, sh.d.t]);
-  }
-  // the target gets a fresh window (a passed Doom starts over for its new target)
-  function open(hs) {
-    const sh = hs.sh, d = sh.d, doom = DOOMS[d.k];
-    if (doom.k === 'cake' && !d.ch) {
-      sh.s = 'pot'; sh.pot = { h: d.t, dir: Math.random() < .5 ? 1 : -1, held: 0, n: 0 };
-      hs._.fuse = sh.pot.remaining = rand(S.pot.fuse[0], S.pot.fuse[1]); hs.rem = 30;
-      return;
-    }
-    sh.s = 'ans';
-    if (doom.k === 'cake') {d.w=hs.rem=5;return;}
-    if (doom.k === 'duck') {
-      const rx = reactFor(hs, d.t, d.k), wait = rand(S.cue[0], S.cue[1]) * (sh.b === 'fuse' ? .6 : 1) + (has(sqOf(hs, d.t), 'cushion') ? .6 : 0);
-      d.rx = H.kit.r2(rx); d.cue = H.kit.r2(rx + S.lag); hs.rem = wait + d.cue;
-    } else { delete d.cue; delete d.rx; hs.rem = windowFor(hs, d.t); }
-    d.w = H.kit.r2(hs.rem);
-  }
-  function nextDoom(hs) {
-    const sh = hs.sh, seated = seatedIds(hs);
-    if (seated.length <= 1) return finish(hs);
-    while (sh.q.length) {
-      const [k, t] = sh.q.shift();
-      const who = hs.pl[t] && hs.pl[t].al === 1 ? t : pickTarget(hs);
-      if (who) return flip(hs, k, who, true);
-    }
-    if (sh.a < 3 && sh.n >= sh.na) return shop(hs);
-    const key = sh.nx || 'door';
-    // The chair marker advances clockwise even if a card redirects a threat.
-    const who=seated.find(id=>hs.pl[id].sq.st>(sh.cursor??-1))||seated[0];
-    sh.cursor=hs.pl[who].sq.st;
-    sh.n++;
-    if (sh.a >= 3 && sh.n === S.sudden + 1) ev(hs, ['sd', sh.a]);
-    const circuit=['ransom','chand','jury','door','pact','cake','vault','piano','fusebox','bow','greed','door'];
-    const finale=['chand','door','piano','cake','bow'];
-    const duel=['pact','chand','vault','door','cake','piano','fusebox','bow'];
-    const deck=sh.a===3?finale:seated.length===2?duel:circuit;
-    sh.turn=(sh.turn||0)+1;
-    const pool=sh.a===3?deck:[...deck,'auction','shield','execute','switch','inquiry','saw','debt','ink','mouse','plate','chairs','interval'];
-    const group=sh.a===3?'final':seated.length===2?'duel':'table';
-    if(!sh.deck?.length || sh.group!==group){
-      sh.group=group;sh.deck=shuffle([...new Set(pool)]);
-    }
-    // Avoid back-to-back repeats and long stretches without a threat.
-    sh.calm=LETHAL[DOOMS[key].k]?0:(sh.calm||0)+1;
-    let next=sh.deck.findIndex(k=>k!==key && (sh.calm<2 || LETHAL[DOOMS[k].k]));
-    if(next<0 && sh.calm>=2)sh.nx=shuffle(finale.filter(k=>k!==key))[0];
-    else sh.nx=sh.deck.splice(Math.max(0,next),1)[0];
-    flip(hs,key,who);
-  }
-  function show(hs, long) { hs.sh.s = 'show'; hs.rem = long ? S.out : S.show; }
-  // the Doom passes to someone else, who gets a fresh window
-  function redirect(hs, to, by, card) {
-    const d = hs.sh.d;
-    d.from = by; d.t = to; d.tried=0; d.ch++; d.gag = 0;
-    ev(hs, ['sp', by, card, to, d.i]);
-    open(hs);
-  }
-  // the target lives
-  function safe(hs, how, card, by) {
-    const sh = hs.sh, d = sh.d, q = sqOf(hs, d.t);
-    if(q?.sponsors){
-      for(const k of q.sponsors){q.c+=4;sqOf(hs,k).c+=4;}
-      delete q.sponsors;
-    }
-    if (q && how !== 'pay' && how !== 'lucky' && how !== 'nine') {
-      q.c += S.survive + (has(q, 'spoon') ? 3 : 0);
-      if (has(q, 'ledger')) q.lg = (q.lg | 0) + 1;
-    }
-    sh.r = { i: d.i, k: d.k, t: d.t, o: how, c: card || '', by: by || '' };
-    ev(hs, ['sr', d.i, d.k, d.t, how, by || '']);
-    settle(hs, false);
-    show(hs);
-  }
-  // the Doom lands on its target
-  function hit(hs, how) {
-    const sh = hs.sh, d = sh.d, doom = DOOMS[d.k], id = d.t, q = sqOf(hs, id);
-    if (!q || hs.pl[id].al !== 1) { sh.r = { i: d.i, k: d.k, t: id, o: 'gone', c: '', by: '' }; settle(hs, false); return show(hs); }
-    if (doom.k === 'prank') {
-      let lost = '';
-      if (d.k === 'ink') { const n = Math.min(3, q.c); q.c -= n; lost = n + ''; }
-      else if (d.k === 'mouse') lost = takeRandom(q);
-      else if (d.k === 'plate') { const n = Math.floor(q.c / 2); q.c -= n; lost = n + ''; }
-      sh.r = { i: d.i, k: d.k, t: id, o: 'prank', c: lost, by: d.from };
-      ev(hs, ['sr', d.i, d.k, id, 'prank', d.from]);
-      settle(hs, false);
-      return show(hs);
-    }
-    if ((q.guardian || has(q, 'lucky')) && !q.lb) { q.lb = 1; sh.r = { i: d.i, k: d.k, t: id, o: 'lucky', c: '', by: '' }; ev(hs, ['sr', d.i, d.k, id, 'lucky', '']); settle(hs, false); return show(hs); }
     const nine = q.h.indexOf('nine');
-    if (nine >= 0) { q.h.splice(nine, 1); sh.r = { i: d.i, k: d.k, t: id, o: 'nine', c: 'nine', by: '' }; ev(hs, ['sr', d.i, d.k, id, 'nine', '']); settle(hs, false); return show(hs); }
-    sh.r = { i: d.i, k: d.k, t: id, o: how || 'out', c: '', by: d.from };
-    ev(hs, ['sr', d.i, d.k, id, how || 'out', d.from]);
-    out(hs, id, d.k, d.from);
-    if (d.ch >= 2 && d.from && hs.pl[d.from]) {
-      const fq = sqOf(hs, d.from);
-      if (fq) fq.c += 2 * d.ch;
-      ev(hs, ['sx', d.ch, d.from]);
-    }
-    settle(hs, true);
-    show(hs, true);
-  }
-  function out(hs, id, key, by) {
-    const p = hs.pl[id], q = p.sq;
-    const left = neighbour(hs, id, 1), right = neighbour(hs, id, -1);
-    p.al = 0;
-    hs.sh.out = (hs.sh.out | 0) + 1; q.out = hs.sh.out;
-    for (const k of new Set([left, right])) {
-      const nq = sqOf(hs, k);
-      if (k && has(nq, 'vulture') && q.h.length) giveCard(nq, takeRandom(q));
-    }
-    if (has(q, 'spite') && by && hs.pl[by]) {
-      const bq = sqOf(hs, by);
-      if (bq) { bq.c = Math.max(0, bq.c - 3); takeRandom(bq); }
-    }
-    if(hs.sh.out%3===0)for(const survivor of seatedIds(hs))giveCard(sqOf(hs,survivor),drawCard());
-    q.legacy=q.h.slice();
-    q.h = []; q.bet = null;
-    ev(hs, ['so', id, key, by || '']);
-  }
-  // after a Doom resolves: pay the bets on it and queue an encore
-  function settle(hs, fell) {
-    const sh = hs.sh, d = sh.d;
-    for (const id of ghostIds(hs)) {
-      const q = sqOf(hs, id);
-      if (!q.bet || q.bet[0] !== d.i) continue;
-      const won = q.bet[1] === (fell ? 1 : 0);
-      if (won) { q.c += 2 * q.bet[2]; q.gs = (q.gs | 0) + 1; } else q.gs = 0;
-      ev(hs, ['sw', id, won ? 1 : 0, q.gs]);
-      if (won && q.gs >= S.streak && !q.g) { q.g = GHOST[Math.floor(Math.random() * GHOST.length)]; q.gs = 0; ev(hs, ['sg', id, q.g]); }
-      q.bet = null;
-    }
-    const lone = !d.t;
-    if (!lone && !d.re && (d.en || sh.b === 'twice') && DOOMS[d.k].k !== 'cake') {
-      const left = neighbour(hs, d.t, 1), right = neighbour(hs, d.t, -1);
-      const lc = (sqOf(hs, left) || { c: -1 }).c, rc = (sqOf(hs, right) || { c: -1 }).c;
-      const to = lc >= rc ? left : right;
-      if (to) sh.q.push([d.k, to]);
-    }
-  }
-  function everyone(hs) {
-    const sh = hs.sh, d = sh.d, ids = seatedIds(hs);
-    if (d.k === 'chairs' && ids.length > 1) {
-      const moved = ids.map(id => takeRandom(sqOf(hs, id)));
-      ids.forEach((id, i) => { const k = moved[(i - 1 + ids.length) % ids.length]; if (k) giveCard(sqOf(hs, id), k); });
-    }
-    if (d.k === 'interval') for (const id of ids) sqOf(hs, id).c += 3;
-    sh.r = { i: d.i, k: d.k, t: '', o: d.k, c: '', by: '' };
-    ev(hs, ['sr', d.i, d.k, '', d.k, '']);
-    settle(hs, false);
-    show(hs);
+    if (nine >= 0) { q.h.splice(nine, 1); return saved('nine'); }
+    if (!q.h.length && !q.sw && has(hs, id, 'second')) { q.sw = 1; trinket(hs, id, 'second'); return saved('second'); }
+    const dark = d && d.k === 'dark' && how === 'gun';   // the shooter stays secret until the table has had its guess
+    list.push([id, how, dark ? '' : by || '']);
+    const left = q.h.slice(), drag = has(hs, id, 'ribbon') && by && by !== id && alive(hs, by) && seatedIds(hs).length > 2;
+    for (const k of others(hs, id)) if (left.length && has(hs, k, 'vulture') && giveCard(hs, k, left[0])) { left.shift(); trinket(hs, k, 'vulture'); }
+    if (drag) trinket(hs, id, 'ribbon');
+    hs.pl[id].al = 0; sh.out++; q.out = sh.out; q.h = []; q.of = []; q.arm = null; q.ey = 0;
+    if (by && by !== id && sqOf(hs, by)) { if (dark) sh.hid.ko = by; else sqOf(hs, by).ko++; }
+    ev(hs, ['so', id, how, dark ? '?' : by || '']);
+    if (sh.cuff && sh.cuff.includes(id)) { const o = sh.cuff[0] === id ? sh.cuff[1] : sh.cuff[0]; sh.cuff = null; if (alive(hs, o)) kill(hs, o, 'cuffs', ''); }
+    if (drag) kill(hs, by, 'ribbon', id);
+    return 'dead';
   }
 
-  // ---------- acts and the shop ----------
-  function pickBoss(hs, act) {
-    const used = hs.sh ? hs.sh.used || [] : [];
-    const pool = BOSS_POOL[act - 1].filter(k => !used.includes(k));
-    return pool[Math.floor(Math.random() * pool.length)] || BOSS_POOL[act - 1][0];
+  // ---------- the music box ----------
+  function pickOne(hs, not) {
+    const sh = hs.sh, list = seatedIds(hs).filter(id => !(not || []).includes(id));
+    if (!list.length) return '';
+    if (sh.want && list.includes(sh.want)) { const w = sh.want; sh.want = ''; return w; }
+    const haunt = {}; for (const g of ghostIds(hs)) { const v = sqOf(hs, g).hv; if (v) haunt[v] = (haunt[v] || 0) + 1; }
+    return pickW(list, id => (1 + (haunt[id] || 0) * .8) * (id === sh.last && list.length > 2 ? .3 : 1) * (has(hs, id, 'seat') ? .5 : 1));
   }
-  function beginAct(hs) {
-    const sh = hs.sh, ids = seatedIds(hs);
-    for (const id of ids) {
-      const q = sqOf(hs, id);
-      q.lb = 0; q.rd = 0; q.o = [];
-      for (let i = 0; i < (sh.a===1?1:S.draw) + (has(q, 'sleeve') ? 1 : 0); i++) giveCard(q, drawCard());
+  const handed = hs => seatedIds(hs).reduce((n, id) => n + sqOf(hs, id).h.length, 0);
+  function possible(hs, k) {
+    const n = seatedIds(hs).length, e = EVENTS[k];
+    return n >= e.min && (n > 2 || e.duel) && !(k === 'cuffs' && hs.sh.cuff) && !(k === 'host' && handed(hs) < 4);
+  }
+  function choose(hs) {
+    const sh = hs.sh, W = hs._;
+    for (let tries = 0; tries < 2; tries++) {
+      if (!W.bag || !W.bag.length) W.bag = shuffle(Object.keys(EVENTS).flatMap(k => Array(EVENTS[k].w).fill(k)));
+      // the first thing out of the box is never the one that just ties people together
+      const i = W.bag.findIndex(k => possible(hs, k) && k !== sh.was && !(k === 'cuffs' && sh.n < 2));
+      if (i >= 0) return W.bag.splice(i, 1)[0];
+      W.bag = null;
     }
-    sh.n = 0; sh.na = sh.a < 3 ? Math.max(3, ids.length) : 0;
-    nextDoom(hs);
+    return one(Object.keys(EVENTS).filter(k => possible(hs, k)));
   }
-  function offers(q) {
-    const cards = shuffle(Object.keys(CARDS)).slice(0, 3), charms = shuffle(Object.keys(CHARMS).filter(k => !q.m.includes(k))).slice(0, 2);
-    return cards.map(k => ['c', k, price(q, CARDS[k].p), 0]).concat(charms.map(k => ['m', k, price(q, CHARMS[k].p), 0]));
+  function wind(hs) {
+    const sh = hs.sh, n = seatedIds(hs).length;
+    if (n <= 1) return finish(hs);
+    sh.n++; sh.s = 'wind'; sh.d = null; sh.hid = {};
+    if (sh.cuff && (sh.cuff[2] < sh.n || n < 3)) sh.cuff = null;
+    sh.nx = choose(hs); hs.rem = S.wind[sh.n === 1 ? 0 : n <= 3 ? 2 : 1];
+    ev(hs, ['sw', sh.sv + 1]);
   }
-  function shop(hs) {
-    const sh = hs.sh;
-    for (const id of seatedIds(hs)) {
-      const p = hs.pl[id], q = p.sq;
-      p.sc = (p.sc || 0) + S.points.act; q.ac = (q.ac | 0) + 1;
-      q.c += S.income + Math.min(has(q, 'piggy') ? 9 : S.interest.max, Math.floor(q.c / S.interest.per)) + (has(q, 'ledger') ? q.lg | 0 : 0);
-      q.o = offers(q); q.rr = 0; q.rd = 0;
-    }
-    sh.s = 'shop'; sh.d = null; hs.rem = S.shop;
-    ev(hs, ['ss']);
+  function pop(hs) { start(hs, sh => sh.nx); }
+  // what came out of the box. who: force a target (the tests and the cuffs do)
+  function start(hs, key, who) {
+    const sh = hs.sh, k = typeof key === 'function' ? key(sh) : key;
+    if (who) sh.want = who;
+    sh.sv++; sh.was = k; sh.hid = {}; sh.nx = '';
+    sh.d = { i: sh.sv, k, t: '', w: 0, hot: [], by: '', n: 0 }; sh.r = { i: sh.sv, k, l: [], x: '' }; hs._.hot = {};
+    START[k](hs, sh.d, sh);
+    sh.last = sh.d.t || (sh.d.pair || [])[0] || '';
+    for (const g of ghostIds(hs)) sqOf(hs, g).hv = '';
+    sh.s = 'pop'; hs.rem = S.pop;
+    ev(hs, ['se', sh.sv, k, sh.d.t || (sh.d.pair || []).join(' ')]);
   }
-  function closeShop(hs) {
-    const sh = hs.sh;
-    for (const id of seatedIds(hs)) { const q = sqOf(hs, id); q.o = []; q.rd = 0; }
-    sh.a++; sh.b = pickBoss(hs, sh.a); (sh.used = sh.used || []).push(sh.b);
-    sh.s = 'act'; hs.rem = S.intro; sh.q = [];
-    ev(hs, ['sa', sh.a, sh.b]);
+  const clockFor = (hs, sec) => { hs.sh.d.w = hs.rem = r2(sec); };
+  const danger = (hs, ...ids) => { const d = hs.sh.d; d.hot = ids.filter(Boolean); for (const id of d.hot) hs._.hot[id] = 1; };
+  const step = (hs, name, who, by) => { const d = hs.sh.d; d.step = name; ev(hs, ['ss', d.i, name, who || '', by || '']); };
+  // the event is over: who lived through danger, then the result is shown
+  function over(hs, extra) {
+    const sh = hs.sh, d = sh.d;
+    if (extra !== undefined) sh.r.x = extra;
+    if (sh.hid.ko && sqOf(hs, sh.hid.ko)) sqOf(hs, sh.hid.ko).ko++;
+    for (const id in hs._.hot || {}) if (alive(hs, id) && has(hs, id, 'sock') && giveCard(hs, id)) trinket(hs, id, 'sock');
+    for (const id of seatedIds(hs)) sqOf(hs, id).arm = null;
+    d.hot = []; d.open = 1; sh.s = 'show'; hs.rem = sh.r.l.some(r => died(r[1])) ? S.dead : S.show;
+    ev(hs, ['sr', d.i, d.k]);
+  }
+  const SAVES = ['plate', 'mirror', 'nine', 'second', 'safe'];
+  const died = o => !SAVES.includes(o) && o !== '';
+  function after(hs) {
+    const sh = hs.sh, dead = sh.r.l.filter(r => died(r[1])).length;
+    if (seatedIds(hs).length <= 1) return finish(hs);
+    // a fresh card for everybody still sitting, every time a chair empties
+    if (dead) for (const id of seatedIds(hs)) giveCard(hs, id);
+    if (S.draftAfter[sh.dr - 1] <= sh.out && seatedIds(hs).length > 2) return draft(hs);
+    wind(hs);
   }
   function finish(hs) {
     const sh = hs.sh, ids = seatedIds(hs);
     if (hs.ph !== 'play') return;
-    const win = ids.length === 1 ? ids[0] : '';
-    if (win) { const p = hs.pl[win]; p.sc = (p.sc || 0) + S.points.win + S.points.act; p.sq.ac = (p.sq.ac | 0) + 1; }
-    for (const id in hs.pl) { const q = hs.pl[id].sq; if (q) hs.pl[id].sc = (hs.pl[id].sc || 0) + Math.floor(q.c / S.points.chips); }
-    sh.s = 'done'; sh.d = null; sh.pot = null;
+    const win = ids.length === 1 ? ids[0] : '', place = Object.keys(hs.pl).filter(id => hs.pl[id].sq).sort((a, b) => (alive(hs, b) ? 99 : sqOf(hs, b).out) - (alive(hs, a) ? 99 : sqOf(hs, a).out));
+    place.forEach((id, i) => { const p = hs.pl[id]; p.sc = (p.sc || 0) + (S.points[win ? i : Math.max(1, i)] || 0) + p.sq.ko; });
+    sh.s = 'done'; sh.d = null; sh.hid = {};
     end(hs, 'w:' + win);
   }
 
-  // ---------- actions ----------
-  const live = (hs, serial) => hs.sh && hs.sh.d && hs.sh.d.i === serial && (hs.sh.s === 'ans' || hs.sh.s === 'pot');
-  function playCard(hs, id, a) {
-    const sh = hs.sh, p = hs.pl[id], q = p && p.sq;
-    const [, , serial, idx, key, arg] = a;
-    if (!q || p.al !== 1 || !CARDS[key] || q.h[idx] !== key) return;
-    const card = CARDS[key], d = sh.d;
-    if (card.t === 'any') {
-      if (key !== 'peek' || !hs.pl[arg] || arg === id || !hs.pl[arg].sq) return;
-      (q.peeks ||= {})[arg]=Date.now()+8000;
-      q.h.splice(idx, 1); ev(hs, ['pk', id, arg]); return;
-    }
-    if (card.t === 'pas') return;
-    if (sh.s === 'pot' && d && d.i === serial && sh.pot && sh.pot.h === id && sh.pot.held >= S.pot.hold) {
-      // while holding the cake: a Looking Glass turns it back the other way, a Finger Point throws it to the richest
-      if (key === 'glass') { q.h.splice(idx, 1); sh.pot.dir *= -1; ev(hs, ['sp', id, key, '', d.i]); passCake(hs, id); }
-      else if (key === 'point') { const to = richest(hs, id); if (!to) return; q.h.splice(idx, 1); ev(hs, ['sp', id, key, to, d.i]); passCake(hs, id, to); }
-      return;
-    }
-    if (!live(hs, serial) || sh.s !== 'ans') return;
-    if (card.t === 'def') {
-      if (d.t !== id || d.gag) return;
-      const doom = DOOMS[d.k];
-      if (key === 'side') { if (doom.noside) return ev(hs, ['sn', id, 'noside']); q.h.splice(idx, 1); return safe(hs, 'side', key, id); }
-      if (key === 'tray') { if (sh.b === 'tarn') return ev(hs, ['sn', id, 'tarn']); q.h.splice(idx, 1); return safe(hs, 'tray', key, id); }
-      if (d.ch >= S.chainMax) return ev(hs, ['sn', id, 'chain']);
-      if (key === 'glass') {
-        const to = neighbour(hs, id, arg === -1 ? -1 : 1);
-        if (!to) return;
-        q.h.splice(idx, 1); return redirect(hs, to, id, key);
+  // ---------- trinket drafts ----------
+  function draft(hs) {
+    const sh = hs.sh;
+    sh.dr++; sh.s = 'draft'; sh.d = null; hs.rem = S.draft;
+    for (const id of seatedIds(hs)) { const q = sqOf(hs, id); q.of = q.m.length < S.trinkets ? shuffle(Object.keys(TRINKETS).filter(k => !q.m.includes(k))).slice(0, 3) : []; }
+    ev(hs, ['sq']);
+  }
+  function take(hs, id, i) {
+    const q = sqOf(hs, id), k = q && q.of[i];
+    if (!k) return;
+    q.m.push(k); q.of = [];
+    if (k === 'pockets') giveCard(hs, id);
+    trinket(hs, id, k, 1);
+    if (seatedIds(hs).every(p => !sqOf(hs, p).of.length)) hs.rem = Math.min(hs.rem, .9);
+  }
+
+  // ---------- how each event starts ----------
+  function throwIt(hs) {
+    const d = hs.sh.d, D = S.duck, rx = Math.max(D.least, D.rx * Math.pow(D.faster, d.n)) * slow(hs, d.t);
+    d.rx = r2(rx); d.cue = r2(rx + D.lag); danger(hs, d.t);
+    clockFor(hs, rand(D.wait[0], D.wait[1]) * (d.n ? .75 : 1) + d.cue); step(hs, 'wait', d.t);
+  }
+  function wireTo(hs, id) {
+    const sh = hs.sh, d = sh.d;
+    d.t = id; d.nb = [...new Set([neighbour(hs, id, 1), neighbour(hs, id, -1)])].filter(Boolean); d.tip = {}; d.sec = {};
+    for (const k of d.nb) d.sec[k] = sh.hid.good + 1;
+  }
+  const pair = (hs, d) => { d.pair = [pickOne(hs)]; d.pair.push(pickOne(hs, d.pair)); };
+  const START = {
+    gun(hs, d) { d.t = pickOne(hs); d.step = 'pick'; },
+    duck(hs, d) { d.t = pickOne(hs); },
+    cake(hs, d) { d.t = pickOne(hs); },
+    jury(hs, d) { pair(hs, d); d.can = d.pair; d.votes = {}; d.open = 1; },
+    cuffs(hs, d, sh) { pair(hs, d); sh.cuff = [...d.pair, sh.n + 4]; },
+    dark(hs, d, sh) { const who = pickOne(hs); sh.hid.who = who; d.sec = { [who]: 1 }; d.step = 'dark'; },
+    wire(hs, d, sh) { sh.hid.good = Math.floor(Math.random() * 3); wireTo(hs, pickOne(hs)); },
+    host(hs, d, sh) { d.t = pickOne(hs); const n = handed(hs) - sqOf(hs, d.t).h.length; d.need = clamp(Math.ceil(n * .4), 1, 6); d.sec = {}; sh.hid.got = {}; },
+    saw(hs, d) { pair(hs, d); d.bal = 0; },
+    roul(hs, d, sh) { d.t = pickOne(hs); sh.hid.at = Math.floor(Math.random() * 6); },
+  };
+  // the box has been looked at long enough: the clock starts
+  const OPEN = {
+    gun(hs) { clockFor(hs, S.gun.pick); },
+    duck: throwIt,
+    cake(hs, d) { hs.sh.hid.fuse = rand(S.cake.fuse[0], S.cake.fuse[1]); hs.sh.hid.held = undefined; hs.sh.hid.age = 0; d.held = 0; d.age = 0; danger(hs, d.t); clockFor(hs, 30); },
+    jury(hs, d) { danger(hs, ...d.pair); clockFor(hs, S.jury); },
+    cuffs(hs, d) { hs.sh.want = one(d.pair); over(hs); },
+    dark(hs) { danger(hs, ...seatedIds(hs)); clockFor(hs, S.dark); },
+    wire(hs, d) { danger(hs, d.t); clockFor(hs, S.wire * slow(hs, d.t)); },
+    host(hs, d) { danger(hs, d.t); clockFor(hs, S.host); },
+    saw(hs, d) { danger(hs, ...d.pair); clockFor(hs, S.saw); },
+    roul(hs, d) { danger(hs, d.t); clockFor(hs, S.roul * slow(hs, d.t)); },
+  };
+
+  // ---------- what a shot does ----------
+  function fire(hs) {
+    const sh = hs.sh, d = sh.d, v = d.v, by = v === d.t ? '' : d.t;
+    const live = !sh.hid.dud && (d.n >= S.gun.chain || (by && has(hs, by, 'steady')) || Math.random() < S.gun.live);
+    sh.hid.dud = 0;
+    if (live) { kill(hs, v, 'gun', by); return over(hs); }
+    ev(hs, ['sk', v]);
+    if (!by) { sh.r.l.push([v, 'safe', '']); return over(hs, 'click'); }
+    // a click hands the gun to whoever was looking down it
+    d.n++; d.t = v; d.by = by; d.v = ''; d.hot = []; clockFor(hs, S.gun.next); step(hs, 'pick', v, by);
+  }
+  function aimAt(hs, v) { const d = hs.sh.d; d.v = v; danger(hs, v); clockFor(hs, S.gun.aim); step(hs, 'aim', v, d.t); }
+  function throwCake(hs, to, by) { const d = hs.sh.d; d.by = by; d.t = to; d.held = 0; d.n++; danger(hs, to); ev(hs, ['ss', d.i, 'throw', to, by]); }
+  function tally(hs) {
+    const d = hs.sh.d, n = {};
+    for (const k of d.can) n[k] = 0;
+    for (const id in d.votes) if (n[d.votes[id]] !== undefined) n[d.votes[id]] += has(hs, id, 'loud') ? 2 : 1;
+    const top = Math.max(...Object.values(n));
+    return { n, top, lead: d.can.filter(k => n[k] === top) };
+  }
+  function shotInTheDark(hs, v) {
+    const sh = hs.sh, d = sh.d, by = sh.hid.who;
+    if (sh.hid.dud) { sh.hid.dud = 0; ev(hs, ['sk', '']); d.v = ''; } else { d.v = v; kill(hs, v, 'gun', by === v ? '' : by); }
+    // nobody left to guess about, or the shooter is already gone
+    if (!alive(hs, by) || seatedIds(hs).length < 3) return over(hs, 'who:' + by);
+    d.hot = []; d.can = seatedIds(hs); d.votes = {}; clockFor(hs, S.guess); step(hs, 'guess', d.v);
+  }
+  // the clock ran out
+  const ENDS = {
+    gun(hs, d) { if (d.step === 'pick') aimAt(hs, d.t); else fire(hs); },
+    duck(hs, d) { kill(hs, d.t, 'late', ''); over(hs); },
+    cake() {},
+    jury(hs) { const { lead, top } = tally(hs); kill(hs, one(lead), 'jury', ''); over(hs, lead.length > 1 ? top ? 'tie' : 'none' : ''); },
+    dark(hs, d, sh) {
+      if (d.step === 'dark') return shotInTheDark(hs, one(others(hs, sh.hid.who)));
+      const { lead, top } = tally(hs), who = sh.hid.who;
+      if (top > 0 && lead.length === 1 && lead[0] === who) { kill(hs, who, 'caught', ''); return over(hs, 'who:' + who); }
+      if (giveCard(hs, who)) sh.r.l.push([who, 'safe', '']);
+      over(hs, 'away:' + who);
+    },
+    wire(hs, d, sh) { d.good = sh.hid.good; kill(hs, d.t, 'wire', ''); over(hs); },
+    host(hs, d, sh) {
+      const got = Object.values(sh.hid.got).reduce((a, b) => a + b, 0);
+      d.got = got; d.gave = sh.hid.got;
+      if (got >= d.need) sh.r.l.push([d.t, 'safe', '']); else kill(hs, d.t, 'host', '');
+      over(hs, got + '/' + d.need);
+    },
+    saw(hs, d) { const lose = d.bal === 0 ? one(d.pair) : d.pair[d.bal > 0 ? 1 : 0]; kill(hs, lose, 'saw', d.pair.find(k => k !== lose)); over(hs); },
+    roul(hs, d) { pull(hs, d.t); },
+  };
+  function pull(hs, id) {
+    const sh = hs.sh, d = sh.d, left = neighbour(hs, id, -1);
+    if (d.n >= sh.hid.at && !sh.hid.dud) { kill(hs, id, 'gun', ''); return over(hs); }
+    if (sh.hid.dud) { sh.hid.dud = 0; if (d.n >= sh.hid.at) sh.hid.at = Math.min(5, d.n + 1); }
+    ev(hs, ['sk', id]); giveCard(hs, id);
+    d.n++; d.t = left; danger(hs, left); clockFor(hs, S.roul * slow(hs, left)); step(hs, 'next', left, id);
+  }
+
+  // ---------- what players can do ----------
+  const DO = {
+    aim(hs, id, d, to) { if (d.k === 'gun' && d.step === 'pick' && d.t === id && to !== id && alive(hs, to)) aimAt(hs, to); },
+    throw(hs, id, d, to) {
+      if (d.k !== 'cake' || d.t !== id || d.held < S.cake.hold || to === id || !alive(hs, to)) return;
+      if (to === d.by && seatedIds(hs).length > 2) return ev(hs, ['sn', id, 'Not straight back to them']);
+      throwCake(hs, to, id);
+    },
+    shoot(hs, id, d, to) { if (d.k === 'dark' && d.step === 'dark' && hs.sh.hid.who === id && to !== id && alive(hs, to)) shotInTheDark(hs, to); },
+    vote(hs, id, d, to) {
+      if (!d.votes || !d.can || !d.can.includes(to) || to === id || d.k === 'jury' && d.pair.includes(id)) return;
+      d.votes[id] = to;
+      const voters = seatedIds(hs).concat(ghostIds(hs)).filter(k => !(d.k === 'jury' && d.pair.includes(k)));
+      if (voters.every(k => d.votes[k])) hs.rem = Math.min(hs.rem, 1.6);
+    },
+    duck(hs, id, d, at) {
+      if (d.k !== 'duck' || d.t !== id) return;
+      const t = Number.isFinite(+at) ? clamp(+at, hs.rem, hs.rem + .6) : hs.rem;
+      if (t <= d.cue + .05 && t >= d.cue - d.rx) {
+        const next = others(hs, id);
+        ev(hs, ['ss', d.i, 'dodge', id, '']);
+        if (++d.n >= S.duck.most) { hs.sh.r.l.push([id, 'safe', '']); return over(hs, 'stuck'); }
+        d.by = id; d.t = one(next); return throwIt(hs);
       }
-      if (key === 'point') { const to = richest(hs, id); if (!to) return; q.h.splice(idx, 1); return redirect(hs, to, id, key); }
-      return;
+      kill(hs, id, t > d.cue ? 'flinch' : 'late', ''); over(hs);
+    },
+    tip(hs, id, d, w) { if (d.k === 'wire' && d.nb.includes(id) && [0, 1, 2].includes(w)) d.tip[id] = w; },
+    cut(hs, id, d, w) {
+      const sh = hs.sh;
+      if (d.k !== 'wire' || d.t !== id || ![0, 1, 2].includes(w)) return;
+      d.good = sh.hid.good; d.cut = w;
+      // an honest neighbour is paid for it
+      if (w === d.good) { sh.r.l.push([id, 'safe', '']); for (const k of d.nb) if (d.tip[k] === w) giveCard(hs, k); } else kill(hs, id, 'wire', '');
+      over(hs);
+    },
+    give(hs, id, d, i, key) {
+      const q = sqOf(hs, id), got = hs.sh.hid.got;
+      if (d.k !== 'host' || d.t === id || !got || !key || q.h[i] !== key) return;
+      q.h.splice(i, 1); got[id] = (got[id] || 0) + 1; d.sec[id] = got[id];
+    },
+    mash(hs, id, d, n) {
+      if (d.k !== 'saw' || !d.pair.includes(id) || !(n > 0)) return;
+      const M = hs._.mash = hs._.mash && hs._.mash.i === d.i ? hs._.mash : { i: d.i }, a = M[id] || [5, hs.rem];
+      a[0] = Math.min(5, a[0] + (a[1] - hs.rem) * S.mash.most); a[1] = hs.rem;
+      const k = Math.min(Math.floor(n), Math.floor(a[0])); a[0] -= Math.max(0, k); M[id] = a;
+      if (k <= 0) return;
+      d.bal = Math.round(clamp(d.bal + k * S.mash.push * (has(hs, id, 'steady') ? 1.2 : 1) * (id === d.pair[0] ? 1 : -1), -1, 1) * 1000) / 1000;
+      if (Math.abs(d.bal) >= 1) ENDS.saw(hs, d);
+    },
+    pull(hs, id, d) { if (d.k === 'roul' && d.t === id) pull(hs, id); },
+    skip(hs, id, d) {
+      if (d.k !== 'roul' || d.t !== id) return;
+      const to = neighbour(hs, id, -1); if (!loseCard(hs, id)) return ev(hs, ['sn', id, 'Passing costs a card']);
+      d.t = to; danger(hs, to); clockFor(hs, S.roul * slow(hs, to)); step(hs, 'next', to, id);
+    },
+  };
+  function playCard(hs, id, i, key, to) {
+    const sh = hs.sh, d = sh.d, q = sqOf(hs, id), card = CARDS[key];
+    if (!card || q.h[i] !== key) return;
+    const no = why(hs, id, key); if (no) return ev(hs, ['sn', id, no]);
+    if (card.arg && (!alive(hs, to) || to === id)) return;
+    if (key === 'thief') {
+      if (!sqOf(hs, to).h.length) return ev(hs, ['sn', id, 'They have no cards']);
+      q.h.splice(i, 1); const got = loseCard(hs, to); giveCard(hs, id, got);
+    } else {
+      if (key === 'swap' && d.pair && d.pair.includes(to)) return ev(hs, ['sn', id, 'They are already in it']);
+      q.h.splice(i, 1);
+      if (key === 'plate' || key === 'mirror') q.arm = [d.i, key];
+      else if (key === 'dud') sh.hid.dud = 1;
+      else if (key === 'wink') sh.want = to;
+      else if (key === 'swap') trade(hs, id, to);
     }
-    // meddles
-    if (d.t === id || !d.t) return;
-    if (meddle(hs, id, key, arg)) q.h.splice(idx, 1);
+    // a plate, a mirror and a dud are played face down: nobody is told which card it was
+    ev(hs, ['sc', id, key === 'plate' || key === 'mirror' || key === 'dud' ? '' : key, card.arg ? to : '']);
+    played(hs, id, key);
   }
-  // a meddle by a seated player or a ghost: true if it happened
-  function meddle(hs, id, key, arg) {
-    const sh = hs.sh, d = sh.d, tq = sqOf(hs, d.t);
-    if (key === 'swap') {
-      if (d.ch >= S.chainMax) { ev(hs, ['sn', id, 'chain']); return false; }
-      if (!hs.pl[arg] || hs.pl[arg].al !== 1 || arg === d.t || arg === id) return false;
-      redirect(hs, arg, id, key); return true;
+  // Hot Potato: someone else takes your place in whatever is going on
+  function trade(hs, id, to) {
+    const d = hs.sh.d;
+    if (d.k === 'gun') return aimAt(hs, to);
+    if (d.k === 'cake') return throwCake(hs, to, id);
+    if (d.pair) {
+      d.pair = d.pair.map(k => k === id ? to : k); danger(hs, ...d.pair);
+      if (d.k === 'jury') { d.can = d.pair; d.votes = {}; clockFor(hs, Math.max(hs.rem, 5)); }
+      if (d.k === 'saw') { d.bal = 0; clockFor(hs, S.saw); }
+      return step(hs, 'trade', to, id);
     }
-    if (key === 'enc') { if (d.en || d.re) return false; d.en = 1; ev(hs, ['sp', id, key, d.t, d.i]); return true; }
-    if (key === 'hush') { if (d.gag) return false; d.gag = 1; ev(hs, ['sp', id, key, d.t, d.i]); return true; }
-    if (key === 'pick') {
-      if (!tq || !tq.h.length) return false;
-      const got = takeRandom(tq), mq = sqOf(hs, id);
-      if (hs.pl[id].al === 1 && mq) giveCard(mq, got);
-      ev(hs, ['sp', id, key, d.t, d.i]); return true;
-    }
-    return false;
+    d.by = id;
+    if (d.k === 'wire') { wireTo(hs, to); clockFor(hs, S.wire * slow(hs, to)); } else { d.t = to; if (d.k === 'duck') return throwIt(hs); clockFor(hs, Math.max(hs.rem, 5)); }
+    danger(hs, to); step(hs, 'trade', to, id);
   }
-  function richest(hs, id) {
-    const ids = seatedIds(hs).filter(k => k !== id);
-    if (!ids.length) return '';
-    const top = Math.max(...ids.map(k => heat(hs,k)));
-    const all = ids.filter(k => heat(hs,k) === top);
-    return all[Math.floor(Math.random() * all.length)];
-  }
-  function passCake(hs, id, to) {
-    const pot = hs.sh.pot;
-    to = to || neighbour(hs, id, pot.dir);
-    if (!to) return;
-    pot.h = to; pot.held = 0; pot.n++; hs.sh.d.t = to; hs.sh.d.from = id;
-    ev(hs, ['pp', id, to]);
-  }
-  // Simultaneous challenges use the host's clock and one commitment per seat.
-  const needle = t => .5+.5*Math.sin(t*3.7);
-  function closeTrial(hs) {
-    const d=hs.sh.d, ids=seatedIds(hs);
-    if(d.k==='saw'){
-      const players=shuffle(ids.filter(id=>d.pair.includes(id)));
-      players.sort((a,b)=>(d.answers[b]??-1)-(d.answers[a]??-1));
-      const loser=players.length>1?players.at(-1):'';
-      if(loser)hs.sh.q.unshift(['door',loser]);
-      for(const id of ids)sqOf(hs,id).receipt=id===loser?'Last place - Escape next':players.includes(id)?'Safe':'Duel over';
-      return everyone(hs);
-    }
-    const thieves=ids.filter(id=>d.answers[id]===1).length;
-    for(const id of ids){
-      const q=sqOf(hs,id), a=d.answers[id];
-      let gain;
-      if(d.k==='greed') gain=a===1?(thieves===1?8:-3):a===0?(thieves===1?0:3):-2;
-      else if(d.k==='vault') gain=a===1?5:-2;
-      else {
-        gain=a===3?4:0;
-        if(!gain && !takeRandom(q)){q.receipt='Wire failed - No cards to lose';continue;}
-      }
-      q.c=Math.max(0,q.c+gain);
-      q.receipt=gain>0?'+'+gain+' chips':d.k==='fusebox'?'Wire failed · lost a card':gain+' chips';
-    }
-    everyone(hs);
-  }
-  function decide(hs,id,choice){
-    const d=hs.sh.d,q=sqOf(hs,id);
-    if(!q||hs.pl[id].al!==1||d.votes[id]!==undefined||!Number.isInteger(choice))return;
-    const ids=seatedIds(hs);
-    if(d.k==='auction'){if(choice<0||choice>Math.min(8,q.c))return;}
-    else if(['shield','execute','inquiry'].includes(d.k)){
-      if(!ids[choice]||ids[choice]===id||d.k==='execute'&&id!==d.pair[0])return;
-    }else if(d.k==='debt'){
-      if(![0,1,2].includes(choice)||choice===0&&q.c<4||choice===1&&!q.h.length)return;
-    }else if(d.k==='ransom'){
-      if(id===d.pair[0]||!q.h[choice])return;
-      q.h.splice(choice,1);
-    }else if(d.k==='draft'){
-      const k=['nine','glass','pick'][choice];
-      if(!k)return;
-      if(q.h.length>=limit(q))q.h.pop();
-      giveCard(q,k);
-    }else if(![0,1].includes(choice)||d.k==='pact'&&!d.pair.includes(id))return;
-    d.votes[id]=choice;
-    const eligible=d.k==='execute'?[d.pair[0]]:d.k==='pact'?d.pair:seatedIds(hs).filter(k=>d.k!=='ransom'||k!==d.pair[0]);
-    if(eligible.every(k=>d.votes[k]!==undefined))hs.rem=Math.min(hs.rem,2);
-  }
-  function resolveSocial(hs){
-    const d=hs.sh.d,[a,b]=d.pair,ids=seatedIds(hs),votes=ids.filter(id=>d.votes[id]!==undefined);
-    let risk='',result='Insurance dealt · Keep your hand secret';
-    const name=id=>hs.pl[id]?.nm||'A player';
-    if(d.k==='auction'){
-      const winner=votes.filter(k=>d.votes[k]>0&&votes.filter(i=>d.votes[i]===d.votes[k]).length===1).sort((x,y)=>d.votes[y]-d.votes[x])[0];
-      result='No unique bid';
-      if(winner){const q=sqOf(hs,winner);q.c-=d.votes[winner];if(q.h.length>=limit(q))q.h.pop();giveCard(q,drawCard());result=name(winner)+' won for '+d.votes[winner]+' chips';}
-    }else if(d.k==='inquiry'){
-      const count=ids.map((_,i)=>votes.filter(k=>d.votes[k]===i).length),top=Math.max(...count);
-      risk=top>ids.length/2?ids[count.indexOf(top)]:'';
-      if(risk===d.cursed)for(const k of votes)if(ids[d.votes[k]]===risk)sqOf(hs,k).c+=4;
-      result='Cursed seat - '+name(d.cursed)+(risk?' - Accused '+name(risk):' - No majority');
-    }else if(d.k==='execute'){
-      const other=ids[d.votes[a]]||b;
-      hs.sh.duel=[a,other];hs.sh.q.unshift(['saw',a]);result=name(a)+' versus '+name(other);
-    }else if(d.k==='shield'){
-      const target=ids[0];
-      for(const k of votes){const q=sqOf(hs,ids[d.votes[k]]);if(q)(q.sponsors ||= []).push(k);}
-      const chosen=shuffle(ids.filter(k=>sqOf(hs,k).sponsors))[0]||target;
-      for(const k of ids)if(k!==chosen)delete sqOf(hs,k).sponsors;
-      hs.sh.q.unshift(['door',chosen]);result=name(chosen)+' faces the test';
-    }else if(d.k==='switch'){
-      const volunteer=shuffle(votes.filter(k=>k!==a&&d.votes[k]))[0];
-      if(volunteer)sqOf(hs,volunteer).c+=6;
-      hs.sh.q.unshift(['cake',volunteer||a]);result=name(volunteer||a)+' holds the switch';
-    }else if(d.k==='debt'){
-      for(const k of ids){const q=sqOf(hs,k),v=d.votes[k];if(v===0)q.c=Math.max(0,q.c-4);else if(v===1)takeRandom(q);else{if(v===2)q.c+=5;hs.sh.q.push(['door',k]);}}
-      result='Debts collected - Risk takers face the trapdoor';
-    }else if(d.k==='jury'){
-      let left=0,right=0;
-      for(const id of votes){
-        const q=sqOf(hs,id), power=q.m.includes('seal')?2:1;
-        if(d.votes[id]===0)left+=power;else right+=power;
-      }
-      risk=left===right?'':left>right?b:a;
-      result=left+' to '+right+(risk?' · Last chance to escape':' · Both pardoned');
-    }else if(d.k==='ransom'){
-      risk=votes.length<d.need?a:'';
-      result=votes.length+'/'+d.need+(risk?' · Rescue failed':' · Captive freed');
-      if(!risk)for(const id of votes)sqOf(hs,id).c+=3;
-    }else if(d.k==='pact' && ids.includes(a)&&ids.includes(b)){
-      if(votes.length!==2){
-        for(const id of votes)sqOf(hs,id).c+=2;
-        d.result=votes.length?'Deal expired - Respondent earns 2 chips':'Deal expired - No reward';
-        return everyone(hs);
-      }
-      const x=d.votes[a]===1,y=d.votes[b]===1;
-      if(x!==y){
-        const thief=sqOf(hs,x?a:b),victim=sqOf(hs,x?b:a);
-        if(thief.h.length>=limit(thief))thief.h.pop();
-        giveCard(thief,takeRandom(victim)||drawCard());
-        result=(hs.pl[x?a:b].nm||'A traitor')+' took a card';
-      }else{
-        for(const id of d.pair){
-          const q=sqOf(hs,id);
-          if(x)q.c=Math.max(0,q.c-3);else if(!giveCard(q,drawCard()))q.c+=3;
-        }
-        result=x?'Both betrayed · −3 chips each':'Mutual trust · Both rewarded';
-      }
-    }
-    d.result=result;
-    if(risk && ids.includes(risk))hs.sh.q.unshift(['door',risk]);
-    everyone(hs);
+  // a new host never saw the secrets of the event it takes over, so it makes up its own
+  function secrets(hs) {
+    const sh = hs.sh, h = sh.hid = sh.hid || {};
+    hs._.hot = hs._.hot || {}; hs._.ai = hs._.ai || {};
+    if (h.good === undefined) h.good = Math.floor(Math.random() * 3);
+    if (h.at === undefined) h.at = Math.floor(Math.random() * 6);
+    if (!h.got) h.got = {};
+    if (sh.d && sh.d.k === 'dark' && !h.who) h.who = one(seatedIds(hs));
   }
   function act(hs, id, a) {
-    const sh = hs.sh, p = hs.pl[id], q = p && p.sq;
+    const sh = hs.sh, p = hs.pl[id], q = p && p.sq, d = sh && sh.d, kind = a[1];
     if (!sh || !q || hs.ph !== 'play') return;
-    const kind = a[1], d = sh.d;
-    if(kind==='will' && p.al!==1 && q.legacy?.length && hs.pl[a[2]]?.al===1){
-      const heir=sqOf(hs,a[2]);for(const k of q.legacy)if(!giveCard(heir,k))heir.c+=2;
-      q.legacy=[];return;
-    }
-    if(kind==='decide' && sh.s==='social' && d.i===a[2] && hs.rem>0)return decide(hs,id,a[3]);
-    if(kind==='escape' && sh.s==='ans' && d.i===a[2] && d.t===id && ['kill','cake'].includes(DOOMS[d.k].k) && hs.rem>0 && !d.tried){
-      d.tried=1;
-      const t=Number.isFinite(a[3])?clamp(a[3],hs.rem,hs.rem+.25):hs.rem;
-      if(Math.abs(needle(t*.55)-.5)<.18)return safe(hs,'escape','',id);
-      return;
-    }
-    if (kind === 'trial') {
-      if(sh.s!=='trial'||p.al!==1||!d||a[2]!==d.i||hs.rem<=0||![0,1].includes(a[3])) return;
-      const prev=d.answers[id];
-      if(d.k==='saw'){
-        const pulls=d.pulls[id]||[];
-        if(d.pair.includes(id)&&pulls.length<3&&(!pulls.length||pulls.at(-1)-hs.rem>=.55)){
-          const t=Number.isFinite(a[4])?clamp(a[4],hs.rem,hs.rem+.25):hs.rem;
-          const power=1-Math.abs(needle(t)-.5)*2;
-          d.answers[id]=(prev||0)+power;
-          d.balance+=power*(id===d.pair[0]?1:-1);
-          pulls.push(hs.rem);d.pulls[id]=pulls;
-          if(d.pair.every(k=>d.pulls[k]?.length===3))hs.rem=Math.min(1.5,hs.rem);
-        }
-      }else if(d.k==='fusebox'){
-        const i=prev??0;
-        if(i>=0 && i<3) d.answers[id]=d.code[i]===a[3]?i+1:-1;
-      } else if(prev===undefined) {
-        const t=Number.isFinite(a[4])?clamp(a[4],hs.rem,hs.rem+.25):hs.rem;
-        d.answers[id]=d.k==='greed'?a[3]:Number(Math.abs(needle(t)-.5)<.18);
-      }
-      return;
-    }
-    if (kind === 'play') {
-      const before=q.h.length;
-      playCard(hs,id,a);
-      if(q.h.length<before && CARDS[a[4]]) {
-        const suit=CARDS[a[4]].t;
-        if(suit==='def' && (q.blocks=(q.blocks||0)+1)===3)q.guardian=true;
-        if(suit==='med' && (q.schemes=(q.schemes||0)+1)%3===0)giveCard(q,'hush');
-        q.run=q.lastSuit && q.lastSuit!==suit?(q.run||1)+1:1;
-        q.lastSuit=suit;
-        if(q.run>=3){
-          q.c+=5; q.run=0; q.lastSuit='';
-          giveCard(q,drawCard()); ev(hs,['run',id]);
-        }
-      }
-      return;
-    }
-    if (kind === 'pay') {
-      if (!live(hs, a[2]) || sh.s !== 'ans' || d.t !== id || d.gag || sh.b === 'purse' || p.al !== 1) return;
-      const cost = payCost(hs, q);
-      if (q.c < cost) return ev(hs, ['sn', id, 'poor']);
-      q.c -= cost; q.b = (q.b | 0) + 1;
-      return safe(hs, 'pay', '', id);
-    }
-    if (kind === 'duck') {
-      if (!live(hs, a[2]) || sh.s !== 'ans' || d.t !== id || DOOMS[d.k].k !== 'duck') return;
-      const t = Number.isFinite(+a[3]) ? clamp(+a[3], hs.rem, hs.rem + .6) : hs.rem;
-      if (t > d.cue + .05) return hit(hs, 'flinch');
-      if (t >= d.cue - d.rx) return safe(hs, 'duck', '', id);
-      return hit(hs, 'late');
-    }
-    if (kind === 'pass') {
-      if (sh.s !== 'pot' || !d || d.i !== a[2] || !sh.pot || sh.pot.h !== id || sh.pot.held < S.pot.hold) return;
-      return passCake(hs, id);
-    }
-    if (kind === 'bet') {
-      if (p.al === 1 || !live(hs, a[2]) || q.bet || !d.t || (sh.s === 'ans' && d.w - hs.rem > S.betFor)) return;
-      const stake = Math.min(S.bet, q.c);
-      q.c -= stake; q.bet = [d.i, a[3] ? 1 : 0, stake];
-      return;
-    }
-    if (kind === 'ghost') {
-      if (p.al === 1 || !q.g || !live(hs, a[2]) || sh.s !== 'ans' || !d.t) return;
-      if (meddle(hs, id, q.g, a[3])) q.g = '';
-      return;
-    }
-    if (sh.s !== 'shop' || p.al !== 1) return;
-    if (kind === 'buy') {
-      const o = q.o[a[2] | 0];
-      if (!o || o[3] || q.c < o[2]) return;
-      if (o[0] === 'c' && q.h.length >= limit(q)) return ev(hs, ['sn', id, 'full']);
-      if (o[0] === 'm' && (q.m.length >= S.charms || q.m.includes(o[1]))) return ev(hs, ['sn', id, 'slots']);
-      q.c -= o[2]; o[3] = 1;
-      if (o[0] === 'c') q.h.push(o[1]); else q.m.push(o[1]);
-    } else if (kind === 'sell') {
-      const i = a[2] | 0, k = q.m[i];
-      if (!k) return;
-      q.m.splice(i, 1); q.c += Math.floor(CHARMS[k].p / 2);
-    } else if (kind === 'reroll') {
-      const cost = Math.max(1, 2 + (q.rr | 0) - (has(q, 'coupon') ? 1 : 0));
-      if (q.c < cost) return;
-      q.c -= cost; q.rr = (q.rr | 0) + 1; q.o = offers(q);
-    } else if (kind === 'ready') q.rd = 1;
+    secrets(hs);
+    if (kind === 'take') { if (sh.s === 'draft' && p.al === 1) take(hs, id, a[2] | 0); return; }
+    if (kind === 'haunt') { if (p.al !== 1 && alive(hs, a[2])) q.hv = a[2]; return; }
+    if (kind === 'play') { if (p.al === 1) playCard(hs, id, a[3] | 0, a[4], a[5]); return; }
+    if (!DO[kind] || !d || d.i !== a[2] || sh.s !== 'do' || (p.al !== 1 && kind !== 'vote')) return;
+    DO[kind](hs, id, d, a[3], a[4]);
   }
 
   // ---------- one host step ----------
   function tick(hs, ros, dt) {
     const sh = hs.sh;
     if (!sh || hs.ph !== 'play') return;
+    secrets(hs);
+    for (const id of seatedIds(hs)) { const q = sqOf(hs, id), e = has(hs, id, 'eye') ? 1 : 0; if (q.ey !== e) q.ey = e; }
     const d = sh.d;
-    // somebody left the table: their Doom moves on
-    if (d && d.t && (sh.s === 'ans' || sh.s === 'pot') && !(hs.pl[d.t] && hs.pl[d.t].al === 1)) {
-      if (sh.s === 'pot') { const to = pickTarget(hs); if (to) { sh.pot.h = d.t = to; sh.pot.held = 0; } else return finish(hs); }
-      else { sh.r = { i: d.i, k: d.k, t: d.t, o: 'gone', c: '', by: '' }; return show(hs); }
-    }
-    if (sh.s === 'pot' && sh.pot) {
-      if (!(hs._.fuse > 0)) hs._.fuse = sh.pot.remaining || 10;
-      sh.pot.held = H.kit.r2(sh.pot.held + dt);
-      hs._.fuse -= dt; sh.pot.remaining=H.kit.r2(hs._.fuse); hs.rem = Math.max(hs.rem, 1);
-      if (hs._.fuse <= 0) {
-        // Even a last-frame pass allows one skill save before the blast.
-        sh.pot=null;sh.s='ans';d.w=hs.rem=5;d.tried=0;return;
-      }
+    // whoever it was about has left the table
+    if (d && (sh.s === 'do' || sh.s === 'pop') && ![d.t, ...(d.pair || []), sh.hid && sh.hid.who].filter(Boolean).every(id => alive(hs, id))) return over(hs, 'gone');
+    if (d && sh.s === 'do' && d.k === 'gun' && d.v && !alive(hs, d.v)) return over(hs, 'gone');
+    if (seatedIds(hs).length <= 1 && sh.s !== 'show' && sh.s !== 'deal') return finish(hs);
+    if (d && sh.s === 'do' && d.k === 'cake') {
+      // exact times stay here: rounding every step would stop the clock on a fast server
+      const f = sh.hid;
+      if (!(f.fuse > 0)) f.fuse = 5;   // the fuse did not come with a new host
+      if (f.n !== d.n || f.held === undefined) { f.n = d.n; f.held = d.held || 0; f.age = Math.max(f.age || 0, d.age); }
+      f.held += dt; f.age += dt; f.fuse -= dt; d.held = r2(f.held); d.age = r2(f.age); hs.rem = 30;
+      if (sh.hid.fuse <= 0) { kill(hs, d.t, 'cake', d.by); over(hs); }
       return;
     }
-    if (sh.s === 'shop' && hs.rem > 1 && seatedIds(hs).every(id => hs.pl[id].sq.rd)) hs.rem = 1;
     if (hs.rem > 0) return;
-    if (sh.s === 'act') return beginAct(hs);
-    if(sh.s==='social')return resolveSocial(hs);
-    if(sh.s==='flip' && DOOMS[d.k].k==='social'){
-      sh.s='social'; d.w=hs.rem=15; return;
-    }
-    if (sh.s === 'trial') return closeTrial(hs);
-    if (sh.s === 'flip' && DOOMS[d.k].k === 'trial') {
-      d.code=Array.from({length:3},()=>Math.random()<.5?0:1);
-      d.answers={}; sh.s='trial'; d.w=hs.rem=11;
-      return;
-    }
-    if (sh.s === 'flip') { const k = DOOMS[d.k].k; if (k === 'all' || k === 'gift') return everyone(hs); return open(hs); }
-    if (sh.s === 'ans') return hit(hs, d.k==='cake'?'cake':DOOMS[d.k].k === 'duck' ? 'late' : 'out');
-    if (sh.s === 'show') return nextDoom(hs);
-    if (sh.s === 'shop') return closeShop(hs);
+    if (sh.s === 'draft') { for (const id of seatedIds(hs)) if (sqOf(hs, id).of.length) take(hs, id, Math.floor(Math.random() * sqOf(hs, id).of.length)); return wind(hs); }
+    if (sh.s === 'wind') return pop(hs);
+    if (sh.s === 'pop') { sh.s = 'do'; return OPEN[d.k](hs, d); }
+    if (sh.s === 'do') return ENDS[d.k](hs, d, sh);
+    if (sh.s === 'show') return after(hs);
   }
 
   // ---------- bots ----------
+  // Each returns an action when the bot has made up its mind. ai.at counts down from a moment's thought.
+  const foe = (hs, id) => { const list = others(hs, id), mad = sqOf(hs, id).mad; return list.includes(mad) && Math.random() < .5 ? mad : one(list); };
+  const BOT = {
+    gun: (hs, id, d) => d.step === 'pick' && d.t === id ? ['aim', d.i, d.by && alive(hs, d.by) && Math.random() < .7 ? d.by : foe(hs, id)] : null,
+    cake: (hs, id, d) => d.t === id && d.held >= S.cake.hold ? ['throw', d.i, one(others(hs, id).filter(k => k !== d.by || seatedIds(hs).length < 3))] : null,
+    jury: (hs, id, d) => d.pair.includes(id) || d.votes[id] ? null : ['vote', d.i, one(d.pair)],
+    dark(hs, id, d, sh) {
+      if (d.step === 'dark') return sh.hid.who === id ? ['shoot', d.i, foe(hs, id)] : null;
+      return d.votes[id] ? null : ['vote', d.i, sh.hid.who !== id && Math.random() < .3 && id !== sh.hid.who ? sh.hid.who : one(d.can.filter(k => k !== id))];
+    },
+    wire(hs, id, d, sh) {
+      if (d.nb.includes(id) && d.tip[id] === undefined) return ['tip', d.i, Math.random() < .55 ? sh.hid.good : Math.floor(Math.random() * 3)];
+      if (d.t !== id || hs.rem > d.w * .55) return null;
+      const tips = Object.values(d.tip);
+      return ['cut', d.i, tips.length && Math.random() < .75 ? one(tips) : Math.floor(Math.random() * 3)];
+    },
+    host(hs, id, d, sh, ai) { const q = sqOf(hs, id); if (d.t === id || ai.gave === d.i || !q.h.length) return null; ai.gave = d.i; return Math.random() < .55 ? ['give', d.i, 0, q.h[0]] : null; },
+    roul: (hs, id, d) => d.t !== id ? null : [sqOf(hs, id).h.length && Math.random() < .2 + d.n * .16 ? 'skip' : 'pull', d.i],
+  };
+  function botCards(hs, id, d, ai, push) {
+    const q = sqOf(hs, id), i = k => q.h.indexOf(k);
+    if (hot(hs, id)) {
+      // in the dark and on the jury's bench nobody is sure it is their turn
+      const sure = d.k === 'gun' ? 1 : d.k === 'dark' ? .2 : d.k === 'duck' ? .35 + d.n * .1 : .6;
+      if (Math.random() < sure) for (const k of ['plate', 'mirror', 'swap']) if (i(k) >= 0 && !why(hs, id, k)) return push(['play', d.i, i(k), k, k === 'swap' ? one(others(hs, id).filter(o => !(d.pair || []).includes(o))) : '']);
+      if (i('dud') >= 0 && gunOut(hs)) return push(['play', d.i, i('dud'), 'dud']);
+    } else if (Math.random() < .25) for (const k of ['thief', 'wink']) if (i(k) >= 0) { const to = one(others(hs, id).filter(o => k !== 'thief' || sqOf(hs, o).h.length)); if (to) return push(['play', d ? d.i : 0, i(k), k, to]); }
+  }
   function bots(hs, ros, dt) {
     const sh = hs.sh;
     for (const id in hs.bots) {
@@ -737,124 +544,60 @@
       b.x = x; b.z = z; b.y = 0; b.vy = 0; b.po = p.al === 1 ? 1 : 0;
       if (!sh || hs.ph !== 'play') { b.yaw = yaw; continue; }
       const d = sh.d, ai = hs._.ai[id] = hs._.ai[id] || {};
-      // look at whoever the Doom is on
-      const look = d && d.t && d.t !== id && hs.pl[d.t] && hs.pl[d.t].sq ? seat(hs.pl[d.t].sq.st, sh.ns) : [0, 0];
-      const want = d && d.t && d.t !== id ? Math.atan2(-(look[0] - x), -(look[1] - z)) : yaw;
-      let dy = want - (b.yaw || 0); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw = (b.yaw || 0) + dy * Math.min(1, dt * 4);
+      // everybody looks at whoever is in trouble
+      const star = d && (d.v || d.t), at = star && star !== id && sqOf(hs, star) ? seat(sqOf(hs, star).st, sh.ns) : [0, 0];
+      let dy = Math.atan2(-(at[0] - x), -(at[1] - z)) - (b.yaw || 0); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.yaw = (b.yaw || 0) + dy * Math.min(1, dt * 4);
       const push = a => act(hs, id, ['', ...a]);
-      if(sh.s==='social'){
-        if(p.al===1 && d.votes[id]===undefined && hs.rem<11 && Math.random()<dt*.6){
-          if(d.k==='ransom' && ai.generous===undefined)ai.generous=Math.random()<.6;
-          if(d.k!=='ransom'||ai.generous){
-            const seats=seatedIds(hs);
-            const choice=['execute','inquiry','shield'].includes(d.k)?seats.indexOf(shuffle(seats.filter(k=>k!==id))[0]):
-              d.k==='ransom'?0:Math.floor(Math.random()*(d.k==='auction'?Math.min(9,q.c+1):['draft','debt'].includes(d.k)?3:2));
-            push(['decide',d.i,choice]);
-          }
-        }
+      if (sh.s === 'draft') { if (p.al === 1 && q.of.length && hs.rem < S.draft - 1 && Math.random() < dt * .9) push(['take', Math.floor(Math.random() * q.of.length)]); continue; }
+      if (p.al !== 1) {
+        if (sh.s === 'wind' && !q.hv && Math.random() < dt * .4) push(['haunt', one(seatedIds(hs))]);
+        if (sh.s === 'do' && d.votes && !d.votes[id] && hs.rem < d.w - 1.5 && Math.random() < dt * .8) push(['vote', d.i, one(d.can.filter(k => k !== id))]);
         continue;
       }
-      if(sh.s==='trial' && p.al===1){
-        if(hs.rem<8-q.st*.08 && Math.random()<dt*3){
-          const i=d.answers[id]??0;
-          const v=d.k==='fusebox' && Math.random()<.82?d.code[i]:Math.random()<.5?0:1;
-          push(['trial',d.i,v,hs.rem]);
-        }
-        continue;
+      if (sh.s !== 'do' || !d) continue;
+      if (d.by && d.by !== id && d.t === id) q.mad = d.by;
+      if (d.k === 'saw') { if (d.pair.includes(id)) { ai.mash = (ai.mash || 0) + dt * (ai.arm || (ai.arm = rand(6, 9.5))); if (ai.mash >= 1) { push(['mash', d.i, Math.floor(ai.mash)]); ai.mash %= 1; } } continue; }
+      if (d.k === 'duck') {
+        const key = d.i + ':' + d.n + ':' + d.t;
+        if (d.t === id && ai.duck !== key) { ai.duck = key; ai.react = Math.random() < .07 ? -.35 : rand(.16, .5) + Math.random() * .2; }
+        if (d.t === id && hs.rem <= d.cue - ai.react) { push(['duck', d.i, hs.rem]); continue; }
       }
-      if (sh.s === 'shop' && p.al === 1) { if (!q.rd) botShop(hs, id, q, push); continue; }
-      if (!d) continue;
-      const key = d.i + ':' + d.t + ':' + d.ch;
-      if (ai.k !== key) { ai.k = key; ai.at = rand(.7, 2.2); ai.med = Math.random(); ai.done = 0; }
+      const key = d.i + ':' + (d.step || '') + ':' + d.t + ':' + d.n;
+      if (ai.k !== key) { ai.k = key; ai.at = d.k === 'cake' ? rand(.5, 1.7) : d.k === 'gun' && d.step === 'aim' ? rand(.5, 1.8) : rand(1, 3.4); ai.card = 0; }
       ai.at -= dt;
-      if (p.al !== 1) { // a ghost bets early and plays a ghost card sometimes
-        if (sh.s === 'ans' && !q.bet && ai.at < 1 && d.t) push(['bet', d.i, Math.random() < .45 ? 1 : 0]);
-        if (sh.s === 'ans' && q.g && ai.at < 0 && !ai.done && ai.med < .35) { ai.done = 1; push(['ghost', d.i, richest(hs, d.t)]); }
-        continue;
-      }
-      if (sh.s === 'pot' && sh.pot && sh.pot.h === id) {
-        if (sh.pot.held > (ai.hold || (ai.hold = rand(.8, 2.6)))) { ai.hold = 0; push(['pass', d.i]); }
-        continue;
-      }
-      if (sh.s !== 'ans' || ai.at > 0 || ai.done) continue;
-      ai.done = 1;
-      const doom = DOOMS[d.k];
-      if (d.t === id) {
-        if (d.gag) { if (doom.k === 'duck') duckBot(hs, id, d, ai); continue; }
-        const lethal = !!LETHAL[doom.k];
-        const pick = k => q.h.indexOf(k);
-        let i;
-        if (lethal && sh.b !== 'tarn' && (i = pick('tray')) >= 0) push(['play', d.i, i, 'tray']);
-        else if ((lethal || Math.random() < .3) && !doom.noside && (i = pick('side')) >= 0) push(['play', d.i, i, 'side']);
-        else if (lethal && d.ch < S.chainMax && (i = pick('glass')) >= 0) push(['play', d.i, i, 'glass', Math.random() < .5 ? 1 : -1]);
-        else if (lethal && d.ch < S.chainMax && (i = pick('point')) >= 0) push(['play', d.i, i, 'point']);
-        else if (lethal && sh.b !== 'purse' && q.c >= payCost(hs, q) && doom.k !== 'duck') push(['pay', d.i]);
-        else if (doom.k === 'duck') duckBot(hs, id, d, ai);
-        continue;
-      }
-      if (!d.t) continue;
-      // meddling: now and then, and mostly against whoever is richer
-      const meds = ['pick', 'hush', 'enc', 'swap'].filter(k => q.h.includes(k));
-      if (!meds.length || ai.med > .3) continue;
-      const k = meds[Math.floor(Math.random() * meds.length)], i = q.h.indexOf(k);
-      if (k === 'swap') { const to = richest(hs, id); if (to && to !== d.t) push(['play', d.i, i, k, to]); }
-      else if (k === 'hush' && !LETHAL[doom.k]) continue;
-      else push(['play', d.i, i, k]);
+      if (!ai.card && ai.at < .6) { ai.card = 1; botCards(hs, id, d, ai, push); if (sh.s !== 'do' || sh.d !== d) continue; }
+      if (ai.at > 0) continue;
+      ai.at = rand(.6, 1.6);
+      const a = BOT[d.k] && BOT[d.k](hs, id, d, sh, ai);
+      if (a) push(a);
     }
-  }
-  function duckBot(hs, id, d, ai) {
-    // wait for the drop, then react (sometimes too early or too late)
-    ai.duck = (Math.random() < .1 ? -.3 : rand(.15, 1.05)) * (d.rx || 1);
-    ai.duckAt = d.i + ':' + d.t + ':' + d.ch;
-    ai.done = 1; ai.ducking = 1;
-  }
-  function botDucks(hs) {
-    const sh = hs.sh, d = sh && sh.d;
-    if (!d || sh.s !== 'ans' || DOOMS[d.k].k !== 'duck' || !hs.bots[d.t]) return;
-    const ai = hs._.ai[d.t];
-    if (!ai || !ai.ducking || ai.duckAt !== d.i + ':' + d.t + ':' + d.ch) return;
-    if (hs.rem <= d.cue - ai.duck) { ai.ducking = 0; act(hs, d.t, ['', 'duck', d.i, hs.rem]); }
-  }
-  function botShop(hs, id, q, push) {
-    const defs = q.h.filter(k => CARDS[k].t === 'def' || k === 'nine').length;
-    const order = q.o.map((o, i) => [o, i]).filter(([o]) => !o[3] && o[2] <= q.c);
-    const card = order.find(([o]) => o[0] === 'c' && (defs < 2 ? CARDS[o[1]].t === 'def' || o[1] === 'nine' : true) && q.h.length < limit(q));
-    const charm = order.find(([o]) => o[0] === 'm' && q.m.length < S.charms && q.c - o[2] >= 2);
-    if (defs < 2 && card) return push(['buy', card[1]]);
-    if (charm && Math.random() < .7) return push(['buy', charm[1]]);
-    if (card && q.c - card[0][2] >= 4) return push(['buy', card[1]]);
-    push(['ready']);
   }
 
   const RULES = {
     rounds: hs => hs.cfg.shuf.rounds,
     pre: () => S.pre,
-    play(hs) { const sh = hs.sh; sh.s = 'act'; ev(hs, ['sa', sh.a, sh.b]); return S.intro; },
+    play(hs) { draft(hs); return S.draft; },
     assign(hs, ids) {
       const n = Math.min(12, ids.length), order = shuffle(ids);
-      hs.sh = { a: 1, s: 'deal', b: '', n: 0, na: 0, sv: 0, d: null, r: null, nx: '', q: [], pot: null, ns: n, out: 0, used: [] };
-      hs.sh.b = pickBoss(hs, 1); hs.sh.used.push(hs.sh.b); hs.sh.nx = 'draft';
+      hs.sh = { s: 'deal', n: 0, sv: 0, d: null, r: null, nx: '', want: '', hid: {}, cuff: null, ns: n, out: 0, dr: 0, was: '', last: '' };
+      hs._.bag = null; hs._.hot = {};
       order.forEach((id, i) => {
         const p = hs.pl[id];
         p.t = 's';
         if (i >= 12) { p.al = 0; p.t = ''; delete p.sq; return; } // the table seats twelve; the rest watch
         const [x, z, yaw] = seat(i, n);
-        p.sp = [H.kit.r2(x), H.kit.r2(z), H.kit.r2(yaw)];
-        const q = p.sq = { st: i, h: [], c: S.start.chips, m: [], o: [], rr: 0, rd: 0, b: 0, lb: 0, lg: 0, bet: null, gs: 0, g: '', ac: 0, out: 0 };
-        q.h.push(Math.random() < .5 ? 'side' : 'tray');
-        while (q.h.length < S.start.cards) q.h.push(drawCard());
+        p.sp = [r2(x), r2(z), r2(yaw)];
+        p.sq = { st: i, h: [drawCard()], m: [], of: [], arm: null, out: 0, ko: 0, ey: 0, sw: 0, hv: '' };
         const b = hs.bots[id];
         if (b) { b.x = x; b.z = z; b.y = 0; b.yaw = yaw; b.po = 1; b.m = ''; }
       });
-      hs._.fuse = 0;
     },
-    act,
-    tick(hs, ros, dt) { tick(hs, ros, dt); botDucks(hs); },
+    act, tick, bots,
     check() { },
-    bots,
     lobby(hs) { delete hs.sh; for (const id in hs.pl) delete hs.pl[id].sq; },
   };
-  H.addMode('shuf', { name: 'Death by Shuffle', map: 'parlor', min: 2 }, { rounds: 2 }, RULES);
+  H.addMode('shuf', { name: 'Death by Shuffle', map: 'parlor', min: 2 }, { rounds: 3 }, RULES);
+  LM.shuffle = { S, CARDS, TRINKETS, EVENTS, seat, neighbour, seatedIds, ghostIds, limit, has, copied, hot, why, died, possible, _start: start, _kill: kill, _give: giveCard };
 
   // ---------- the map: the Dealer's parlour, a ring table and twelve chairs ----------
   function parlor() {
@@ -879,35 +622,6 @@
   }
   LM.MAPS.parlor = parlor; LM.MAP_TITLES.parlor = 'The Velvet Parlour';
   LM.MAP_MODES.shuf = ['parlor'];
-
-  LM.shuffle = { _flip: flip, S, CARDS, CHARMS, DOOMS, BOSS, seat, neighbour, heat, pickTarget, seatedIds, payCost, limit, windowFor, has };
-
-  // ---------- helpers the page and the tests share ----------
-  // what a card can do right now for player id: '' if it can be played, otherwise why not
-  function why(s, id, key) {
-    const sh = s.sh, p = s.pl[id], q = p && p.sq, d = sh && sh.d, card = CARDS[key];
-    if (!q || p.al !== 1 || s.ph !== 'play' || !card) return 'Not now';
-    if (card.t === 'pas') return 'Works by itself';
-    if (card.t === 'any') return '';
-    if (sh.s === 'pot' && sh.pot && sh.pot.h === id) return key === 'glass' || key === 'point' ? (sh.pot.held >= S.pot.hold ? '' : 'Hold it a moment') : 'Pass the cake';
-    if (sh.s !== 'ans' || !d) return 'Wait for a Doom';
-    if (card.t === 'def') {
-      if (d.t !== id) return 'Only when it is on you';
-      if (d.gag) return 'You are hushed';
-      if (key === 'side' && DOOMS[d.k].noside) return 'Not against ' + DOOMS[d.k].n;
-      if (key === 'tray' && sh.b === 'tarn') return 'Tarnished this act';
-      if ((key === 'glass' || key === 'point') && d.ch >= S.chainMax) return 'It will not move again';
-      return '';
-    }
-    if (!d.t || d.t === id) return d.t === id ? 'Not on yourself' : 'Nothing to meddle with';
-    if (key === 'enc' && (d.en || d.re)) return 'Already coming back';
-    if (key === 'hush' && d.gag) return 'Already hushed';
-    if (key === 'swap' && d.ch >= S.chainMax) return 'It will not move again';
-    return '';
-  }
-  // whose hands this player may look at: their own, everyone's under Cards on the Table, and a fresh Peephole
-  const shows = (s, me, other, peeks) => other === me || (s.sh && s.sh.b === 'open' && s.ph === 'play') || !!(peeks && peeks[other] > Date.now());
-  Object.assign(LM.shuffle, { why, shows, GHOST });
 
   // ---------- drawing and controls (only used by the page) ----------
   const T3 = window.THREE;
@@ -954,130 +668,8 @@
     k.board(0, 3.4, -8.36, 2.6, .36, 'THE VELVET PARLOUR', 0, ink, gold);
   }
   if (LM.Art) LM.Art.worlds.parlor = { sky: ['steeples', 0x1a1024, 0x2a1426, .2, 2, 1.2, .38, .8],
-    light: { hemi: [0xffd9b0, 0x3a2030, .7], sun: [0xffc890, .35, [3, 12, 4]], fog: [0x1a0d16, 14, 40], phong: true }, build: parlourSet };
+    light: { hemi: [0xffd9b0, 0x3a2030, .9], sun: [0xffc890, .35, [3, 12, 4]], fog: [0x1a0d16, 14, 40], phong: true }, build: parlourSet };
 
-  let V = null, UI = null;
-  const COL = [0xff5a36, 0x3fd0e0, 0xffd23f, 0x7ed957, 0xb07cff, 0xff7eb6, 0xf4f4f4, 0x4f7cff, 0xff9f1c, 0x2ec4b6];
-  const hexOf = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
-  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const lam = c => new T3.MeshLambertMaterial({ color: c });
-  // the face of a Doom card or the back of every card, painted once
-  const faces = {};
-  // Two-colour prints for the Dealer's deck, drawn once per texture.
-  function printDoom(c, key) {
-    const ink = '#341727', red = '#ba373d', gold = '#e8b453', paper = '#fff0cf';
-    c.save();
-    c.translate(128, 171);
-    const box = (x,y,w,h,col) => { c.fillStyle = col; c.fillRect(x,y,w,h); };
-    const disc = (x,y,r,col) => {
-      c.fillStyle = col; c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fill();
-    };
-    const shape = (col,...xy) => {
-      c.fillStyle = col; c.beginPath(); c.moveTo(xy[0],xy[1]);
-      for (let i=2;i<xy.length;i+=2) c.lineTo(xy[i],xy[i+1]);
-      c.closePath(); c.fill();
-    };
-    disc(0,0,83,ink); disc(0,0,79,gold); disc(0,0,75,ink);
-    for (let i=0;i<16;i++) {
-      c.rotate(Math.PI/8);
-      shape(gold,0,-72,2,-66,0,-60,-2,-66);
-    }
-    switch (key) {
-      case 'ink':
-        disc(-21,29,26,red); box(-38,-6,34,12,paper);
-        shape(paper,-20,24,15,-42,54,-54,37,-14,4,0);
-        shape(ink,-18,23,34,-35,6,0);
-        disc(25,36,8,red); disc(44,26,4,red); break;
-      case 'mouse':
-        c.rotate(-.32); box(-38,-47,76,94,gold); box(-31,-40,62,80,red);
-        box(-25,-34,50,45,paper); box(-20,-29,40,35,ink);
-        for(let i=-24;i<=24;i+=8) box(i,9,5,13,ink);
-        shape(gold,-16,1,10,-24,19,1); disc(7,-7,4,red); break;
-      case 'plate':
-        disc(0,0,53,paper); disc(0,0,43,red); disc(0,0,39,ink);
-        for(const [x,y] of [[-15,-10],[15,-13],[3,16]]) {
-          disc(x,y,15,gold); shape(red,x,y-10,x+6,y,x,y+10,x-6,y);
-        }
-        break;
-      case 'chairs':
-        for(let i=0;i<3;i++) {
-          box(-13,-55,26,19,red); box(-16,-34,32,6,paper);
-          for(const x of [-12,8]) box(x,-28,4,12,gold);
-          shape(gold,20,-31,39,-18,41,-25,49,-3,26,-8,33,-12);
-          c.rotate(2*Math.PI/3);
-        }
-        break;
-      case 'vault': case 'greed': case 'fusebox':
-        c.fillStyle=red; c.fillRect(-60,-43,120,90); disc(0,0,32,gold); disc(0,0,18,paper);
-        c.fillStyle=red; c.fillRect(-5,-34,10,41); break;
-      case 'interval':
-        for(let i=0;i<3;i++) {
-          const x=(i-1)*32, y=i===1?-44:-13;
-          for(let j=24;j>=y;j-=9) { box(x-14,j,28,7,gold); box(x-9,j,4,7,paper); }
-        }
-        shape(red,-34,36,34,36,0,53); break;
-      case 'door':
-        shape(red,-42,-6,42,-6,57,32,-57,32);
-        shape(ink,-36,0,36,0,45,25,-45,25);
-        shape(gold,-42,-9,-30,-47,30,-47,42,-9);
-        disc(0,-34,7,ink); box(-5,-21,10,29,paper);
-        shape(paper,-16,6,16,6,0,22); break;
-      case 'chand':
-        box(-3,-59,6,94,gold);
-        for(const x of [-44,-23,0,23,44]) {
-          const y=9-Math.abs(x)*.55;
-          box(x-4,y-15,8,21,paper); disc(x,y-22,6,red);
-          shape(gold,x-7,y+4,x+7,y+4,0,31);
-          shape(paper,x,y+9,x+5,y+21,x,y+33,x-5,y+21);
-        }
-        break;
-      case 'piano':
-        shape(red,-47,0,-47,-20,43,-46,46,0);
-        box(-48,-3,96,6,gold);
-        for(let i=0;i<8;i++) box(-47+i*12,6,10,25,paper);
-        for(const i of [1,2,4,5,6]) box(-51+i*12,6,6,14,ink);
-        for(const x of [-40,33]) box(x,33,7,12,gold);
-        break;
-      case 'cake':
-        box(-45,-12,90,52,red); box(-45,-12,90,12,paper);
-        box(-45,15,90,6,paper); box(-3,-40,6,28,gold);
-        disc(0,-45,10,red); disc(0,-45,5,paper);
-        disc(0,14,24,ink); disc(0,14,20,gold);
-        box(-2,-1,4,17,ink); box(0,12,13,4,ink); break;
-      case 'bow':
-        for(const side of [-1,1]) {
-          c.save(); c.scale(side,1);
-          shape(red,0,-47,43,-38,48,39,23,44,36,3,13,-15);
-          shape(gold,26,0,51,-5,51,4,31,8); c.restore();
-        }
-        disc(0,-9,10,paper); shape(paper,0,1,14,42,-14,42); break;
-    }
-    c.restore();
-  }
-  function face(key) {
-    if (faces[key]) return faces[key];
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 360;
-    const c = cv.getContext('2d'), doom = DOOMS[key];
-    c.fillStyle = doom ? '#f3e7cf' : '#3b0f1e'; c.fillRect(0, 0, 256, 360);
-    c.strokeStyle = '#c99a45'; c.lineWidth = 10; c.strokeRect(10, 10, 236, 340);
-    c.textAlign = 'center'; c.fillStyle = doom ? '#3b0f1e' : '#c99a45';
-    if (doom) {
-      c.font = 'bold 25px serif'; c.fillText(doom.n.toUpperCase(),128,59,206);
-      printDoom(c,key);
-      c.font = '19px serif';
-      const words = doom.d.split(' ');
-      let cut = 0;
-      for (let i=1;i<words.length;i++)
-        if (Math.abs(words.slice(0,i).join(' ').length-doom.d.length/2) <
-            Math.abs(words.slice(0,cut).join(' ').length-doom.d.length/2)) cut = i;
-      if (doom.d.length <= 22) c.fillText(doom.d,128,295,208);
-      else {
-        c.fillText(words.slice(0,cut).join(' '),128,283,208);
-        c.fillText(words.slice(cut).join(' '),128,307,208);
-      }
-    } else { c.font = 'bold 120px serif'; c.fillText('D', 128, 210); c.font = '22px serif'; c.fillText('DEUCE & CO.', 128, 300); }
-    return faces[key] = new T3.CanvasTexture(cv);
-  }
   function chair(color) {
     const g = new T3.Group(), wood = lam(0x4a2a1a), cloth = lam(color);
     const part = (w, h, d, x, y, z, m) => { const o = new T3.Mesh(new T3.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
@@ -1172,632 +764,676 @@
     g.userData = { head, arms };
     return g;
   }
+  // ---------- the music box and what comes out of it ----------
+  const V3 = (x, y, z) => new T3.Vector3(x, y, z), TAU = Math.PI * 2;
+  const glow = (color, opacity) => new T3.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: T3.AdditiveBlending, side: T3.DoubleSide, fog: false });
+  const put = (parent, geo, mat, x = 0, y = 0, z = 0) => { const m = new T3.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const box = (g, mat, w, h, d, x, y, z) => put(g, new T3.BoxGeometry(w, h, d), mat, x, y, z);
+  const tube = (g, mat, r1, r2, h, x, y, z, n = 14) => put(g, new T3.CylinderGeometry(r1, r2, h, n), mat, x, y, z);
+  function musicBox() {
+    const g = new T3.Group(), lid = new T3.Group(), crank = new T3.Group();
+    const hide = lam(0x822440), deep = lam(0x3f1226), gold = lam(0xffbf46), steel = lam(0x201833);
+    box(g, hide, .78, .4, .54, 0, .24, 0); box(g, steel, .84, .07, .6, 0, .05, 0); box(g, gold, .82, .035, .58, 0, .43, 0);
+    for (const x of [-.37, .37]) for (const z of [-.25, .25]) { box(g, gold, .07, .4, .07, x, .24, z); put(g, new T3.SphereGeometry(.05, 8, 6), gold, x, .02, z); }
+    for (const z of [-.275, .275]) { box(g, deep, .5, .25, .02, 0, .24, z); for (const x of [-.15, 0, .15]) box(g, gold, .07, .07, .03, x, .24, z).rotation.z = Math.PI / 4; }
+    box(g, deep, .7, .02, .46, 0, .44, 0);
+    box(lid, hide, .8, .11, .56, 0, .055, .28); box(lid, gold, .84, .03, .6, 0, .015, .28); box(lid, steel, .62, .05, .4, 0, .13, .28);
+    lid.position.set(0, .45, -.28); LM.Art.bakeParts(lid);
+    tube(crank, gold, .025, .025, .16, .06, 0, 0).rotation.z = Math.PI / 2; box(crank, gold, .035, .26, .05, .14, .1, 0);
+    tube(crank, lam(0xe24348), .04, .04, .13, .2, .22, 0).rotation.z = Math.PI / 2; crank.position.set(.39, .25, 0); LM.Art.bakeParts(crank);
+    LM.Art.bakeParts(g); g.add(lid, crank);
+    const shine = put(g, new T3.ConeGeometry(.55, 1.3, 20, 1, true), glow(0xffd27a, .3), 0, 1.05, 0); shine.rotation.x = Math.PI; shine.visible = false;
+    g.userData = { lid, crank, shine };
+    return g;
+  }
+  // One prop per event. Simple shapes in the parlour's own gold, plum and steel.
+  const MAKE = {
+    gun() { const g = new T3.Group(), m = E.makeGun(2.3); m.position.set(0, -.05, .25); g.add(m); return g; },
+    duck() {
+      const g = new T3.Group(), steel = lam(0xc9d6dd), edge = lam(0xf6fbff), wood = lam(0x6b3a1f), gold = lam(0xe8b453);
+      box(g, steel, .035, .3, .5, 0, 0, -.25); box(g, edge, .02, .05, .5, 0, -.17, -.25); box(g, lam(0x8fa1ad), .045, .05, .5, 0, .14, -.25);
+      box(g, wood, .06, .1, .34, 0, .08, .17); for (const z of [.08, .17, .26]) box(g, gold, .07, .03, .03, 0, .08, z); tube(g, lam(0x241018), .035, .035, .04, 0, .07, -.43).rotation.z = Math.PI / 2;
+      LM.Art.bakeParts(g); return g;
+    },
+    cake() {
+      const g = new T3.Group(), rail = lam(0x9c2240);
+      for (const [r, h, y, c] of [[.25, .15, .075, 0xf7b9d0], [.18, .13, .21, 0xfff4e6], [.045, .2, .37, 0xe24348]]) tube(g, lam(c), r, r, h, 0, y, 0, 18);
+      for (let i = 0; i < 9; i++) { const a = i * TAU / 9; put(g, new T3.SphereGeometry(.035, 8, 5), rail, .215 * Math.cos(a), .165, .215 * Math.sin(a)); }
+      LM.Art.bakeParts(g);
+      const spark = put(g, new T3.SphereGeometry(.05, 8, 6), new T3.MeshBasicMaterial({ color: 0xffe066 }), 0, .5, 0); g.userData.spark = spark;
+      return g;
+    },
+    jury() {
+      const g = new T3.Group(), wood = lam(0x7a431f), gold = lam(0xe8b453);
+      tube(g, wood, .17, .17, .42, 0, .12, 0).rotation.z = Math.PI / 2; for (const x of [-.17, 0, .17]) tube(g, gold, .18, .18, .04, x, .12, 0).rotation.z = Math.PI / 2;
+      tube(g, wood, .035, .045, .62, 0, .12, .38).rotation.x = Math.PI / 2; put(g, new T3.SphereGeometry(.06, 10, 8), gold, 0, .12, .7);
+      LM.Art.bakeParts(g); return g;
+    },
+    cuffs() {
+      const g = new T3.Group(), steel = lam(0xb8c6d2);
+      for (const s of [-1, 1]) { put(g, new T3.TorusGeometry(.15, .035, 8, 20), steel, s * .26, 0, 0); box(g, lam(0x59657a), .1, .12, .09, s * .26, -.15, 0); }
+      for (let i = -1; i < 2; i++) put(g, new T3.TorusGeometry(.04, .014, 6, 10), steel, i * .065, 0, 0).rotation.y = i % 2 ? 0 : Math.PI / 2;
+      LM.Art.bakeParts(g); return g;
+    },
+    dark() {
+      const g = new T3.Group(); put(g, new T3.SphereGeometry(.2, 16, 12), new T3.MeshBasicMaterial({ color: 0xfff0b0 }), 0, .18, 0); tube(g, lam(0xc99a45), .09, .1, .16, 0, -.06, 0); tube(g, lam(0x241018), .06, .03, .06, 0, -.16, 0);
+      put(g, new T3.SphereGeometry(.34, 14, 10), glow(0xffd27a, .3), 0, .18, 0); return g;
+    },
+    wire() {
+      const g = new T3.Group(), red = lam(0xb92e3a), gold = lam(0xe8b453), ink = lam(0x1c1524);
+      for (const x of [-.14, 0, .14]) { tube(g, red, .07, .07, .5, x, .1, 0).rotation.x = Math.PI / 2; for (const z of [-.24, .24]) tube(g, ink, .074, .074, .05, x, .1, z).rotation.x = Math.PI / 2; }
+      box(g, gold, .46, .03, .09, 0, .17, .1); box(g, ink, .28, .08, .2, 0, .2, -.04); box(g, new T3.MeshBasicMaterial({ color: 0xff5a3a }), .18, .01, .09, 0, .245, -.04);
+      const wires = WIRE.map((w, i) => { const t = put(g, new T3.TorusGeometry(.13, .016, 6, 16, Math.PI), new T3.MeshBasicMaterial({ color: w[1] }), (i - 1) * .1, .2, .17); t.rotation.y = Math.PI / 2; return t; });
+      g.userData.wires = wires; return g;
+    },
+    host() {
+      const g = new T3.Group(), gold = lam(0xd9a441), r = .62, h = 1.55;
+      for (let i = 0; i < 14; i++) { const a = i * TAU / 14; tube(g, gold, .016, .016, h, Math.cos(a) * r, h / 2, Math.sin(a) * r, 6); const top = put(g, new T3.TorusGeometry(r, .016, 5, 12, Math.PI / 2), gold, 0, h, 0); top.rotation.y = a; }
+      for (const y of [.02, .55, 1.1, h]) put(g, new T3.TorusGeometry(r, .026, 6, 28), gold, 0, y, 0).rotation.x = Math.PI / 2;
+      put(g, new T3.TorusGeometry(.1, .022, 6, 14), gold, 0, h + r + .1, 0); LM.Art.bakeParts(g); return g;
+    },
+    saw() {
+      const g = new T3.Group(), disc = new T3.Group(), steel = lam(0xcfdae1), pts = [];
+      for (let i = 0; i < 48; i++) { const a = i * TAU / 48, r = i % 2 ? .46 : .56; pts.push(new T3.Vector2(Math.cos(a + (i % 2 ? 0 : .05)) * r, Math.sin(a + (i % 2 ? 0 : .05)) * r)); }
+      put(disc, new T3.ExtrudeGeometry(new T3.Shape(pts), { depth: .03, bevelEnabled: false }), steel, 0, 0, -.015); tube(disc, lam(0xb92e3a), .17, .17, .05, 0, 0, 0, 18).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 5; i++) { const a = i * TAU / 5; tube(disc, lam(0x3a4150), .035, .035, .034, Math.cos(a) * .3, Math.sin(a) * .3, 0, 10).rotation.x = Math.PI / 2; }
+      LM.Art.bakeParts(disc); g.add(disc); g.userData.disc = disc; return g;
+    },
+  };
+  MAKE.roul = MAKE.gun;
+  const WIRE = [['Red', 0xff4a4a], ['Blue', 0x3f8cff], ['Yellow', 0xffd23f]];
+
+  let V = null, UI = null, C = null; // what is drawn, the overlay, and the page's context from the last frame
+  const COL = [0xff5a36, 0x3fd0e0, 0xffd23f, 0x7ed957, 0xb07cff, 0xff7eb6, 0xf4f4f4, 0x4f7cff, 0xff9f1c, 0x2ec4b6];
+  const hexOf = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const lam = c => new T3.MeshLambertMaterial({ color: c });
+  const ease = (a, b, k) => a + (b - a) * Math.min(1, k);
+  const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
   function build() {
     const root = new T3.Group(); root.name = 'Shuffle table';
     const wood = lam(0x5a3522), felt = lam(0x1f5a3a);
-    const rim = new T3.Mesh(new T3.LatheGeometry([[S.holeR, .7], [S.tableR, .7], [S.tableR + .07, .76], [S.tableR, .82], [S.holeR - .05, .82], [S.holeR - .05, .7]].map(([x, y]) => new T3.Vector2(x, y)), 48), wood);
-    root.add(rim);
-    const top = new T3.Mesh(new T3.RingGeometry(S.holeR, S.tableR - .08, 48, 1), felt); top.rotation.x = -Math.PI / 2; top.position.y = .825; root.add(top);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, leg = new T3.Mesh(new T3.CylinderGeometry(.06, .09, .7, 8), wood); leg.position.set(Math.sin(a) * (S.tableR - .4), .35, Math.cos(a) * (S.tableR - .4)); root.add(leg); }
-    const stand = new T3.Mesh(new T3.CylinderGeometry(.6, .7, .25, 20), lam(0x2a1a14)); stand.position.y = .125; root.add(stand);
-    // Inlaid betting lines, padded rail and brass lozenges around the felt.
+    put(root, new T3.LatheGeometry([[S.holeR, .7], [S.tableR, .7], [S.tableR + .07, .76], [S.tableR, .82], [S.holeR - .05, .82], [S.holeR - .05, .7]].map(([x, y]) => new T3.Vector2(x, y)), 48), wood);
+    put(root, new T3.RingGeometry(S.holeR, S.tableR - .08, 48, 1), felt, 0, .825, 0).rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; tube(root, wood, .06, .09, .7, Math.sin(a) * (S.tableR - .4), .35, Math.cos(a) * (S.tableR - .4), 8); }
+    tube(root, lam(0x2a1a14), .6, .7, .25, 0, .125, 0, 20);
+    // Inlaid lines, a padded rail and brass lozenges around the felt.
     const brass = lam(0xe4a747), rail = lam(0x581c31);
-    for (const [r,w,mat] of [[.959,.025,brass],[1.72,.008,brass],[2.34,.012,brass],[2.485,.071,rail],[2.558,.012,brass]]) {
-      const trim = new T3.Mesh(new T3.TorusGeometry(r,w,6,64),mat);
-      trim.rotation.x = Math.PI/2; trim.position.y=.834; root.add(trim);
-    }
-    const inlay = new T3.BoxGeometry(.09,.006,.09);
-    for(let i=0;i<24;i++){
-      const a=i*Math.PI/12, diamond=new T3.Mesh(inlay,brass);
-      diamond.position.set(Math.sin(a)*1.59,.831,Math.cos(a)*1.59);
-      diamond.rotation.y=a+Math.PI/4; root.add(diamond);
-    }
+    for (const [r, w, mat] of [[.959, .025, brass], [1.72, .008, brass], [2.34, .012, brass], [2.485, .071, rail], [2.558, .012, brass]]) put(root, new T3.TorusGeometry(r, w, 6, 64), mat, 0, .834, 0).rotation.x = Math.PI / 2;
+    const inlay = new T3.BoxGeometry(.09, .006, .09);
+    for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; put(root, inlay, brass, Math.sin(a) * 1.59, .831, Math.cos(a) * 1.59).rotation.y = a + Math.PI / 4; }
     LM.Art.bakeParts(root);
-    const d = dealer(); d.position.y = .25; root.add(d);
-    const card = new T3.Mesh(new T3.BoxGeometry(.5, .7, .012), [lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), lam(0xf3e7cf), new T3.MeshBasicMaterial({ map: face('') }), new T3.MeshBasicMaterial({ map: face('') })]);
-    card.name = 'Doom card';
-    // Turn around the table's vertical axis before tilting the printed side up.
-    card.rotation.order = 'YXZ';
-    card.visible = false; root.add(card);
-    const cake = new T3.Group();
-    for (const [r, h, y, c] of [[.22, .14, .07, 0xf7d7e2], [.16, .12, .2, 0xffffff], [.03, .16, .34, 0xf2e6c0]]) { const o = new T3.Mesh(new T3.CylinderGeometry(r, r, h, 14), lam(c)); o.position.y = y; cake.add(o); }
-    for (let i=0;i<9;i++) {
-      const a=i*Math.PI*2/9;
-      const berry=new T3.Mesh(new T3.SphereGeometry(.031,8,5),rail);
-      berry.position.set(.189*Math.cos(a),.154,.189*Math.sin(a));cake.add(berry);
-    }
-    LM.Art.bakeParts(cake);
-    const spark = new T3.Mesh(new T3.SphereGeometry(.05, 8, 6), new T3.MeshBasicMaterial({ color: 0xffe066 })); spark.position.y = .45; cake.add(spark);
-    cake.visible = false; root.add(cake);
-    const drop = new T3.Group(); // the chandelier or piano that falls
-    const piano = new T3.Group(), ebony = lam(0x261727), keys = lam(0xffedca);
-    const slab = (w,h,d,x,y,z,mat) => {
-      const m = new T3.Mesh(new T3.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); piano.add(m);
-    };
-    slab(1.24,.78,.47,0,.04,0,ebony);
-    slab(1.34,.09,.58,0,.46,0,wood);
-    slab(1.29,.025,.59,0,.405,0,brass);
-    slab(1.12,.27,.06,0,.197,.25,wood);
-    slab(1.29,.085,.38,0,-.075,.34,ebony);
-    for(let i=0;i<14;i++){
-      slab(.078,.055,.228,(i-6.5)*.082,0,.37,keys);
-      if(i%7!==2 && i%7!==6)slab(.045,.049,.145,(i-6)*.082,.046,.329,ebony);
-    }
-    for(const side of [-1,1])slab(.085,.39,.09,side*.56,-.295,.429,wood);
-    LM.Art.bakeParts(piano); drop.add(piano);
-    const lamp = new T3.Group(); lamp.add(new T3.Mesh(new T3.TorusGeometry(.45, .05, 6, 18), lam(0xc99a45))); lamp.children[0].rotation.x = Math.PI / 2;
-    for (let i = 0; i < 6; i++) { const b = new T3.Mesh(new T3.SphereGeometry(.07, 6, 5), new T3.MeshBasicMaterial({ color: 0xffd27a })); b.position.set(Math.sin(i*Math.PI/3) * .45, .08, Math.cos(i*Math.PI/3) * .45); lamp.add(b); }
-    const chain = new T3.Mesh(new T3.CylinderGeometry(.018,.018,.87,8),brass);
-    chain.position.y=.585; lamp.add(chain);
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3;
-      const stem=new T3.Mesh(new T3.BoxGeometry(.037,.039,.48),brass);
-      stem.position.set(Math.sin(a)*.22,.02,Math.cos(a)*.22); stem.rotation.y=a; lamp.add(stem);
-      const gem=new T3.Mesh(new T3.OctahedronGeometry(.076),lam(0xffe3aa));
-      gem.scale.y=2; gem.position.set(Math.sin(a)*.45,-.126,Math.cos(a)*.45);lamp.add(gem);
-    }
-    LM.Art.bakeParts(lamp);
-    drop.add(lamp); drop.visible = false; root.add(drop);
-    // The vault replaces the dealer during whole-table rounds.
-    const chest=new T3.Group(), lid=new T3.Group();
-    const trim=lam(0xffbf46), hide=lam(0x822440), steel=lam(0x201833);
-    const plank=(group,w,h,l,x,y,z,mat)=>{
-      const m=new T3.Mesh(new T3.BoxGeometry(w,h,l),mat);
-      m.position.set(x,y,z); group.add(m);
-    };
-    plank(chest,1.52,.74,1.06,0,.37,0,hide);
-    plank(chest,1.6,.12,1.13,0,.08,0,steel);
-    plank(chest,1.59,.08,1.1,0,.73,0,trim);
-    for(const x of [-.6,.6]){
-      plank(chest,.1,.68,1.1,x,.39,0,trim);
-      plank(lid,.11,.31,1.12,x,.15,.54,trim);
-    }
-    plank(lid,1.56,.28,1.08,0,.15,.54,hide);
-    plank(lid,1.38,.09,.92,0,.31,.54,steel);
-    plank(chest,.35,.39,.1,0,.6,.56,trim);
-    plank(chest,.09,.19,.12,0,.6,.57,steel);
-    for(let i=-2;i<=2;i++){
-      const coins=new T3.Mesh(new T3.CylinderGeometry(.14,.14,.25+.07*(i%2),12),new T3.MeshBasicMaterial({color:i%2?0xffbd34:0xffed81}));
-      coins.position.set(i*.235,.8,.06); chest.add(coins);
-    }
-    lid.position.set(0,.76,-.54); chest.add(lid); chest.visible=false; root.add(chest);
+    // Mortimer and his box turn together
+    const spin = new T3.Group(), d = dealer(), mb = musicBox();
+    d.position.y = -.2; mb.position.set(0, .84, -1.02); spin.add(d, mb); root.add(spin);
+    const items = {};
+    for (const k in MAKE) { const g = items[k] = MAKE[k](); g.visible = false; g.name = 'Shuffle ' + k; root.add(g); }
+    // light from the ceiling: the seat it lands on is the seat in trouble
+    const lights = [0, 1].map(() => {
+      const g = new T3.Group(), cone = put(g, new T3.CylinderGeometry(.1, .82, 4.1, 28, 1, true), glow(0xffe2a6, .13), 0, 2.05, 0), pool = put(g, new T3.CircleGeometry(.82, 30), glow(0xffe2a6, .34), 0, .03, 0);
+      pool.rotation.x = -Math.PI / 2; g.visible = false; g.userData = { cone, pool }; root.add(g); return g;
+    });
+    const links = []; for (let i = 0; i < 26; i++) { const m = put(root, CHAIN, lam(i % 2 ? 0xb8c6d2 : 0x8c9aa8)); m.visible = false; links.push(m); }
     E.scene.add(root);
-    V = { root, chest, lid, dealer: d, card, cake, spark, drop, piano, lamp, chairs: [], n: -1, fallers: [], slow: 0, flip: 0, roll: 0, seen: '', focus: new T3.Vector3(0, 1.2, 0), look: new T3.Vector3(0, 1.2, 0) };
+    V = { root, spin, dealer: d, box: mb, items, lights, links, chairs: [], n: '', people: {}, slow: 0, low: {}, look: V3(0, 1.1, 0), focus: V3(0, 1.2, 0), blade: { a: 0, p: V3(0, 2, 0) }, arc: null, sink: 0, note: 0, step: 0, fov: 70, dim: 0, flash: 0, fall: null, seen: '' };
   }
+  const CHAIN = new T3.TorusGeometry(.045, .014, 5, 9);
   function seatsFor(n, s) {
     const key = n + ':' + s.rd; // a new table reseats everyone
     if (V.n === key) return;
     for (const c of V.chairs) V.root.remove(c);
-    V.chairs = [];
+    for (const id in V.people) V.root.remove(V.people[id].char);
+    V.chairs = []; V.people = {}; V.fall = null; V.low = {};
     for (let i = 0; i < n; i++) {
       const id = Object.keys(s.pl).find(k => s.pl[k].sq && s.pl[k].sq.st === i);
       const c = chair(id ? COL[(s.pl[id].cl | 0) % 10] : 0x6e1b2e), [x, z] = seat(i, n);
-      c.position.set(x, 0, z); c.rotation.y = Math.atan2(-x, -z); c.userData.base = 0;
+      c.position.set(x, 0, z); c.rotation.order = 'YXZ'; c.rotation.y = Math.atan2(-x, -z); c.userData = { id, tip: 0 };
       V.root.add(c); V.chairs.push(c);
     }
     V.n = key;
   }
   const seatOf = (s, id) => { const q = s.pl[id] && s.pl[id].sq; return q ? seat(q.st, s.sh ? s.sh.ns : 1) : null; };
-  // a stand-in for someone who just went out: their chair takes them away, slowly
-  function faller(s, id, key) {
-    const at = seatOf(s, id);
-    if (!at) return;
-    const p = s.pl[id], c = E.makeChar(COL[(p.cl | 0) % 10]);
-    c.position.set(at[0], 0, at[1]); c.rotation.y = at[2]; V.root.add(c);
-    const ch = V.chairs[p.sq.st];
-    V.fallers.push({ c, ch, t: 0, key, at });
-    if (key === 'door' || key === 'bow') E.fx('poof', [at[0], .2, at[1]]);
-    if (key === 'cake') E.fx('blast', [at[0], 1, at[1]]);
+  // a point r metres out from the middle towards somebody's chair
+  const near = (s, id, r, y) => { const at = seatOf(s, id) || [0, 0]; return V3(at[0] / S.seatR * r, y, at[1] / S.seatR * r); };
+
+  // ---------- the people ----------
+  // what somebody is doing with their hands: [who they face, pointing or holding, a gun]
+  function gesture(s, id) {
+    const sh = s.sh, d = sh.d;
+    if (!d || sh.s === 'pop') return ['', 0, 0];
+    if (d.k === 'gun' && sh.s !== 'show') { if (d.t === id) return [d.v && d.v !== id ? d.v : V.aimed || '', 1, 1]; return [d.v || d.t, 0, 0]; }
+    if (d.k === 'dark' && d.step === 'dark') return [(d.sec || {})[id] ? V.aimed || '' : '', (d.sec || {})[id] ? 1 : 0, (d.sec || {})[id] ? 1 : 0];
+    if (d.k === 'roul' && sh.s === 'do' && d.t === id) return ['', 1, 1];
+    if (d.votes && d.votes[id]) return [d.votes[id], 1, 0];          // voters point at who they want gone
+    if (d.k === 'wire' && sh.s === 'do' && d.tip && d.tip[id] !== undefined) return [d.t, 1, 0];
+    if (d.k === 'cake' && sh.s === 'do' && d.t === id) return ['', 1, 0];
+    return [d.t || (d.pair || [])[0] || '', 0, 0];
   }
-  function stepFallers(dt) {
-    for (let i = V.fallers.length - 1; i >= 0; i--) {
-      const f = V.fallers[i], k = f.t += dt;
-      E.animChar(f.c, 0, dt, 0, false, { sit: 1 });
-      if (f.key === 'door' || f.key === 'bow') { const y = -(Math.max(0, k - .25) ** 2) * 4; f.c.position.y = y; if (f.ch) f.ch.position.y = y; }
-      else if (f.key === 'chand' || f.key === 'piano') f.c.scale.y = Math.max(.15, 1 - k * 4);
-      else { f.c.position.y = k * 3; f.c.rotation.x = k * 4; }
-      if (k > 2.6) { V.root.remove(f.c); if (f.ch) f.ch.visible = false; V.fallers.splice(i, 1); }
+  function people(c, dt, t) {
+    const s = c.s, sh = s.sh;
+    for (const ch of V.chairs) {
+      const id = ch.userData.id, p = s.pl[id], at = p && p.sq && seat(p.sq.st, sh.ns);
+      if (!at) { ch.visible = false; continue; }
+      const up = p.al === 1, out = ch.userData;
+      if (up) { out.tip = 0; ch.visible = id !== c.id; } // my own chair would only be in the way else if (ch.visible) { out.tip += dt; if (out.tip > 4) ch.visible = false; }
+      ch.rotation.x = up ? 0 : -Math.min(1.5, out.tip * out.tip * 9); ch.position.y = up ? 0 : Math.max(0, .25 - Math.abs(out.tip - .25));
+      const look = c.look && c.look(id) || { color: COL[(p.cl | 0) % 10] };
+      let m = V.people[id];
+      if (!m || m.key !== String(look.key)) { if (m) V.root.remove(m.char); m = V.people[id] = { key: String(look.key), char: E.makeChar(look.color, look.opts), face: 0, kick: 0 }; V.root.add(m.char); }
+      m.char.visible = up; if (!up) continue;
+      const [who, arm, gun] = gesture(s, id), to = who && who !== id && seatOf(s, who), u = m.char.userData;
+      const want = to ? turn(at[2], Math.atan2(-(to[0] - at[0]), -(to[1] - at[1]))) : 0;
+      m.face = ease(m.face, clamp(want, -1.35, 1.35), dt * 9); m.kick = Math.max(0, m.kick - dt * 4);
+      if (gun && !m.gun) { m.gun = E.makeGun(1.25); m.gun.rotation.x = -Math.PI / 2; m.gun.position.set(0, -.35, -.06); (u.handR || u.armR || m.char).add(m.gun); }
+      if (m.gun) { m.gun.visible = !!gun; if (gun && E.poseWeapon) E.poseWeapon(m.gun, dt); }
+      m.char.position.set(at[0], 0, at[1]); m.char.rotation.y = at[2];
+      E.animChar(m.char, 0, dt, 0, !!arm, { sit: 1, gun: gun && m.gun, kick: m.kick });
+      if (!u.waist) continue;
+      if (arm) u.waist.rotation.y += m.face; else { u.waist.rotation.y += m.face * .25; u.neck.rotation.y += m.face * .6; }
+      const low = V.low[id] = Math.max(0, (V.low[id] || 0) - dt), down = m.down = ease(m.down || 0, low > 0 ? 1 : 0, dt * 22);
+      u.waist.rotation.x -= 1.15 * down; u.body.position.y -= .3 * down;
+      // whoever is in danger shakes a little
+      if (sh.d && sh.s === 'do' && sh.d.hot.includes(id)) u.waist.rotation.z += Math.sin(t * 47 + at[0]) * .02;
     }
   }
-  const ease = (a, b, k) => a + (b - a) * k;
+  // somebody is out: the body is thrown by whatever did it
+  function thrown(s, id, how, by) {
+    const at = seatOf(s, id), m = V.people[id];
+    if (!at) return;
+    const from = by && by !== '?' && seatOf(s, by), out = Math.hypot(at[0], at[1]) || 1, look = C.look && C.look(id) || { color: COL[(s.pl[id].cl | 0) % 10] };
+    let x = at[0] / out, z = at[1] / out;
+    if (from && by !== id) { const l = Math.hypot(at[0] - from[0], at[1] - from[1]) || 1; x = (x + (at[0] - from[0]) / l) / 2; z = (z + (at[1] - from[1]) / l) / 2; }
+    const power = { cake: 9, wire: 9, saw: 5, jury: 2.5, host: 1, gun: 5.5, caught: 5.5 }[how] || 4.5, lift = { cake: 7, wire: 7, jury: 1, host: .5, saw: 5 }[how] || 2.6;
+    if (E.ragdolls) { E.ragdolls.spawn(id, look, [at[0], 0, at[1]], at[2], null, 'g', false, m && m.char); E.ragdolls.push(id, x * power, lift, z * power); }
+    if (m) m.char.visible = false;
+    const head = [at[0], 1.15, at[1]];
+    if (how === 'cake' || how === 'wire') E.fx('blast', head); else if (how !== 'gun') E.fx('poof', head);
+    V.slow = 1.1; V.victim = V3(at[0] * .9, .95, at[1] * .9);
+  }
+
+  // ---------- one frame ----------
   function frame(c) {
     const s = c.s;
-    if (!s || s.mode !== 'shuf' || !s.sh) { if (V) V.root.visible = false; hideUI(); return; }
+    if (!s || s.mode !== 'shuf' || !s.sh) { if (V) V.root.visible = false; if (UI) UI.root.style.display = 'none'; return; }
     if (!V) build();
     V.root.visible = true;
-    const sh = s.sh, dt = c.dt * (V.slow > 0 ? .3 : 1);
+    const sh = s.sh, d = sh.d, rem = c.rem, t = performance.now() / 1000, snd = c.snd;
+    C = Object.assign(C || {}, c);
     V.slow = Math.max(0, V.slow - c.dt);
+    const dt = c.dt * (V.slow > 0 ? .35 : 1);
     seatsFor(sh.ns, s);
-    const local=s.pl[c.id], spot=seatOf(s,c.id);
-    if(spot && local.al===1){
-      const look=c.look?.(c.id);
-      if(!V.self || V.skin!==look?.key){
-        if(V.self) V.root.remove(V.self);
-        V.skin=look?.key;
-        V.self=E.makeChar(look?.color??COL[(local.cl|0)%10],look?.opts); V.root.add(V.self);
+    people(c, dt, t);
+    const D = V.dealer, u = D.userData, B = V.box.userData, stage = sh.s;
+    const star = d && (d.v || d.t) || '', at = star && seatOf(s, star);
+    const came = stage === 'pop' ? clamp(1 - rem / S.pop, 0, 1) : 1, known = d && (stage !== 'pop' || came > .5);
+    // Mortimer winds the box, then watches whoever it is about; he ducks under the table for the saw and whenever a gun is pointed
+    const windFor = V.windFor || S.wind[1], wound = stage === 'wind' ? clamp(1 - rem / windFor, 0, 1) : 0;
+    if (stage === 'wind') V.spin.rotation.y += dt * (2.6 * (1 - wound) + .25);
+    else V.spin.rotation.y += turn(V.spin.rotation.y, known && at ? Math.atan2(-at[0], -at[1]) : V.spin.rotation.y + .2) * Math.min(1, dt * 3.5);
+    V.sink = ease(V.sink, d && stage === 'do' && (d.k === 'saw' || d.k === 'gun' && d.step === 'aim') ? 1 : 0, dt * 7);
+    V.spin.position.y = -V.sink * 2.2;
+    if (stage === 'wind') B.crank.rotation.x += dt * (13 * (1 - wound) + 1.5);
+    B.lid.rotation.x = ease(B.lid.rotation.x, stage === 'pop' || stage === 'do' && !(d && d.k === 'saw') ? -1.9 : 0, dt * (stage === 'pop' ? 16 : 5));
+    B.shine.visible = stage === 'pop';
+    u.arms[1].rotation.x = stage === 'wind' ? .75 + Math.sin(B.crank.rotation.x) * .3 : ease(u.arms[1].rotation.x, known && stage === 'do' ? 1.35 : .1, dt * 6);
+    u.arms[0].rotation.x = ease(u.arms[0].rotation.x, stage === 'draft' ? .9 : .05, dt * 4);
+    u.head.rotation.z = Math.sin(t * 1.7) * .06; u.head.rotation.x = stage === 'pop' ? .18 : 0; D.position.y = -.2 + Math.sin(t * 2) * .02;
+    // the tune slows down as the box runs out, and the light hops a chair with every note
+    const ids = seatedIds(s);
+    if (stage === 'wind' && ids.length) {
+      V.note -= c.dt;
+      if (V.note <= 0) {
+        V.note = .1 + .3 * Math.pow(wound, 2.2); V.step++;
+        snd.play('sh_note', .75, 0, Math.pow(2, TUNE[V.step % TUNE.length] / 12) * (1 - .1 * wound * wound));
       }
-      V.self.visible=true; V.self.position.set(spot[0],0,spot[1]); V.self.rotation.y=spot[2];
-      E.animChar(V.self,0,dt,0,false,{sit:1});
-    }else if(V.self) V.self.visible=false;
-    for (const [i, ch] of V.chairs.entries()) if (!V.fallers.some(f => f.ch === ch)) {
-      const id = Object.keys(s.pl).find(k => s.pl[k].sq && s.pl[k].sq.st === i);
-      ch.visible = !!id && s.pl[id].al === 1; ch.position.y = 0;
-    }
-    stepFallers(dt);
-    const d = sh.d, rem = c.rem, t = performance.now() / 1000;
-    // the Dealer turns to the target and points while a card flips
-    const tgt = d && d.t ? seatOf(s, d.t) : null, D = V.dealer, u = D.userData;
-    const trial=d && ['social','trial'].includes(DOOMS[d.k]?.k) && ['social','trial','show'].includes(sh.s);
-    V.chest.visible=!!trial; D.visible=!trial;
-    if(trial){
-      V.chest.position.y=1.09+Math.sin(t*3)*.06;
-      V.chest.rotation.y=(spot?Math.atan2(spot[0],spot[1]):t)+Math.sin(t*2)*.15;
-      V.lid.rotation.x=sh.s!=='show'?0:-1.55*clamp((S.show-rem)*4,0,1);
-    }
-    const want = tgt ? Math.atan2(-tgt[0], -tgt[1]) : Math.sin(t * .3) * 2.5;
-    let dy = want - D.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); D.rotation.y += dy * Math.min(1, dt * 3);
-    const pointing = sh.s === 'flip' || sh.s === 'ans' || sh.s === 'pot';
-    u.arms[1].rotation.x = ease(u.arms[1].rotation.x, pointing ? 1.4 : .1, Math.min(1, dt * 6));
-    u.arms[0].rotation.x = ease(u.arms[0].rotation.x, sh.s === 'shop' ? .9 : .05, Math.min(1, dt * 4));
-    u.head.rotation.z = Math.sin(t * 1.7) * .06; D.position.y = .25 + Math.sin(t * 2) * .02;
-    // the Doom card: rises and spins in the Dealer's hand, then flies to the target and lies face up
-    const cd = V.card;
-    if (!trial && d && (sh.s === 'flip' || sh.s === 'ans' || sh.s === 'pot' || sh.s === 'show')) {
-      const visibleKey = sh.s === 'flip' ? '' : d.k;
-      if (V.cardKey !== visibleKey) { V.cardKey = visibleKey; cd.material[4].map = face(visibleKey); cd.material[4].needsUpdate = true; }
-      cd.visible = true;
-      if (sh.s === 'flip') {
-        const k = 1 - clamp(rem / S.flip, 0, 1);
-        const hand = new T3.Vector3(-.78, 2.05 + k * .32, -.91).applyAxisAngle(new T3.Vector3(0,1,0),D.rotation.y);
-        cd.position.copy(hand); cd.rotation.set(0, D.rotation.y + k * k * 18, 0);
-      } else {
-        const to = tgt ? new T3.Vector3(tgt[0] * .62, .86, tgt[1] * .62) : new T3.Vector3(0, 2.6, 0);
-        cd.position.lerp(to, Math.min(1, dt * 8));
-        cd.rotation.x = ease(cd.rotation.x, tgt ? -Math.PI / 2 : 0, Math.min(1, dt * 8)); cd.rotation.z = 0;
-        const yaw = tgt ? Math.atan2(tgt[0], tgt[1]) : D.rotation.y;
-        const turn = yaw - cd.rotation.y;
-        cd.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8);
-        if (sh.s === 'show') cd.scale.setScalar(Math.max(.01, ease(cd.scale.x, 0, Math.min(1, dt * 2))));
-        else cd.scale.setScalar(1);
-      }
-      if (sh.s !== 'show') cd.scale.setScalar(1);
-    } else cd.visible = false;
-    // the cake sits in front of whoever holds it
-    const pot = sh.s === 'pot' && sh.pot ? seatOf(s, sh.pot.h) : null;
-    V.cake.visible = !!pot;
-    if (pot) { V.cake.position.lerp(new T3.Vector3(pot[0] * .7, .83, pot[1] * .7), Math.min(1, dt * 10)); V.spark.visible = Math.sin(t * 30) > 0; V.spark.scale.setScalar(1 + Math.random() * .6); }
-    // something heavy drops on a duck Doom once it snaps
-    if (d && sh.s === 'ans' && DOOMS[d.k].k === 'duck' && tgt && rem <= d.cue) {
-      V.drop.visible = true; V.piano.visible = d.k === 'piano'; V.lamp.visible = d.k === 'chand';
-      const k = clamp((d.cue - rem) / Math.max(.2, d.rx), 0, 1);
-      V.drop.rotation.y = Math.atan2(tgt[0],tgt[1]);
-      V.drop.position.set(tgt[0], 4 - 3.1 * k * k, tgt[1]);
-    } else if (!(sh.s === 'show' && V.drop.visible && V.dropT > 0)) V.drop.visible = false;
-    V.dropT = Math.max(0, (V.dropT || 0) - c.dt);
-    // the drum roll while a card flips, faster near the end
-    if (sh.s === 'flip') {
-      V.roll -= c.dt;
-      const k = 1 - clamp(rem / S.flip, 0, 1);
-      if (V.roll <= 0) { V.roll = .28 - .16 * k; c.snd.play('impact_wood', .13 + .13 * k, 0, .8 + k * .5); }
-    } else V.roll = .22; // leave the initial paper flick clear
-    if (sh.s === 'pot') {
-      V.tick = (V.tick || 0) - c.dt;
-      const k = Math.min(1, (sh.pot ? sh.pot.n : 0) / 8);
-      if (V.tick <= 0) { V.tick = .5 - .3 * k; c.snd.play('tick', .5, 0, 1 + k * .6); }
-    }
+    } else V.note = 0;
+    const lit = stage === 'wind' && ids.length ? [ids[V.step % ids.length]] : !known || d.k === 'dark' && d.step === 'dark' ? [] : d.pair ? d.pair : star ? [star] : [];
+    V.lights.forEach((l, i) => {
+      const p = lit[i] && seatOf(s, lit[i]);
+      l.visible = !!p; l.userData.cone.visible = lit[i] !== c.id; if (p) l.position.set(p[0], 0, p[1]);
+      const hurt = stage !== 'wind'; l.userData.cone.material.color.setHex(hurt ? 0xff8a5a : 0xffe2a6); l.userData.pool.material.color.setHex(hurt ? 0xff7a4a : 0xffe2a6);
+    });
+    props(c, dt, t, came, star);
+    chain(s, t);
+    V.dim = ease(V.dim, d && d.k === 'dark' && d.step === 'dark' && stage === 'do' ? 1 : 0, c.dt * 7); V.flash = Math.max(0, V.flash - c.dt * 5);
+    sounds(c, star);
     renderUI(c);
+  }
+  const TUNE = [0, 7, 3, 10, 12, 10, 7, 3, 8, 12, 7, 5, 3, 7, 2, -1];
+  function props(c, dt, t, came, star) {
+    const s = c.s, sh = s.sh, d = sh.d, rem = c.rem, stage = sh.s;
+    for (const k in V.items) V.items[k].visible = false;
+    if (V.fall) { V.fall.t += dt; if (V.fall.t > 1.5) V.fall = null; }
+    if (!d) return;
+    const g = V.items[d.k], u = g.userData, mouth = V3(0, .84 + .5, -1.02).applyAxisAngle(V3(0, 1, 0), V.spin.rotation.y);
+    g.scale.setScalar(1);
+    if (stage === 'pop') {
+      // it rises out of the box, turning, and grows as it comes
+      const k = came < .7 ? 1 - Math.pow(1 - came / .7, 3) : 1, small = d.k === 'host' ? .45 : 1;
+      g.visible = true; g.position.copy(mouth); g.position.y += k * (d.k === 'host' ? .35 : .75) + Math.sin(t * 3) * .03; g.rotation.set(0, t * 2.4, 0); g.scale.setScalar((.15 + .95 * k) * small);
+      V.from = g.position.clone(); V.arc = null; V.blade.key = ''; return;
+    }
+    const go = Math.min(1, dt * 8);
+    if (d.k === 'gun' || d.k === 'roul' || d.k === 'dark' || d.k === 'cuffs') return; // in somebody's hand, or gone with the light
+    if (d.k === 'duck') {
+      const b = V.blade, key = d.i + ':' + d.n + ':' + d.t;
+      if (stage === 'show') { if (V.stuck) { g.visible = true; g.position.copy(V.stuck); g.rotation.set(-.9, b.yaw || 0, 0); } return; }
+      if (b.key !== key) { b.key = key; b.cut = null; b.r = d.n ? 3.3 : .7; b.a = Math.atan2(g.position.x, g.position.z); V.stuck = null; }
+      const to = near(s, d.t, S.seatR, 1.28);
+      if (rem > d.cue) {
+        // it circles over the table until it has chosen its moment
+        b.a += dt * 4.2; b.r = ease(b.r, 1.75, dt * 3); b.p.set(Math.sin(b.a) * b.r, 1.95 + Math.sin(t * 5) * .1, Math.cos(b.a) * b.r); b.cut = null;
+      } else {
+        if (!b.cut) { b.cut = b.p.clone(); c.snd.play('bb_swing', .9, 0, 1 + d.n * .08); }
+        const k = clamp((d.cue - rem) / d.rx, 0, 1.15); b.p.lerpVectors(b.cut, to, k); b.yaw = Math.atan2(b.cut.x - to.x, b.cut.z - to.z);
+      }
+      g.visible = true; g.position.copy(b.p); g.rotation.order = 'YXZ'; g.rotation.set(t * 22, b.yaw || b.a, 0); g.scale.setScalar(1.25);
+      return;
+    }
+    if (d.k === 'cake') {
+      if (stage === 'show') return;
+      const to = near(s, d.t, 2.35, .84);
+      g.visible = true;
+      if (V.arc) { V.arc.t += dt / .34; const k = Math.min(1, V.arc.t); g.position.lerpVectors(V.arc.from, to, k); g.position.y += Math.sin(k * Math.PI) * 1.1; g.rotation.set(k * TAU, 0, 0); if (k >= 1) { V.arc = null; c.snd.play('md_set', .5); } }
+      else { g.position.lerp(to, go); g.rotation.set(0, g.rotation.y, 0); g.scale.setScalar(1 + .05 * Math.sin(t * (8 + d.age * 2))); }
+      u.spark.scale.setScalar(.8 + Math.random() * 1.1);
+      return;
+    }
+    if (d.k === 'jury') {
+      g.visible = true;
+      if (V.fall) { const k = clamp(V.fall.t / .22, 0, 1), to = near(s, V.fall.id, S.seatR, .2); g.scale.setScalar(4); g.position.set(to.x, 4.4 - 3.9 * k * k, to.z); g.rotation.set(0, Math.atan2(to.x, to.z), 0); }
+      else if (stage === 'do') { g.position.lerp(V3(0, 2.75, 0), go); g.rotation.set(-.35 + Math.max(0, Math.sin(t * 3)) * .5, t * .6, 0); g.scale.setScalar(1.5); } else g.visible = false;
+      return;
+    }
+    if (d.k === 'wire') {
+      if (stage !== 'do') return;
+      g.visible = true; g.position.lerp(near(s, d.t, 2.15, .84), go); const a = seatOf(s, d.t); g.rotation.set(0, Math.atan2(a[0], a[1]), 0); g.scale.setScalar(1.35);
+      return;
+    }
+    if (d.k === 'host') {
+      const a = near(s, d.t, S.seatR, 0), dead = (sh.r.l || []).some(r => r[0] === d.t && died(r[1]));
+      g.visible = stage === 'do' || stage === 'show'; V.cage = stage === 'do' ? Math.min(1, (V.cageKey === d.i ? V.cage : 0) + dt * 2.6) : V.cage; V.cageKey = d.i;
+      g.position.set(a.x, stage === 'do' ? 4 * Math.pow(1 - V.cage, 2) : dead ? -Math.pow((S.dead - rem) * 2.2, 2) : Math.pow((S.show - rem) * 1.6, 2), a.z); g.rotation.set(0, t * .1, 0);
+      return;
+    }
+    if (d.k === 'saw' && d.pair) {
+      if (stage !== 'do') return;
+      const a = near(s, d.pair[0], S.seatR, 1.15), b = near(s, d.pair[1], S.seatR, 1.15); V.bal = ease(V.balKey === d.i ? V.bal : 0, d.bal, dt * 12); V.balKey = d.i;
+      const k = .5 + V.bal * .42; g.visible = true; g.position.lerpVectors(a, b, k); g.position.x += Math.sin(t * 61) * .012; g.rotation.order = 'YXZ'; g.rotation.set(-.55, Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2, 0); u.disc.rotation.z = -t * 26; g.scale.setScalar(1.35);
+    }
+  }
+  // the chain between two cuffed players, sagging over the table
+  function chain(s, t) {
+    const sh = s.sh, c = sh.cuff, on = c && !(sh.s === 'pop' && sh.d && sh.d.k === 'cuffs') && s.pl[c[0]] && s.pl[c[1]], n = V.links.length;
+    const a = on && near(s, c[0], 2.95, .98), b = on && near(s, c[1], 2.95, .98);
+    V.links.forEach((m, i) => {
+      m.visible = !!on; if (!on) return;
+      const k = (i + .5) / n, len = a.distanceTo(b); m.scale.setScalar(Math.max(1, len / n / .078)); m.position.lerpVectors(a, b, k); m.position.y += -Math.sin(k * Math.PI) * .12 + (k > .1 && k < .9 ? .06 : 0) + Math.sin(t * 2 + i) * .004; m.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2, i % 2 ? Math.PI / 2 : 0); m.rotation.x = i % 2 ? Math.PI / 2 : 0;
+    });
+  }
+  // ticking, heartbeats and grinding while something is going on
+  function sounds(c) {
+    const d = c.s.sh.d;
+    if (!d || c.s.sh.s !== 'do') { V.tick = 0; return; }
+    V.tick -= c.dt; if (V.tick > 0) return;
+    const mine = d.hot.includes(c.id);
+    if (d.k === 'cake') { V.tick = Math.max(.1, .5 - d.age * .032); c.snd.play('tick', mine ? .75 : .5, 0, 1 + d.age * .05); }
+    else if (d.k === 'saw') { V.tick = .9; c.snd.play('wn_grind', .35 + Math.abs(d.bal) * .4, 0, 1.2 + Math.abs(d.bal) * .5); }
+    else if (d.k === 'gun' && d.step === 'aim') { V.tick = .62; c.snd.play('heart', mine ? 1 : .55); }
+    else if (d.k === 'dark' && d.step === 'dark') { V.tick = .95; c.snd.play('heart', .8); }
+    else if (c.rem < 4 && d.k !== 'duck') { V.tick = c.rem < 2 ? .3 : .6; c.snd.play('tick', .5, 0, 1.15); }
+    else V.tick = .1;
   }
   function camera(cam, c) {
     const s = c.s;
     if (!V || !s || !s.sh) return;
-    const sh = s.sh, me = s.pl[c.id], at = seatOf(s, c.id), d = sh.d;
-    const focus = V.focus, seatedNow = me && me.al === 1 && at;
-    // what to look at: the target's seat while a Doom is on, otherwise the Dealer
-    const tgt = d && d.t ? seatOf(s, d.t) : null;
-    const goal = tgt && d.t !== c.id ? new T3.Vector3(tgt[0], .95, tgt[1]) : new T3.Vector3(0, 1.75, 0);
-    if (V.slow > 0 && V.victim) goal.copy(V.victim);
-    focus.lerp(goal, Math.min(1, c.dt * (V.slow > 0 ? 5 : 2.5)));
+    const sh = s.sh, d = sh.d, me = s.pl[c.id], at = seatOf(s, c.id), here = me && me.al === 1 && at;
+    const star = d && (d.v || d.t), to = star && seatOf(s, star), known = sh.s !== 'pop' || c.rem < S.pop * .5;
+    const goal = V.slow > 0 && V.victim ? V.victim.clone() : d && d.k === 'duck' && sh.s === 'do' ? V.blade.p.clone().multiplyScalar(.6)
+      : d && d.k === 'saw' && sh.s === 'do' ? V.items.saw.position.clone() : d && d.v === c.id && d.t !== c.id && sh.s === 'do' && seatOf(s, d.t) ? near(s, d.t, S.seatR * 1.6, 1.3) // down the barrel
+      : to && known && star !== c.id ? V3(to[0], 1, to[1]) : V3(0, 1.45, 0);
+    V.focus.lerp(goal, Math.min(1, c.dt * (V.slow > 0 ? 7 : 3)));
     let pos;
-    if (seatedNow) {
-      const x=at[0]/S.seatR, z=at[1]/S.seatR;
-      pos = new T3.Vector3(x*6.05+z*.96, 3.02, z*6.05-x*.96);
-      const aim=new T3.Vector3(focus.x*.36,1.12+focus.y*.18,focus.z*.36);
-      V.look.lerp(aim,1-Math.exp(-c.dt*5));
+    if (here) {
+      const x = at[0] / S.seatR, z = at[1] / S.seatR;
+      // over my own shoulder, close enough that whatever comes at me comes at the camera
+      pos = V3(x * 4.5 + z * .62, 2.12 - (V.people[c.id] && V.people[c.id].down || 0) * .7, z * 4.5 - x * .62);
+      V.look.lerp(V3(V.focus.x * .5 + x * .25, 1.02 + (V.focus.y - 1) * .4, V.focus.z * .5 + z * .25), 1 - Math.exp(-c.dt * 6));
     } else {
       const a = performance.now() / 9000;
-      pos = new T3.Vector3(Math.sin(a) * 6.2, 3.6, Math.cos(a) * 6.2);
-      V.look.lerp(new T3.Vector3(focus.x * .4, .8, focus.z * .4), Math.min(1, c.dt * 3));
+      pos = V3(Math.sin(a) * 6.2, 3.5, Math.cos(a) * 6.2);
+      V.look.lerp(V3(V.focus.x * .45, .9, V.focus.z * .45), Math.min(1, c.dt * 3));
     }
-    cam.position.copy(pos);
-    cam.lookAt(V.look);
+    cam.position.copy(pos); cam.lookAt(V.look);
     cam.rotation.z += c.shake[2] || 0; cam.rotation.y += c.shake[0] || 0; cam.rotation.x += c.shake[1] || 0;
-    if (Math.abs(cam.fov - 70) > .05) { cam.fov += (70 - cam.fov) * Math.min(1, c.dt * 6); cam.updateProjectionMatrix(); }
+    // lean in when a gun is pointed, when the box opens and when somebody goes
+    const want = V.slow > 0 ? 56 : d && d.k === 'gun' && d.step === 'aim' && sh.s === 'do' ? (d.v === c.id ? 44 : 58) : sh.s === 'pop' ? 62 : 72;
+    if (Math.abs(cam.fov - want) > .05) { cam.fov += (want - cam.fov) * Math.min(1, c.dt * 4); cam.updateProjectionMatrix(); }
   }
 
-  // ---------- the page overlay: hand, Doom banner, seat tags, shop, bets ----------
-  // Inked miniatures, shared by the hand and the shop. One path set per card.
+  // ---------- the page overlay ----------
+  // Inked miniatures for cards and trinkets: background, filled shape, line work.
   const prints = {
-    side: ['#136e71','M30 9h22l-6 22 23 6 5 10H26l-4-10z','M28 17h15m-16 6h13M8 30h10M5 38h12m13 3h37'],
-    tray: ['#405484','M13 39h64l-6 6H19zM19 37Q20 14 45 14Q70 14 71 37zM40 14V8h10v6','M28 30q1-7 10-9m25-9 6-6'],
-    glass:['#642c68','M54 33l15 15-6 5-15-16C15 54 13 3 41 5Q65 6 54 33Z','M31 26 43 13m-6 18 12-13'],
-    point:['#96413a','M10 26h16l15-15 5 5-5 7 34-7 2 7-24 7 3 7-8 9-24-5H10z','M23 27v13m25-9 2 4m13-22 5-6m2 24 7 3'],
-    nine:['#b13c50','M20 8l16 8h17L69 8l-2 24Q45 63 22 32z','M30 26l8 2m13 0 8-2M40 33l5 3 5-3M10 30l10 3m48 0 11-3'],
-    swap:['#754084','M10 19 29 6v8h39v9H29v8zM80 37 61 50v-8H22v-9h39v-8z','M38 18h23M28 37h23'],
-    enc:['#ac4a32','M22 12q11 4 23-4 12 8 23 4l-3 22q-20 27-40 0z','M31 22l8 3m12 0 8-3M35 33q10 11 20 0'],
-    pick:['#8e432c','M32 6h26l-7 12C85 41 60 49 45 49S5 41 39 18z','M35 18h20m-4 10q-16-5-10 3l8 3q5 8-10 5m6-14v18'],
-    hush:['#43355d','M13 28 35 16l10 4 10-4 22 12Q45 59 13 28Z','M16 28h58M32 24v9m13-9v10m13-10v9'],
-    peek:['#185480','M7 28Q45-12 83 28Q45 68 7 28Z','M45 14a14 14 0 1 0 .1 0M45 23a5 5 0 1 0 .1 0M45 3v5']
+    plate: ['#405484', 'M13 39h64l-6 6H19zM19 37Q20 14 45 14Q70 14 71 37zM40 14V8h10v6', 'M28 30q1-7 10-9m25-9 6-6'],
+    mirror: ['#642c68', 'M54 33l15 15-6 5-15-16C15 54 13 3 41 5Q65 6 54 33Z', 'M31 26 43 13m-6 18 12-13'],
+    swap: ['#754084', 'M10 19 29 6v8h39v9H29v8zM80 37 61 50v-8H22v-9h39v-8z', 'M38 18h23M28 37h23'],
+    dud: ['#4d5a3a', 'M14 20h38q20 0 24 9-4 9-24 9H14zM8 18h7v22H8z', 'M52 20v18M22 26h20M62 8l6 6m8-8-4 9m10 0-8 3'],
+    thief: ['#8e432c', 'M32 6h26l-7 12C85 41 60 49 45 49S5 41 39 18z', 'M35 18h20m-4 10q-16-5-10 3l8 3q5 8-10 5m6-14v18'],
+    wink: ['#185480', 'M8 28Q26 6 42 28Q26 46 8 28ZM50 26q16 10 32 0l-2 6q-14 9-28 0z', 'M25 20a8 8 0 1 0 .1 0M55 34l-3 6m14-4v7m11-9 4 5'],
+    nine: ['#b13c50', 'M20 8l16 8h17L69 8l-2 24Q45 63 22 32z', 'M30 26l8 2m13 0 8-2M40 33l5 3 5-3M10 30l10 3m48 0 11-3'],
+    sock: ['#136e71', 'M36 5h20v24q0 6 8 9l8 4q5 9-6 9H46q-10-2-10-12z', 'M36 13h20M36 19h20M40 50q-2-8 6-10'],
+    pockets: ['#5b4a7c', 'M14 10h62v26Q72 50 45 50T14 36z', 'M14 18h62M24 18v10q10 8 20 0V18m6 0v10q10 8 16 0V18'],
+    echo: ['#96413a', 'M45 6q18 2 18 28l7 8H20l7-8Q27 8 45 6ZM39 43h12q-1 8-6 8t-6-8z', 'M12 14q-6 10 0 20M78 14q6 10 0 20M36 16q-4 6-4 14'],
+    pin: ['#43355d', 'M45 4q9 0 9 9t-6 10l14 2v7l-12 1 4 18h-7l-2-11-2 11h-7l4-18-12-1v-7l14-2q-6-1-6-10t9-9z', 'M41 12h.1M49 12h.1M70 8 52 30m18-22 5-3'],
+    vulture: ['#2f5a46', 'M45 20a15 15 0 1 0 .1 0M36 20l-6-12 15 5 15-5-6 12z', 'M45 27a8 8 0 1 0 .1 0M45 13v5'],
+    clock: ['#254c7a', 'M45 5a23 23 0 1 0 .1 0z', 'M45 14v14l9 6M45 8v2m0 36v2M25 28h2m36 0h2'],
+    eye: ['#185480', 'M7 28Q45-12 83 28Q45 68 7 28Z', 'M45 14a14 14 0 1 0 .1 0M45 23a5 5 0 1 0 .1 0'],
+    seat: ['#6b3a2a', 'M28 4h34v24H28zM24 28h42v8H24zM26 36h6v16h-6zM58 36h6v16h-6z', 'M36 10h18v12H36z'],
+    loud: ['#ac4a32', 'M10 22h14L58 6v42L24 34H10zM26 35h9l4 15h-9z', 'M66 16q6 10 0 22M74 10q11 17 0 34M24 22v12'],
+    steady: ['#4b2436', 'M45 8a20 20 0 1 0 .1 0z', 'M45 2v14m0 24v14M17 28h15m26 0h15M45 20a8 8 0 1 0 .1 0'],
+    ribbon: ['#3b2b52', 'M45 24Q22 2 12 14t26 16L28 52l17-16 17 16-10-22q36-4 26-16T45 24z', 'M45 24v12M38 26q7-4 14 0'],
+    second: ['#1f6e6a', 'M10 20h44q12 0 12-8t-9-7q-7 1-6 7h6q1-2 2 0 0 2-5 2H10zM10 30h54q16 0 16 10t-12 9q-8-2-6-9h6q0 3 3 3 3-1 2-4-2-3-9-3H10z', 'M16 24h20'],
+    copy: ['#7c3f63', 'M16 12h34v36H16zM34 6h38v36H50V12H34z', 'M24 22h18m-18 8h18m-18 8h10M58 16h8m-8 8h8'],
   };
-  const sprites = {};
-  for (const [key,[color,shape,lines]] of Object.entries(prints)) {
-    sprites[key] = `<svg class="q-print" aria-hidden="true" viewBox="0 0 90 56"><rect width="90" height="56" rx="5" fill="${color}"/><path fill="#ffd574" opacity=".32" d="M45 28 0 4v14zm0 0L18 0h14zm0 0L71 0h17zm0 0L90 35v17zm0 0L46 56h20zm0 0L0 52V39z"/><g stroke="#25172b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="${shape}" fill="#f6aa49" transform="translate(1 3)"/><path d="${shape}" fill="${key==='tray'||key==='glass'?'#a9e6ed':'#ffe4a3'}"/><path d="${lines}" fill="none"/></g><path fill="#fff8ce" d="M12 5l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>`;
-  }
-  const CSS = `#shuf{position:fixed;inset:0;pointer-events:none;z-index:8;font:600 14px/1.25 var(--f-cond,sans-serif);color:#f7efe0;text-shadow:0 1px 2px #000a}
-#shuf .q-on{pointer-events:auto}
-#shuf .q-doom{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 48px);left:50%;transform:translateX(-50%);min-width:min(92vw,420px);text-align:center;background:#2a0f1ce8;border:2px solid #c99a45;border-radius:14px;padding:8px 14px}
-#shuf .q-doom b{display:block;font-size:22px;letter-spacing:.06em;color:#ffd98a}
-#shuf .q-doom.you{border-color:#ff5a5a;box-shadow:0 0 22px #ff3b3b88}
-#shuf .q-bar{height:5px;background:#0006;border-radius:3px;margin-top:6px;overflow:hidden}#shuf .q-bar i{display:block;height:100%;background:#ffcf5a}
-#shuf .q-now{font-size:34px;color:#ff5a5a;animation:qpulse .25s infinite alternate}
-@keyframes qpulse{from{transform:scale(1)}to{transform:scale(1.12)}}
-#shuf .q-dial{height:14px;margin:8px;background:linear-gradient(90deg,#9b3046 32%,#ffcb43 32% 68%,#9b3046 68%);position:relative}
-#shuf .q-dial i{position:absolute;width:4px;height:22px;top:-4px;background:white;box-shadow:0 0 5px #000}
-#shuf .q-print{width:100%;display:block;max-height:clamp(33px,8vh,64px);pointer-events:none}
-#shuf .q-offer .q-print{height:44px;margin-bottom:4px}
-#shuf .q-hand{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:flex-end}
-#shuf .q-card{width:clamp(74px,10vw,112px);min-height:clamp(104px,14vw,150px);background:#f3e7cf;color:#3b0f1e;text-shadow:none;border:3px solid #c99a45;border-radius:10px;padding:6px;box-sizing:border-box;cursor:pointer;font:600 12px/1.2 var(--f-cond,sans-serif);text-align:left;display:flex;flex-direction:column;gap:4px;transition:transform .12s}
-#shuf .q-suit{font-size:10px;text-transform:uppercase;letter-spacing:.1em;font-weight:900}#shuf .q-card b{font-size:14px}#shuf .q-card small{opacity:.8}#shuf .q-card kbd{align-self:flex-end;background:#3b0f1e;color:#ffd98a;border-radius:4px;padding:0 4px;font-size:11px}
-#shuf .q-card.def{border-color:#3f9a6a}#shuf .q-card.med{border-color:#a04ac9}#shuf .q-card.any{border-color:#4f7cff}#shuf .q-card.pas{border-color:#ffd23f}
-#shuf .q-card.ok{transform:translateY(-10px);box-shadow:0 0 16px #ffd98aaa}#shuf .q-card.no{opacity:.55;cursor:default}
-#shuf .q-me{position:absolute;left:max(12px,env(safe-area-inset-left));top:42%;background:#170a10d8;border:1px solid #c99a4588;border-radius:12px;padding:8px 10px;max-width:28vw}
-#shuf .q-me .q-charm{display:inline-block;margin:2px 3px 0 0;padding:1px 6px;border-radius:9px;background:#c99a4533;border:1px solid #c99a45;font-size:12px}
-#shuf .q-act.q-decision{left:50%;right:auto;transform:translateX(-50%);bottom:6%;width:96%;display:flex;flex-wrap:wrap;justify-content:center}
-#shuf .q-decision button{max-width:30%;white-space:normal;padding:9px}
-#shuf .q-decision svg{display:block;margin:auto;width:clamp(32px,8vw,78px);height:auto}
-#shuf .q-decision small{display:block;max-width:155px;font-size:12px;font-weight:500}
-#shuf .q-act{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;justify-items:end}
-#shuf button.q-btn{font:700 16px var(--f-cond,sans-serif);padding:10px 16px;border-radius:12px;border:2px solid #c99a45;background:#3b0f1e;color:#ffd98a;cursor:pointer}
-#shuf button.q-btn.hot{background:#c0262d;color:#fff;border-color:#ffd98a;font-size:22px;padding:14px 22px}
-#shuf button.q-btn:disabled{opacity:.45;cursor:default}
-#shuf .q-pick{position:absolute;left:50%;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 170px);transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:90vw;background:#170a10e8;padding:8px;border-radius:12px;border:1px solid #c99a45}
-#shuf .q-tag{position:absolute;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;font-size:13px;background:#0008;padding:2px 7px;border-radius:8px}
-#shuf .q-tag.t{background:#a0141c;box-shadow:0 0 12px #ff3b3b}#shuf .q-tag.out{opacity:.45;text-decoration:line-through}
-#shuf .q-tag i{font-style:normal;color:#ff9f45}#shuf .q-tag u{display:block;text-decoration:none;font-size:11px;color:#ffe6b0}
-#shuf .q-shop{position:absolute;left:50%;top:50%;transform:translate(-50%,-55%);width:min(94vw,720px);max-height:70vh;overflow:auto;background:#241018f2;border:2px solid #c99a45;border-radius:18px;padding:12px}
-#shuf .q-shop h3{margin:0 0 8px;color:#ffd98a}#shuf .q-offers{display:flex;flex-wrap:wrap;gap:8px}
-#shuf .q-offer{flex:1 1 120px;background:#f3e7cf;color:#3b0f1e;text-shadow:none;border-radius:10px;padding:8px;border:3px solid #c99a45;cursor:pointer;font:600 12px/1.2 var(--f-cond,sans-serif);text-align:left}
-#shuf .q-offer.m{border-color:#ffd23f;background:#fff3c8}#shuf .q-offer.sold{opacity:.35;cursor:default}
-#shuf .q-ghost{position:absolute;right:max(12px,env(safe-area-inset-right));top:40%;background:#170a10e0;border:1px solid #8fb7ff;border-radius:12px;padding:8px;display:grid;gap:6px;max-width:240px}
-#shuf .q-combo{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);font:900 54px var(--f-cond,sans-serif);color:#fff2a8;text-shadow:0 0 8px #ff7b00,0 0 18px #ff3d00,0 -6px 26px #ff9f1c;animation:qflame .18s infinite alternate}
-@keyframes qflame{from{transform:translate(-50%,-50%) scale(1) rotate(-2deg)}to{transform:translate(-50%,-52%) scale(1.07) rotate(2deg)}}
-#shuf .q-card.no{opacity:1;background:#e3d3b3;color:#493939}
-#shuf .q-card small{font-size:12px;opacity:1}
-#shuf .q-card.ok:hover{transform:translateY(-20px) rotate(-2deg)}
-@media(max-width:900px){
-  #shuf .q-hand{max-width:98vw;overflow-x:auto;padding:15px 4px 0;pointer-events:auto}
-  #shuf .q-card{flex:none}
-  #shuf .q-act{bottom:calc(170px + env(safe-area-inset-bottom))}
-}
-@media(max-width:560px){#shuf .q-doom{top:96px;width:94vw}}
-body.touch #shuf .q-me{max-width:44vw;font-size:12px}`;
+  const art = {};
+  for (const [key, [color, shape, lines]] of Object.entries(prints)) art[key] = `<svg class="q-print" aria-hidden="true" viewBox="0 0 90 56"><rect width="90" height="56" rx="5" fill="${color}"/><path fill="#ffd574" opacity=".26" d="M45 28 0 4v14zm0 0L18 0h14zm0 0L71 0h17zm0 0L90 35v17zm0 0L46 56h20zm0 0L0 52V39z"/><g stroke="#25172b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="${shape}" fill="#f6aa49" transform="translate(1 3)"/><path d="${shape}" fill="#ffe4a3"/><path d="${lines}" fill="none"/></g></svg>`;
+  const CSS = `#shuf{position:fixed;inset:0;pointer-events:none;z-index:8;font:600 14px/1.25 var(--f-cond,sans-serif);color:#f7efe0;text-shadow:0 1px 2px #000a;user-select:none;-webkit-user-select:none;touch-action:none}
+#shuf .q-on{pointer-events:auto;cursor:pointer}
+#shuf .q-dark{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#05030cea,#020106fa);opacity:0}#shuf .q-dark.mine{background:radial-gradient(circle at 50% 45%,#0b2a1c8a,#03130cd8)}
+#shuf .q-flash{position:absolute;inset:0;background:#fff3c8;opacity:0}
+#shuf .q-red{position:absolute;inset:0;box-shadow:inset 0 0 20vmin 3vmin #d8141fcc;animation:qred .55s infinite alternate}@keyframes qred{from{opacity:.35}to{opacity:.95}}
+#shuf .q-doom{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 50px);left:50%;transform:translateX(-50%);width:max-content;min-width:min(78vw,330px);max-width:min(94vw,600px);text-align:center;background:#210c18eb;border:2px solid #c99a45;border-radius:14px;padding:7px 18px 9px;font-size:17px}
+#shuf .q-doom b{display:block;font-size:25px;letter-spacing:.05em;color:#ffd98a;text-transform:uppercase}
+#shuf .q-doom.you{border-color:#ff5a5a;background:#4a0d18f0;box-shadow:0 0 26px #ff3b3b99}
+#shuf .q-bar{height:6px;background:#0007;border-radius:3px;margin-top:7px;overflow:hidden}#shuf .q-bar i{display:block;height:100%;width:100%;background:#ffcf5a;transform-origin:left}
+#shuf .q-big{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font:900 clamp(44px,8vw,96px)/1 var(--f-cond,sans-serif);color:#ffe27a;text-shadow:0 5px 0 #7c1020,0 0 34px #ff3b3b;animation:qpulse .13s infinite alternate}
+@keyframes qpulse{from{transform:translate(-50%,-50%) scale(1)}to{transform:translate(-50%,-50%) scale(1.1)}}
+#shuf .q-tag{position:absolute;left:0;top:0;text-align:center;white-space:nowrap;font-size:14px;background:#140810b8;border:2px solid transparent;padding:2px 9px 3px;border-radius:9px;will-change:transform}
+#shuf .q-tag b{font-size:16px}#shuf .q-tag.t{background:#a0141c;border-color:#ffb0a0}#shuf .q-tag.out{opacity:.5;font-size:12px}#shuf .q-tag.out b{text-decoration:line-through;font-size:13px}
+#shuf .q-tag.pick{pointer-events:auto;cursor:crosshair;border-color:#ffd98a;background:#3b0f1ee8}#shuf .q-tag.pick::after{content:'';position:absolute;left:-26px;right:-26px;top:-6px;height:190px}
+#shuf .q-tag.pick:hover{background:#c0262d;border-color:#fff}
+#shuf .q-tag kbd{background:#ffd98a;color:#3b0f1e;border-radius:4px;padding:0 5px;margin-right:5px;font:800 13px var(--f-cond,sans-serif);text-shadow:none}
+#shuf .q-tag em{font-style:normal;color:#ffe08a;letter-spacing:-1px}#shuf .q-tag .q-mini{display:flex;gap:2px;justify-content:center;margin-top:2px}#shuf .q-mini svg{width:29px;border-radius:3px}#shuf .q-tag u{display:block;text-decoration:none;font-size:12px;color:#ffe6b0;max-width:190px;overflow:hidden;text-overflow:ellipsis}#shuf .q-tag s{display:block;text-decoration:none;color:#fff;background:#c0262d;border-radius:5px;margin-top:2px;font-size:13px;padding:0 5px}
+#shuf .q-hand{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));right:max(14px,env(safe-area-inset-right));display:flex;gap:9px;align-items:flex-end}
+#shuf .q-card,#shuf .q-offer{background:#f3e7cf;color:#3b0f1e;text-shadow:none;border:3px solid #c99a45;border-radius:11px;padding:7px;box-sizing:border-box;text-align:left;display:flex;flex-direction:column;gap:3px;font:600 13px/1.2 var(--f-cond,sans-serif)}
+#shuf .q-card{width:clamp(96px,11vw,128px);transition:transform .12s;position:relative}#shuf .q-card b{font-size:16px}#shuf .q-card small{font-size:12px}
+#shuf .q-card kbd,#shuf .q-offer kbd{position:absolute;right:-7px;top:-9px;background:#3b0f1e;color:#ffd98a;border:2px solid #c99a45;border-radius:6px;padding:0 6px;font:800 13px var(--f-cond,sans-serif)}
+#shuf .q-card.no{background:#b9ab90;border-color:#7d6a45}#shuf .q-card.no .q-print{filter:saturate(.5) brightness(.8)}
+#shuf .q-card.ok{transform:translateY(-12px);box-shadow:0 0 18px #ffd98ac0}#shuf .q-card.ok:hover{transform:translateY(-22px) rotate(-2deg)}#shuf .q-card.sel{transform:translateY(-30px);border-color:#ff5a5a}
+#shuf .q-print{width:100%;display:block;pointer-events:none;border-radius:5px}
+#shuf .q-me{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:212px;display:grid;gap:5px}
+#shuf .q-trink{display:grid;grid-template-columns:50px 1fr;gap:7px;align-items:center;background:#170a10d8;border:1px solid #c99a4588;border-radius:9px;padding:4px 7px 4px 4px;font-size:12px}#shuf .q-trink b{display:block;font-size:14px;color:#ffd98a}#shuf .q-trink.hit{animation:qhit .8s}
+@keyframes qhit{0%{background:#ffd98a;transform:scale(1.1)}100%{background:#170a10d8;transform:none}}
+#shuf .q-arm{background:#1f6e46e0;border-radius:9px;padding:5px 9px;font-size:15px}
+#shuf .q-act{position:absolute;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 26px);transform:translateX(-50%);display:flex;gap:10px;justify-content:center;align-items:center}
+#shuf .q-btn{font:800 20px/1.1 var(--f-cond,sans-serif);padding:12px 20px;border-radius:13px;border:3px solid #c99a45;background:#3b0f1e;color:#ffd98a;white-space:nowrap}
+#shuf .q-btn small{display:block;font-size:12px;opacity:.85}#shuf .q-btn.hot{background:#c0262d;color:#fff;border-color:#ffd98a;font-size:30px;padding:17px 34px}#shuf .q-btn:active{transform:scale(.94)}
+#shuf .q-btn.w0{background:#b3202c;color:#fff}#shuf .q-btn.w1{background:#1e57c8;color:#fff}#shuf .q-btn.w2{background:#e0b020;color:#2b1a00;text-shadow:none}#shuf .q-btn.on{outline:4px solid #fff}
+#shuf .q-saw{position:relative;width:min(70vw,420px);height:16px;border-radius:9px;background:linear-gradient(90deg,#b3202c,#3b0f1e 50%,#b3202c);border:2px solid #c99a45;margin:9px auto 2px}#shuf .q-saw i{position:absolute;top:-8px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:repeating-conic-gradient(#fff 0 15deg,#8a97a5 15deg 30deg);border:2px solid #201833}
+#shuf .q-draft{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(95vw,660px);text-align:center}#shuf .q-draft h3{margin:0 0 11px;font-size:27px;color:#ffd98a}#shuf .q-offers{display:flex;gap:12px;justify-content:center}
+#shuf .q-offer{flex:1 1 0;max-width:205px;position:relative;padding:10px;font-size:15px}#shuf .q-offer b{font-size:19px}#shuf .q-offer:hover{transform:translateY(-7px);border-color:#ff5a5a}
+@media(max-width:900px),(max-height:520px){#shuf .q-me{width:auto;bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 50px);gap:3px}#shuf .q-trink{grid-template-columns:34px;padding:2px}#shuf .q-trink span{display:none}#shuf .q-card{width:84px;padding:5px;font-size:11px}#shuf .q-card b{font-size:13px}#shuf .q-card small{display:none}#shuf .q-doom{font-size:14px;padding:5px 12px 6px;min-width:0}#shuf .q-doom b{font-size:18px}#shuf .q-mini svg{width:20px}#shuf .q-btn.hot{font-size:25px;padding:14px 26px}#shuf .q-offer{font-size:12px;padding:7px}#shuf .q-offer b{font-size:15px}#shuf .q-tag{font-size:12px}#shuf .q-tag b{font-size:13px}}
+@media(max-height:520px){#shuf .q-doom{top:calc(max(8px,env(safe-area-inset-top)) + 32px);font-size:13px;padding:3px 11px 4px}#shuf .q-doom b{display:inline;font-size:16px;margin-right:8px}#shuf .q-bar{margin-top:3px;height:4px}#shuf .q-act{left:41%;bottom:max(12px,env(safe-area-inset-bottom))}#shuf .q-btn{font-size:17px;padding:10px 14px}#shuf .q-draft h3{font-size:20px;margin-bottom:7px}#shuf .q-offer .q-print{height:88px}#shuf .q-draft .q-bar{margin:8px auto 0!important}}
+@media(orientation:portrait){#shuf .q-act{width:96vw;flex-wrap:wrap;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 128px)}}`;
   function makeUI() {
     const root = document.createElement('div'); root.id = 'shuf';
     const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-    root.innerHTML = '<div class="q-doom"></div><div class="q-tags"></div><div class="q-me"></div><div class="q-act"></div><div class="q-pick"></div><div class="q-hand"></div><div class="q-shop"></div><div class="q-ghost"></div><div class="q-combo"></div>';
+    const names = ['dark', 'flash', 'red', 'tags', 'doom', 'big', 'me', 'act', 'hand', 'draft'];
+    root.innerHTML = names.map(k => '<div class="q-' + k + '"></div>').join('');
     document.body.appendChild(root);
-    const part = k => root.querySelector('.q-' + k);
-    UI = { root, doom: part('doom'), tags: part('tags'), me: part('me'), act: part('act'), pick: part('pick'), hand: part('hand'), shop: part('shop'), ghost: part('ghost'), combo: part('combo'), keys: {}, html: {}, pick0: null, peeks: {}, comboT: 0 };
-    root.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('[data-q]'); if (b) press(b.dataset.q, b.dataset.v); });
+    UI = { root, keys: {}, html: {}, tag: {}, pick0: null, picks: [], mash: 0, mashT: 0, hit: {} };
+    for (const k of names) UI[k] = root.querySelector('.q-' + k);
+    const hitOf = e => e.target && e.target.closest && e.target.closest('[data-q]');
+    root.addEventListener('pointerdown', e => { const b = hitOf(e); if (b) { e.preventDefault(); press(b.dataset.q, b.dataset.v); } });
+    root.addEventListener('pointermove', e => { const b = hitOf(e); V.aimed = b && b.dataset.q === 'who' ? b.dataset.v : ''; });
   }
-  function hideUI() { if (UI) UI.root.style.display = 'none'; }
-  const set = (k, html) => { if (UI.html[k] !== html) { UI.html[k] = html; UI[k].innerHTML = html; } };
-  let C = null; // the last frame's page context, for clicks and keys
+  const set = (k, html) => { if (UI.html[k] !== html) { UI.html[k] = html; UI[k].innerHTML = html; UI[k].style.display = html ? '' : 'none'; } };
+  const names = id => id === C.id ? 'you' : C.name(id);
+  const Name = id => id === C.id ? 'You' : C.name(id);
+
+  // ---------- choosing people ----------
+  // [what clicking somebody does, who can be clicked], or null
+  function choice(s, id) {
+    const sh = s.sh, d = sh.d, me = s.pl[id], q = me && me.sq, on = me && me.al === 1;
+    if (!q || s.ph !== 'play') return null;
+    const all = seatedIds(s).filter(k => k !== id);
+    if (on && UI.pick0) return ['card', all];
+    if (d && sh.s === 'do') {
+      if (on && d.k === 'gun' && d.step === 'pick' && d.t === id) return ['aim', all];
+      if (on && d.k === 'cake' && d.t === id) return ['throw', all.filter(k => k !== d.by || all.length < 2)];
+      if (on && d.k === 'dark' && d.step === 'dark' && (d.sec || {})[id]) return ['shoot', all];
+      if (d.votes && d.can && !(d.k === 'jury' && d.pair.includes(id))) return ['vote', d.can.filter(k => k !== id)];
+    }
+    return !on && sh.s !== 'draft' ? ['haunt', all] : null;
+  }
+  function pickWho(who) {
+    const s = C.s, d = s.sh.d, ch = choice(s, C.id);
+    if (!ch || !ch[1].includes(who)) return;
+    if (ch[0] === 'card') { const p = UI.pick0; UI.pick0 = null; return send(['play', d ? d.i : 0, p.i, p.key, who]); }
+    if (ch[0] === 'haunt') { UI.haunt = who; return send(['haunt', who]); }
+    send([ch[0], d.i, who]);
+  }
   function press(what, v) {
-    if (!C) return;
-    const s = C.s, sh = s.sh, me = s.pl[C.id], q = me && me.sq, d = sh && sh.d;
+    if (!C || !C.s || !C.s.sh) return;
+    const s = C.s, sh = s.sh, me = s.pl[C.id], q = me && me.sq, d = sh.d;
     if (!q) return;
+    if (what === 'who') return pickWho(v);
+    if (what === 'take') return send(['take', +v]);
     if (what === 'card') {
       const i = +v, key = q.h[i];
-      if (!key || why(s, C.id, key)) { if (key) C.no(why(s, C.id, key)); return; }
-      const card = CARDS[key];
-      if ((sh.s === 'pot' && key!=='peek') || !card.arg) return send(['play', d ? d.i : 0, i, key]);
-      UI.pick0 = { i, key };
-      return;
+      if (!key) return;
+      if (d && d.k === 'host' && sh.s === 'do' && d.t !== C.id) return send(['give', d.i, i, key]);
+      const no = why(s, C.id, key);
+      if (no) return C.no(no);
+      if (!CARDS[key].arg) return send(['play', d ? d.i : 0, i, key, '']);
+      UI.pick0 = UI.pick0 && UI.pick0.i === i ? null : { i, key }; C.snd.play('sh_turn', .5); return;
     }
-    if (what === 'arg') { const p0 = UI.pick0; UI.pick0 = null; if (p0) send(['play', d ? d.i : 0, p0.i, p0.key, p0.key === 'glass' ? +v : v]); return; }
-    if (what === 'cancel') { UI.pick0 = null; return; }
-    if(what==='will')return send(['will',v]);
-    if(what==='decide' && d)return send(['decide',d.i,+v]);
-    if(what==='escape' && d)return send(['escape',d.i,C.rem]);
-    if (what === 'trial' && d) return send(['trial',d.i,+v,C.rem]);
-    if (what === 'pay' && d) return send(['pay', d.i]);
-    if (what === 'duck' && d) return send(['duck', d.i, Math.round(C.rem * 1000) / 1000]);
-    if (what === 'pass' && d) return send(['pass', d.i]);
-    if (what === 'bet' && d) return send(['bet', d.i, +v]);
-    if (what === 'ghost' && d) { if (q.g === 'swap' && !UI.ghostTo) { UI.pick0 = { ghost: 1, key: 'swap' }; return; } return send(['ghost', d.i, v || '']); }
-    if (what === 'gto' && d) { UI.pick0 = null; return send(['ghost', d.i, v]); }
-    if (what === 'buy') return send(['buy', +v]);
-    if (what === 'sell') return send(['sell', +v]);
-    if (what === 'reroll') return send(['reroll']);
-    if (what === 'ready') return send(['ready']);
+    if (!d || sh.s !== 'do') return;
+    if (what === 'duck') { if (d.k !== 'duck' || d.t !== C.id || UI.ducked === d.i + ':' + d.n) return; UI.ducked = d.i + ':' + d.n; V.low[C.id] = .6; return send(['duck', d.i, Math.round(C.rem * 1000) / 1000]); }
+    if (what === 'wire') return send([d.t === C.id ? 'cut' : 'tip', d.i, +v]);
+    if (what === 'mash') { UI.mash++; C.snd.play('ui_confirm', .25, 0, .8 + Math.random() * .3); return; }
+    if (what === 'pull' || what === 'skip') return send([what, d.i]);
   }
-  function send(a) { C.push(a); C.snd.play('ui_confirm', .5); UI.html = {}; }
-  // keys: 1-7 play a card (or pick an option), Space ducks or passes the cake, B pays, R readies in the shop
+  function send(a) { C.push(a); C.snd.play(a[0] === 'play' ? 'sh_play' : 'ui_confirm', .5); }
+  // 1-9 choose a person, a trinket or a wire. Q E R F play cards. Space does the one big thing.
+  const CARD_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF'];
   function input(c) {
     const { IN, m, s, id } = c, me = s && s.pl[id];
     C = Object.assign(C || {}, c);
-    const at = seatOf(s, id);
+    const at = s && s.sh && seatOf(s, id);
     if (at && me && me.al === 1) { m.x = at[0]; m.z = at[1]; m.y = 0; m.vy = 0; m.yaw = at[2]; m.pitch = 0; m.sit = 1; m.hvx = m.hvz = 0; }
     else m.sit = 0;
-    if (!UI) return;
+    if (!UI || !s || !s.sh) return;
     const edge = k => { const on = !!IN.keys[k], was = !!UI.keys[k]; UI.keys[k] = on; return on && !was; };
-    const sh = s && s.sh, q = me && me.sq;
-    for (let i = 1; i <= 7; i++) if (edge('Digit' + i)) {
-      if (UI.pick0) { const b = UI.pick.querySelectorAll ? [...UI.pick.querySelectorAll('[data-q=arg],[data-q=gto]')][i - 1] : null; if (b) press(b.dataset.q, b.dataset.v); }
-      else if(sh?.s==='social'){
-        const option=UI.choices?.[i-1];
-        if(option!==undefined && UI.choiceId===sh.d.i)press('decide',option);
-      }
-      else if (sh && sh.s === 'shop') press('buy', i - 1);
-      else press('card', i - 1);
+    const sh = s.sh, d = sh.d, on = me && me.al === 1;
+    for (let i = 1; i <= 9; i++) if (edge('Digit' + i)) {
+      if (sh.s === 'draft') press('take', i - 1);
+      else if (UI.picks.length) { if (UI.picks[i - 1]) pickWho(UI.picks[i - 1]); }
+      else if (d && d.k === 'wire' && i < 4) press('wire', i - 1);
     }
-    const space = edge('Space') || edge('KeyF');
-    if (space && sh && sh.d && q) {
-      if(sh.s==='ans' && sh.d.t===id && ['kill','cake'].includes(DOOMS[sh.d.k].k))press('escape');
-      else if (sh.s==='trial' && ['vault','saw'].includes(sh.d.k)) press('trial',0);
-      else if (sh.s === 'pot' && sh.pot && sh.pot.h === id) press('pass');
-      else if (sh.s === 'ans' && sh.d.t === id && DOOMS[sh.d.k].k === 'duck') press('duck');
-    }
-    if (edge('KeyB')) press('pay');
-    if (edge('KeyR') && sh && sh.s === 'shop') press('ready');
+    CARD_KEYS.forEach((k, i) => { if (edge(k) && on) press('card', i); });
+    if (edge('KeyC')) press('skip');
     if (edge('Escape')) UI.pick0 = null;
+    if (edge('Space') && d && sh.s === 'do') press({ duck: 'duck', saw: 'mash', roul: 'pull' }[d.k] || '');
+    // the saw: presses go out in handfuls
+    UI.mashT -= c.dt;
+    if (UI.mash && UI.mashT <= 0) { if (d && d.k === 'saw' && sh.s === 'do') C.push(['mash', d.i, UI.mash]); UI.mash = 0; UI.mashT = .12; }
   }
-  function tagHtml(s, id, me, d) {
-    const p = s.pl[id], q = p.sq, nm = C.name(id);
-    const heatN = Math.min(4, Math.floor((heat(s, id) - 1) * 1.5));
-    const showHand = id !== C.id && shows(s, C.id, id, UI.peeks) && q.h.length;
-    return '<b style="color:' + hexOf(COL[(p.cl | 0) % 10]) + '">' + esc(nm) + '</b> · ' + q.c + '¢ ' + (heatN > 0 ? '<i>' + '♨'.repeat(heatN) + '</i>' : '') +
-      (p.al === 1 ? ' · ' + q.h.length + ' card' + (q.h.length === 1 ? '' : 's') : '') + (q.m.length ? ' · ' + q.m.length + ' charm' + (q.m.length === 1 ? '' : 's') : '') +
-      (showHand ? '<u>' + q.h.map(k => esc(CARDS[k]?.n || '?')).join(', ') + '</u>' : '');
+
+  // ---------- what the banner says ----------
+  // [title, line, is it about me, show a clock]
+  function banner(s, id, rem) {
+    const sh = s.sh, d = sh.d, me = s.pl[id], on = me && me.al === 1;
+    if (sh.s === 'deal') return ['Death by Shuffle', 'Last one seated wins'];
+    if (sh.s === 'draft') return null;
+    if (sh.s === 'wind') return ['', ''];
+    if (!d) return null;
+    const ev0 = EVENTS[d.k], mine = d.t === id || (d.pair || []).includes(id), pair = (d.pair || []).map(Name).join(' and ');
+    if (sh.s === 'pop') {
+      if (rem > S.pop * .5) return ['', ''];
+      if (d.k === 'dark' && (d.sec || {})[id]) return [ev0.n, 'You have the gun. Tell nobody.', 1];
+      return [ev0.n, (pair || (d.t ? Name(d.t) : '')) + (pair || d.t ? '. ' : '') + ev0.d, mine];
+    }
+    if (sh.s === 'show') return [d.k === 'cuffs' ? 'Cuffed together' : died0(sh.r) ? 'Out!' : 'Everybody lives', outcome(sh.r)];
+    if (d.k === 'gun') {
+      if (d.step === 'pick') return [d.by ? 'Click!' : ev0.n, d.t === id ? (d.by ? 'It is your gun now. ' : '') + 'Click who to shoot' : Name(d.t) + ' picks who to shoot', d.t === id, 1];
+      return [d.v === id ? 'You are the target' : Name(d.t) + (d.v === d.t ? ' waited too long' : (d.t === id ? ' aim at ' : ' aims at ') + names(d.v)), d.v === id ? 'Play a card, or hope' : 'Two times in three it fires', d.v === id, 1];
+    }
+    if (d.k === 'duck') return [d.t === id ? (rem <= d.cue ? 'Duck!' : 'Wait for it') : ev0.n, d.t === id ? 'Duck when it turns on you. Too early kills you too.' : 'It is after ' + C.name(d.t) + (d.n ? '. Ducked ' + d.n + (d.n === 1 ? ' time' : ' times') : ''), d.t === id];
+    if (d.k === 'cake') return [d.t === id ? 'Throw the cake!' : C.name(d.t) + ' has the cake', d.t === id ? 'Click anybody' + (d.by && seatedIds(s).length > 2 ? ' except ' + C.name(d.by) : '') : 'Nobody knows how long is left', d.t === id];
+    if (d.k === 'jury') return [ev0.n, mine ? 'They are voting about you. Talk!' : 'Click who should die: ' + d.pair.map(names).join(' or '), mine, 1];
+    if (d.k === 'dark') {
+      if (d.step === 'dark') return (d.sec || {})[id] ? ['It is you', 'Click who to shoot', 1, 1] : [ev0.n, 'Somebody here has the gun', 0, 1];
+      return [(d.v ? Name(d.v) + (d.v === id ? ' were shot' : ' was shot') : 'The gun only clicked') + '. By who?', (d.sec || {})[id] ? 'Look innocent. Vote for somebody else.' : 'Click who did it. Right, and they die.', (d.sec || {})[id], 1];
+    }
+    if (d.k === 'wire') {
+      if (d.t === id) return ['Cut a wire', 'Your neighbours know which is safe. Do you trust them?', 1, 1];
+      if (on && d.nb.includes(id) && (d.sec || {})[id]) return [WIRE[d.sec[id] - 1][0] + ' is safe', 'Tell ' + C.name(d.t) + ' the truth, or do not. The truth earns a card if they live.', 0, 1];
+      return [ev0.n, C.name(d.t) + ' has to cut one', 0, 1];
+    }
+    if (d.k === 'host') return [d.need + (d.need === 1 ? ' card' : ' cards') + ' to free ' + names(d.t), mine ? 'They give in secret. Beg.' : on ? 'Click your cards to give them. Given: ' + ((d.sec || {})[id] || 0) : 'The table is deciding', mine, 1];
+    if (d.k === 'saw') return [pair, mine ? 'Hammer it!' : 'Push!', mine, 1];
+    if (d.k === 'roul') return [ev0.n, d.t === id ? 'Pull for a card, or pay one to pass it on. ' + Math.max(1, 6 - d.n) + (d.n < 5 ? ' chambers left' : ' chamber left') : C.name(d.t) + ' has the gun. ' + Math.max(1, 6 - d.n) + ' left', d.t === id, 1];
+    return [ev0.n, ev0.d];
   }
+  const died0 = r => !!r && r.l.some(x => died(x[1]));
+  function outcome(r) {
+    const lines = (r.l || []).map(([k, how, by]) => {
+      const you = k === C.id, N = Name(k), by0 = by ? names(by) : '', was = you ? ' were' : ' was';
+      return {
+        plate: N + ' had a Tin Plate', mirror: N + ' had a Hand Mirror', nine: N + ' spent a Ninth Life', second: N + ' got a Second Wind',
+        safe: N + ' got away with it', gun: N + was + ' shot' + (by ? ' by ' + by0 : ''), caught: N + ' did it', late: N + ' never ducked', flinch: N + ' ducked too early', cake: 'The cake went off on ' + names(k),
+        jury: 'The jury got rid of ' + names(k), wire: 'The wire bomb got ' + names(k), host: 'Nobody paid enough for ' + names(k), saw: N + ' met the saw', cuffs: N + was + ' cuffed to them',
+        ribbon: 'The Black Ribbon took ' + names(k) + ' too', shards: 'It got ' + names(k) + ' instead',
+      }[how] || N + was + ' out';
+    });
+    const [x, who] = String(r.x || '').split(':');
+    if (x === 'who' && !r.l.some(l => l[1] === 'caught')) lines.push('It was ' + names(who));
+    if (x === 'away') lines.push('Wrong. It was ' + names(who) + ', who gets a card for it');
+    if (x === 'tie') lines.push('A tie, so Mortimer flipped a coin'); if (x === 'none') lines.push('Nobody voted, so Mortimer chose');
+    if (x === 'stuck') lines.push('The cleaver gave up'); if (x === 'gone') lines.push('The chair is empty');
+    if (r.k === 'host') lines.push('The table gave ' + String(r.x).replace('/', ' of '));
+    if (r.k === 'cuffs' && !r.l.length) lines.push('If one of them dies, so does the other. Mortimer likes that.');
+    return lines.join('. ');
+  }
+
+  const tagAt = T3.Vector3 ? new T3.Vector3() : null;
   function renderUI(c) {
     if (!UI) makeUI();
-    C = Object.assign(C || {}, c);
-    const s = c.s, sh = s.sh, id = c.id, me = s.pl[id], q = me && me.sq, d = sh.d, rem = c.rem;
+    const s = c.s, sh = s.sh, id = c.id, me = s.pl[id], q = me && me.sq, d = sh.d, rem = c.rem, on = !!(me && me.al === 1 && q);
     UI.root.style.display = s.ph === 'lobby' ? 'none' : '';
-    const seated = me && me.al === 1 && q;
-    // the Doom banner
-    let doom = '';
-    const ofDoom = d && DOOMS[d.k];
-    if (sh.s === 'act' || sh.s === 'deal') doom = '<b>Act ' + sh.a + (sh.a === 3 ? ' · The Finale' : '') + '</b>' + (BOSS[sh.b] ? esc(BOSS[sh.b].n) + ': ' + esc(BOSS[sh.b].d) : '') + (sh.s === 'deal' ? '<div>Mortimer Deuce is dealing…</div>' : '');
-    else if (sh.s === 'shop') doom = '<b>Intermission</b>The shop closes in ' + Math.ceil(rem) + ' s';
-    else if (ofDoom) {
-      const you = d.t === id, who = d.t ? (you ? 'YOU' : esc(C.name(d.t))) : 'Everyone';
-      doom = '<b>' + (sh.s==='flip'?'Up next · ':'') + esc(ofDoom.n) + '</b>' + who + ' · ' + esc(ofDoom.d);
-      if (d.ch) doom += '<div>Passed ' + d.ch + (d.ch === 1 ? ' time' : ' times') + (d.ch >= 3 ? ' 🔥' : '') + '</div>';
-      if (d.gag && sh.s === 'ans') doom += '<div>Hushed: no cards, no paying</div>';
-      if (d.en) doom += '<div>Encore coming</div>';
-      if (sh.s === 'ans' && ofDoom.k === 'duck' && you) doom += rem <= d.cue ? '<div class="q-now">DUCK!</div>' : '<div>Steady… wait for it</div>';
-      if (sh.s === 'pot') doom = '<b>' + esc(ofDoom.n) + ' · '+Math.ceil(sh.pot.remaining??S.pot.fuse[1])+'s</b>' + (sh.pot && sh.pot.h === id ? '<div class="q-now">It is ticking in YOUR hands</div>' : 'With ' + esc(C.name(sh.pot && sh.pot.h)) + ' · passed ' + (sh.pot ? sh.pot.n : 0) + ' times');
-      if (sh.s === 'show' && sh.r) doom = '<b>' + esc(ofDoom.n) + '</b>' + esc(outcome(sh.r, id));
-      if (sh.s === 'ans' && ofDoom.k !== 'duck') doom += '<div class="q-bar"><i style="width:' + Math.round(clamp(rem / (d.w || 6), 0, 1) * 100) + '%"></i></div>';
-    }
-    if(sh.s==='social'){
-      const names=d.pair.map(k=>k===id?'YOU':esc(C.name(k)));
-      const head=d.k==='draft'?'Everyone':d.k==='ransom'?names[0]:names.join(' &amp; ');
-      doom='<b>'+ofDoom.n+' · '+Math.ceil(rem)+'s</b>'+head+'<div>'+ofDoom.d+'</div>';
-      if(d.k==='inquiry')doom+=d.cursed===id?' - YOU ARE CURSED':' - You are clear';
-      if(d.k==='ransom')doom+='<strong>'+Object.keys(d.votes).length+' / '+d.need+' donated · Donors earn 3 chips if saved</strong>';
-    }
-    if(sh.s==='show' && d?.result)doom='<b>'+ofDoom.n+'</b>'+esc(d.result);
-    if(sh.s==='ans' && d.t===id && ['kill','cake'].includes(ofDoom.k)){
-      if(d.k==='cake')doom='<b>Defuse the cake · '+Math.ceil(rem)+'s</b>';
-      doom+=d.tried?'<div>Missed · Use a card or pay if available</div>':'<div>Stop in gold to escape · One attempt</div><div class="q-dial"><i style="left:'+needle(rem*.55)*100+'%"></i></div>';
-    }
-    if(sh.s==='trial'){
-      doom+='<div>'+Math.max(0,rem).toFixed(1)+'s</div>';
-      if(d.k==='saw'){
-        const [left,right]=d.pair;
-        doom+='<div>'+esc(C.name(left))+' vs '+esc(C.name(right))+'</div><div style="position:relative;height:6px;background:#953238;margin:12px"><span style="position:absolute;top:-10px;left:'+(50+d.balance*15)+'%">&#9881;</span></div>';
-      }
-      if(d.k==='vault'||d.k==='saw') doom+='<div class="q-dial"><i style="left:'+needle(rem)*100+'%"></i></div>';
-      if(d.k==='fusebox') doom+='<div>'+d.code.map((v,i)=>i<(d.answers[id]||0)?'✓':v?'BLUE':'RED').join(' · ')+'</div>';
-    }
-    if(sh.s==='show' && ofDoom?.k==='trial' && seated) doom='<b>'+ofDoom.n+'</b>'+q.receipt;
-    set('doom', doom);
-    UI.doom.classList.toggle('you', !!(d && d.t === id && (sh.s === 'ans' || sh.s === 'pot')));
-    UI.doom.style.display = doom ? '' : 'none';
-    // seat tags over every head
-    let tags = '';
-    const cam = E.camera, v = new T3.Vector3(), W = innerWidth, Hh = innerHeight;
+    if (UI.pick0 && (!on || !q.h[UI.pick0.i] || why(s, id, UI.pick0.key))) UI.pick0 = null;
+    // the banner
+    const b = s.ph === 'play' || s.ph === 'pre' ? banner(s, id, rem) : null;
+    set('doom', b && b[0] ? '<b>' + esc(b[0]) + '</b>' + esc(b[1]) + (d && d.k === 'saw' && sh.s === 'do' ? '<div class="q-saw"><i></i></div>' : '') + (b[3] ? '<div class="q-bar"><i></i></div>' : '') : '');
+    UI.doom.classList.toggle('you', !!(b && b[2]));
+    const bar = b && b[3] && UI.doom.querySelector('.q-bar i'); if (bar) bar.style.transform = 'scaleX(' + clamp(rem / (d.w || 6), 0, 1).toFixed(3) + ')';
+    const saw = d && d.k === 'saw' && UI.doom.querySelector('.q-saw i'); if (saw) saw.style.left = 50 + d.bal * 48 + '%';
+    UI.red.style.display = on && hot(s, id) && d.k !== 'dark' ? '' : 'none';
+    set('big', d && sh.s === 'do' && d.k === 'duck' && d.t === id && rem <= d.cue && rem > d.cue - d.rx ? 'DUCK!' : '');
+    // the lights
+    const gunman = !!(d && d.k === 'dark' && (d.sec || {})[id]);
+    UI.dark.style.opacity = (V.dim || 0).toFixed(2); UI.dark.classList.toggle('mine', gunman || !on); UI.flash.style.opacity = (V.flash * .9).toFixed(2);
+    // a tag over every head; the ones you can choose are buttons
+    const ch = choice(s, id), cam = E.camera, W = innerWidth, Hh = innerHeight, show = has(s, id, 'eye') && on, seen = {};
+    const order = ch ? ch[1].slice().sort((a, z) => turnsTo(s, id, a) - turnsTo(s, id, z)) : []; UI.picks = order;
+    if (!order.includes(V.aimed)) V.aimed = '';
+    const blind = d && d.k === 'dark' && d.step === 'dark' && sh.s === 'do' && on && !gunman, votes = {};
+    if (d && d.votes && (d.k === 'jury' || d.open)) for (const k in d.votes) if (d.votes[k]) votes[d.votes[k]] = (votes[d.votes[k]] || 0) + (has(s, k, 'loud') ? 2 : 1);
     for (const k of Object.keys(s.pl)) {
-      const p = s.pl[k];
-      if (!p.sq || k === id && seated) continue;
-      const at = seat(p.sq.st, sh.ns);
-      v.set(at[0], 1.75, at[1]).project(cam);
-      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue;
-      tags += '<div class="q-tag' + (d && d.t === k && sh.s !== 'show' ? ' t' : '') + (p.al !== 1 ? ' out' : '') + '" style="left:' + Math.round((v.x + 1) / 2 * W) + 'px;top:' + Math.round((1 - v.y) / 2 * Hh) + 'px">' + tagHtml(s, k, me, d) + '</div>';
+      const p = s.pl[k], o = p.sq;
+      if (!o || k === id && on || blind) continue;
+      const at = seat(o.st, sh.ns), up = p.al === 1; tagAt.set(at[0], up ? 1.78 : .55, at[1]).project(cam);
+      if (tagAt.z > 1 || Math.abs(tagAt.x) > 1.15 || Math.abs(tagAt.y) > 1.15) continue;
+      seen[k] = 1;
+      let e = UI.tag[k]; if (!e) { e = UI.tag[k] = { el: document.createElement('div'), html: '', cls: '' }; e.el.dataset.q = 'who'; e.el.dataset.v = k; UI.tags.appendChild(e.el); }
+      const n = order.indexOf(k), pick = n >= 0, hot0 = d && sh.s !== 'show' && (sh.s !== 'pop' || rem < S.pop * .5) && (d.t === k || d.v === k || (d.pair || []).includes(k));
+      const cls = 'q-tag' + (hot0 ? ' t' : '') + (up ? '' : ' out') + (pick ? ' pick' : '');
+      const tip = d && d.k === 'wire' && d.tip && d.tip[k] !== undefined ? '<s>Says ' + WIRE[d.tip[k]][0].toLowerCase() + '</s>' : votes[k] ? '<s>' + votes[k] + (votes[k] === 1 ? ' vote' : ' votes') + '</s>' : '';
+      const html = (pick && !c.touch && n < 9 ? '<kbd>' + (n + 1) + '</kbd>' : '') + '<b style="color:' + hexOf(COL[(p.cl | 0) % 10]) + '">' + esc(c.name(k)) + '</b>' +
+        (up ? ' <em>' + '▮'.repeat(o.h.length) + '</em>' + (o.m.length ? '<div class="q-mini">' + o.m.map(m => art[m]).join('') + '</div>' : '') + (show && o.h.some(Boolean) ? '<u>' + o.h.map(h => h ? esc(CARDS[h].n) : '?').join(', ') + '</u>' : '') : '') + tip;
+      if (e.cls !== cls) e.el.className = e.cls = cls; if (e.html !== html) e.el.innerHTML = e.html = html;
+      e.el.style.transform = 'translate(-50%,-100%) translate(' + Math.round((tagAt.x + 1) / 2 * W) + 'px,' + Math.round((1 - tagAt.y) / 2 * Hh) + 'px)'; e.el.style.display = '';
     }
-    UI.tags.innerHTML = tags;
-    // me: chips, heat, charms, the next Doom if I have the Glass Eye
+    for (const k in UI.tag) if (!seen[k]) UI.tag[k].el.style.display = 'none';
+    // my trinkets, and the card I have armed
     let mine = '';
-    if (q) {
-      mine = '<div><b>' + q.c + ' chips</b>' + (seated ? ' · Heat ' + heat(s, id).toFixed(1) : ' · <span style="color:#8fb7ff">out</span>') + '</div>';
-      if (q.m.length) mine += '<div>' + q.m.map(k => '<span class="q-charm" title="' + esc(CHARMS[k].d) + '">' + esc(CHARMS[k].n) + (k === 'ledger' ? ' ' + (q.lg | 0) : '') + (k === 'lucky' && q.lb ? ' (used)' : '') + '</span>').join('') + '</div>';
-      if (has(q, 'eye') && seated && sh.nx) mine += '<div>Next Doom: <b>' + esc(DOOMS[sh.nx].n) + '</b></div>';
-      if (BOSS[sh.b]) mine += '<div style="font-size:12px;opacity:.85">Act ' + sh.a + ' · ' + esc(BOSS[sh.b].n) + '</div>';
-    }
-    if(seated) mine+='<div style="color:#ffda74">Alternate card types · '+(q.run||0)+'/3</div><small>+5 chips and a card</small>';
-    if(seated)mine+='<div>'+(q.guardian?'Guardian unlocked':'Guard '+(q.blocks||0)+'/3')+' | Hush '+((q.schemes||0)%3)+'/3</div>';
+    if (on && sh.s !== 'draft') {
+      if (q.arm && d && q.arm[0] === d.i && sh.s === 'do') mine += '<div class="q-arm">' + esc(CARDS[q.arm[1]].n) + ' is ready</div>';
+      mine += q.m.map(k => { const as = k === 'copy' && copied(s, id); return '<div class="q-trink' + (UI.hit[as || k] > Date.now() ? ' hit' : '') + '">' + art[k] + '<span><b>' + esc(TRINKETS[k].n) + '</b>' + esc(as ? 'Now: ' + TRINKETS[as].n : k === 'second' && q.sw ? 'Used' : TRINKETS[k].d) + '</span></div>'; }).join('');
+    } else if (q && !on && s.ph === 'play') mine = '<div class="q-trink" style="display:block"><b>You are a ghost</b>' + (UI.haunt && alive(s, UI.haunt) ? 'You haunt ' + esc(c.name(UI.haunt)) + ', so the box likes them more.' : 'Click somebody to haunt them. The box will like them more.') + '</div>';
     set('me', mine);
-    // buttons: duck, pass, pay
-    let btn = '';
-    if (seated && d && sh.s === 'ans' && d.t === id) {
-      if (ofDoom.k === 'duck') btn += '<button class="q-btn hot q-on" data-q="duck">Duck' + (c.touch ? '' : ' · Space') + '</button>';
-      if (!d.gag && sh.b !== 'purse' && LETHAL[ofDoom.k]) { const cost = payCost(s, q); btn += '<button class="q-btn q-on" data-q="pay" ' + (q.c < cost ? 'disabled' : '') + '>Pay the Dealer ' + cost + '¢' + (c.touch ? '' : ' · B') + '</button>'; }
+    // the one big button
+    const key = k => c.touch ? '' : ' <small>' + k + '</small>', btn = (w, v, label, cls) => '<div class="q-btn q-on ' + (cls || '') + '" data-q="' + w + '" data-v="' + v + '">' + label + '</div>';
+    let act0 = '';
+    if (on && d && sh.s === 'do') {
+      if (d.k === 'duck' && d.t === id) act0 = btn('duck', '', 'Duck' + key('Space'), rem <= d.cue ? 'hot' : '');
+      if (d.k === 'saw' && d.pair.includes(id)) act0 = btn('mash', '', 'Push!' + key('Space, fast'), 'hot');
+      if (d.k === 'roul' && d.t === id) act0 = btn('pull', '', 'Pull the trigger' + key('Space'), 'hot') + (q.h.length ? btn('skip', '', 'Pay a card to pass' + key('C')) : '');
+      if (d.k === 'wire' && (d.t === id || d.nb.includes(id))) act0 = WIRE.map((w, i) => btn('wire', i, (d.t === id ? 'Cut ' : 'Say ') + w[0].toLowerCase() + key(i + 1), 'w' + i + (d.tip[id] === i ? ' on' : ''))).join('');
     }
-    if (seated && sh.s === 'pot' && sh.pot && sh.pot.h === id) btn += '<button class="q-btn hot q-on" data-q="pass" ' + (sh.pot.held < S.pot.hold ? 'disabled' : '') + '>Pass it ' + (sh.pot.dir > 0 ? 'left' : 'right') + (c.touch ? '' : ' · Space') + '</button>';
-    if(seated && sh.s==='ans' && d.t===id && ['kill','cake'].includes(ofDoom.k) && !d.tried)
-      btn+='<button class="q-btn q-on hot" data-q="escape">Escape · Space</button>';
-    if(seated && sh.s==='social'){
-      UI.choices=[];UI.choiceId=d.i;
-      const choose=(i,label)=>{
-        UI.choices.push(i);
-        return '<button class="q-on q-btn" data-q="decide" data-v="'+i+'">'+label+'</button>';
-      };
-      if(d.votes[id]!==undefined){
-        const v=d.votes[id],choice=!['draft','jury','pact','ransom'].includes(d.k)?'Decision sealed':d.k==='draft'?CARDS[['nine','glass','pick'][v]].n:d.k==='jury'?'Save '+esc(C.name(d.pair[v])):d.k==='pact'?(v?'Betray':'Trust'):'Card donated';
-        btn='<div class="q-btn">Locked in &middot; '+choice+'</div>';
-      }
-      else if(d.k==='auction')btn=[0,1,2,4,6,8].filter(v=>v<=q.c).map(v=>choose(v,v?'Bid '+v:'Pass')).join('');
-      else if(d.k==='debt')btn=(q.c>=4?choose(0,'Pay 4'):'')+(q.h.length?choose(1,'Discard'):'')+choose(2,'Risk it');
-      else if(d.k==='switch' && id!==d.pair[0])btn=choose(1,'Volunteer')+choose(0,'Decline');
-      else if(['shield','inquiry'].includes(d.k)||d.k==='execute'&&id===d.pair[0])btn=seatedIds(s).map((k,i)=>k===id?'':choose(i,esc(C.name(k)))).join('');
-      else if(d.k==='jury')btn=d.pair.map((k,i)=>choose(i,'Save '+esc(C.name(k)))).join('');
-      else if(d.k==='draft')btn=['nine','glass','pick'].map((k,i)=>choose(i,sprites[k]+CARDS[k].n+'<small>'+CARDS[k].d+'</small>')).join('');
-      else if(d.k==='pact' && d.pair.includes(id))btn=choose(0,'Trust')+choose(1,'Betray');
-      else if(d.k==='ransom' && d.pair[0]!==id)btn=q.h.map((k,i)=>choose(i,'Donate '+CARDS[k].n)).join('');
-    }
-    if(seated && sh.s==='trial'){
-      const a=d.answers[id];
-      const choice=(v,label)=>'<button class="q-on q-btn hot" data-q="trial" data-v="'+v+'">'+label+'</button>';
-      if(d.k==='saw'){
-        const n=d.pulls[id]?.length||0;
-        btn=!d.pair.includes(id)?'Watching duel':n<3?choice(0,'Pull '+(n+1)+'/3'):'Locked';
-      }
-      else if(d.k==='fusebox') btn=a===-1?'Short circuit!':a===3?'Disarmed!':choice(0,'Red')+choice(1,'Blue');
-      else if(a!==undefined) btn=d.k==='vault'?(a?'Unlocked!':'Jammed!'):'Choice locked';
-      else btn=d.k==='vault'?choice(0,c.touch?'Stop':'Stop · Space'):choice(0,'Share')+choice(1,'Steal');
-    }
-    UI.act.classList.toggle('q-decision',sh.s==='social');
-    if(!seated && q?.legacy?.length)btn='Last will - '+seatedIds(s).map(k=>'<button class="q-on q-btn" data-q="will" data-v="'+esc(k)+'">'+esc(C.name(k))+'</button>').join('');
-    set('act', btn);
-    // the picker for a card that needs a choice
-    let pick = '';
-    const p0 = UI.pick0;
-    if (p0 && d && (sh.s === 'ans' || sh.s === 'pot')) {
-      if (p0.key === 'glass') pick = [1, -1].map((dir, n) => '<button class="q-btn q-on" data-q="arg" data-v="' + dir + '">' + (c.touch ? '' : (n + 1) + ' · ') + (dir > 0 ? 'Left: ' : 'Right: ') + esc(C.name(neighbour(s, id, dir))) + '</button>').join('');
-      else {
-        const ids = seatedIds(s).filter(k => k !== id && !(p0.key === 'swap' && k === d.t));
-        pick = ids.map((k, n) => '<button class="q-btn q-on" data-q="' + (p0.ghost ? 'gto' : 'arg') + '" data-v="' + esc(k) + '">' + (c.touch || n > 6 ? '' : (n + 1) + ' · ') + esc(C.name(k)) + '</button>').join('');
-      }
-      pick += '<button class="q-btn q-on" data-q="cancel">Cancel</button>';
-    } else if (p0 && p0.key === 'peek' && s.ph === 'play') {
-      pick = seatedIds(s).filter(k => k !== id).map((k, n) => '<button class="q-btn q-on" data-q="arg" data-v="' + esc(k) + '">' + (c.touch || n > 6 ? '' : (n + 1) + ' · ') + esc(C.name(k)) + '</button>').join('') + '<button class="q-btn q-on" data-q="cancel">Cancel</button>';
-    } else UI.pick0 = null;
-    set('pick', pick);
-    UI.pick.style.display = pick ? '' : 'none';
-    // my hand (only mine)
-    let hand = '';
-    if (seated && sh.s !== 'shop' && sh.s !== 'trial' && sh.s !== 'social') hand = q.h.map((k, i) => {
-      const card = CARDS[k], no = why(s, id, k);
-      return '<div class="q-card q-on ' + card.t + ' ' + (no ? 'no' : 'ok') + '" data-q="card" data-v="' + i + '" title="' + esc(no || card.d) + '">' + sprites[k] + '<b>' + esc(card.n) + '</b><span class="q-suit">' + ({def:'Guard',med:'Trick',pas:'Automatic',any:'Scout'})[card.t] + '</span><small>' + esc(card.d) + '</small>' + (c.touch ? '' : '<kbd>' + (i + 1) + '</kbd>') + '</div>';
-    }).join('');
-    set('hand', hand);
-    // the shop
-    let shop = '';
-    if (seated && sh.s === 'shop') {
-      shop = '<h3>The Dealer\'s cabinet · ' + q.c + ' chips · ' + Math.ceil(rem) + ' s</h3><div class="q-offers">' + q.o.map((o, i) => {
-        const info = o[0] === 'c' ? CARDS[o[1]] : CHARMS[o[1]];
-        return '<div class="q-offer q-on ' + o[0] + (o[3] ? ' sold' : '') + '" data-q="buy" data-v="' + i + '">' + (sprites[o[1]]||'') + '<b>' + esc(info.n) + '</b> · ' + (o[3] ? 'sold' : o[2] + '¢') + (c.touch ? '' : ' <kbd>' + (i + 1) + '</kbd>') + '<div>' + (o[0] === 'm' ? 'Charm: ' : '') + esc(info.d) + '</div></div>';
-      }).join('') + '</div>';
-      shop += '<div style="margin-top:8px">Your hand (' + q.h.length + '/' + limit(q) + '): ' + (q.h.map(k => esc(CARDS[k].n)).join(', ') || 'empty') + '</div>';
-      shop += '<div>Charms (' + q.m.length + '/' + S.charms + '): ' + (q.m.map((k, i) => esc(CHARMS[k].n) + ' <button class="q-btn q-on" style="padding:2px 8px;font-size:12px" data-q="sell" data-v="' + i + '">Sell ' + Math.floor(CHARMS[k].p / 2) + '¢</button>').join(' ') || 'none') + '</div>';
-      shop += '<div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end"><button class="q-btn q-on" data-q="reroll">New offers ' + Math.max(1, 2 + (q.rr | 0) - (has(q, 'coupon') ? 1 : 0)) + '¢</button><button class="q-btn q-on hot" style="font-size:16px;padding:10px 16px" data-q="ready" ' + (q.rd ? 'disabled' : '') + '>' + (q.rd ? 'Waiting for the table' : 'Ready' + (c.touch ? '' : ' · R')) + '</button></div>';
-      shop += '<div style="font-size:12px;opacity:.8;margin-top:6px">Unspent chips earn interest (1 for every 5, up to ' + (has(q, 'piggy') ? 9 : S.interest.max) + '), but they also raise your Heat.</div>';
-    }
-    set('shop', shop);
-    UI.shop.style.display = shop ? '' : 'none';
-    // ghosts bet on every Doom, and may hold one card from beyond
-    let ghost = '';
-    if (q && !seated && me) {
-      ghost = '<div><b>From beyond</b> · streak ' + (q.gs | 0) + '/' + S.streak + '</div>';
-      if (d && d.t && (sh.s === 'ans' || sh.s === 'pot')) {
-        const open = sh.s === 'pot' || (d.w - rem) <= S.betFor;
-        if (q.bet && q.bet[0] === d.i) ghost += '<div>You bet ' + q.bet[2] + '¢ that ' + (q.bet[1] ? 'someone falls' : 'everyone lives') + '</div>';
-        else if (open) ghost += '<button class="q-btn q-on" data-q="bet" data-v="1">Someone falls (' + Math.min(S.bet, q.c) + '¢)</button><button class="q-btn q-on" data-q="bet" data-v="0">Everyone lives (' + Math.min(S.bet, q.c) + '¢)</button>';
-        else ghost += '<div style="opacity:.7">Bets are closed</div>';
-        if (q.g && sh.s === 'ans') ghost += '<button class="q-btn q-on hot" style="font-size:15px;padding:8px 12px" data-q="ghost">Ghost card: ' + esc(CARDS[q.g].n) + '</button>';
-      } else if (q.g) ghost += '<div>Ghost card ready: ' + esc(CARDS[q.g].n) + '</div>';
-    }
-    set('ghost', ghost);
-    UI.ghost.style.display = ghost ? '' : 'none';
-    UI.comboT = Math.max(0, UI.comboT - c.dt);
-    UI.combo.style.display = UI.comboT > 0 ? '' : 'none';
+    if (UI.pick0) act0 = '<div class="q-btn">Who gets the ' + esc(CARDS[UI.pick0.key].n) + '?</div>';
+    set('act', act0);
+    // my hand
+    const give = d && d.k === 'host' && sh.s === 'do' && d.t !== id;
+    set('hand', on && sh.s !== 'draft' && sh.s !== 'deal' ? q.h.map((k, i) => { const card = CARDS[k], no = give ? '' : why(s, id, k); return card ? '<div class="q-card q-on ' + (no ? 'no' : 'ok') + (UI.pick0 && UI.pick0.i === i ? ' sel' : '') + '" data-q="card" data-v="' + i + '">' + art[k] + '<b>' + esc(card.n) + '</b><small>' + esc(no || card.d) + '</small>' + (c.touch || i > 3 ? '' : '<kbd>' + CARD_KEYS[i].slice(3) + '</kbd>') + '</div>' : ''; }).join('') : '');
+    // the draft
+    let draft0 = '';
+    if (sh.s === 'draft' && on) draft0 = q.of.length ? '<h3>Take a trinket</h3><div class="q-offers">' + q.of.map((k, i) => '<div class="q-offer q-on" data-q="take" data-v="' + i + '">' + art[k] + '<b>' + esc(TRINKETS[k].n) + '</b>' + esc(TRINKETS[k].d) + (c.touch ? '' : '<kbd>' + (i + 1) + '</kbd>') + '</div>').join('') + '</div><div class="q-bar" style="margin:13px auto;width:60%"><i></i></div>' : '<h3>Waiting for the others</h3>';
+    set('draft', draft0);
+    const clock = draft0 && UI.draft.querySelector('.q-bar i'); if (clock) clock.style.transform = 'scaleX(' + clamp(rem / S.draft, 0, 1).toFixed(3) + ')';
   }
-  function outcome(r, id) {
-    const who = r.t ? (r.t === id ? 'You' : C.name(r.t)) : 'Everyone';
-    switch (r.o) {
-      case 'escape': return who+' escaped the trap';
-      case 'side': return who + ' sidestepped it';
-      case 'tray': return who + ' blocked it with a Silver Tray';
-      case 'pay': return who + ' paid the Dealer off';
-      case 'duck': return who + ' ducked just in time';
-      case 'lucky': return 'The Lucky Button saved ' + (r.t === id ? 'you' : who);
-      case 'nine': return who + ' used up a Ninth Life';
-      case 'prank': return who + ' lost ' + (DOOMS[r.k].k === 'prank' && r.k === 'mouse' ? (r.c ? 'a ' + CARDS[r.c].n : 'nothing') : r.c + ' chips');
-      case 'flinch': return who + ' flinched too early. Out!';
-      case 'late': return who + ' was too slow. Out!';
-      case 'cake': return 'It went off on ' + (r.t === id ? 'you' : who) + '. Out!';
-      case 'chairs': return 'Every card moved one seat to the left';
-      case 'vault': case 'greed': case 'fusebox': return 'The lockbox opens';
-      case 'interval': return 'Everyone at the table gets 3 chips';
-      case 'gone': return 'The chair is empty';
-      default: return who + (r.t === id ? ' are' : ' is') + ' out!';
-    }
-  }
-  // what Mortimer Deuce says while he turns a card
-  const SOUND = { vault:'sh_chips', greed:'sh_chips', fusebox:'sh_play', side: 'dash', tray: 'bb_shield', pay: 'sh_chips', duck: 'dash', lucky: 'bb_shine', nine: 'bb_power', prank: 'snow_splat', chairs: 'sh_deal', interval: 'sh_chips' };
-  // events from the host; true when this mode handled it
+  // how many chairs round the table somebody is from me, so 1-9 run from my left
+  const turnsTo = (s, me, id) => { const a = sqOf(s, me), b = sqOf(s, id), n = s.sh.ns; return a && b ? (a.st - b.st + n) % n : 0; };
+
+  // ---------- events from the host ----------
+  const DEATH = { cake: 'boom', wire: 'boom', saw: 'knife_hit', late: 'knife_hit', flinch: 'knife_hit', gun: 'revolver', caught: 'revolver', jury: 'trap_crush', host: 'wn_fall', shards: 'bb_shatter' };
+  // true when this mode handled it
   function event(e, c) {
     const k = e[1], s = c.s;
-    if (k==='run') { if(e[2]===c.id){ c.snd.play('sh_chips',1); c.say('Royal run','+5 chips and a fresh card'); } return true; }
-    if (!['sa', 'sf', 'ss', 'sp', 'sr', 'so', 'sx', 'pk', 'pp', 'sw', 'sg', 'sn', 'sd'].includes(k)) return false;
+    if (!['sw', 'se', 'ss', 'sc', 'sk', 'so', 'sv', 'sr', 'tk', 'sq', 'sn'].includes(k)) return false;
     if (!V) build();
     if (!UI) makeUI();
     C = Object.assign(C || {}, c);
-    const me = c.id, snd = c.snd;
-    if (k === 'sa') snd.play('sh_deal', .85); // Act and rule are in the Doom panel.
-    else if (k === 'ss') { snd.play('sh_chips', .7); c.say('Intermission', 'Spend your chips, or keep them for interest (and Heat)', 2600); }
-    else if (k === 'sd') { snd.play('bb_final', .8); c.say('Sudden death', 'Every Doom is deadly now, and fast', 2600); }
-    else if (k === 'sf') {
-      // every flip of an act sounds a little higher than the one before
-      snd.play('sh_turn', .8, 0, 1 + Math.min(.6, (s.sh && s.sh.n || 0) * .05));
-      if (e[4] === me) { c.shake(.15); snd.play('heart', .9); }
-    } else if (k === 'sp') {
-      const card = CARDS[e[3]], by = e[2] === me ? 'You' : c.name(e[2]);
-      const chain = s.sh && s.sh.d ? s.sh.d.ch : 0;
-      snd.play(e[3] === 'hush' ? 'bb_curse' : e[3] === 'pick' ? 'sh_chips' : 'sh_play', .7, 0, 1 + chain * .12);
-      c.feed(by + ' played ' + (card ? card.n : 'a card') + (e[4] && (e[3] === 'swap' || e[3] === 'glass' || e[3] === 'point' || e[3] === 'pick' || e[3] === 'hush') ? ' on ' + (e[4] === me ? 'you' : c.name(e[4])) : ''));
-      if (e[4] === me && (e[3] === 'swap' || e[3] === 'glass' || e[3] === 'point')) { c.shake(.2); snd.play('heart', .9); }
-    } else if (k === 'sr') {
-      const o = e[5];
-      if (SOUND[o]) snd.play(SOUND[o], .75);
-      if (o === 'duck' || o === 'tray' || o === 'side') V.dropT = .4;
-    } else if (k === 'so') {
-      const at = seatOf(s, e[2]);
-      V.slow = 1.3; V.victim = at ? new T3.Vector3(at[0], .9, at[1]) : null;
-      faller(s, e[2], e[3]);
-      snd.play(e[3] === 'cake' ? 'boom' : e[3] === 'piano' || e[3] === 'chand' ? 'trap_crush' : 'die', .9);
-      if (e[2] === me) { c.shake(.5); c.say('You are out', 'Bet on the others. Two good bets earn a ghost card.', 3600); }
-      else c.feed(c.name(e[2]) + ' is out' + (e[4] ? ' (passed by ' + (e[4] === me ? 'you' : c.name(e[4])) + ')' : ''));
-    } else if (k === 'sx') {
-      UI.combo.textContent = 'COMBO ×' + e[2] + '!'; UI.comboT = 1.6; snd.play('party_pop', .7);
-      c.feed((e[3] === me ? 'You' : c.name(e[3])) + ' earn' + (e[3] === me ? '' : 's') + ' ' + 2 * e[2] + ' chips for the combo');
-    } else if (k === 'pk') {
-      if (e[2] === me) { UI.peeks[e[3]] = Date.now() + 8000; snd.play('clue', .5); c.feed('You peek at ' + c.name(e[3]) + '\'s hand'); }
-      else if (e[3] === me) c.feed(c.name(e[2]) + ' peeked at your hand');
-    } else if (k === 'pp') { snd.play('pass', .7, 0, 1 + Math.min(.8, (s.sh && s.sh.pot ? s.sh.pot.n : 0) * .08)); if (e[3] === me) c.shake(.12); }
-    else if (k === 'sw') { if (e[2] === me) { snd.play(e[3] ? 'bb_point' : 'ui_error', .6); c.feed(e[3] ? 'Good bet! Streak ' + e[4] : 'Bet lost'); } }
-    else if (k === 'sg') { if (e[2] === me) { snd.play('bb_power', .8); c.say('Ghost card', 'You can play ' + CARDS[e[3]].n + ' from beyond', 3000); } }
-    else if (k === 'sn') { if (e[2] === me) c.no({ noside: 'A Sidestep will not save you from this one', tarn: 'Silver Trays are tarnished this act', chain: 'The Dealer will not let it move again', poor: 'Not enough chips', full: 'Your hand is full', slots: 'No room for another charm (sell one first)' }[e[3]] || 'Not now'); }
+    const me = c.id, snd = c.snd, sh = s.sh || {}, d = sh.d;
+    if (k === 'sq') snd.play('sh_deal', .85);
+    else if (k === 'sw') { V.windFor = Math.max(.5, c.rem); V.note = 0; V.stuck = null; }
+    else if (k === 'se') { snd.play('wn_boing', .8); snd.play('party_pop', .5); setTimeout(() => { if (C.s.sh && C.s.sh.d && C.s.sh.d.i === e[2]) snd.play(String(e[4]).split(' ').includes(me) ? 'heart' : 'sh_turn', 1); }, S.pop * 500); }
+    else if (k === 'ss') {
+      if (e[3] === 'throw') { V.arc = { t: 0, from: near(s, e[5], 2.35, .84) }; snd.play('pass', .8); if (e[4] === me) { c.shake(.2); snd.play('heart', .9); } }
+      else if (e[3] === 'dodge') { V.low[e[4]] = .6; snd.play('dash', .8); c.feed(Name(e[4]) + ' ducked'); }
+      else if (e[3] === 'aim') { snd.play('revolver_reload', .6); if (e[4] === me) { c.shake(.25); snd.play('heart', 1); } }
+      else if (e[3] === 'trade') { snd.play('wn_swap', .8); if (e[4] === me) { c.shake(.25); snd.play('heart', 1); } }
+      else if (e[3] === 'guess') { V.dim = 0; snd.play('flashlight_click', .7); }
+      else if (e[3] === 'next' && e[4] === me) snd.play('heart', .9);
+    } else if (k === 'sc') {
+      const card = CARDS[e[3]];
+      snd.play('sh_play', .7); c.feed(Name(e[2]) + (card ? ' played ' + card.n : ' played a card face down') + (e[4] ? ' on ' + names(e[4]) : ''));
+      if (e[4] === me) { c.shake(.12); snd.play('ui_error', .5); }
+    } else if (k === 'sk') { snd.play('dryfire', 1); const m = V.people[d && (d.by || d.t)]; if (m) m.kick = .4; if (e[2] === me) c.shake(.15); }
+    else if (k === 'so') {
+      const how = e[3], by = e[4];
+      snd.play(DEATH[how] || 'die', 1); if (how !== 'gun') snd.play('die', .7); c.shake(how === 'cake' || how === 'wire' || how === 'jury' ? .55 : .3);
+      if (how === 'gun') {
+        V.flash = by === '?' ? 1 : .35;
+        const from = by && by !== '?' ? near(s, by, 2.7, 1.3) : null, to = near(s, e[2], S.seatR, 1.25);
+        if (from) { E.fx('tracer', from.toArray(), to.toArray()); if (V.people[by]) V.people[by].kick = 1; }
+      }
+      if (how === 'jury') V.fall = { t: 0, id: e[2] };
+      if (how === 'late' || how === 'flinch') V.stuck = near(s, e[2], S.seatR + .25, 1.1);
+      thrown(s, e[2], how, by);
+      c.feed(Name(e[2]) + (e[2] === me ? ' are out' : ' is out'));
+      if (e[2] === me) { UI.haunt = ''; UI.pick0 = null; }
+    } else if (k === 'sv') { snd.play(e[3] === 'mirror' ? 'bb_shatter' : 'bb_shield', .9); E.fx('poof', near(s, e[2], S.seatR, 1.2).toArray()); c.shake(e[2] === me ? .3 : .1); }
+    else if (k === 'tk') { if (e[2] === me) { UI.hit[e[3]] = Date.now() + 800; snd.play('bb_power', .5); } else if (!e[4]) c.feed(c.name(e[2]) + ': ' + TRINKETS[e[3]].n); }
+    else if (k === 'sn') { if (e[2] === me) c.no(e[3]); }
     return true;
   }
-  const top = s => s.sh ? '<span>Act ' + s.sh.a + '/3</span><span>' + seatedIds(s).length + ' seated</span>' : '';
-  function role(touch) { return ['Death by Shuffle', touch ? 'Tap a card to play it. Last one seated wins.' : 'Click a card or press 1-7. Space ducks. Last one seated wins.']; }
+  const top = s => s.sh ? '<span>' + seatedIds(s).length + ' seated</span>' : '';
+  function role(touch) { return ['Death by Shuffle', touch ? 'Tap people and cards. Last one seated wins.' : 'Click people and cards. Space ducks. Last one seated wins.']; }
   function result(w, s, id) {
     const win = String(w).slice(2);
-    return [win ? (win === id ? 'You' : C ? C.name(win) : 'Someone') + ' outlasted the table' : 'Nobody is left', win ? 'Mortimer Deuce tips his visor' : 'The Dealer sweeps the table clean', win === id];
+    return [win ? (win === id ? 'You outlasted the table' : (C ? C.name(win) : 'Someone') + ' outlasted the table') : 'Nobody is left', win ? 'Mortimer tips his hat' : 'Mortimer keeps the chairs', win === id];
   }
-  Object.assign(LM.shuffle, { frame, camera, input, event, top, role, result, outcome });
+  Object.assign(LM.shuffle, { frame, camera, input, event, top, role, result, outcome, art, view: () => V, ui: () => UI });
 })();

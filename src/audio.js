@@ -26,6 +26,7 @@
     ['md_break', 'arena', 'md_break', 0.53, .035, 1, 33, 90, 'sfx'],
     ['md_till', 'arena', 'md_till', 0.42, .035, 0, 40, 320, 'sfx'],
     ['sh_deal', 'arena', 'sh_deal', 0.55, .035, 0, 40, 190, 'sfx'],
+    ['sh_note', 'arena', 'sh_note', 0.5, 0, 0, 40, 40, 'sfx'],
     ['sh_turn', 'arena', 'sh_turn', 0.56, .035, 0, 40, 110, 'sfx'],
     ['sh_play', 'arena', 'sh_play', 0.52, .035, 0, 40, 60, 'sfx'],
     ['sh_chips', 'arena', 'sh_chips', 0.46, .035, 0, 40, 160, 'sfx'],

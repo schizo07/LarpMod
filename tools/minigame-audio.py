@@ -38,6 +38,17 @@ render('md_lift', .36, (game/'trashRummage.ogg', .7, 1.3, 0, .07), (game/'boxDro
 render('md_set', .46, (game/'boxDrop.ogg', 1, .84, 0, 0), (wood/'Wood_Norm_Impact2.wav', .48, .95, .04, 0))
 render('md_break', .86, (game/'shatter.ogg', .86, 1.14, 0, 0), (official/'Explosion Short Glass Debris.wav', .46, 1.16, .06, .2))
 render('md_till', .96, (ui/'cashRegister2.ogg', 1, 1.14, 0, 0), (ctx/'8bit/coin2short.wav', .36, .94, .19, 0))
+# One tine of Mortimer's music box, made from scratch: a struck steel bar's partials over a soft wooden knock.
+def tine(name, seconds, hz):
+    t = np.arange(round(seconds * rate)) / rate
+    mix = sum(g * np.sin(2 * np.pi * hz * k * t) * np.exp(-t * d) for k, g, d in
+              [(1, 1, 5), (2.01, .35, 8), (3.93, .22, 14), (6.9, .12, 26), (.5, .1, 7)])
+    mix += .25 * np.random.default_rng(7).normal(size=len(t)) * np.exp(-t * 260)
+    mix[:24] *= np.linspace(0, 1, 24)
+    mix[-800:] *= np.linspace(1, 0, 800)
+    sf.write(out / (name+'.ogg'), mix * .6 / abs(mix).max(), rate, subtype='VORBIS')
+
+tine('sh_note', .9, 622)
 render('sh_deal', .52, (paper/'Paper1.mp3', .75, 1.64, 0, 0), (paper/'Paper2.mp3', .6, 1.58, .135, 0))
 render('sh_turn', .32, (paper/'Paper2.mp3', 1, 1.72, 0, 0), (ui/'click01.ogg', .44, .75, .19, 0))
 render('sh_play', .26, (paper/'Paper1.mp3', 1, 1.94, 0, .09), (game/'boxDrop.ogg', .45, 1.55, .07, 0))

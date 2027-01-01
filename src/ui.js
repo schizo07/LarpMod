@@ -68,16 +68,15 @@
         '<b>Points:</b> 5 for every player on the winning team (or the winner), plus 1 for every $200 you loaded that is still in your van at the end.'],
     },
     shuf: {
-      blurb: 'Everyone takes a seat. Mortimer Deuce, the Dealer, turns a Doom card at one of you. Answer it, pass it, or pay him off. Last one seated wins.',
-      how: ['Three defensive plays earn a save each act. Three interference plays earn Hush. While eliminated you can leave your cards to a survivor. In a duel stop the needle closest to gold to stay safe.',
-        'The Dealer moves clockwise. Choose a free card, vote to spare a seat, donate a card to rescue a captive or decide whether to betray a partner. A tied vote saves both players.',
-        'Facing a lethal trap? Press <kbd>Space</kbd> once while the needle is in gold. If you miss, play a defence with <kbd>1</kbd>–<kbd>7</kbd> or pay with <kbd>B</kbd> before time runs out. Ninth Life triggers automatically.',
-        '<b>Duck Dooms</b> (Chandelier, Grand Piano): wait, then press <kbd>Space</kbd> or <b>Duck</b> the moment it drops. Too early or too late and you are out. The <b>Ticking Cake</b> goes round the table: pass it on (<kbd>Space</kbd>) before it goes off.',
-        'Anyone else can meddle while a Doom is on the table: <b>Swap Places</b> moves it, <b>Encore</b> brings it back for a neighbour, <b>Pickpocket</b> steals a card from the target and <b>Hush</b> stops them answering. Hands are hidden, so watch who still has defences.',
-        '<b>Heat:</b> Finger Point redirects danger to the opponent with the most Heat. Holding chips raises it. Pranks only cost chips or cards. Pass a Doom along three or more times and whoever passed it last gets a combo bonus.',
-        'Three acts, each with a boss rule such as <b>Tarnished Silver</b> (trays fail) or <b>Double Feature</b> (repeat threats). Between acts the shop sells cards and charms. Charms are passive, up to three: a Lucky Button, a Glass Eye that shows the next Doom, a Ledger that grows... Unspent chips earn interest.',
-        'Out? You still play: bet chips on whether someone falls on each Doom. Two good bets in a row earn a ghost card you can play from beyond.',
-        '<b>Points:</b> 2 for every act you survive, 6 for the last one seated, and 1 for every 5 chips you hold at the end.'],
+      blurb: 'Everyone sits at one table. Mortimer Deuce winds up his music box, something nasty pops out, and it is somebody\'s problem. Last one seated wins.',
+      how: ['<b>The music box</b> winds down, the lid pops and the light lands on somebody. What came out decides what happens next, and it is usually somebody else at the table who decides if you live.',
+        '<b>The Revolver:</b> shoot anybody, but if it clicks, the gun is theirs. <b>The Cleaver:</b> press <kbd>Space</kbd> when it turns on you, not before. <b>The Ticking Cake:</b> throw it to anyone and hope. <b>The Saw:</b> hammer <kbd>Space</kbd> to push it into the other one.',
+        '<b>The Jury:</b> two are accused, everybody votes, the dead too. <b>Lights Out:</b> one of you has a gun in the dark, then the table guesses who. <b>The Wire Bomb:</b> only the neighbours know the safe wire, and they may lie. <b>The Hostage:</b> give up cards in secret, or let them die. <b>Handcuffs:</b> two of you now live and die together. <b>Roulette:</b> pull for a card, or pay one to pass it on.',
+        '<b>Cards</b> are secret and work once. A Tin Plate saves you, a Hand Mirror sends your death to somebody else, a Hot Potato gives them your place. Play them before it is too late with <kbd>Q</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>F</kbd> or a click. Everybody left draws one when somebody dies.',
+        '<b>Trinkets</b> are for the whole table, out in the open, three at most, and work together. Pick one of three at the start and after some of the deaths: a Lucky Sock draws cards when you survive, an Echo Bell hands them back, a Voodoo Pin makes others drop theirs.',
+        '<b>Choose people</b> by clicking them, or with <kbd>1</kbd> to <kbd>9</kbd>, counting from your left.',
+        'Out? You still vote, and you can haunt somebody so the box picks them more often.',
+        '<b>Points:</b> 5 for the last one seated, 3 for second, 2 for third, and 1 for everybody you killed.'],
     },
     dodge: {
       blurb: 'Red versus Blue. Grab a cream pie from your table, throw it, then run back for another.',
@@ -1084,7 +1083,7 @@
       add('Shift / R','Super boost / grapple',''); add('RMB / C','Slow motion / drag chute','');
       add('Q','Switch missile / gun','Gun');
     }else if(mode==='shuf'){
-      add('1-7','Play a card','Tap a card'); add('Space','Escape / duck / pass','Duck'); add('B','Pay the Dealer','Pay'); add('R','Ready in the shop','Ready');
+      add('Mouse / 1-9','Choose somebody','Tap them'); add('Q E R F','Play a card','Tap a card'); add('Space','Duck / push / pull','Big button'); add('C','Roulette: pay a card to pass','');
     }else if(launcher){
       add('A D','Slide','Stick X'); add('W S','Raise or lower','Stick Y');
       add('Mouse','Aim','Drag'); add('Hold LMB','Release to launch','Hold to fire');
@@ -1853,7 +1852,7 @@
     if (s && s.mode === 'trash' || LM.jenga.debug().key) LM.jenga.frame(jengaCtx(dt));
     if (s && s.mode === 'hood' || LM.hood.debug().key) LM.hood.frame(jengaCtx(dt));
     if (!s) return;
-    if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash' || s.mode === 'hood' || s.mode === 'missile') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
+    if (s.mode === 'brawl' || s.mode === 'bomb' || s.mode === 'trash' || s.mode === 'hood' || s.mode === 'missile' || s.mode === 'shuf') { for (const v of views.values()) v.root.visible = v.vis = false; updateItems(dt); return; }
     const night = s.mode === 'slash';
     // Server matches send 60 snapshots a second, so their players can follow more closely.
     const k = 1 - Math.exp(-dt * (G.authority ? 20 : 14));
@@ -2833,7 +2832,7 @@
     else if (mode==='dodge') sets = `<label class="field">Rounds ${sel('rounds',[[4,'4'],[6,'6'],[10,'10']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[45,'45 s'],[60,'1 min'],[90,'90 s']],cfg.time)}</label>`;
     else if (mode === 'missile') sets = `<label class="field">Style ${sel('quick', [[1, 'Quick: pick a missile'], [0, 'Workshop: build one']], cfg.quick === undefined ? 1 : cfg.quick)}</label><label class="field">Rounds ${sel('rounds', [[1, '1'], [2, '2'], [3, '3']], cfg.rounds)}</label><label class="field">Waves ${sel('waves', [[3, '3'], [5, '5'], [8, '8'], [12, '12']], cfg.waves || 3)}</label><label class="field">Wave length ${sel('len', [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], cfg.len || 90)}</label>`;
     else if (mode === 'brawl') sets = `<label class="field">Wins needed ${sel('rounds', [[2, '2'], [3, '3'], [5, '5']], cfg.rounds)}</label><label class="field">Arena lasts ${sel('time', [[60, '1 min'], [90, '90 s'], [120, '2 min']], cfg.time)}</label>`;
-    else if (mode==='shuf') sets = `<label class="field">Tables ${sel('rounds',[[1,'1'],[2,'2'],[3,'3']],cfg.rounds)}</label>`;
+    else if (mode==='shuf') sets = `<label class="field">Tables ${sel('rounds',[[1,'1'],[3,'3'],[5,'5']],cfg.rounds)}</label>`;
     else if (mode==='snow') sets = `<label class="field">Rounds ${sel('rounds',[[3,'3'],[5,'5'],[8,'8']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[150,'2.5 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode==='move') sets = `<label class="field">Play ${sel('ffa',[[0,'Teams'],[1,'Free for all']],cfg.ffa|0)}</label><label class="field">Rounds ${sel('rounds',[[2,'2'],[3,'3'],[5,'5']],cfg.rounds)}</label><label class="field">Round time ${sel('time',[[120,'2 min'],[180,'3 min'],[240,'4 min']],cfg.time)}</label>`;
     else if (mode === 'dr') sets = `<label class="field">Rounds ${sel('rounds', [[4, '4'], [6, '6'], [10, '10']], cfg.rounds)}</label><label class="field">Round time ${sel('time', [[180, '3 min'], [240, '4 min'], [300, '5 min']], cfg.time)}</label>`;
@@ -3028,7 +3027,7 @@
     } else if (dead && mode === 'missile') {
       sh = me.t ? `<small>Your bunker is gone</small><b>Watching</b><span>${IN.touch ? 'Next: another missile' : 'LMB: another missile'}</span>` : '<small>Watching</small><b>You play next round</b>';
     } else if (dead && mode === 'shuf') {
-      if (s.ph === 'play') sh = me.t ? '<small>You are out</small><b>Betting from beyond</b>' : '<small>The table is full</small><b>You join next table</b>';
+      if (s.ph === 'play') sh = me.t ? '<small>You are out</small><b>You still vote, and haunt</b>' : '<small>The table is full</small><b>You join next table</b>';
     } else if (dead && mode === 'bomb') {
       if (!me.t) sh = '<small>Watching</small><b>You join next round</b>';
       else if (s.ph === 'play') sh = '<small>You are out</small><b>Watching</b>';
