@@ -44,7 +44,7 @@ async function start(){
   else if(R)Object.assign((mode==='trash'?LM.Jenga:mode==='hood'?LM.Hood:mode==='missile'?LM.Missile:LM.Brawl).engine,{R,state:'ready'});
   const H=LM.H, hs=H.newState(mode), roster=new Map(players.map(p=>[p.pid,p]));
   for(const k of Object.keys(hs.cfg[mode])){
-    const limit={time:classic?600:300,blind:60,auto:1,rounds:10,len:2,list:2,game:20,ffa:1,waves:12,len:300,gm:mode==='hood'?LM.Hood.GAMES.length:0,mod:mode==='bomb'?LM.Bomb.MODS.length-1:0}[k];
+    const limit={time:classic?600:300,blind:60,auto:1,rounds:10,len:2,list:2,game:20,ffa:1,waves:12,len:300,quick:1,gm:mode==='hood'?LM.Hood.GAMES.length:0,mod:mode==='bomb'?LM.Bomb.MODS.length-1:0}[k];
     const v=config?.[k];
     if(Number.isInteger(v)&&v<=(limit||0)&&v>=(k==='time'?30:k==='rounds'?1:0))hs.cfg[mode][k]=v;
   }

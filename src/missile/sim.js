@@ -428,16 +428,17 @@
     X.course(this.course,this.broken);
     const R = opts.R || X.engine.R;
     if (!R) throw new Error('Missile Mania needs the physics engine');
+    this.quick = !!opts.quick; this.rearm = this.quick ? X.QUICK.rearm : X.WAVE.rearm;
     this.len = Number.isFinite(opts.len) ? clamp(opts.len, 10, 300) : X.WAVE.fly;
     this.t = 0; this.left = this.len; this.hm = opts.hp || X.FORT.coreHp; this.n = 0; this.sn = 0; this.on = false;
     this.waves = Math.max(1, Math.round(opts.waves || X.WAVE.count)); this.wave = 0; this.phase = 'build'; this.pt = 0; this.lead = ''; this.owed = new Map();
     this.pl = new Map(); this.missiles = new Map(); this.shells = []; this.seekers = []; this.flares = []; this.events = []; this.outs = []; this.result = null;
     const pads = X.pads(people.length);
     people.forEach((p, k) => {
-      const i = pads[k] === undefined ? k % BUNKERS.length : pads[k], [x, y, z] = X.bunkerAt(i), up = (p.up | 0) & X.ALL_UP, a = Math.atan2(x, z);
+      const i = pads[k] === undefined ? k % BUNKERS.length : pads[k], [x, y, z] = X.bunkerAt(i), up = this.quick ? X.QUICK.up : (p.up | 0) & X.ALL_UP, a = Math.atan2(x, z);
       const q = { id: p.id, bot: !!p.bot, slot: i, x, y, z, hp: this.hm, up, cr: Number.isFinite(p.cr) ? Math.max(0, Math.floor(p.cr)) : X.ECON.start, out: false, last: '', lastT: -99, state: 'ready', cool: 0, dealt: 0, kills: 0, downs: 0, ins: 0,
         design: X.design(X.DEFAULT_CODE), emp: 0, ty: a, tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null,
-        aty: a, atp: .3, acd: 0, afire: 0, atarget: '', alook: 0, sy: a, jcd: 0, rt: W.repair.every, decoy: null, dn: 0, eq: X.equip(up, p.eq),
+        aty: a, atp: .3, acd: 0, afire: 0, atarget: '', alook: 0, sy: a, jcd: 0, rt: W.repair.every, decoy: null, dn: 0, eq: X.equip(up, this.quick ? undefined : p.eq),
         mat: Math.max(clamp(p.mat | 0, 0, 2), X.matOf(up)), mount: 1, walls: 1 };
       if (X.has(up, 'decoy')) q.decoy = { hp: W.decoy.hp, side: Math.random() < .5 ? -1 : 1 };
       this.pl.set(p.id, q);
@@ -469,8 +470,8 @@
     this.seekers.length = 0; this.flares.length = 0; this.flush();
     for (const p of this.alive()) p.state = 'spent';
     if (this.wave >= this.waves) { this.end(this.standing()[0] || ''); return; }
-    this.wave++; this.phase = 'build'; this.left = X.WAVE.build; this.pt = 0;
-    this.payday();
+    this.wave++; this.phase = 'build'; this.left = this.quick ? X.QUICK.build : X.WAVE.build; this.pt = 0;
+    if (!this.quick) this.payday();
     this.ev('wave', this.wave, 0, this.lead);
   };
   // Payday at a build phase: the wave's income, insurance for the damage taken since the last one, and a comeback
@@ -490,6 +491,7 @@
   P.award = function (p, amt, why, ...a) {
     if (typeof p === 'string') p = this.pl.get(p);
     amt = Math.round(amt);
+    if (this.quick) return 0;   // nothing to buy, so nothing to earn
     if (!p || (!amt && why !== 'cheap')) return 0;
     p.cr = Math.max(0, p.cr + amt);
     this.ev('cr', p.id, amt, X.AWARDS.indexOf(why), ...a);
@@ -520,7 +522,7 @@
   // ---------- the shop ----------
   // A purchase: '' when it went through, otherwise why not (X.canBuy's reasons, 'out', 'closed' or 'unknown').
   // Open in the build phases only: before the round's first flight and between waves.
-  P.shopOpen = function () { return !this.on || this.phase === 'build'; };
+  P.shopOpen = function () { return !this.quick && (!this.on || this.phase === 'build'); };
   P.buy = function (id, i) {
     const p = this.pl.get(id);
     if (!p || !Number.isInteger(i) || !SHOP[i]) return 'unknown';
@@ -618,7 +620,7 @@
   P.explode = function (m, how, hitId, by, hit) {
     if (m.gone) return; m.gone = true; this.missiles.delete(m.id);
     const owner = this.pl.get(m.id);
-    if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = X.WAVE.rearm; }
+    if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = this.rearm; }
     this.ev('boom', m.id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
     if (how === 'lost' || how === 'range' || how === 'time') return;
     if(this.course!=='mmbay'){
@@ -883,7 +885,9 @@
   // design you can't afford flies as the free basic missile instead, so nobody is ever stuck on the pad.
   P.launch = function (p) {
     if (p.state !== 'ready' || p.out || !this.on || this.phase !== 'fly') return;
-    let d = p.design, price = X.price(d);
+    let d = p.design, price = this.quick ? 0 : X.price(d);
+    // quick play flies only its own three
+    if (this.quick && !X.QUICK.picks.some(q => q.code === d.code)) d = X.design(X.QUICK.picks[0].code);
     if (price > p.cr) { d = X.design(X.DEFAULT_CODE); price = X.price(d); this.award(p, 0, 'cheap'); }
     const m = X.launch(p.id, p.slot, d, p.eq);
     this.missiles.set(p.id, m); p.state = 'fly';
@@ -944,6 +948,7 @@
     m.hist.push({ x: m.x, y: m.y, z: m.z }); if (m.hist.length > X.HIST) m.hist.shift();
     const a = [m.x, m.y, m.z];
     X.fly(m, ctl, dt);
+    if (this.quick) m.fuel = m.d.stages[m.stage].burn;   // the motor never runs dry in quick play
     if (m.dropped) { m.dropped = 0; this.ev('stage', m.id, m.stage); }
     this.style(m, dt);
     if (ctl.det) return this.explode(m, 'det');
@@ -1008,7 +1013,7 @@
         for (const p of up) if (p.state === 'ready' || p.state === 'cool') { p.state = 'spent'; p.cool = 0; }
         if (!this.missiles.size || this.pt >= this.len + X.WAVE.late) this.landed();
       }
-    } else if (this.left <= 0 || (this.pt >= X.WAVE.least && up.every(p => p.bot || (inputs.get(p.id) || {}).ready))) this.flight();
+    } else if (this.left <= 0 || (!this.quick && this.pt >= X.WAVE.least && up.every(p => p.bot || (inputs.get(p.id) || {}).ready))) this.flight();
   };
   // The bunkers' physics: falling blocks that crush a core, mounts that fall, and how much wall is left
   P.stepFort = function () {
@@ -1102,7 +1107,7 @@
       const m = X.unpackMissile(a, d);
       this.missiles.set(m.id, m); Object.assign(this.pl.get(m.id), { state: 'fly', design: d });
     }
-    for (const q of this.pl.values()) if ((q.state === 'fly' && !this.missiles.has(q.id))) { q.state = 'cool'; q.cool = X.WAVE.rearm; }
+    for (const q of this.pl.values()) if ((q.state === 'fly' && !this.missiles.has(q.id))) { q.state = 'cool'; q.cool = this.rearm; }
     for (const a of S.s || []) this.seekers.push({ n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, tgt: a[7], flare: a[8], v: a[9] / 10, life: a[10] / 10 });
     for (const a of S.f || []) this.flares.push({ n: a[0], x: a[1] / 10, y: a[2] / 10, z: a[3] / 10, vx: 0, vy: -2, vz: 0, life: a[4] / 10 });
   };

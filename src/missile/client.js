@@ -14,6 +14,13 @@
 #mm-build h3{font:700 14px/1 var(--f-cond,system-ui);letter-spacing:.02em;margin:0 0 4px}
 #mm-build .mm-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #mm-build button{font:600 12px var(--f-cond,system-ui);padding:4px 6px;border-radius:6px;border:1px solid #8a8f88;background:#2a333b;color:#f4efe2;cursor:pointer;min-height:28px}
+#mm-build.mm-quick{left:50%;top:auto;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:96vw;padding:10px 12px;text-align:center}
+#mm-build.mm-quick h3{font-size:18px;margin-bottom:8px}
+#mm-build.mm-quick .mm-chips{flex-wrap:nowrap;justify-content:center}
+#mm-build.mm-quick button{width:150px;padding:8px;font-size:13px;text-align:left}
+#mm-build.mm-quick button.on{background:#ffd23f;color:#1c242b;border-color:#fff}
+#mm-build.mm-quick b{font-size:17px}#mm-build.mm-quick small{display:block;margin-top:3px;opacity:.85}
+body.touch #mm-build.mm-quick{bottom:auto;top:58px}body.touch #mm-build.mm-quick button{width:104px;font-size:11px}
 #mm-warn{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:6;pointer-events:none;font:800 clamp(20px,4.4vw,34px)/1 var(--f-cond,system-ui);color:#ff5b3b;text-shadow:0 2px 0 #000;letter-spacing:.06em;text-align:center}
 #mm-warn small{display:block;font-size:.5em;color:#ffe2a8;letter-spacing:.02em;margin-top:4px}
 #mm-reticle{position:fixed;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid rgba(255,255,255,.85);border-radius:50%;z-index:4;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
@@ -63,6 +70,11 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
   let fortMesh = null, baseKey = '', bases = [], mbSeen = null, mbList = null, drawnBlocks = new Map(), chips = null;
   // the design your next missile is built to: the last good one from the workshop
   let code = (() => { const c = Ed.current(); return X.design(c) ? c : X.DEFAULT_CODE; })();
+  // quick play: which of the three missiles is on the pad, and the code that goes out either way
+  let pick = 0;
+  const quick = () => { const s = lastC && lastC.s; return !!(s && s.mode === 'missile' && s.cfg && s.cfg.missile && s.cfg.missile.quick); };
+  const now2 = () => quick() ? X.QUICK.picks[pick].code : code;
+  const choose = n => { if (!X.QUICK.picks[n] || n === pick) return; pick = n; panelKey = ''; SND.play('ui_tick', .6); };
 
   // ---------- frames ----------
   // The blocks in a snapshot: the base blocks (rebuilt only when the bunkers change), the baseline and what moved
@@ -282,7 +294,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
         if (id === me) {
           G.shake = Math.max(G.shake || 0, .4);
           const why = { ground: 'Crashed', water: 'Into the water', bunker: by === me ? 'You hit your own bunker' : 'Direct hit!', decoy: by === me ? 'You hit your own decoy' : 'Hit a decoy', shot: 'Shot down', fuel: 'Out of fuel', clock: 'Flight clock ran out', det: 'Detonated', range: 'Left the range', time: 'Out of time' }[how];
-          if (why) c.say(why, how === 'shot' && by && c.s.pl[by] ? 'by ' + c.name(by) : shown && shown.left > X.WAVE.rearm ? 'The next missile is on its way to the pad' : '', 1600);
+          if (why) c.say(why, how === 'shot' && by && c.s.pl[by] ? 'by ' + c.name(by) : shown && shown.left > X.WAVE.rearm ? quick() ? 'Hold on, another one is coming up' : 'The next missile is on its way to the pad' : '', 1600);
         } else if (how === 'shot' && by === me) { c.feed('You shot down ' + c.name(id) + '’s missile'); c.mark(false); }
       } else if (k === 'hit') {
         const [, , , vic, dmg, by] = e, b = bunkers.get(vic);
@@ -339,7 +351,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
         const [, , , n, fly, lead] = e;
         readyPre = false; readyKey = '';
         if (fly && n > 1) { SND.play('go', .55); c.say('Wave ' + n + ' · Launch!', (c.touch ? 'Tap Launch' : 'Space launches') + ' · fly as many as you can before the clock runs out' + (X.ramp(n) > 1 ? ' · cores take ×' + X.ramp(n).toFixed(1) : ''), 2400); }
-        else if (!fly) { SND.play('ui_confirm', .5); c.say('Wave ' + n + ' of ' + ((shown && shown.waves) || X.WAVE.count) + ' · Build', 'Spend your credits, change your missile, then Ready', 2000); }
+        else if (!fly) { SND.play('ui_confirm', .5); c.say('Wave ' + n + ' of ' + ((shown && shown.waves) || X.WAVE.count) + (quick() ? '' : ' · Build'), quick() ? 'The next wave is about to start. Hits on cores count for more' : 'Spend your credits, change your missile, then Ready', 2000); }
         if (fly && lead) c.feed(lead === me ? 'You lead: there is a bounty on your bunker' : 'Bounty on ' + c.name(lead) + ': hits on them pay half again');
       } else if (k === 'fix') {
         const [, , , own, id] = e, kb = shown && shown.b && shown.b.get(id), b = bunkers.get(own);
@@ -580,7 +592,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
       flak: () => 'Flak kill: ' + who(a1) + '\u2019s missile', auto: () => 'Your autocannon shot down ' + who(a1) + '\u2019s missile', seeker: () => 'Your heat-seeker got ' + who(a1) + '\u2019s missile',
       low: () => 'Flying low', canyon: () => 'Through the canyon', bridge: () => 'Under the bridge', long: () => 'Long shot \u00b7 ' + a1 + ' m', near: () => 'Near miss', shook: () => 'Shook off a heat-seeker',
       slit: () => 'Straight through to the core', bounty: () => 'Bounty on ' + who(a1), skim: () => 'Skimmed a wall', scorch: () => 'Scorched it', gturn: () => 'Hard turn \u00b7 ' + a1 + ' G', sling: () => 'Slingshot',
-      missile: () => 'Launched ' + nameOf(code), cheap: () => 'Can\u2019t afford your design: flying the free Starter',
+      missile: () => 'Launched ' + nameOf(now2()), cheap: () => 'Can\u2019t afford your design: flying the free Starter',
     }[what];
     if (!W) return;
     cash(amt, W(), what === 'kill' || what === 'bounty' || what === 'slit' ? 'gold' : what === 'cheap' ? 'neg' : '');
@@ -588,7 +600,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
   }
   // While you fly nobody is at your flak cannon: this says so, and what is covering your bunker instead
   function cover(c, f, me, mine) {
-    const on = !!(f && me && mine && !man && me.state !== 3 && c.s.ph === 'play' && !G.menu);
+    const on = !!(f && me && mine && !man && !quick() && me.state !== 3 && c.s.ph === 'play' && !G.menu);
     if (!on) { if (coverEl) coverEl.hidden = true; return; }
     if (!coverEl) { coverEl = document.createElement('div'); coverEl.id = 'mm-cover'; document.body.appendChild(coverEl); }
     const auto = [], emp = me.emp > 0;
@@ -666,7 +678,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     }
     nose.hidden = velEl.hidden = true; leadMark.visible = false;
     slowEl.hidden = !(show && mine && !man && mine.slowing);
-    Fl.dash(show && mine && !man ? mine : null, c.touch);
+    Fl.dash(show && mine && !man ? mine : null, c.touch, quick());
     jammed(!!(show && mine && !man && jamNow > 0));
     pruneCash(); cover(c, f, me, mine);
     if (!f || !alive) { warn(''); pointer(null); return; }
@@ -743,7 +755,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
   // ---------- the workshop and the next missile ----------
   // A build phase: the round's build clock, or the one between two waves. The workshop and the shop are open.
   const building = (s, f) => s.ph === 'pre' || !!(s.ph === 'play' && f && f.on && f.phase === 'build');
-  const nameOf = k => { const p = X.PRESETS.find(q => q.code === k) || Ed.saves().find(q => q.code === k); return p ? p.name : 'Your design'; };
+  const nameOf = k => { const p = X.QUICK.picks.find(q => quick() && q.code === k) || X.PRESETS.find(q => q.code === k) || Ed.saves().find(q => q.code === k); return p ? p.name : 'Your design'; };
   // The shop as the workshop panel shows it: your credits and upgrades, and whether you can buy right now
   function shopOf(c, me) {
     const open = building(c.s, shown);
@@ -769,7 +781,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     // Ready is pressed again for each build phase
     const rk = s.rd + ':' + (s.ph === 'pre' ? 0 : f ? f.wave : 0);
     if (pre && rk !== readyKey) { readyKey = rk; readyPre = false; }
-    const want = !!(c.inPlay && alive && !G.menu && !practice && (pre || editing));
+    const Q = quick(), want = !!(!Q && c.inPlay && alive && !G.menu && !practice && (pre || editing));
     if (want && !Ed.isOpen()) {
       const [x, y, z] = X.bunkerAt(me.slot);
       Ed.open({ parent: root, at: [x, y + 160, z], home: [x, y, z], code: work || code, color: c.color((s.pl[c.id] && s.pl[c.id].cl | 0) % 10), budget: X.BUDGET, touch: c.touch, tab,
@@ -780,14 +792,21 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     if (!want && Ed.isOpen()) Ed.close();
     if (want) { tab = Ed.tab(); Ed.frame({ launchLabel:pre?'':me.state===0?'Launch':me.state===2?'Queue launch ('+Math.ceil(me.cool)+'s)':'Wave over', rem: pre ? c.rem : undefined, ready: pre ? readyPre : undefined, test: pre && !!X.design(Ed.code()), touch: c.touch, shop: shopOf(c, me) }); }
     // in a flight phase, when not flying: what flies next, your credits, and the way into the workshop
-    const small = !!(c.inPlay && alive && !want && !G.menu && s.ph === 'play' && me.state !== 1);
+    const small = !!(c.inPlay && alive && !want && !G.menu && (s.ph === 'play' || Q && s.ph === 'pre') && me.state !== 1);
     if (!small) { if (panel) panel.hidden = true; return; }
     if (!panel) {
       panel = document.createElement('div'); panel.id = 'mm-build'; panel.className = 'mm-small'; document.body.appendChild(panel);
-      const pick = e => { const b = e.target.closest && e.target.closest('button'); if (!b || !panel.contains(b)) return; e.preventDefault(); e.stopPropagation(); editing = true; tab = b.dataset && b.dataset.w === 'shop' ? 'shop' : 'build'; SND.play('ui_tick', .5); };
+      const pick = e => { const b = e.target.closest && e.target.closest('button'); if (!b || !panel.contains(b)) return; e.preventDefault(); e.stopPropagation(); if (b.dataset && b.dataset.p) return choose(+b.dataset.p); editing = true; tab = b.dataset && b.dataset.w === 'shop' ? 'shop' : 'build'; SND.play('ui_tick', .5); };
       panel.addEventListener('click', pick); panel.addEventListener('touchstart', pick, { passive: false });
     }
-    panel.hidden = false;
+    panel.hidden = false; panel.classList.toggle('mm-quick', Q);
+    if (Q) {
+      const key = ['q', pick, c.touch, pre, pre && readyPre, me.state, launchBuffer > 0].join('|');
+      if (key === panelKey) return; panelKey = key;
+      const say = pre ? (s.ph !== 'pre' ? 'Next wave coming' : readyPre ? 'Ready' : c.touch ? 'Pick a missile, then Ready' : 'Pick a missile · Space when ready') : me.state === 4 ? 'Last missiles landing' : launchBuffer > 0 && me.state === 2 ? 'Launching…' : c.touch ? 'Tap Launch' : 'Space to launch';
+      panel.innerHTML = '<h3>' + say + '</h3><div class="mm-chips">' + X.QUICK.picks.map((p, n) => `<button data-p="${n}" class="${n === pick ? 'on' : ''}">${c.touch ? '' : '<kbd>' + (n + 1) + '</kbd> '}<b>${p.name}</b><small>${p.info}</small></button>`).join('') + '</div>';
+      return;
+    }
     const d = X.design(code), price = X.price(d), key = [code, me.state, c.touch, me.cr, price, launchBuffer>0].join('|');
     if (key === panelKey) return; panelKey = key;
     const head = me.state === 0 ? (c.touch?'Tap Launch':'Space to launch') : me.state === 2 ? (launchBuffer>0?'Launch queued':'Reloading - press launch to queue') : 'No more launches this wave';
@@ -917,10 +936,11 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     const wheel = (IN.wheel || 0) + (gp.keys.WheelDown && !padHeld.WheelDown ? 1 : 0) - (gp.keys.WheelUp && !padHeld.WheelUp ? 1 : 0);
     padHeld = gp.keys;
     const i = X.blankInput(), tap = key => { const on = !!k[key], was = keysWas[key]; keysWas[key] = on; return on && !was; };
+    if (quick() && !(flying && !man)) for (let n = 0; n < 3; n++) if (tap('Digit' + (n + 1))) choose(n);
     for (const key of ['KeyR', 'KeyM', 'KeyZ', 'KeyX', 'Delete', 'KeyV', 'KeyB', 'KeyU']) {
       if (!tap(key) || (Ed.isOpen() && Ed.key(key))) continue;
       if (key === 'KeyV' && Ed.isOpen() && build && Ed.tab() === 'build') startPractice(lastC);
-      const between = s.ph === 'play' && !build && me && me.state !== 1 && me.state !== 3;
+      const between = !quick() && s.ph === 'play' && !build && me && me.state !== 1 && me.state !== 3;
       // B: the workshop between flights; U: the upgrade shop (in the build phase it switches the panel's tab)
       const to = want => { if (editing && tab === want) editing = false; else { editing = true; tab = want; if (Ed.isOpen()) Ed.tab(want); } SND.play('ui_tick', .5); panelKey = ''; };
       if (key === 'KeyB' && between) to('build');
@@ -942,6 +962,9 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     const nose = practice ? practice.m : flying && !man ? mine : null;
     if (nose) {
       const S = Fl.set, car = S.scheme === 'car', hold = !!(IN.fire || gp.keys.Mouse0) && !t;
+      const Q = quick() && !practice;
+      // quick play: off the pad towards wherever you were looking, with the camera behind it
+      if (Q && !flyAim && gunAim) flyAim = { yaw: gunAim.yaw, pitch: clamp(gunAim.pitch, .3, .9) };
       if (!flyAim || swap || !camWas) { flyAim = flyAim && !swap ? flyAim : { yaw: nose.yaw, pitch: nose.pitch }; m.yaw = flyAim.yaw; m.pitch = -.12; camWas = { yaw: m.yaw, pitch: m.pitch }; backing = false; }
       // what the mouse or a drag turned since last frame, by this mode's own sensitivity and inversion, plus the right stick
       const mx = wrap(m.yaw - camWas.yaw), my = m.pitch - camWas.pitch, fx = S.ix ? -1 : 1, fy = S.iy ? -1 : 1;
@@ -964,13 +987,15 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
       held.look = looking;
       if (k.ControlLeft || k.ControlRight) { flyAim.yaw = m.yaw; flyAim.pitch = m.pitch; i.snap = 1; backing = false; }
       camWas.yaw = m.yaw; camWas.pitch = m.pitch;
+      if (Q && !looking) { m.yaw = camWas.yaw = wrap(flyAim.yaw); m.pitch = camWas.pitch = flyAim.pitch; }
       i.steer = 1; i.fy = wrap(flyAim.yaw); i.fp = clamp(flyAim.pitch, -1.5, 1.5);
       // the motor: held, at the power the wheel has dialled in
-      if (wheel) { power = clamp(Math.round((power - wheel * .1) * 10) / 10, X.FLY.idle, 1); SND.play('ui_tick', .25); }
+      if (wheel && !Q) { power = clamp(Math.round((power - wheel * .1) * 10) / 10, X.FLY.idle, 1); SND.play('ui_tick', .25); }
       i.pow = power; i.thrust = k.Space || k.Thrust || (t && IN.fire) || (car && hold) ? 1 : 0;
+      if (Q) i.thrust = i.pow = 1;
       // abilities, by the keys they are on; on a phone the two that are on board have a button each
       const ab = nose.ab | 0, slots = t ? Fl.abilities.filter(a => X.has(ab, a[0])).map(a => a[0]) : [], btn = n => t && (slots[0] === n && IN.crouch || slots[1] === n && IN.run);
-      const want = !!(k.ShiftLeft || k.ShiftRight || btn('burst'));
+      const want = !!(k.ShiftLeft || k.ShiftRight || btn('burst') || Q && (k.Space || k.Thrust));
       if (want && !held.boost) { if (!X.has(ab, 'burst')) missing('burst'); else if (nose.bc > 0 && nose.bt <= 0) { i.boost = 1; boostT = .3; SND.play('mm_burst', .8); } else SND.play('ui_tick', .4); }
       held.boost = want; boostT = Math.max(0, boostT - dt);
       i.slow = (IN.alt || k.Mouse2 || btn('slow')) && !t || btn('slow') ? 1 : 0; i.hook = k.KeyR || btn('hook') ? 1 : 0;
@@ -982,7 +1007,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
       if (e.b) i.flare = 1;
       if (t ? e.c : e.e) i.det = 1;
     } else {
-      held = {}; boostT = 0;
+      held = quick() ? { boost: !!(k.Space || k.Thrust) } : {}; boostT = 0;   // still holding the launch key is not a boost
       if (flyAim) { flyAim = camWas = null; if (gunAim) { m.yaw = gunAim.yaw; m.pitch = gunAim.pitch; } }
       m.pitch = clamp(m.pitch, -.25, 1.45);
       gunAim = { yaw: m.yaw, pitch: m.pitch };
@@ -1014,10 +1039,10 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     X.EDGE.forEach((b, n) => { if (i[b]) counts[n] = (counts[n] + 1) & 7; });
     const a = M.pack(i, counts), now = performance.now();
     // buttons and a new design go out at once; aim changes about 30 times a second
-    const big = !lastA || a[0] !== lastA[0] || a[3] !== lastA[3] || a[6] !== lastA[6] || code !== sentCode;
+    const big = !lastA || a[0] !== lastA[0] || a[3] !== lastA[3] || a[6] !== lastA[6] || now2() !== sentCode;
     const small = lastA && (Math.abs(wrap((a[1] - lastA[1]) / 1000)) > .004 || Math.abs(a[2] - lastA[2]) > 4 || Math.abs(wrap((a[4] - lastA[4]) / 1000)) > .004 || Math.abs(a[5] - lastA[5]) > 4);
     const changed = big || (small && now - sentAt > 33);
-    if (changed) { lastA = a.slice(); sentAt = now; seq++; sentCode = code; shownAt = Number.isFinite(playback) ? Math.round(playback * 1000) : null; }
+    if (changed) { lastA = a.slice(); sentAt = now; seq++; sentCode = now2(); shownAt = Number.isFinite(playback) ? Math.round(playback * 1000) : null; }
     a.push(seq); if (shownAt !== null) a.push(shownAt);
     return { a, changed };
   }
@@ -1027,6 +1052,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
   // The first seconds of a flight say how to fly; after that the instruments say enough and only the exits are left
   function flightHint(m, flak) {
     const K = Fl.key, car = Fl.set.scheme === 'car';
+    if (quick()) return m.age < 6 ? `${Fl.padState.on ? 'Stick' : 'Mouse'} steers · ${K('Space')} boost · ${Fl.key('Mouse2')} slow motion` : '';
     if (m.age < 7) return `Hold ${K('Space')} to burn · ${Fl.padState.on ? (car ? 'left stick turns the nose' : 'right stick steers') : car ? 'WASD turn the nose' : Fl.set.free ? 'hold LMB to steer' : 'mouse steers'} · ${Fl.padState.on ? 'up and down on the d-pad set' : 'wheel sets'} the power`;
     return `${K('KeyE')} detonate` + (m.flares ? ` · ${K('KeyF')} flare` : '') + (flak ? ` · ${K('KeyQ')} man the gun` : '');
   }
@@ -1035,8 +1061,8 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
     frame, camera, control, close,
     rest() { lastA = null; const i = X.blankInput(); i.ay = gunAim ? gunAim.yaw : 0; i.ap = gunAim ? gunAim.pitch : .3; const a = M.pack(i, counts); a.push(++seq); return a; },
     // the design code that goes out in the presence (md)
-    code: () => code,
-    intro(s, id) { const p = s.pl[id]; return p && p.t ? ['Missile Mania · Gannet Bay', s.rd === 1 ? 'Build a missile from the core up and buy your bunker its first defences. Then waves: build, then fly missile after missile until the clock runs out' : 'A new bunker, your credits and upgrades kept. Last bunker standing wins'] : ['Missile Mania', 'You play next round']; },
+    code: now2,
+    intro(s, id) { const p = s.pl[id]; return p && p.t ? ['Missile Mania · Gannet Bay', quick() ? 'Pick a missile, fly it into the other bunkers, launch again. Last bunker standing wins' : s.rd === 1 ? 'Build a missile from the core up and buy your bunker its first defences. Then waves: build, then fly missile after missile until the clock runs out' : 'A new bunker, your credits and upgrades kept. Last bunker standing wins'] : ['Missile Mania', 'You play next round']; },
     event(e, c) {
       const k = e[1];
       if (k === 'k') {
@@ -1054,7 +1080,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
         return true;
       }
       if (k === 'jx') { c.toast('Couldn’t load the physics engine. Check the connection and try again.'); return true; }
-      if (k === 'go') { SND.play('go', .66); c.say('Wave 1 · Launch!', (c.touch ? 'Tap Launch, then hold Thrust and steer with a drag' : Fl.key('Space') + ' launches: keep holding it to burn. The nose follows the mouse') + '. Fly as many as you can before the clock runs out', 3200); return true; }
+      if (k === 'go') { SND.play('go', .66); c.say('Wave 1 · Launch!', (quick() ? c.touch ? 'Tap Launch and steer with a drag' : Fl.key('Space') + ' launches where you look. Then steer with the mouse' : c.touch ? 'Tap Launch, then hold Thrust and steer with a drag' : Fl.key('Space') + ' launches: keep holding it to burn. The nose follows the mouse') + '. Fly as many as you can before the clock runs out', 3200); return true; }
       return false;
     },
     result(w, s, id) {
@@ -1069,7 +1095,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
       let h = s.ph === 'play' && f.on ? `<span>Wave <b>${f.wave}/${f.waves}</b> · ${f.phase === 'build' ? 'Build' : 'Flight'}${X.ramp(f.wave) > 1 ? ' · cores ×' + X.ramp(f.wave).toFixed(1) : ''}</span>` : '';
       if(s.crew)h+='<span>Defend the crew | Target bots</span>';
       h += `<span>Bunkers <b>${up}/${f.p.size}</b></span>`;
-      if (me && me.state !== 3) h += `<span>Core <b>${Math.ceil(me.hp)}</b> · Walls <b>${Math.round(me.walls * 100)}%</b> · <b style="color:#ffd23f">${me.cr | 0}</b> cr</span>`;
+      if (me && me.state !== 3) h += `<span>Core <b>${Math.ceil(me.hp)}</b> · Walls <b>${Math.round(me.walls * 100)}%</b> ${quick() ? '' : ` · <b style="color:#ffd23f">${me.cr | 0}</b> cr`}</span>`;
       if (f.lead && f.p.has(f.lead) && f.p.get(f.lead).state !== 3) h += `<span style="color:#ffd23f">Bounty: ${f.lead === id ? 'you' : esc((s.pl[f.lead] && s.pl[f.lead].nm) || 'the leader')}</span>`;
       return h;
     },
@@ -1079,7 +1105,7 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
       let h = `<div class="stat">Core <b>${Math.ceil(me.hp)}</b>/${hm}${mine && !man ? ' <span style="color:#ffb35c">exposed</span>' : ''}</div>` + bar(me.hp / hm, me.hp / hm < .3 ? '#ff5b5b' : '#7ed957');
       h += `<div class="stat">Walls <b>${Math.round(me.walls * 100)}%</b>${me.mount ? '' : ' <span style="color:#ff5b5b">roof breached</span>'}</div>` + bar(me.walls, me.walls < .5 ? '#ffb35c' : '#b9bdb4');
       if (mine) h += `<div class="stat">Missile hull <b>${Math.max(0, Math.ceil(mine.hp))}</b>${mine.flares ? ' · Flares ' + mine.flares : ''}</div>`;
-      else if (s.ph === 'play' && f.phase === 'build') h += `<div class="stat">Build phase · next missile ${esc(nameOf(code))} · ${X.price(X.design(code)) ? X.price(X.design(code)) + ' cr' : 'free'}</div>`;
+      else if (s.ph === 'play' && f.phase === 'build') h += quick() ? '<div class="stat">Next wave in <b>' + Math.max(1, Math.ceil(f.left)) + '</b> s</div>' : `<div class="stat">Build phase · next missile ${esc(nameOf(code))} · ${X.price(X.design(code)) ? X.price(X.design(code)) + ' cr' : 'free'}</div>`;
       else if (me.state === 4) h += `<div class="stat">Last missiles landing</div>`;
       else if (me.state === 2) h += `<div class="stat">Next missile in <b>${Math.max(1, Math.ceil(me.cool))}</b> s</div>`;
       else if (s.ph === 'play') h += `<div class="stat" style="color:#7ed957">Missile ready to launch</div>`;
@@ -1088,24 +1114,25 @@ body.touch #mm-cover{top:calc(max(8px,env(safe-area-inset-top)) + 84px);font-siz
       const ups = X.SHOP.filter(it => X.has(me.up, it.key) && !it.mat && (!it.abil || me.eq & it.bit)).map(it => me.dn & it.bit ? `<s>${esc(it.name)}</s>` : esc(it.name) + (it.key === 'jammer' && me.jcd > 0 ? ' ' + Math.ceil(me.jcd) + 's' : '') + (it.key === 'flak' && man ? ' · manned' : ''));
       if (mine && !man) return h;
       h += `<div class="stat" style="font-size:12px;opacity:.85">${ups.length ? ups.join(' · ') : 'No defences yet'}${radarOn(me) ? '' : X.has(me.up, 'radar') ? ' · <span style="color:#ff5b5b">radar down</span>' : ''}</div>`;
-      h += `<div class="stat" style="font-size:12px;opacity:.85"><b style="color:#ffd23f">${me.cr | 0}</b> credits${me.ins ? ' · insurance due ' + Math.min(X.EARN.insureMost, me.ins) : ''} · dealt ${me.dealt} · shot down ${me.downs}${f.lead === id ? ' · <span style="color:#ffd23f">bounty on you</span>' : ''}</div>`;
+      h += `<div class="stat" style="font-size:12px;opacity:.85">${quick() ? '' : `<b style="color:#ffd23f">${me.cr | 0}</b> credits`}${!quick() && me.ins ? ' · insurance due ' + Math.min(X.EARN.insureMost, me.ins) : ''}${quick() ? '' : ' · '}dealt ${me.dealt} · shot down ${me.downs}${f.lead === id ? ' · <span style="color:#ffd23f">bounty on you</span>' : ''}</div>`;
       return h;
     },
     hint(s, id, touch) {
       const f = stateOf(), me = f && f.p.get(id); if (!me || me.state === 3 || s.ph !== 'play') return '';
       const mine = f.m.get(id), flak = working(me, 'flak');
-      if (f.phase === 'build') return touch ? 'Build phase: shop and workshop, then Ready' : 'Build phase: shop and workshop · Space · Ready · U shop';
-      if (mine && !man) return touch ? mine.age < 7 ? 'Hold Thrust · drag or the stick to steer' : '' : flightHint(mine, flak);
+      if (f.phase === 'build') return quick() ? '' : touch ? 'Build phase: shop and workshop, then Ready' : 'Build phase: shop and workshop · Space · Ready · U shop';
+      if (!mine && quick()) return '';
+      if (mine && !man) return touch ? mine.age < 7 ? quick() ? 'Drag or the stick to steer' : 'Hold Thrust · drag or the stick to steer' : '' : flightHint(mine, flak);
       if (mine && man) return touch ? 'Tap Missile to fly again' : 'Q · Back to your missile (it flies straight meanwhile)';
       if(me.state===2)return (touch?'Tap':'Space to')+(launchBuffer?' cancel queued launch':' queue launch after reload');
-      if (me.state === 0 && f.left > 0) return (touch ? 'Tap Launch' : 'Space · Launch · B workshop') + (flak ? (touch ? ' · or stay and hold Fire' : ' · or stay and hold LMB on the gun') : '');
+      if (me.state === 0 && f.left > 0) return (touch ? 'Tap Launch' : quick() ? 'Space · Launch · 1-3 change missile' : 'Space · Launch · B workshop') + (flak ? (touch ? ' · or stay and hold Fire' : ' · or stay and hold LMB on the gun') : '');
       return flak ? (touch ? 'Hold Fire to shoot' : 'Hold LMB to fire flak') : '';
     },
     // touch buttons [a, b, c] and the jump button's label
     buttons(s, id) {
       const f = stateOf(), me = f && f.p.get(id), b = building(s, f); if (!me || me.state === 3 || s.ph !== 'play' || b) return ['', '', '', b && me && me.state !== 3 ? (readyPre ? 'Not ready' : 'Ready') : ''];
       const mine = f.m.get(id), flak = working(me, 'flak');
-      if (mine && !man) return [mine.fuel > 0 ? 'Thrust' : '', mine.flares ? 'Flare' : '', 'Detonate', flak ? 'Gun' : mine.d.stages[mine.stage].brake ? 'Brake' : ''];
+      if (mine && !man) return [mine.fuel > 0 && !quick() ? 'Thrust' : '', mine.flares ? 'Flare' : '', 'Detonate', flak ? 'Gun' : mine.d.stages[mine.stage].brake ? 'Brake' : ''];
       return [flak ? 'Fire' : '', '', '', mine ? 'Missile' : me.state === 0 ? 'Launch' : me.state===2?(launchBuffer?'Cancel':'Queue'):''];
     },
     // the two extra touch buttons in flight: the abilities on board

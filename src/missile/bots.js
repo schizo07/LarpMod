@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const X = root.LM.Missile, clamp = X.clamp, wrap = X.wrap, hyp = Math.hypot;
-  const designs = () => X.PRESETS.map(p => X.design(p.code)).filter(Boolean);
+  const designs = g => (g.quick ? X.QUICK.picks : X.PRESETS).map(p => X.design(p.code)).filter(Boolean);
   // How hard a straight leg is: its length plus a penalty for climbing over high ground.
   function leg(a, b) {
     const L = hyp(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 15)); let top = 0;
@@ -40,9 +40,9 @@
     const best = opts[0];
     // a missile that can get there, and that leaves credits for the bunker: at most 40% of the wallet while there is
     // still something on the wish list, all of it once there is not
-    const all = designs(), fits = all.filter(d => d.range * .92 > best.L);
-    const want = b.wish && b.wish.some(k => !X.has(p.up, k)), purse = want ? p.cr * .4 : p.cr;
-    const cheap = fits.filter(d => X.price(d) <= purse);
+    const all = designs(g), fits = all.filter(d => d.range * .92 > best.L);
+    const want = !g.quick && b.wish && b.wish.some(k => !X.has(p.up, k)), purse = want ? p.cr * .4 : p.cr;
+    const cheap = fits.filter(d => g.quick || X.price(d) <= purse);
     b.design = cheap.length ? cheap[Math.floor(Math.random() * cheap.length)] : fits.length ? fits.slice().sort((a, c) => X.price(a) - X.price(c))[0] : all.slice().sort((a, c) => c.range - a.range)[0];
     b.tgt = T.id; b.way = best.way; b.k = 0; b.lastD = 1e9; b.aim = null;
     // a rival with a decoy: radar helps identify the real bunker

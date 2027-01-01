@@ -4,7 +4,7 @@
 // input and designs over the network, a change of host, the upgrade shop (prices, requirements, the host's checks,
 // walls, radar, the autocannon's range, repair, the decoy and the jammer), bots finishing rounds and buying,
 // snapshot size and the cost of a step.
-// node tests/missile.js [part]   parts: blocks, flight, abilities, fort, hits, defence, mode, host, shop, waves, earn, bots, size, cost
+// node tests/missile.js [part]   parts: blocks, flight, abilities, fort, hits, defence, mode, host, shop, waves, earn, bots, size, cost, quick
 const assert = require('assert').strict;
 let R;
 try { R = require('@dimforge/rapier3d-compat'); } catch (e) { console.log('missile: skipped (install @dimforge/rapier3d-compat to run it)'); process.exit(0); }
@@ -438,7 +438,7 @@ if (want('defence')) {
 
 // ---------- as a game mode ----------
 function game(people, bots, cfg) {
-  const hs = H.newState('missile'), ros = new Map(); Object.assign(hs.cfg.missile, cfg || {});
+  const hs = H.newState('missile'), ros = new Map(); Object.assign(hs.cfg.missile, { quick: 0, waves: X.WAVE.count }, cfg || {});   // the workshop style unless a test asks for quick play
   for (let i = 0; i < people; i++) ros.set('p' + i, { pid: 'p' + i, name: 'P' + i, cl: i, p: [0, 0, 0, 0, 0], a: { s: 1, n: 0, l: [] }, bi: M.pack(X.blankInput(), [0, 0, 0], 0), md: '' });
   H.tick(hs, ros, .05); for (let i = 0; i < bots; i++) H.addBot(hs); H.start(hs, ros);
   const g = { hs, ros, step(dt = .05) { H.tick(g.hs, ros, dt); }, until(f, max) { for (let t = 0; t < max; t += .05) { if (f()) return t; g.step(); } return -1; } };
@@ -447,6 +447,24 @@ function game(people, bots, cfg) {
 const input = (o, counts) => { const i = Object.assign(X.blankInput(), o); return [...M.pack(i, counts || [0, 0, 0], 0), o.seq || 1]; };
 // A purchase from a page: the action the shop sends, ['buy', item, round]
 function buy(g, id, key, round) { const r = g.ros.get(id), a = r.a, n = a.n + 1; r.a = { s: a.s, n, l: a.l.concat([[n, 'buy', typeof key === 'number' ? key : X.ITEM[key] ? X.ITEM[key].i : key, round === undefined ? g.hs.rd : round]]).slice(-8) }; }
+
+// quick play: three ready-made missiles, the same kit for everyone, nothing to buy and a quick reload
+if (want('quick')) {
+  const Q = X.QUICK; assert.equal(H.newState('missile').cfg.missile.quick, 1, 'the default style');
+  for (const p of Q.picks) { const d = X.design(p.code); assert.ok(d, p.name + ' is a design that can fly'); }
+  const g = game(2, 1, { quick: 1, waves: 3 }), { hs, ros } = g, m = hs._.missile.m, P0 = m.pl.get('p0');
+  assert.equal(hs.rem, Q.ready); for (const p of m.pl.values()) { assert.equal(p.up, Q.up, 'the same kit'); assert.equal(p.eq, X.upMask('burst', 'slow'), 'boost and slow motion on board'); }
+  buy(g, 'p0', 'seeker'); g.step(); assert.equal(P0.up, Q.up, 'the shop is shut');
+  for (const id of ['p0', 'p1']) ros.get(id).bi = input({ ready: 1 }); ros.get('p0').md = Q.picks[1].code; ros.get('p1').md = X.encode(LIST.heavy); g.step(); g.step(); assert.equal(hs.ph, 'play', 'everyone ready');
+  for (const id of ['p0', 'p1']) ros.get(id).bi = input({}, [1, 0, 0]); g.step(); g.step();
+  assert.equal(m.missiles.get('p0').d.code, Q.picks[1].code); assert.equal(m.missiles.get('p1').d.code, Q.picks[0].code, 'a home-made design flies as the first pick');
+  const cr = P0.cr; m.award('p0', 50, 'kill'); assert.equal(P0.cr, cr, 'no credits');
+  for (let i = 0; i < 160 && m.missiles.has('p0'); i++) { ros.get('p0').bi = input({ steer: 1, fy: 0, fp: .6, thrust: 1, seq: 9 + i }, [1, 0, 0]); g.step(); if (m.missiles.has('p0')) { const q = m.missiles.get('p0'); assert.equal(q.fuel, q.d.stages[q.stage].burn, 'endless fuel'); } }
+  if (m.missiles.has('p0')) m.explode(m.missiles.get('p0'), 'det'); assert.ok(P0.cool <= Q.rearm); g.until(() => P0.state === 'ready', 3); assert.equal(P0.state, 'ready', 'reloaded');
+  m.left = 0; for (const x of [...m.missiles.values()]) m.explode(x, 'det'); g.step(); assert.equal(m.phase, 'build'); const t = g.until(() => m.phase === 'fly', 20); assert.ok(t > 0 && t <= Q.build + .2, 'a short breather: ' + t);
+  m.free();
+  const r = game(0, 4, { quick: 1, waves: 3 }); const took = r.until(() => r.hs.ph === 'end' || r.hs.rd > 1, 400); assert.ok(took > 20, 'a bot round ends'); console.log('  quick: a bot round took', Math.round(took), 's');
+}
 
 if (want('mode')) {
   { // build phase: the design comes from md and upgrades from the shop; everyone ready skips the clock

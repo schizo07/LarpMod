@@ -20,6 +20,7 @@
 // upgrades live in the match (hs.mm) during a round and are kept in hs.pl[id] (cr, up, and bm, the wall material)
 // from one round to the next. Credits are earned only on the host (X.EARN, Game.award); no action or input a page
 // sends can add any. Missiles are paid for from the same credits at launch (X.price).
+// Quick play (hs.cfg.missile.quick, X.QUICK) leaves out the workshop, the shop and the credits.
 // Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
 (function () {
   'use strict';
@@ -88,7 +89,7 @@
     dispose(hs);
     // more bunkers means more guns on the way in, so each core needs less to destroy
     const blocks = old && typeof hs.mb === 'string' ? X.snapBlocks(old, hs.mb, hs.mv) : null;
-    const m = new X.Game(men, { course:hs.map, R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, len: hs.cfg.missile.len || X.WAVE.fly, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
+    const m = new X.Game(men, { course:hs.map, quick: hs.cfg.missile.quick, R: engine.R, waves: hs.cfg.missile.waves || X.WAVE.count, len: hs.cfg.missile.len || X.WAVE.fly, hp: X.coreHp(men.length), from: old, designs: old && hs.md, blocks });
     m.coop=hs.map==='mmport'&&men.some(p=>p.bot)&&men.some(p=>!p.bot);
     hs.crew=m.coop?men.filter(p=>!p.bot).map(p=>p.id):null;
     const W = { rd: hs.rd, key: hs.map, m, acc: 0, at: 0, frameAt: -1e9, feeds: new Map(), fx: [], blocks: '', moved: '', sent: null, sentAt: -9 };
@@ -159,7 +160,7 @@
     rounds: hs => hs.cfg.missile.rounds,
     maps: () => LM.MAP_MODES.missile,
     least: () => 2,
-    pre: hs => hs.rd === 1 ? X.BUILD[0] : X.BUILD[1], play: () => 999,
+    pre: hs => hs.cfg.missile.quick ? X.QUICK.ready : hs.rd === 1 ? X.BUILD[0] : X.BUILD[1], play: () => 999,
     lobby(hs) { dispose(hs); if (engine.state === 'idle') prepare(); },
     assign(hs, ids) {
       dispose(hs); prepare();
@@ -218,7 +219,7 @@
       out.mb = W.blocks; if (W.moved) out.mv = W.moved;
     },
   };
-  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: X.WAVE.count, len: X.WAVE.fly }, RULES);
+  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: 3, len: X.WAVE.fly, quick: 1 }, RULES);
 
   LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS, prepare, dispose,
     // the host's own keys go straight in, and so do other players' the moment their update arrives

@@ -30,8 +30,8 @@ window.LM.createBindings = function (store, modes) {
   const valid=k=>typeof k==='string' && /^(Key[A-Z]|Digit[0-9]|Mouse[0-4]|Arrow(Up|Down|Left|Right)|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|CapsLock|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|Numpad(Enter|[0-9]|Add|Subtract|Multiply|Divide|Decimal)|F[1-9]|F1[0-2]|WheelUp|WheelDown)$/.test(k);
   for(const mode of Object.keys(modes)){
     const rows=layouts[mode]=[...(special[mode]||[])];
-    const count={ph:3,trash:3,dr:4,hood:4,shuf:7}[mode]||0;
-    for(let i=1;i<=count;i++)rows.push([{ph:'Weapon ',trash:'Prop ',dr:'Finale ',hood:'Inventory / crane slot ',shuf:'Card '}[mode]+i,'Digit'+i]);
+    const count={ph:3,trash:3,dr:4,hood:4,shuf:7,missile:3}[mode]||0;
+    for(let i=1;i<=count;i++)rows.push([{ph:'Weapon ',trash:'Prop ',dr:'Finale ',hood:'Inventory / crane slot ',shuf:'Card ',missile:'Missile '}[mode]+i,'Digit'+i]);
     if(mode==='brawl')rows.push(['Zoom in','WheelUp'],['Zoom out','WheelDown']);
     if(mode==='ph'||mode==='trash'||mode==='hood')rows.push(['Cycle back','WheelUp'],['Cycle forward','WheelDown']);
     for(const [dir,key] of [['Forward','W'],['Left','A'],['Back','S'],['Right','D']]){

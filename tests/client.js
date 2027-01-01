@@ -464,6 +464,19 @@ if(want('missile')) {
   const {missile:mc,Missile:X}=win.LM, d=()=>mc.debug(), ed=()=>d().editor, Ed=X.Editor;
   const {play,at}=sfx; sfx.play=sfx.at=noop;
   test.enterRoom('SOLO',true,'missile',true); test.netStep();
+  { // quick play, the default: no workshop, three missiles on the pad picked with 1-3, then Space
+    const {missile:mc,Missile:X}=win.LM, st=(n=3)=>{for(let i=0;i<n;i++){test.netStep();test.frame(t+=50);}}, key=tap;
+    H.addBot(G.hs);H.start(G.hs,G.ros);st(4);
+    const W=()=>G.hs._.missile.m,p=W().pl.get(test.pid);
+    assert(!X.Editor.isOpen(),'no workshop');assert(/Hammer/.test(mc.debug().panel.innerHTML)&&!mc.debug().panel.hidden,'the three missiles');
+    key('Digit2');assert.equal(p.design.code,X.QUICK.picks[1].code,'2 picks the Hammer');
+    key('KeyB');assert(!X.Editor.isOpen());
+    IN.edge.j=true;st(4);assert.equal(G.hs.ph,'play','Space is Ready');
+    IN.edge.j=true;st(3);assert(W().missiles.has(test.pid),'and launches');assert.equal(W().missiles.get(test.pid).d.code,X.QUICK.picks[1].code);
+    test.renderHud(true);assert(!/credits|<\/b> cr/.test(select('#stats').innerHTML+select('#top').innerHTML),'no credits on screen');
+    test.leave();test.enterRoom('SOLO',true,'missile',true);test.netStep();
+  }
+  Object.assign(G.hs.cfg.missile,{quick:0,waves:5});
   if(process.argv[4])H.setMap(G.hs,process.argv[4]);
   H.start(G.hs,G.ros); step(2);
   if(process.argv[4])assert.equal(X.terrain,process.argv[4]);
@@ -641,7 +654,7 @@ if(want('missile')) {
   // A guest's page: snapshots from a host elsewhere are played back a moment late, and the guest's own missile
   // is flown ahead from the newest one with the aim held now.
   {
-    const hs=H.newState('missile'), ros=new Map(), me='guestaaaaa'; ros.set(me,{pid:me,name:'Guest',cl:3,p:[0,0,0,0,0],a:{s:1,n:0,l:[]},bi:null,md:''});
+    const hs=H.newState('missile'), ros=new Map(), me='guestaaaaa'; hs.cfg.missile.quick=0; ros.set(me,{pid:me,name:'Guest',cl:3,p:[0,0,0,0,0],a:{s:1,n:0,l:[]},bi:null,md:''});
     H.tick(hs,ros,.05); H.addBot(hs); H.start(hs,ros);
     for(const p of hs._.missile.m.pl.values()) if(p.bot){p.brain={wait:1e9,def:1,way:[],k:0};}
     const ctx=()=>({G,s:JSON.parse(JSON.stringify(H.pub(hs))),id:me,dt:.05,host:false,hs:null,rem:hs.rem,inPlay:true,touch:false,color:c=>0x405060+c,name:id=>id,say:noop,toast:noop,feed:noop,mark:noop,wheel:0});
