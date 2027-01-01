@@ -139,16 +139,18 @@
     const bake = (...list) => { for (const o of list) LM.Art.bakeParts(o); };
     // the flak cannon: on its own group, which follows the mount block; a bare mount is only the ring and a hatch
     const mount = new T.Group(), turn = new T.Group(); mount.add(turn); turn.position.y = .45;
-    const tilt = new T.Group(); tilt.position.y = .9; turn.add(tilt);
+    const tilt = new T.Group(), barrels = []; tilt.position.y = .9; turn.add(tilt);
     add(turn, 3.2, .9, 3.2, 0, 0, 0, dark);
     if (X.has(up, 'flak')) {
-      add(tilt, 2.2, 1.3, 1.8, 0, 0, 0, paint); for (const s of [-.45, .45]) add(tilt, .26, .26, 3.6, s, .15, -2.4, dark);
+      add(tilt, 2.2, 1.3, 1.8, 0, 0, 0, paint); 
       for (const side of [-1, 1]) {
         add(turn, .32, 1.42, 2.46, side * 1.37, .64, 0, steel); add(turn, .34, .25, 2.5, side * 1.37, 1.12, 0, amber);
         const px = side * .45;
-        add(tilt, .43, .45, 1.78, px, .15, -1.74, steel); add(tilt, .47, .49, .28, px, .15, -2.5, paint); add(tilt, .31, .32, 1.25, px, .15, -3.2, ink);
-        add(tilt, .41, .41, .63, px, .15, -4.02, steel); add(tilt, .42, .42, .11, px, .15, -4.17, amber); add(tilt, .27, .27, .035, px, .15, -4.35, ink);
-        for (let j = 0; j < 4; j++) add(tilt, .24, .024, .09, px, .38, -1.32 - j * .24, ink);
+        // the sleeve is bolted down; the barrel in it is a group of its own, so each one kicks back by itself when it fires
+        add(tilt, .47, .49, 1.3, px, .15, -1.3, steel); add(tilt, .51, .53, .24, px, .15, -1.95, paint);
+        for (let j = 0; j < 4; j++) add(tilt, .24, .024, .09, px, .41, -.95 - j * .24, ink);
+        const b = new T.Group(); b.position.set(px, .15, 0); tilt.add(b); barrels.push(b);
+        add(b, .3, .31, 2.5, 0, 0, -2.6, ink); add(b, .36, .36, .3, 0, 0, -2.35, steel); add(b, .41, .41, .63, 0, 0, -4.02, steel); add(b, .42, .42, .11, 0, 0, -4.17, amber); add(b, .27, .27, .035, 0, 0, -4.35, ink);
       }
     } else { add(turn, 1.4, .12, 1.4, 0, .5, 0, steel); add(turn, .3, .16, .3, .4, .62, 0, amber); }
     // the others, each a group standing on its own roof slab
@@ -193,10 +195,10 @@
       const arm = new T.Group(); arm.position.set(.3, 1.15, 0); man.add(arm); add(arm, .12, .5, .12, 0, -.2, -.05, paint); add(arm, .32, .14, .14, 0, -.45, -.12, steel);
       bake(man); man.userData.arm = arm; man.userData.a = a; crew.add(man);
     }
-    LM.Art.bakeParts(core); LM.Art.bakeParts(g); LM.Art.bakeParts(turn); LM.Art.bakeParts(tilt);
+    LM.Art.bakeParts(core); LM.Art.bakeParts(g); LM.Art.bakeParts(turn); LM.Art.bakeParts(tilt); for (const b of barrels) LM.Art.bakeParts(b);
     g.position.set(f.x, f.y, f.z); g.rotation.y = f.a;
     mount.position.set(f.x, f.y + B.mount, f.z);
-    g.userData = { turn, tilt, mount, core, slot, up, dev, crew };
+    g.userData = { turn, tilt, barrels, kick: [0, 0], mount, core, slot, up, dev, crew };
     return g;
   };
   // A decoy: from outside it looks like a bunker (walls with a slit, a roof, a turret, the owner's flag). One box

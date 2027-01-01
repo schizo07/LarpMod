@@ -122,6 +122,10 @@
       const box = s < 60 && X.BOXES.find(q => q !== Bq && X.inBox(q, x, y, z, 3));
       if (box) { i.fp = Math.max(i.fp, .9); break; }
     }
+    // the tricks: split on the way in, and out of sight while the guns are awake
+    if (b.trick === undefined || m.age < .1) b.trick = [95 + Math.random() * 75, 70 + Math.random() * 90];
+    if (m.su > 0 && dT < b.trick[0] && b.k >= way.length) i.split = 1;
+    if (m.cu > 0 && dT < b.trick[1] && b.k >= way.length) i.cloak = 1;
     // a seeker is close: flare
     b.fcd = (b.fcd || 0) - dt;
     if (m.flares > 0 && b.fcd <= 0 && g.seekers.some(s => s.tgt === m.id && !s.flare && hyp(s.x - m.x, s.y - m.y, s.z - m.z) < 55)) { i.flare = 1; b.fcd = .8; }
@@ -129,7 +133,7 @@
   // Manning the flak gun: lead the nearest incoming missile, with a wandering error and a moment to react.
   function gun(g, p, b, i, dt) {
     b.look = (b.look || 0) - dt;
-    let m = b.aim && g.missiles.get(b.aim);
+    let m = b.aim && g.find(b.aim); if (m && m.cl > 0) m = null;
     if (b.look <= 0 || !m) { b.look = .25; const q = g.spot(p, 230); if (q && q.id !== b.aim) b.react = .75 + Math.random() * .5; b.aim = q ? q.id : ''; m = q; }
     if (!m) { i.ay = p.ty; i.ap = p.tp; return null; }
     b.ex = clamp((b.ex || 0) + (Math.random() - .5) * dt * .8, -.07, .07); b.ep = clamp((b.ep || 0) + (Math.random() - .5) * dt * .8, -.055, .055);
@@ -137,7 +141,7 @@
     i.ay = ay + b.ex; i.ap = ap + b.ep;
     b.react -= dt;
     // Fire short bursts, then reacquire the lead instead of tracking perfectly throughout the approach.
-    if (b.react <= 0 && (-b.react % .85) < .32 && hyp(m.x - p.x, m.z - p.z) < 125) i.fire = 1;
+    if (b.react <= 0 && (-b.react % .85) < (g.quick ? .5 : .32) && hyp(m.x - p.x, m.z - p.z) < (g.quick ? 150 : 125)) i.fire = 1;
     return m;
   }
   // What a bot wants for its bunker, roughly in order; each bot shuffles it a little. Something it can't afford yet
@@ -157,19 +161,31 @@
         if (!g.buy(p.id, it.i)) { b.save = 0; return; }
       }
     },
+    // quick play: an upgrade, then a piece at a time: what was shot away first, then whatever is still to build
+    yard(g, p, b, dt) {
+      b.shopT -= dt; if (b.shopT > 0 || !g.open()) return;
+      b.shopT = .5 + Math.random() * 1.1;
+      if (p.of.length) { g.pick(p.id, Math.floor(Math.random() * p.of.length)); return; }
+      if (p.pts < 1) return;
+      const all = X.SITES.map((S, n) => n), hurt = all.filter(n => X.SITES[n].blocks.length && (X.SITES[n].kind === 'own' || p.sites >> n & 1) && g.fort.gone(p.slot, n).length), fresh = all.filter(n => X.SITES[n].kind !== 'own' && !(p.sites >> n & 1) && !(X.SITES[n].kind === 'decoy' && p.decoy && p.decoy.hp > 0));
+      const list = hurt.length && Math.random() < .8 ? hurt : fresh; if (list.length) g.build(p.id, list[Math.floor(Math.random() * list.length)]);
+    },
     think(g, p, dt) {
       const b = p.brain || (p.brain = { wait: .8 + Math.random() * 2.2, way: [], k: 0, wish: wishes(), shopT: .3 + Math.random() * .8, save: 0 });
       b.design = b.design || X.design(X.DEFAULT_CODE);
       // a bot given a brain of its own (the tests do) leaves the shop alone
-      if (b.wish) X.Brain.shop(g, p, b, dt);
+      if (b.wish) { if (g.quick) X.Brain.yard(g, p, b, dt); else X.Brain.shop(g, p, b, dt); }
       const i = X.blankInput(); i.design = b.design; i.ready = 1; i.ay = p.ty; i.ap = p.tp;
+      // it is ready once it has chosen and built, and after a flight it may fly something else, or stay on its gun a while
+      if (b.wish && g.quick && g.on && g.phase === 'build' && g.pt < 9 && (p.of.length || p.pts > 0)) i.ready = 0;
+      if (g.quick && p.state !== 'fly' && b.used !== 0) { b.used = 0; const r = Math.random(); b.design = X.design(X.QUICK.picks[r < .5 ? 0 : r < .75 ? 1 : 2].code); i.design = b.design; }
       if (!g.on) return i;
       const m = g.missiles.get(p.id), flak = g.ok(p, 'flak');
       const busy = flak && p.state !== 'fly' ? gun(g, p, b, i, dt) : null;
       if (p.state === 'ready') {
         b.wait -= dt;
         // hold the launch while something is coming in and we have the gun
-        if (b.wait <= 0 && !(busy && hyp(busy.x - p.x, busy.z - p.z) < 170) && choose(g, p, b)) { i.design = b.design; i.launch = 1; b.wait = .5 + Math.random() * 1.5; }
+        if (b.wait <= 0 && !(busy && hyp(busy.x - p.x, busy.z - p.z) < 170) && choose(g, p, b)) { i.design = b.design; i.launch = 1; b.wait = g.quick && Math.random() < .45 ? 5 + Math.random() * 6 : .5 + Math.random() * 1.5; b.used = 1; }
       }
       if (m) fly(g, p, m, b, i, dt);
       return i;

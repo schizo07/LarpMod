@@ -241,11 +241,12 @@
   X.DEFAULT_CODE = X.PRESETS[0].code;
   // ---------- quick play (the lobby's Style setting, cfg.missile.quick) ----------
   // No workshop, shop or credits: three ready-made missiles to choose from on the pad, the same kit on every bunker,
-  // and the next missile up almost at once. The motor burns by itself and never runs dry: you only steer and boost.
+  // and the next missile up almost at once. Before the first flight (ready seconds) and after every wave (build seconds)
+  // everyone builds round their bunker (points: to start with, more each wave, the most kept) and takes an upgrade. The motor burns by itself and never runs dry: you only steer and boost.
   const QUICK = [
     ['Dart', 'Quick and twitchy. Threads gaps', [B('nose', 0, 0, -2), B('he', 0, 0, -1), B('core', 0, 0, 0), ...fins(-1, 'canard'), B('tank', 0, 0, 1), B('tank', 0, 0, 2), B('motor', 0, 0, 3), ...fins(3), B('flare', 0, 1, 1, 2)]],
     ['Hammer', 'Heavy and fast. Huge bang, wide turns', [B('nose', 0, 0, -4), B('he', 0, 0, -3), B('he', 0, 0, -2), B('armour', 0, 0, -1), B('core', 0, 0, 0), B('armour', 0, 0, 1), B('tank', 0, 0, 2), B('tank', 0, 0, 3), B('tank', 0, 0, 4), B('big', 0, 0, 5), ...fins(5), ...fins(-1, 'canard')]],
     ['Swarm', 'Bursts into six bombs on impact', LISTS.Hailstorm],
   ];
-  X.QUICK = { picks: QUICK.map(([name, info, list]) => ({ name, info, code: X.encode(list) })), ready: 12, build: 5, rearm: 1, up: X.upMask('flak', 'radar', 'burst', 'slow') };
+  X.QUICK = { picks: QUICK.map(([name, info, list]) => ({ name, info, code: X.encode(list) })), ready: 35, build: 16, rearm: 1, points: [6, 3, 9], up: X.upMask('flak', 'radar', 'burst', 'slow') };
 })(typeof window !== 'undefined' ? window : globalThis);

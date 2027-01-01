@@ -4,7 +4,7 @@
 // input and designs over the network, a change of host, the upgrade shop (prices, requirements, the host's checks,
 // walls, radar, the autocannon's range, repair, the decoy and the jammer), bots finishing rounds and buying,
 // snapshot size and the cost of a step.
-// node tests/missile.js [part]   parts: blocks, flight, abilities, fort, hits, defence, mode, host, shop, waves, earn, bots, size, cost, quick
+// node tests/missile.js [part]   parts: blocks, flight, abilities, fort, hits, defence, mode, host, shop, waves, earn, bots, size, cost, quick, yard, split
 const assert = require('assert').strict;
 let R;
 try { R = require('@dimforge/rapier3d-compat'); } catch (e) { console.log('missile: skipped (install @dimforge/rapier3d-compat to run it)'); process.exit(0); }
@@ -249,15 +249,16 @@ if (want('abilities')) {
 
 if (want('fort')) {
   // the layout: courses of wall that interlock at the corners, two firing slits, a roof of slabs and the turret mount
-  const plan = X.plan, side = n => plan.filter(b => b[5] === n);
+  const plan = X.plan.slice(0, X.NB), side = n => plan.filter(b => b[5] === n);
   assert.equal(plan.length, 49); assert.equal(side(4).length, 4, 'four roof slabs'); assert.equal(side(5).length, 1, 'one mount');
   for (const s of [0, 1, 2, 3]) assert.ok(side(s).length >= 10, 'side ' + s);
   assert.equal(plan.filter(b => b[0] === 2).length, 4, 'two firing slits, a block either side of each');
   // no two blocks overlap, and every block rests on the pad or on another block
   const box = b => { const e = X.BK[b[0]], hx = b[4] ? e[2] : e[0], hz = b[4] ? e[0] : e[2]; return [b[1] - hx, b[1] + hx, b[2] - e[1], b[2] + e[1], b[3] - hz, b[3] + hz]; };
   const over = (a, b, i) => Math.min(a[i + 1], b[i + 1]) - Math.max(a[i], b[i]);
-  plan.forEach((a, i) => { const A = box(a); plan.forEach((b, j) => { if (j <= i) return; const B = box(b); assert.ok(over(A, B, 0) < .01 || over(A, B, 2) < .01 || over(A, B, 4) < .01, 'blocks ' + i + ' and ' + j + ' overlap'); });
-    assert.ok(A[2] < .01 || plan.some(b => { const B = box(b); return Math.abs(B[3] - A[2]) < .01 && over(A, B, 0) > .2 && over(A, B, 4) > .2; }), 'block ' + i + ' floats'); });
+  // (everything that can be built on is in it as well)
+  X.plan.forEach((a, i) => { const A = box(a); X.plan.forEach((b, j) => { if (j <= i) return; const B = box(b); assert.ok(over(A, B, 0) < .01 || over(A, B, 2) < .01 || over(A, B, 4) < .01, 'blocks ' + i + ' and ' + j + ' overlap'); });
+    assert.ok(A[2] < .01 || X.plan.some(b => { const B = box(b); return Math.abs(B[3] - A[2]) < .01 && over(A, B, 0) > .2 && over(A, B, 4) > .2; }), 'block ' + i + ' floats'); });
   // a slit you can see the core through: a ray from out front through the slit reaches it
   { const F = new X.Fort(R, X.plans([[4, 0]])), f = X.frame(4), o = X.toWorld(f, 0, 2.1, -30), t = X.toWorld(f, 0, 1.2, 0), d = [t[0] - o[0], t[1] - o[1], t[2] - o[2]], L = hyp(...d);
     const hit = F.ray(o, d.map(v => v / L), L + 2, 0); assert.ok(hit && hit.core === 4, 'the slit shows the core'); assert.ok(F.exposure(o, 4) > 0, 'a blast out there reaches it');
@@ -273,17 +274,17 @@ if (want('fort')) {
     assert.deepEqual(F.aimAt(4, from), X.coreAt(4).p, 'the core, once it shows'); F.free(); }
   // the same blocks on every page, with a material field: stronger walls swap in by material
   const plans = X.plans([[4, 0], [0, 2]]), base = X.baseBlocks(plans);
-  assert.equal(base.length, 98); assert.deepEqual(base, X.baseBlocks(X.plans([[0, 2], [4, 0]]))); assert.deepEqual(plans, [[0, 2], [4, 0]]);
-  assert.equal(X.bmat(base[0][1]), 2); assert.equal(X.bslot(base[0][1]), 0); assert.equal(X.bmat(base[60][1]), 0); assert.equal(X.bslot(base[60][1]), 4);
-  assert.ok(X.bhp(base[0][1]) > X.bhp(base[60][1]) * 2, 'steel-faced walls are tougher'); assert.equal(X.mountId(plans, 4), 97); assert.equal(X.bkind(base[97][1]), X.MOUNT_KIND);
+  const N = X.plan.length; assert.equal(base.length, N * 2); assert.deepEqual(base, X.baseBlocks(X.plans([[0, 2], [4, 0]]))); assert.deepEqual(plans, [[0, 2], [4, 0]]);
+  assert.equal(X.bmat(base[0][1]), 2); assert.equal(X.bslot(base[0][1]), 0); assert.equal(X.bmat(base[N + 11][1]), 0); assert.equal(X.bslot(base[N + 11][1]), 4);
+  assert.ok(X.bhp(base[0][1]) > X.bhp(base[N + 11][1]) * 2, 'steel-faced walls are tougher'); assert.equal(X.mountId(plans, 4), N + 48); assert.equal(X.bkind(base[N + 48][1]), X.MOUNT_KIND);
   // the wire: what goes in comes out, and still bunkers send only the mask
   const k = [120, X.bst(1, 1, 5) | 3, -12.34, 3.5, 7.21, .5, -.5, .5, -.5], [o] = X.unpackBlocks(X.packBlocks([k]));
   assert.deepEqual(o.slice(0, 2), k.slice(0, 2)); k.slice(2, 5).forEach((v, i) => near(o[i + 2], v, .006, 'position'));
-  const mb = X.packFort(base, base); assert.ok(mb.length < 24, 'still bunkers are ' + mb.length + ' characters'); assert.equal(X.unpackFort(base, mb).length, base.length);
+  const mb = X.packFort(base, base); assert.ok(mb.length < 50, 'still bunkers are ' + mb.length + ' characters'); assert.equal(X.unpackFort(base, mb).length, base.length);
   const moved = base.map(b => b.slice()); moved[3][3] += 1; moved.splice(10, 1); moved.push([base.length, X.bst(0, 0, 4) | 2, 0, 1, 0, 0, 0, 0, 1]);
   const back = X.unpackFort(base, X.packFort(base, moved)); assert.equal(back.length, base.length); near(back.find(b => b[0] === 3)[3], base[3][3] + 1, .01, 'moved');
   assert.ok(!back.some(b => b[0] === 10), 'gone'); assert.ok(back.some(b => b[0] === base.length), 'a new half');
-  for (const bad of [null, 5, '!!', '|', '|AAAA']) assert.ok(Array.isArray(X.unpackFort(base, bad)));
+  for (const bad of [null, 5, '!!', '|', '|AAAA']) assert.ok(Array.isArray(X.unpackFort(base, bad))); assert.equal(X.unpackFort(base, null).length, 98, 'with nothing heard yet, the bunkers as they start');
   // eight still bunkers stand, sleep and cost next to nothing
   const g = new X.Game(Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i })), {}); g.start();
   const was = g.fort.list(); let t0 = performance.now(); for (let i = 0; i < 300; i++) g.step(() => X.blankInput()); const still = (performance.now() - t0) / 300;
@@ -438,7 +439,7 @@ if (want('defence')) {
 
 // ---------- as a game mode ----------
 function game(people, bots, cfg) {
-  const hs = H.newState('missile'), ros = new Map(); Object.assign(hs.cfg.missile, { quick: 0, waves: X.WAVE.count }, cfg || {});   // the workshop style unless a test asks for quick play
+  const hs = H.newState('missile'), ros = new Map(); Object.assign(hs.cfg.missile, { quick: 0, waves: X.WAVE.count, len: X.WAVE.fly }, cfg || {});   // the workshop style unless a test asks for quick play
   for (let i = 0; i < people; i++) ros.set('p' + i, { pid: 'p' + i, name: 'P' + i, cl: i, p: [0, 0, 0, 0, 0], a: { s: 1, n: 0, l: [] }, bi: M.pack(X.blankInput(), [0, 0, 0], 0), md: '' });
   H.tick(hs, ros, .05); for (let i = 0; i < bots; i++) H.addBot(hs); H.start(hs, ros);
   const g = { hs, ros, step(dt = .05) { H.tick(g.hs, ros, dt); }, until(f, max) { for (let t = 0; t < max; t += .05) { if (f()) return t; g.step(); } return -1; } };
@@ -446,7 +447,7 @@ function game(people, bots, cfg) {
 }
 const input = (o, counts) => { const i = Object.assign(X.blankInput(), o); return [...M.pack(i, counts || [0, 0, 0], 0), o.seq || 1]; };
 // A purchase from a page: the action the shop sends, ['buy', item, round]
-function buy(g, id, key, round) { const r = g.ros.get(id), a = r.a, n = a.n + 1; r.a = { s: a.s, n, l: a.l.concat([[n, 'buy', typeof key === 'number' ? key : X.ITEM[key] ? X.ITEM[key].i : key, round === undefined ? g.hs.rd : round]]).slice(-8) }; }
+function buy(g, id, key, round, kind) { const r = g.ros.get(id), a = r.a, n = a.n + 1; r.a = { s: a.s, n, l: a.l.concat([[n, kind || 'buy', typeof key === 'number' ? key : X.ITEM[key] ? X.ITEM[key].i : key, round === undefined ? g.hs.rd : round]]).slice(-8) }; }
 
 // quick play: three ready-made missiles, the same kit for everyone, nothing to buy and a quick reload
 if (want('quick')) {
@@ -464,6 +465,62 @@ if (want('quick')) {
   m.left = 0; for (const x of [...m.missiles.values()]) m.explode(x, 'det'); g.step(); assert.equal(m.phase, 'build'); const t = g.until(() => m.phase === 'fly', 20); assert.ok(t > 0 && t <= Q.build + .2, 'a short breather: ' + t);
   m.free();
   const r = game(0, 4, { quick: 1, waves: 3 }); const took = r.until(() => r.hs.ph === 'end' || r.hs.rd > 1, 400); assert.ok(took > 20, 'a bot round ends'); console.log('  quick: a bot round took', Math.round(took), 's');
+}
+
+if (want('yard')) {
+  // between flights: pieces for points and one upgrade of three, asked for with actions the host checks
+  const g = game(2, 2, { quick: 1, waves: 3 }), { hs } = g, m = hs._.missile.m, P = m.pl.get('p0'), Q = X.QUICK, site = k => X.SITES.findIndex(s => s.key === k);
+  for (const p of m.pl.values()) if (p.bot) p.brain = { wait: 1e9, def: 2, way: [], k: 0 };
+  const ask = (kind, i, rd) => { buy(g, 'p0', i, rd, kind); g.step(); };
+  g.step(); assert.equal(P.pts, Q.points[0]); assert.equal(P.of.length, 3); assert.equal(new Set(P.of).size, 3); assert.ok(P.of.some(i => i === X.PK.split || i === X.PK.cloak), 'split or cloak is always on offer at first');
+  const blocks = () => [...m.fort.blocks.keys()].filter(id => X.bslot(m.fort.blocks.get(id).st) === P.slot).length;
+  assert.equal(blocks(), X.NB); ask('site', site('f0')); assert.equal(blocks(), X.NB + 6, 'a wall'); assert.equal(P.pts, Q.points[0] - 1); assert.equal(P.walls, 1);
+  ask('site', site('f0')); assert.equal(P.pts, Q.points[0] - 1, 'nothing to do there'); ask('site', 99); ask('site', -1); ask('site', site('b0'), 9); ask('site', site('h0')); assert.equal(P.pts, Q.points[0] - 1, 'nonsense, another round and a whole wall cost nothing');
+  for (const k of ['t11', 'p0', 'd0']) ask('site', site(k)); assert.ok(P.decoy && P.decoy.side === -1); ask('site', site('d1')); assert.equal(P.decoy.side, -1, 'one decoy'); assert.equal(P.pts, Q.points[0] - 4);
+  // it stands, settles and sleeps exactly where it was put, so it costs nothing on the wire
+  for (let i = 0; i < 90; i++) g.step(); assert.ok([...m.fort.blocks.values()].every(b => b.body.isSleeping()), 'everything asleep'); assert.equal(m.fort.missing(P.slot).length, 0); assert.equal(H.pub(hs).mm.r, hs.rd); assert.ok(H.pub(hs).mb.length < 220 && !H.pub(hs).mv, 'hardly anything to send: ' + H.pub(hs).mb.length);
+  ask('site', site('b0')); ask('site', site('b1')); ask('site', site('l0')); assert.equal(P.pts, 0); assert.ok(!(P.sites >> site('l0') & 1), 'no points left');
+  // upgrades
+  const first = P.of[2]; ask('pick', 5); assert.equal(P.of.length, 3); ask('pick', 2); assert.equal(P.pk[first], 1); assert.equal(P.of.length, 0); ask('pick', 0); assert.equal(P.pk.reduce((a, b) => a + b), 1, 'one each time');
+  // a flight: no building. Whoever did not choose gets one anyway
+  hs.rem = 0; g.step(); g.step(); assert.equal(hs.ph, 'play'); P.pts = 3; ask('site', site('l0')); assert.equal(P.pts, 3, 'closed in a flight phase'); assert.equal(m.pl.get('p1').pk.reduce((a, b) => a + b), 1);
+  // what is shot away can be put back for one point
+  const F = m.fort, at = F.slots.indexOf(P.slot) * X.plan.length; for (const j of X.SITES[site('f0')].blocks.slice(0, 3).concat(X.SITES[site('h1')].blocks.slice(0, 5))) F.drop(F.blocks.get(at + j)); for (let i = 0; i < 40; i++) g.step();
+  assert.ok(P.walls < 1); m.left = 0; g.until(() => m.phase === 'build', 20); assert.equal(P.pts, 3 + Q.points[1]); assert.equal(P.of.length, 3, 'another three');
+  for (const k of ['f0', 'h1']) { ask('site', site(k)); assert.equal(F.gone(P.slot, site(k)).length, 0, k + ' put back'); } assert.equal(P.pts, 1 + Q.points[1]);
+  // the perks do what they say
+  const lv = (k, n) => { P.pk[X.PK[k]] = 0; for (let i = 0; i < n; i++) m.grant(P, X.PK[k]); };
+  for (const k of X.PERKS) { for (let l = 1; l <= k.max; l++) assert.ok(k.info(l).length > 10); lv(k.key, 9); assert.equal(P.pk[k.i], k.max); }
+  assert.ok(X.has(P.up, 'auto') && X.has(P.up, 'seeker') && X.has(P.up, 'repair') && X.has(P.up, 'jammer') && P.mat === 2); assert.ok(X.has(P.eq, 'split') && X.has(P.eq, 'cloak') && X.has(P.eq, 'hook') && X.has(P.eq, 'burst'), 'every ability on board'); assert.equal(X.offer(P.pk).length, 0, 'nothing more to offer');
+  // a change of host keeps all of it
+  const wire = JSON.parse(JSON.stringify(H.pub(hs))); g.hs = H.fix(wire); g.hs._.missile = null; g.step(); const P2 = g.hs._.missile.m.pl.get('p0'); assert.notEqual(P2, P); assert.deepEqual([P2.pk, P2.of, P2.pts, P2.sites, P2.mat, P2.eq], [P.pk, P.of, P.pts, P.sites, P.mat, P.eq]); assert.equal(g.hs._.missile.m.fort.missing(P.slot).length, m.fort.missing(P.slot).length, 'and the pieces');
+  console.log('  yard: pieces, patching, points and upgrades;', X.SITES.length, 'places,', X.PERKS.length, 'upgrades');
+}
+
+if (want('split')) {
+  const mk = () => { const q = quiet(3, { quick: 1, waves: 3 }), P = q.g.pl.get('p0'); for (const k of ['split', 'cloak']) q.g.grant(P, X.PK[k]); return Object.assign(q, { P, T: q.g.pl.get('p1') }); };
+  const press = (q, k) => { const i = q.inp.get('p0'); i[k] = 1; q.step(); i[k] = 0; };
+  // from high over the bay, at p1's bunker
+  const fly = (q, d) => { const f = X.frame(q.T.slot), from = X.toWorld(f, 0, 70, -(d || 170)), [y, p] = aimAt(from, X.toWorld(f, 0, 3, 0)), m = place(q.g, 'p0', from, y, p, X.design(X.QUICK.picks[0].code), 70); m.ab = q.P.eq; m.age = 2; return m; };
+  { // it becomes three, and they fly with it and then go for the bunker ahead
+    const q = mk(), m = fly(q); press(q, 'split'); assert.equal(q.g.kids.length, X.ABIL.split.more); assert.equal(m.su, 0); assert.ok(m.half, 'a lighter warhead'); assert.equal(q.ev('split').length, 1); press(q, 'split'); assert.equal(q.g.kids.length, 2, 'once a flight');
+    q.step(40); const spread = q.g.kids.map(k => hyp(k.x - m.x, k.y - m.y, k.z - m.z)); assert.ok(spread.every(d => d > 2 && d < 45), 'beside it: ' + spread.map(d => d.toFixed(0)));
+    const gone = q.g.fort.missing(q.T.slot).length; q.g.explode(m, 'det'); assert.equal(q.g.kids.length, 2, 'the others fly on'); q.step(8 * 60); assert.equal(q.g.kids.length, 0);
+    const hits = q.ev('pip').filter(e => e[7] === 'bunker'); assert.ok(hits.length >= 1 && hits.every(e => e[3] === 'p0'), 'they find the bunker by themselves: ' + q.ev('pip').map(e => e[7])); assert.ok(q.g.fort.missing(q.T.slot).length > gone || q.T.hp < q.g.hm, 'and hurt it'); assert.equal(q.P.state === 'fly', false); q.g.free(); }
+  { // each level adds one; the guns have more to shoot at, and can bring each one down
+    const q = mk(); q.g.grant(q.P, X.PK.split); q.g.grant(q.P, X.PK.split); const m = fly(q); press(q, 'split'); assert.equal(q.g.kids.length, 4); assert.equal(q.g.air().length, 5);
+    const k = q.g.kids[0]; assert.equal(q.g.find(k.id), k); assert.equal(X.ownerOf(k), 'p0'); q.g.hurtMissile(k, 99, 'p2', 'flak'); assert.equal(q.g.kids.length, 3, 'shot down'); assert.equal(q.g.pl.get('p2').downs, 1); assert.equal(q.P.state, 'fly', 'its pilot flies on'); q.g.explode(m, 'det'); q.g.free(); }
+  { // out of sight: radar, guns and interceptors lose it, a shell on its line still hits
+    const q = mk(), T = q.T, m = fly(q, 90); m.y = T.y + 30; q.g.give(T, 'auto', 'seeker', 'radar'); const o = X.devAt(T.slot, 'radar'); assert.ok(X.radarSees(o, m), 'seen');
+    q.g.seekers.push({ n: 900, own: 'p1', slot: T.slot, x: m.x, y: m.y - 30, z: m.z, yaw: 0, pitch: 1, v: 40, life: 4, tgt: 'p0' }); press(q, 'cloak'); assert.ok(m.cl > 2 && m.cu === 0); assert.ok(!X.radarSees(o, m), 'off the radar'); assert.equal(q.ev('veil').length, 1);
+    q.g.events.length = 0; q.step(30); assert.equal(q.ev('fire').filter(e => e[4] === 'p1').length, 0, 'the autocannon holds its fire'); assert.equal(q.g.spot(T, 300, o, 300) || null, null);
+    const s = JSON.parse(JSON.stringify(X.pack(q.g))), u = X.unpackMissile(s.m[0], m.d); near(u.cl, m.cl, .06, 'on the wire'); assert.equal(u.cu, 0); m.cl = .01; q.step(2); assert.equal(m.cl, 0); assert.ok(X.radarSees(o, m), 'and back'); q.g.free(); }
+  { // what it split into comes along to a new host
+    const q = mk(), m = fly(q); press(q, 'split'); q.step(10); const s = JSON.parse(JSON.stringify(X.pack(q.g))), g2 = new X.Game([{ id: 'p0' }, { id: 'p1' }, { id: 'p2' }], { quick: 1, from: s, designs: X.designs(q.g) });
+    assert.equal(g2.kids.length, 2); for (const k of q.g.kids) { const o = g2.kids.find(b => b.n === k.n); assert.ok(o && o.own === 'p0' && hyp(o.x - k.x, o.y - k.y, o.z - k.z) < .2); } for (let i = 0; i < 300; i++) g2.step(() => X.blankInput()); assert.ok(g2.kids.every(k => [k.x, k.y, k.z, k.v].every(Number.isFinite))); void m; q.g.free(); g2.free(); }
+  { // the flak cannon fires from one barrel, then the other
+    const q = mk(), i = q.inp.get('p1'); Object.assign(i, { fire: 1, ay: 0, ap: .4 }); q.step(90); const f = q.ev('fire').filter(e => e[4] === 'p1'), side = f.map(e => e[5] >> 1 & 1); assert.ok(side.length >= 5 && side.every((b, k) => !k || b !== side[k - 1]), 'left, right, left: ' + side); assert.ok(hyp(f[0][6] - f[1][6], f[0][8] - f[1][8]) > .5, 'from different places'); q.g.free(); }
+  console.log('  split: into three and up to five that find the bunker alone; cloak: nothing sees it; barrels take turns');
 }
 
 if (want('mode')) {
@@ -493,7 +550,7 @@ if (want('mode')) {
     M.feed(fresh,input({launch:1},[1,0,0,0]));
     assert(M.read(fresh).launch && !M.read(fresh).launch,'first packet launches once');
     const q = M.blankFeed(); M.feed(q, input({})); M.feed(q, input({}, [1, 0, 0])); M.feed(q, input({}, [1, 0, 0]));
-    assert.deepEqual(q.pend, [1, 0, 0, 0]); assert.equal(M.read(q).launch, 1); assert.equal(M.read(q).launch, 0);
+    assert.deepEqual(q.pend, [1, 0, 0, 0, 0, 0]); assert.equal(M.read(q).launch, 1); assert.equal(M.read(q).launch, 0);
     const was = JSON.stringify(q); for (const bad of [null, 'x', [1], [NaN, 0, 0, 0, 0, 0, 0], [0, 0, Infinity, 0, 0, 0, 0], {}]) M.feed(q, bad); assert.equal(JSON.stringify(q), was);
     M.feed(q, [0, 99999, -9999, 0, 99999, 99999, 999999]); const r = M.read(q);
     assert.ok(Math.abs(r.fy) <= Math.PI && r.fp === -1.57 && Math.abs(r.ay) <= Math.PI && r.ap <= 1.6);
@@ -563,7 +620,7 @@ if (want('host')) {
 if (want('shop')) {
   const I = X.ITEM, keys = X.SHOP.map(it => it.key), price = k => I[k].price;
   // the price list: every upgrade the plan named, a price, what it does and what it needs
-  assert.deepEqual(keys.slice().sort(), ['auto', 'burst', 'chute', 'decoy', 'flak', 'hook', 'jammer', 'radar', 'reinforced', 'repair', 'seeker', 'slow', 'steel']);
+  assert.deepEqual(keys.slice().sort(), ['auto', 'burst', 'chute', 'cloak', 'decoy', 'flak', 'hook', 'jammer', 'radar', 'reinforced', 'repair', 'seeker', 'slow', 'split', 'steel']);
   for (const it of X.SHOP) { assert.ok(it.price > 0 && it.price <= X.ECON.start && it.info.length > 20 && it.name, it.key); assert.ok(it.needs.every(k => keys.includes(k) && I[k].i !== it.i), it.key + ' needs'); }
   assert.deepEqual(I.seeker.needs, ['radar']); assert.deepEqual(I.steel.needs, ['reinforced']);
   const total = X.SHOP.reduce((n, it) => n + it.price, 0);

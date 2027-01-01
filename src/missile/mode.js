@@ -4,7 +4,7 @@
 // design of their next missile (`md`, the code from X.encode, at most X.MAX_CODE characters):
 //   bi   [buttons, aim yaw ×1000, aim pitch ×1000, press counters, gun yaw ×1000, gun pitch ×1000, engine power %, input number, match time shown (ms)]
 //        buttons: X.BUTTONS. The aim is where the missile's nose should point while steer is held. Counters
-//        (3 bits each) for X.EDGE (launch, flare, detonate, super boost), so a quick tap between two updates still lands.
+//        (3 bits each) for X.EDGE (launch, flare, detonate, super boost, split, cloak), so a quick tap between two updates still lands.
 //   md   checked and rebuilt here (X.design); a code that fails the checks is ignored and the last good one stays.
 //   hs.mm  snapshot: X.pack() plus r (round), e (recent events) and a ({ id: [input number, steps run with it] }).
 //   hs.md  the designs of the missiles in the air ({ id: code }), which pages need to draw and fly them.
@@ -20,7 +20,9 @@
 // upgrades live in the match (hs.mm) during a round and are kept in hs.pl[id] (cr, up, and bm, the wall material)
 // from one round to the next. Credits are earned only on the host (X.EARN, Game.award); no action or input a page
 // sends can add any. Missiles are paid for from the same credits at launch (X.price).
-// Quick play (hs.cfg.missile.quick, X.QUICK) leaves out the workshop, the shop and the credits.
+// Quick play (hs.cfg.missile.quick, X.QUICK) leaves out the workshop, the shop and the credits. Between flights its
+// pages send ['pick', which of the three (0-2), round] and ['site', the piece (its place in X.SITES), round]; what is
+// on offer, the points and everything built are in the snapshot, and ['msite', player, why] says what was refused.
 // Points: 5, 3, 2 and 1 for the first four places, plus 1 for every bunker you finish off.
 (function () {
   'use strict';
@@ -28,8 +30,8 @@
   const { ev, end, shuffle } = H.kit;
   const MAX = X.MAX = 8, SHOW = 7;
   X.BUILD = [90, 40];   // seconds to build in the first round and the later ones; everyone pressing Ready ends it sooner
-  const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer', 'thrust', 'hook', 'slow', 'snap'], EDGE = X.EDGE = ['launch', 'flare', 'det', 'boost'], EDGES = EDGE.length;
-  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy', 'cr', 'wave'];
+  const BUTTONS = X.BUTTONS = ['launch', 'flare', 'det', 'fire', 'man', 'boost', 'ready', 'brake', 'steer', 'thrust', 'hook', 'slow', 'snap', 'split', 'cloak'], EDGE = X.EDGE = ['launch', 'flare', 'det', 'boost', 'split', 'cloak'], EDGES = EDGE.length;
+  const KINDS = X.KINDS = ['launch', 'fire', 'burst', 'boom', 'hit', 'down', 'struck', 'seeker', 'pop', 'flare', 'stage', 'end', 'emp', 'cl', 'wall', 'crush', 'mount', 'buy', 'pay', 'fix', 'jam', 'decoy', 'cr', 'wave', 'perk', 'site', 'split', 'veil', 'pip'];
 
   // ---------- the physics engine: the same Rapier the other physics modes use ----------
   const engine = X.engine;
@@ -177,8 +179,10 @@
     },
     // a purchase from the shop: checked by the match, answered with an event the buyer's page shows
     act(hs, pid, a) {
-      if (a[1] !== 'buy') return;
       const W = world(hs); if (!W || !hs.pl[pid] || hs.pl[pid].al !== 1) return;
+      // quick play: an upgrade off the three on offer, and a piece of bunker. Only a refusal is worth an answer
+      if ((a[1] === 'pick' || a[1] === 'site') && a[3] === hs.rd) { const no = W.m.quick ? a[1] === 'pick' ? W.m.pick(pid, a[2]) : W.m.build(pid, a[2]) : 'closed'; if (no) ev(hs, ['msite', pid, no]); return; }
+      if (a[1] !== 'buy') return;
       const i = Number.isInteger(a[2]) ? a[2] : -1, why = a[3] !== hs.rd ? 'late' : W.m.buy(pid, i);
       wallet(hs, W.m); ev(hs, ['mbuy', pid, i, why]);
     },
@@ -219,7 +223,7 @@
       out.mb = W.blocks; if (W.moved) out.mv = W.moved;
     },
   };
-  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: 3, len: X.WAVE.fly, quick: 1 }, RULES);
+  H.addMode('missile', { name: 'Missile Mania', map: 'mmbay', min: 2 }, { rounds: 2, waves: 4, len: 60, quick: 1 }, RULES);
 
   LM.missile = Object.assign(LM.missile || {}, { pump, feed, read, design, restFeed: rest, blankFeed, pack, KINDS, prepare, dispose,
     // the host's own keys go straight in, and so do other players' the moment their update arrives

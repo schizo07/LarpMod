@@ -35,6 +35,8 @@
     { key: 'hook', name: 'Grapple hook', price: 160, needs: [], abil: 1, info: 'Latches onto rock, ground or the bridge where you steer. Swing round it at full speed and let go. 3 a flight' },
     { key: 'slow', name: 'Slow motion', price: 120, needs: [], abil: 1, info: 'Your missile flies at under half speed while you hold it, so you can thread a gap. Your flight clock runs out twice as fast' },
     { key: 'chute', name: 'Drag chute', price: 80, needs: [], abil: 1, info: 'Dumps speed fast and lets the nose drag you round a corner you would have missed. 4 seconds a flight' },
+    { key: 'split', name: 'Splinter', price: 180, needs: [], abil: 1, info: 'Breaks into several missiles that fly with you and go for the nearest bunker. Once a flight' },
+    { key: 'cloak', name: 'Ghost', price: 160, needs: [], abil: 1, info: 'Nobody can see your missile for a few seconds: not players, not radar, not guns. Once a flight' },
   ];
   SHOP.forEach((s, i) => { s.i = i; s.bit = 1 << i; });
   const ITEM = X.ITEM = Object.fromEntries(SHOP.map(s => [s.key, s]));
@@ -50,6 +52,9 @@
     hook: { uses: 3, time: 2.4, reach: 85, least: 6, reel: 7, min: 9, kick: 1.12 },
     slow: { secs: 4, rate: .42, run: 2 },                            // rate: how fast the missile's own time goes
     chute: { secs: 4, drag: 4.5, grip: 2.4 },
+    // a missile that split hits with keep of its warhead; each of the others is a small one of its own (KID)
+    split: { uses: 1, more: 2, keep: .75 },
+    cloak: { uses: 1, secs: 3.2, more: 1.4 },
   };
   X.matOf = up => X.has(up, 'steel') ? 2 : X.has(up, 'reinforced') ? 1 : 0;
   // The abilities that ride: those asked for that are owned, and with none asked for the first ones owned
@@ -113,6 +118,35 @@
   X.ramp = wave => 1 + X.WAVE.ramp * Math.max(0, (wave | 0) - 1);
   // What a bunker is worth: its credits and the upgrades it owns. The leader and the comeback go by it.
   X.worth = p => (p.cr | 0) + SHOP.reduce((n, it) => n + (X.has(p.up, it.key) ? it.price : 0), 0);
+
+  // ---------- quick play's upgrades ----------
+  // One of three at the start of a round and after every wave, for the rest of that round. They stack: max is how many
+  // times one can be taken. Game.grant says what each does; n is the level it would bring you to.
+  const PERKS = X.PERKS = [
+    { key: 'split', side: 'm', name: 'Splinter', max: 3, info: n => 'In flight, your missile becomes ' + (n + 2) + '. Once a flight' },
+    { key: 'cloak', side: 'm', name: 'Ghost', max: 3, info: n => 'Vanish in flight: no player or gun sees you for ' + (3.2 + 1.4 * (n - 1)).toFixed(1) + ' s' },
+    { key: 'bang', side: 'm', name: 'Bigger bang', max: 3, info: n => 'Warheads do ' + n * 35 + '% more' },
+    { key: 'skin', side: 'm', name: 'Thick skin', max: 3, info: n => 'Missile hull +' + n * 45 + '%' },
+    { key: 'turbo', side: 'm', name: 'Afterburner', max: 3, info: n => n + 2 + ' boosts a flight' },
+    { key: 'drill', side: 'm', name: 'Drill nose', max: 2, info: n => 'Punches ' + (n > 1 ? 'deep ' : '') + 'through walls to the core' },
+    { key: 'bombs', side: 'm', name: 'Bomblets', max: 3, info: n => n * 4 + ' bomblets scatter where you hit' },
+    { key: 'hook', side: 'm', name: 'Grapple', max: 1, info: () => 'Hook on to rocks and swing round them at full speed' },
+    { key: 'walls', side: 'b', name: 'Harder walls', max: 2, info: n => n > 1 ? 'Steel-faced: 2.7 times as tough' : 'Reinforced: 80% tougher' },
+    { key: 'auto', side: 'b', name: 'Autocannon', max: 3, info: n => n > 1 ? 'Fires ' + (n - 1) * 45 + '% faster' : 'A gun that shoots at missiles by itself' },
+    { key: 'seeker', side: 'b', name: 'Interceptors', max: 3, info: n => n > 1 ? 'Launches them more often' : 'Homing rockets go after incoming missiles' },
+    { key: 'repair', side: 'b', name: 'Repair crew', max: 2, info: n => n > 1 ? 'Works twice as fast' : 'Puts broken blocks back during the fight' },
+    { key: 'gun', side: 'b', name: 'Hot barrels', max: 3, info: n => 'Your flak cannon fires ' + n * 25 + '% faster' },
+    { key: 'jammer', side: 'b', name: 'Jammer', max: 1, info: () => 'Scrambles the screen of whoever flies at you' },
+  ];
+  PERKS.forEach((k, i) => { k.i = i; });
+  const PK = X.PK = Object.fromEntries(PERKS.map(k => [k.key, k.i]));
+  // Three different upgrades to choose from. Until somebody has split or cloak, one of them is always on offer.
+  X.offer = function (pk) {
+    const open = PERKS.filter(k => (pk[k.i] | 0) < k.max), out = [], take = list => { const q = list.filter(k => !out.includes(k.i)); if (q.length) out.push(q[Math.floor(Math.random() * q.length)].i); };
+    if (!pk[PK.split] && !pk[PK.cloak]) take(open.filter(k => k.key === 'split' || k.key === 'cloak')); else take(open.filter(k => k.side === 'm'));
+    take(open.filter(k => k.side === 'b')); take(open); while (out.length < Math.min(3, open.length)) take(open);
+    return out;
+  };
 
   // ---------- the map: Gannet Bay ----------
   // 680 by 680 m. A tall massif in the middle with a canyon cut straight through it, hills to the north-west and
@@ -386,15 +420,16 @@
   X.launch = function (id, i, d, ab) {
     const [x, y, z] = X.bunkerAt(i);
     const m = { id, x, y: y + BH.top + 3, z, d, stage: 0, fuel: d.stages[0].burn, hp: d.hp, flares: d.flares, dead: 0, age: 0, hist: [], fy: 0, fp: 0, steer: 0,
-      thrust: 0, pow: 1, run: X.WAVE.run, g: 0, ab: ab | 0, bc: X.ABIL.burst.uses, bt: 0, sl: X.ABIL.slow.secs, ch: X.ABIL.chute.secs, hn: X.ABIL.hook.uses, hk: null, hl: 0, ht: 0, hw: 0, ha: 0 };
+      thrust: 0, pow: 1, run: X.WAVE.run, g: 0, ab: ab | 0, bc: X.ABIL.burst.uses, bt: 0, sl: X.ABIL.slow.secs, ch: X.ABIL.chute.secs, hn: X.ABIL.hook.uses, hk: null, hl: 0, ht: 0, hw: 0, ha: 0, su: X.ABIL.split.uses, cu: X.ABIL.cloak.uses, cl: 0, half: 0 };
     X.setPose(m, Math.atan2(x, z), 1.05, 0, 34); m.fy = m.yaw; m.fp = m.pitch;
     return m;
   };
-  X.blankInput = () => ({ fy: 0, fp: 0, steer: 0, thrust: 0, pow: 1, launch: 0, boost: 0, brake: 0, hook: 0, slow: 0, snap: 0, flare: 0, det: 0, fire: 0, man: 0, ready: 0, ay: 0, ap: .3, def: 0, design: null });
+  X.blankInput = () => ({ fy: 0, fp: 0, steer: 0, thrust: 0, pow: 1, launch: 0, boost: 0, split: 0, cloak: 0, brake: 0, hook: 0, slow: 0, snap: 0, flare: 0, det: 0, fire: 0, man: 0, ready: 0, ay: 0, ap: .3, def: 0, design: null });
 
   // ---------- weapons ----------
   const W = X.W = {
-    flak: { speed: 210, life: 1.3, every: .2, dmg: 11, fuse: 7, blast: 8, spread: .012 },
+    // apart and muzzle: how far its barrels are from the middle and how far out they end
+    flak: { speed: 210, life: 1.3, every: .2, dmg: 11, fuse: 7, blast: 8, spread: .012, apart: .45, muzzle: 4.4 },
     // the autocannon reaches `near` on its own sights and `far` while the bunker's radar finds it targets
     auto: { speed: 180, life: 1, every: .22, dmg: 6, fuse: 5.5, blast: 6, spread: .035, near: 70, far: 165, slew: 2.4 },
     // radar sees a missile within range that is in sight of its mast, and anything closer than close
@@ -406,6 +441,8 @@
     // the decoy: hit points, how far to the side of the bunker it stands, its half size
     decoy: { hp: 60, off: 15, half: [3.6, 2.2, 3.6], blast: 8 },
     seeker: { every: 5.5, range: 150, life: 4.5, turn: 2.6, top: 112, dmg: 40, fuse: 4.5, blast: 6 },
+    // what a missile splits into: small, quick to turn, looking for a bunker ahead of it (see) and gone after life seconds
+    kid: { hp: 16, turn: 3.2, life: 7, see: 190, gap: 7, v: 62, d: { dmg: 17, mass: 1.4, pierce: 0, bomblets: 0, emp: 0, wh: { he: 17, emp: 0 } } },
     wall: 2, splash: 12, exposed: 1.25, burnout: 9, flareLife: 2.6, emp: 26, bomblet: 9, bombletBlast: 7.5,
   };
   // The command core's health: more bunkers means more guns on the way in, so each core needs less to destroy
@@ -432,20 +469,22 @@
     this.len = Number.isFinite(opts.len) ? clamp(opts.len, 10, 300) : X.WAVE.fly;
     this.t = 0; this.left = this.len; this.hm = opts.hp || X.FORT.coreHp; this.n = 0; this.sn = 0; this.on = false;
     this.waves = Math.max(1, Math.round(opts.waves || X.WAVE.count)); this.wave = 0; this.phase = 'build'; this.pt = 0; this.lead = ''; this.owed = new Map();
-    this.pl = new Map(); this.missiles = new Map(); this.shells = []; this.seekers = []; this.flares = []; this.events = []; this.outs = []; this.result = null;
+    this.pl = new Map(); this.missiles = new Map(); this.shells = []; this.seekers = []; this.kids = []; this.flares = []; this.events = []; this.outs = []; this.result = null;
     const pads = X.pads(people.length);
     people.forEach((p, k) => {
       const i = pads[k] === undefined ? k % BUNKERS.length : pads[k], [x, y, z] = X.bunkerAt(i), up = this.quick ? X.QUICK.up : (p.up | 0) & X.ALL_UP, a = Math.atan2(x, z);
       const q = { id: p.id, bot: !!p.bot, slot: i, x, y, z, hp: this.hm, up, cr: Number.isFinite(p.cr) ? Math.max(0, Math.floor(p.cr)) : X.ECON.start, out: false, last: '', lastT: -99, state: 'ready', cool: 0, dealt: 0, kills: 0, downs: 0, ins: 0,
         design: X.design(X.DEFAULT_CODE), emp: 0, ty: a, tp: .35, cd: 0, firing: 0, man: 0, target: '', look: 0, scd: 2, lag: 0, brain: null,
         aty: a, atp: .3, acd: 0, afire: 0, atarget: '', alook: 0, sy: a, jcd: 0, rt: W.repair.every, decoy: null, dn: 0, eq: X.equip(up, this.quick ? undefined : p.eq),
-        mat: Math.max(clamp(p.mat | 0, 0, 2), X.matOf(up)), mount: 1, walls: 1 };
+        mat: Math.max(clamp(p.mat | 0, 0, 2), X.matOf(up)), mount: 1, walls: 1, pk: PERKS.map(() => 0), of: [], pts: 0, sites: 0, barrel: 0 };
+      if (this.quick) { q.eq = up & X.ABILS; q.pts = X.QUICK.points[0]; q.of = X.offer(q.pk); }
       if (X.has(up, 'decoy')) q.decoy = { hp: W.decoy.hp, side: Math.random() < .5 ? -1 : 1 };
       this.pl.set(p.id, q);
     });
     if (opts.from) this.restore(opts.from, opts.designs);
     this.plans = X.plans([...this.pl.values()].map(p => [p.slot, p.mat]));
     this.fort = new X.Fort(R, this.plans, opts.blocks);
+    for (const p of this.pl.values()) for (let n = 0; n < X.SITES.length; n++) if (p.sites >> n & 1) for (const j of X.SITES[n].blocks) this.fort.made.get(p.slot).add(j);
     this.bySlot = new Map([...this.pl.values()].map(p => [p.slot, p]));
     for (const p of this.pl.values()) { p.mount = this.fort.mountOk(p.slot) ? 1 : 0; p.walls = this.fort.integrity(p.slot); p.dn = this.seats(p); }
   }
@@ -459,19 +498,22 @@
   // A flight phase: everyone standing launches as often as they can; the bounty goes on whoever leads
   P.flight = function () {
     this.phase = 'fly'; this.left = this.len; this.pt = 0;
+    // whoever did not choose gets one of the three
+    if (this.quick) for (const p of this.alive()) if (p.of.length) this.pick(p.id, Math.floor(Math.random() * p.of.length));
     for (const p of this.alive()) { p.state = 'ready'; p.cool = 0; }
     const up = this.alive().map(p => [p.id, X.worth(p)]).sort((a, b) => b[1] - a[1]);
-    this.lead = up.length > 1 && up[0][1] - up[1][1] >= X.EARN.bountyLead ? up[0][0] : '';
+    this.lead = !this.quick && up.length > 1 && up[0][1] - up[1][1] >= X.EARN.bountyLead ? up[0][0] : '';
     this.ev('wave', this.wave, 1, this.lead);
   };
   // The flight phase is over: what still flies is lost, then the next wave's build phase and its payday, or the end
   P.landed = function () {
-    for (const m of [...this.missiles.values()]) this.explode(m, 'time');
+    for (const m of this.air()) this.explode(m, 'time');
     this.seekers.length = 0; this.flares.length = 0; this.flush();
     for (const p of this.alive()) p.state = 'spent';
     if (this.wave >= this.waves) { this.end(this.standing()[0] || ''); return; }
     this.wave++; this.phase = 'build'; this.left = this.quick ? X.QUICK.build : X.WAVE.build; this.pt = 0;
     if (!this.quick) this.payday();
+    else for (const p of this.alive()) { p.of = X.offer(p.pk); p.pts = Math.min(X.QUICK.points[2], p.pts + X.QUICK.points[1]); }
     this.ev('wave', this.wave, 0, this.lead);
   };
   // Payday at a build phase: the wave's income, insurance for the damage taken since the last one, and a comeback
@@ -538,6 +580,38 @@
     this.ev('buy', id, i);
     return '';
   };
+  // ---------- quick play: upgrades and building ----------
+  // Between flights: before the round's first one and after every wave
+  P.open = function () { return this.quick && (!this.on || this.phase === 'build'); };
+  // Take one of the three on offer (0 to 2)
+  P.pick = function (id, n) {
+    const p = this.pl.get(id), i = p && p.of[n]; if (!p || p.out || i === undefined) return 'unknown';
+    p.of = []; this.grant(p, i); this.ev('perk', id, i, p.pk[i]); return '';
+  };
+  P.grant = function (p, i) {
+    const k = PERKS[i]; if (!k || p.pk[i] >= k.max) return;
+    p.pk[i]++;
+    if (k.key === 'walls') this.give(p, p.pk[i] > 1 ? 'steel' : 'reinforced'); else if (ITEM[k.key]) this.give(p, k.key);
+    p.eq = p.up & X.ABILS;
+  };
+  P.lvl = (p, key) => p && p.pk[PK[key]] | 0;
+  // Build a piece (n: its place in X.SITES) or put back what was shot off it, for one point
+  P.build = function (id, n) {
+    const p = this.pl.get(id), S = Number.isInteger(n) && X.SITES[n]; if (!p || !S) return 'unknown';
+    if (p.out) return 'out';
+    if (!this.open()) return 'closed';
+    if (p.pts < 1) return 'points';
+    if (S.kind === 'decoy') {
+      const side = S.key === 'd0' ? -1 : 1;
+      if (p.decoy && p.decoy.hp > 0) return p.decoy.side === side && p.decoy.hp >= W.decoy.hp ? 'done' : p.decoy.side === side ? (p.decoy.hp = W.decoy.hp, p.pts--, this.ev('site', id, n), '') : 'decoy';
+      p.decoy = { hp: W.decoy.hp, side }; p.up |= ITEM.decoy.bit;
+    } else {
+      if (!this.fort.gone(p.slot, n).length) return 'done';
+      if (!this.fort.raise(p.slot, n)) return 'blocked';
+    }
+    p.pts--; p.sites |= 1 << n; p.walls = this.fort.integrity(p.slot); p.dn = this.seats(p);
+    this.ev('site', id, n); return '';
+  };
   // An upgrade goes on at once. Stronger walls: every block still standing takes the new material and keeps the
   // share of its hit points it had (a block at half health is at half of the stronger block's), so a purchase
   // neither heals the damage done nor wipes it; blocks already gone stay gone (the repair crew rebuilds them).
@@ -597,6 +671,8 @@
     p.out = true; p.hp = 0; this.outs.push(p.id);
     const m = this.missiles.get(p.id); if (m) this.explode(m, 'lost');
     const k = by && by !== p.id && this.pl.get(by); if (k) k.kills++;
+    // the magazine goes: what is left of the walls is thrown outwards
+    if (this.fort) this.fort.blast([p.x, p.y + 1.6, p.z], 12, 90, 17, '');
     this.ev('down', p.id, by || '', how || 'blast');
     if (k) { this.flush(); this.award(k, X.EARN.kill, 'kill', p.id); }
   };
@@ -617,11 +693,18 @@
   // charge's jet punches a narrow hole deep along the flight, cluster bomblets chip spots round the impact and an EMP
   // breaks nothing but silences defences. The missile's mass and speed hit the block it struck as well. The core only
   // takes the share of a blast it can be seen from, unless it was hit itself or the jet reached it.
+  // A design with its pilot's upgrades on it: the drill's jet and the extra bomblets
+  P.tuned = function (d, p) {
+    const drill = this.lvl(p, 'drill'), bombs = this.lvl(p, 'bombs'); if (!drill && !bombs) return d;
+    return Object.assign(Object.create(d), { pierce: d.pierce + 34 * drill, bomblets: d.bomblets + 4 * bombs });
+  };
   P.explode = function (m, how, hitId, by, hit) {
-    if (m.gone) return; m.gone = true; this.missiles.delete(m.id);
-    const owner = this.pl.get(m.id);
-    if (owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = this.rearm; }
-    this.ev('boom', m.id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
+    if (m.gone) return; m.gone = true;
+    // id: whose it is. What a missile split into goes off like a small missile of theirs
+    const kid = !!m.kid, id = ownerOf(m), owner = this.pl.get(id);
+    if (kid) this.kids.splice(this.kids.indexOf(m), 1); else this.missiles.delete(id);
+    if (!kid && owner && owner.state === 'fly') { owner.state = 'cool'; owner.cool = this.rearm; }
+    this.ev(kid ? 'pip' : 'boom', id, Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, how, by || hitId || '');
     if (how === 'lost' || how === 'range' || how === 'time') return;
     if(this.course!=='mmbay'){
       for(let i=coastline.length;i<BOXES.length;i++){
@@ -631,7 +714,7 @@
         if(owner)this.award(owner,15,'blocks');
       }
     }
-    const d = m.d, k = .65 + .35 * Math.min(1.4, m.v / 60), dmg = d.dmg * k, F = this.fort, C = X.FORT, wh = X.warheads(d);
+    const d = kid ? m.d : this.tuned(m.d, owner), k = (.65 + .35 * Math.min(1.4, m.v / 60)) * (1 + .35 * this.lvl(owner, 'bang')) * (m.half ? X.ABIL.split.keep : 1), dmg = d.dmg * k, F = this.fort, C = X.FORT, wh = X.warheads(d);
     const at = [m.x, m.y, m.z], v = m.v || 1, u = [m.vx / v, m.vy / v, m.vz / v], broke = new Map(), units = new Map();
     const count = (n, slot, e) => { if (n) { broke.set(slot, (broke.get(slot) || 0) + n); units.set(slot, (units.get(slot) || 0) + X.unitOf(e)); } };
     // how much of each core near it the blast can see, before it breaks anything: the walls it breaks take it
@@ -641,34 +724,34 @@
     // the block it flew into takes the missile's weight and speed
     if (hit && hit.block && F.blocks.has(hit.block.id)) {
       const imp = d.mass * v * C.kin.imp / hit.block.mass; F.kick(hit.block, [u[0] * imp, u[1] * imp, u[2] * imp]);
-      F.hurt(hit.block, d.mass * v * C.kin.dmg, m.id);
+      F.hurt(hit.block, d.mass * v * C.kin.dmg, id);
     }
     // round blasts: high explosive by its own numbers, the rest small
-    const round = (b, T) => { if (b > 0) F.blast(at, T.r + T.rPer * b, T.dmg * b * k, T.push + T.pushPer * b, m.id); };
+    const round = (b, T) => { if (b > 0) F.blast(at, T.r + T.rPer * b, T.dmg * b * k, T.push + T.pushPer * b, id); };
     if (wh.he) round(wh.he, C.he);
     const rest = d.dmg - wh.he - wh.emp;
     if (rest > 0) round(rest, C.small);
     let coreJet = -1, jetHit = 0;
     if (d.pierce) {
-      const J = C.jet, [, slot, through] = F.jet(at, u, J.len + J.lenPer * d.pierce, d.pierce * J.dmg * k, m.id);
+      const J = C.jet, [, slot, through] = F.jet(at, u, J.len + J.lenPer * d.pierce, d.pierce * J.dmg * k, id);
       if (slot >= 0 && !(hit && hit.core === slot)) { coreJet = slot; jetHit = d.pierce * k * J.core * Math.max(.4, 1 - J.loss * through); }
     }
     tally();
     for (const p of this.pl.values()) {
       if (p.out) continue;
-      if (hit && hit.core === p.slot) { this.hurtBunker(p, dmg + d.pierce * k, m.id); continue; }
-      if (coreJet === p.slot) this.hurtBunker(p, jetHit, m.id);
+      if (hit && hit.core === p.slot) { this.hurtBunker(p, dmg + d.pierce * k, id); continue; }
+      if (coreJet === p.slot) this.hurtBunker(p, jetHit, id);
       const e = seen.get(p.id);
-      if (e && e[1] > 0) this.hurtBunker(p, dmg * .6 * (1 - e[0] / W.splash) * e[1], m.id);
+      if (e && e[1] > 0) this.hurtBunker(p, dmg * .6 * (1 - e[0] / W.splash) * e[1], id);
     }
     // decoys: a direct hit or a blast close by (and nobody is paid for one)
     for (const p of this.pl.values()) {
       const D = this.decoyOf(p); if (!D) continue;
-      if (hit && hit.decoy === p.id) { this.hurtDecoy(p, (d.dmg + d.pierce) * k * 1.5 + 10, m.id); continue; }
-      const e = X.boxDist(D.c, D.q, D.half, at[0], at[1], at[2]); if (e < W.decoy.blast) this.hurtDecoy(p, (d.dmg + d.pierce) * k * (1 - e / W.decoy.blast), m.id);
+      if (hit && hit.decoy === p.id) { this.hurtDecoy(p, (d.dmg + d.pierce) * k * 1.5 + 10, id); continue; }
+      const e = X.boxDist(D.c, D.q, D.half, at[0], at[1], at[2]); if (e < W.decoy.blast) this.hurtDecoy(p, (d.dmg + d.pierce) * k * (1 - e / W.decoy.blast), id);
     }
     // EMP: the defences of every bunker near it go quiet for a while
-    if (d.emp) for (const p of this.pl.values()) if (!p.out && p.id !== m.id && this.edge(p, m.x, m.y, m.z) < W.emp) { p.emp = Math.max(p.emp, d.emp); this.ev('emp', p.id, d.emp); }
+    if (d.emp) for (const p of this.pl.values()) if (!p.out && p.id !== id && this.edge(p, m.x, m.y, m.z) < W.emp) { p.emp = Math.max(p.emp, d.emp); this.ev('emp', p.id, d.emp); }
     // cluster: bomblets come down round the impact, on whatever is under them, and chip it
     if (d.bomblets) {
       const list = [], B = C.chip;
@@ -676,29 +759,29 @@
         const a = Math.random() * Math.PI * 2, r = B.ring[0] + Math.random() * (B.ring[1] - B.ring[0]), x = m.x + Math.cos(a) * r, z = m.z + Math.sin(a) * r;
         const top = Math.max(m.y + 6, X.floor(x, z) + 8), on = F.ray([x, top, z], [0, -1, 0], 40, 0), g = X.floor(x, z), y = on && on.p[1] > g ? on.p[1] : g, p = [x, y, z];
         list.push(Math.round(x), Math.round(z), Math.round(y));
-        if (on && on.core !== undefined) { F.blast(p, B.r, B.dmg * k, B.push, m.id); const q = this.bySlot.get(on.core); if (q && !q.out) this.hurtBunker(q, W.bomblet * 2, m.id); continue; }
+        if (on && on.core !== undefined) { F.blast(p, B.r, B.dmg * k, B.push, id); const q = this.bySlot.get(on.core); if (q && !q.out) this.hurtBunker(q, W.bomblet * 2, id); continue; }
         const near = []; for (const q of this.pl.values()) { if (q.out) continue; const e = F.coreDist(q.slot, ...p); if (e < W.bombletBlast) near.push([q, e, F.exposure(p, q.slot)]); }
-        F.blast(p, B.r, B.dmg * k, B.push, m.id);
-        for (const [q, e, x2] of near) if (x2 > 0) this.hurtBunker(q, W.bomblet * (1 - e / W.bombletBlast) * x2, m.id);
+        F.blast(p, B.r, B.dmg * k, B.push, id);
+        for (const [q, e, x2] of near) if (x2 > 0) this.hurtBunker(q, W.bomblet * (1 - e / W.bombletBlast) * x2, id);
       }
       tally();
-      this.ev('cl', m.id, ...list);
+      this.ev('cl', id, ...list);
     }
     // credit for broken walls, and word of them for the pages
     for (const [slot, n] of broke) {
       const p = this.bySlot.get(slot); if (!p) continue;
-      if (m.id !== p.id) {
-        const a = this.pl.get(m.id), u = units.get(slot) || 0; if (a) a.dealt += n * W.wall;
-        if (!p.out) { p.last = m.id; p.lastT = this.t; p.ins += u * X.EARN.insureBlock; }
-        this.owe(m.id, p, u, 0);
+      if (id !== p.id) {
+        const a = this.pl.get(id), u = units.get(slot) || 0; if (a) a.dealt += n * W.wall;
+        if (!p.out) { p.last = id; p.lastT = this.t; p.ins += u * X.EARN.insureBlock; }
+        this.owe(id, p, u, 0);
       }
-      this.ev('wall', p.id, n, m.id);
+      this.ev('wall', p.id, n, id);
     }
     // style that only a hit can show: a long shot, and straight onto a core through a slit or a hole
     const T = hitId && this.pl.get(hitId);
-    if (how === 'bunker' && T && T.id !== m.id) {
-      if (hit && hit.core === T.slot) this.award(m.id, X.EARN.slit, 'slit', T.id);
-      if ((m.dist || 0) > X.EARN.longAt) this.award(m.id, X.EARN.long, 'long', Math.round(m.dist));
+    if (how === 'bunker' && T && T.id !== id) {
+      if (hit && hit.core === T.slot) this.award(id, X.EARN.slit, 'slit', T.id);
+      if ((m.dist || 0) > X.EARN.longAt) this.award(id, X.EARN.long, 'long', Math.round(m.dist));
     }
     this.flush();
   };
@@ -707,30 +790,32 @@
   // How far a point is from the walls of a bunker (0 inside)
   P.edge = function (p, x, y, z) { return Math.max(0, hyp(x - p.x, y - (p.y + BH.tall / 2), z - p.z) - BH.half); };
   P.hurtMissile = function (m, dmg, by, why) {
-    if(this.coop && by && this.pl.get(by)?.bot===this.pl.get(m.id)?.bot)return;
+    if(this.coop && by && this.pl.get(by)?.bot===this.pl.get(ownerOf(m))?.bot)return;
     if (m.gone) return;
-    m.hp -= dmg; this.ev('struck', m.id, Math.round(dmg), by);
-    if (m.hp <= 0) { const p = this.pl.get(by); if (p) { p.downs++; this.award(p, X.EARN[why] || 0, why, m.id); } this.explode(m, 'shot', '', by); }
+    m.hp -= dmg; if (!m.kid) this.ev('struck', m.id, Math.round(dmg), by);
+    if (m.hp <= 0) { const p = this.pl.get(by); if (p) { p.downs++; this.award(p, X.EARN[why] || 0, why, ownerOf(m)); } this.explode(m, 'shot', '', by); }
   };
   // A shell from a bunker's gun: kind flak or auto, from that gun's pivot (X.devAt)
   P.fire = function (p, kind, yaw, pitch) {
     const w = W[kind], sy = yaw + (Math.random() - .5) * 2 * w.spread, sp = pitch + (Math.random() - .5) * 2 * w.spread, f = fwd(sy, sp), o = X.devAt(p.slot, kind);
-    const x = o[0] + f[0] * 2, y = o[1] + 1.2 + f[1] * 2, z = o[2] + f[2] * 2;
+    // the flak cannon's two barrels take turns: each shell starts at the end of the one that fired it
+    const flak = kind === 'flak', side = flak ? (p.barrel = p.barrel ? 0 : 1) : 0, off = flak ? (side ? W.flak.apart : -W.flak.apart) : 0, out = flak ? W.flak.muzzle : 2;
+    const x = o[0] + f[0] * out + Math.cos(sy) * off, y = o[1] + (flak ? .5 : 1.2) + f[1] * out, z = o[2] + f[2] * out - Math.sin(sy) * off;
     const s = { n: ++this.sn, own: p.id, slot: p.slot, kind, x, y, z, vx: f[0] * w.speed, vy: f[1] * w.speed, vz: f[2] * w.speed, life: w.life, lag: kind === 'flak' ? p.lag : 0 };
     this.shells.push(s);
-    this.ev('fire', s.n, p.id, kind === 'flak' ? 0 : 1, Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10, Math.round(s.vx), Math.round(s.vy), Math.round(s.vz));
+    this.ev('fire', s.n, p.id, flak ? side * 2 : 1, Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10, Math.round(s.vx), Math.round(s.vy), Math.round(s.vz));
   };
   // Where a missile was `back` steps ago (what a shooter with that much lag was looking at)
   const past = (m, back) => { const h = m.hist; if (!back || !h.length) return m; return h[Math.max(0, h.length - 1 - back)] || m; };
   // A missile that a shell or an interceptor only just missed: its pilot is paid for the near miss
   P.nearMiss = function (m) {
-    const E = X.EARN; if (m.gone || (m.nears || 0) >= E.nearMost) return;
+    const E = X.EARN; if (m.kid || m.gone || (m.nears || 0) >= E.nearMost) return;
     m.nears = (m.nears || 0) + 1; this.award(m.id, E.near, 'near');
   };
   P.burst = function (s, x, y, z, wall) {
     const w = W[s.kind]; let hit = 0;
-    for (const m of [...this.missiles.values()]) {
-      if (m.id === s.own) continue;
+    for (const m of this.air()) {
+      if (ownerOf(m) === s.own) continue;
       const q = past(m, s.lag), d = hyp(q.x - x, q.y - y, q.z - z);
       if (d < w.blast) { this.hurtMissile(m, w.dmg * (1 - .5 * d / w.blast), s.own, s.kind); hit = 1; }
       else if (d < w.blast * 2) this.nearMiss(m);
@@ -738,6 +823,7 @@
     this.ev('burst', s.n, Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10, hit | (wall ? 2 : 0));
   };
   P.stepShells = function (dt) {
+    const air = this.air();
     for (let k = this.shells.length - 1; k >= 0; k--) {
       const s = this.shells[k], w = W[s.kind], ox = s.x, oy = s.y, oz = s.z;
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.life -= dt;
@@ -747,8 +833,8 @@
       if (h) { s.x = h.p[0]; s.y = h.p[1]; s.z = h.p[2]; }
       let done = false;
       // proximity fuse: the closest point of this step's path to any rival missile
-      for (const m of this.missiles.values()) {
-        if (m.id === s.own) continue;
+      for (const m of air) {
+        if (m.gone || ownerOf(m) === s.own) continue;
         const q = past(m, s.lag), dx = s.x - ox, dy = s.y - oy, dz = s.z - oz, L = dx * dx + dy * dy + dz * dz;
         const t = clamp(((q.x - ox) * dx + (q.y - oy) * dy + (q.z - oz) * dz) / (L || 1), 0, 1), cx = ox + dx * t, cy = oy + dy * t, cz = oz + dz * t;
         if (hyp(q.x - cx, q.y - cy, q.z - cz) < w.fuse) { this.burst(s, cx, cy, cz); done = true; break; }
@@ -757,6 +843,10 @@
       if (done) this.shells.splice(k, 1);
     }
   };
+  // Everything flying that can be shot at: the missiles, and what they split into
+  P.air = function () { return [...this.missiles.values(), ...this.kids]; };
+  P.find = function (id) { return this.missiles.get(id) || this.kids.find(k => k.id === id); };
+  const ownerOf = X.ownerOf = m => m.own || m.id;
   // ---------- defences ----------
   // Each upgrade works from its own place on the bunker (X.devAt) and only while the block it stands on is in place.
   // The nearest rival missile within range that can be seen from o (a gun's pivot; the flak cannon's by default).
@@ -764,8 +854,8 @@
   P.spot = function (p, range, o, radar) {
     o = o || [p.x, p.y + BH.top, p.z];
     let best = null, bd = range;
-    for (const m of this.missiles.values()) {
-      if (m.id === p.id || this.coop && this.pl.get(m.id)?.bot===p.bot) continue;
+    for (const m of this.air()) {
+      const own = ownerOf(m); if (own === p.id || m.cl > 0 || this.coop && this.pl.get(own)?.bot===p.bot) continue;
       const d = hyp(m.x - o[0], m.y - o[1], m.z - o[2]);
       if (d < bd && sight(o[0], o[1] + 1, o[2], m.x, m.y, m.z) && (!radar || X.radarSees(X.devAt(p.slot, 'radar'), m))) { bd = d; best = m; }
     }
@@ -773,12 +863,13 @@
   };
   // What a radar mast at o picks up: anything within range in sight of it, or close by. Pages use the same test.
   X.radarSees = function (o, m) {
+    if (m.cl > 0) return false;
     const R = W.radar, d = hyp(m.x - o[0], m.y - o[1], m.z - o[2]);
     return d < R.range && (d < R.close || sight(o[0], o[1] + .5, o[2], m.x, m.y, m.z));
   };
   // Aim that leads a target, for a shell of this speed from this bunker's gun (its pivot o; the flak cannon's by default)
   X.lead = function (p, m, speed, o) {
-    const ox = o ? o[0] : p.x, oy = (o ? o[1] : p.y + BH.top) + 1.2, oz = o ? o[2] : p.z;
+    const ox = o ? o[0] : p.x, oy = o ? o[1] + 1.2 : p.y + BH.top + .5, oz = o ? o[2] : p.z;
     let t = hyp(m.x - ox, m.y - oy, m.z - oz) / speed;
     for (let i = 0; i < 2; i++) t = hyp(m.x + m.vx * t - ox, m.y + m.vy * t - oy, m.z + m.vz * t - oz) / speed;
     const x = m.x + m.vx * t - ox, y = m.y + m.vy * t - oy, z = m.z + m.vz * t - oz;
@@ -792,18 +883,18 @@
     // the flak cannon, manned: only while the player is at the gun (not flying, or switched to the gun)
     if (this.ok(p, 'flak')) {
       const at = p.state !== 'fly' || (i && i.man);
-      if (i && i.fire && at && this.on && p.cd < 1e-6) { this.fire(p, 'flak', p.ty, p.tp); p.cd = W.flak.every; p.firing = 1; }
+      if (i && i.fire && at && this.on && p.cd < 1e-6) { this.fire(p, 'flak', p.ty, p.tp); p.cd = W.flak.every / (1 + .25 * this.lvl(p, 'gun')); p.firing = 1; }
     }
     // the autocannon: short range on its own sights, the radar's reach when there is one
     if (this.ok(p, 'auto')) {
       const w = W.auto, o = X.devAt(p.slot, 'auto'), far = this.radar(p), range = far ? w.far : w.near; p.alook -= dt;
-      let m = p.atarget && this.missiles.get(p.atarget);
+      let m = p.atarget && this.find(p.atarget); if (m && m.cl > 0) m = null;
       if (m && hyp(m.x - o[0], m.y - o[1], m.z - o[2]) > range + 10) m = null;
       if (p.alook <= 0 || !m) { p.alook = .2; m = this.on ? this.spot(p, range, o, far) : null; p.atarget = m ? m.id : ''; }
       if (m) {
         const [ay, ap] = X.lead(p, m, w.speed, o), dy = wrap(ay - p.aty), dp = ap - p.atp, turn = w.slew * dt;
         p.aty = wrap(p.aty + clamp(dy, -turn, turn)); p.atp = clamp(p.atp + clamp(dp, -turn, turn), -.25, 1.45);
-        if (Math.abs(dy) < .08 && Math.abs(dp) < .08 && p.acd < 1e-6) { this.fire(p, 'auto', p.aty, p.atp); p.acd = w.every; p.afire = 1; }
+        if (Math.abs(dy) < .08 && Math.abs(dp) < .08 && p.acd < 1e-6) { this.fire(p, 'auto', p.aty, p.atp); p.acd = w.every / (1 + .45 * Math.max(0, this.lvl(p, 'auto') - 1)); p.afire = 1; }
       }
     }
     // heat-seekers: an interceptor at a missile the radar sees, every few seconds
@@ -817,7 +908,7 @@
         else {
           const [ay] = X.lead(p, m, 60, o);
           const s = { n: ++this.sn, own: p.id, slot: p.slot, x: o[0], y: o[1] + 1, z: o[2], yaw: ay, pitch: .9, v: 34, life: w.life, tgt: m.id, flare: 0 };
-          this.seekers.push(s); p.scd = w.every; p.sy = ay;
+          this.seekers.push(s); p.scd = w.every * Math.pow(.65, Math.max(0, this.lvl(p, 'seeker') - 1)); p.sy = ay;
           this.ev('seeker', s.n, p.id, m.id);
         }
       }
@@ -826,7 +917,7 @@
     if (this.ok(p, 'jammer') && this.on && p.jcd <= 0) {
       const J = W.jam, o = X.devAt(p.slot, 'jammer'); let best = null, bd = J.range;
       for (const m of this.missiles.values()) {
-        if (m.id === p.id || m.jam > 0) continue;
+        if (m.id === p.id || m.jam > 0 || m.cl > 0) continue;
         const d = hyp(m.x - o[0], m.y - o[1], m.z - o[2]);
         if (d < bd && sight(o[0], o[1], o[2], m.x, m.y, m.z)) { bd = d; best = m; }
       }
@@ -837,8 +928,8 @@
     const w = W.seeker;
     for (let k = this.seekers.length - 1; k >= 0; k--) {
       const s = this.seekers[k]; s.life -= dt;
-      const fl = s.flare && this.flares.find(f => f.n === s.flare), m = !fl && this.missiles.get(s.tgt);
-      const tg = fl || m;
+      const fl = s.flare && this.flares.find(f => f.n === s.flare), m = !fl && this.find(s.tgt);
+      const tg = fl || (m && !(m.cl > 0) ? m : null);
       let boom = s.life <= 0 || !tg;
       if (tg) {
         const d = hyp(tg.x - s.x, tg.y - s.y, tg.z - s.z), lt = d / Math.max(30, s.v) * .6;
@@ -859,8 +950,8 @@
       if (!boom) continue;
       this.seekers.splice(k, 1);
       let hit = 0;
-      if (!fl) for (const q of [...this.missiles.values()]) {
-        if (q.id === s.own) continue;
+      if (!fl) for (const q of this.air()) {
+        if (ownerOf(q) === s.own) continue;
         const d = hyp(q.x - s.x, q.y - s.y, q.z - s.z);
         if (d < w.blast) { this.hurtMissile(q, w.dmg * (1 - .5 * d / w.blast), s.own, 'seeker'); hit = 1; }
         else if (d < w.blast * 2) this.nearMiss(q);
@@ -890,6 +981,7 @@
     if (this.quick && !X.QUICK.picks.some(q => q.code === d.code)) d = X.design(X.QUICK.picks[0].code);
     if (price > p.cr) { d = X.design(X.DEFAULT_CODE); price = X.price(d); this.award(p, 0, 'cheap'); }
     const m = X.launch(p.id, p.slot, d, p.eq);
+    m.hp = Math.round(m.hp * (1 + .45 * this.lvl(p, 'skin'))); m.bc += this.lvl(p, 'turbo');
     this.missiles.set(p.id, m); p.state = 'fly';
     this.ev('launch', p.id);
     if (price > 0) this.award(p, -price, 'missile');
@@ -949,6 +1041,9 @@
     const a = [m.x, m.y, m.z];
     X.fly(m, ctl, dt);
     if (this.quick) m.fuel = m.d.stages[m.stage].burn;   // the motor never runs dry in quick play
+    if (m.cl > 0) m.cl = Math.max(0, m.cl - dt);
+    if (!held && i && i.split) this.split(m);
+    if (!held && i && i.cloak && m.cu > 0 && m.cl <= 0 && X.has(m.ab, 'cloak')) { m.cu--; m.cl = X.ABIL.cloak.secs + X.ABIL.cloak.more * Math.max(0, this.lvl(p, 'cloak') - 1); this.ev('veil', m.id); }
     if (m.dropped) { m.dropped = 0; this.ev('stage', m.id, m.stage); }
     this.style(m, dt);
     if (ctl.det) return this.explode(m, 'det');
@@ -971,6 +1066,50 @@
     if (m.y < Math.max(0, g) + .3) return this.explode(m, g < 0 ? 'water' : 'ground');
     if (X.blocked(m.x, m.y, m.z, .5)) return this.explode(m, 'ground');
   };
+  // Split: the missile goes on with a lighter warhead, and the others fan out beside it
+  P.split = function (m) {
+    if (m.su <= 0 || m.age < .6 || !X.has(m.ab, 'split')) return;
+    m.su--; m.half = 1; const n = X.ABIL.split.more + Math.max(0, this.lvl(this.pl.get(m.id), 'split') - 1), K = W.kid;
+    for (let k = 0; k < n; k++) {
+      const side = k % 2 ? 1 : -1, far = 1 + (k >> 1), yaw = m.yaw + side * .32 * far, pitch = m.pitch + (k % 3 - 1) * .1, f = fwd(yaw, pitch), id = '~' + ++this.sn;
+      this.kids.push({ kid: 1, id, n: this.sn, own: m.id, x: m.x + f[0] * 2, y: m.y + f[1] * 2, z: m.z + f[2] * 2, yaw, pitch, v: Math.max(K.v, m.v), vx: m.vx, vy: m.vy, vz: m.vz, hp: K.hp, life: K.life, age: 0,
+        side: side * far * K.gap, up: (k % 3 - 1) * 3, beat: Math.random() * 6, cl: m.cl, hist: [], d: K.d, look: 0, to: null });
+    }
+    this.ev('split', m.id, n);
+  };
+  // They keep their places beside the missile they came from, weaving, until a bunker comes up ahead: then each goes
+  // for it by itself. With the missile gone they fly on the way they were going, still looking.
+  P.stepKids = function (dt) {
+    const K = W.kid;
+    for (const s of [...this.kids]) {
+      if (s.gone) continue;
+      s.age += dt; s.life -= dt; s.cl = Math.max(0, s.cl - dt);
+      s.hist.push({ x: s.x, y: s.y, z: s.z }); if (s.hist.length > X.HIST) s.hist.shift();
+      const own = this.pl.get(s.own), lead = this.missiles.get(s.own), f0 = fwd(s.yaw, s.pitch);
+      if ((s.look -= dt) <= 0) {
+        s.look = .2; let best = null, bd = K.see;
+        for (const q of this.pl.values()) {
+          if (q.out || q.id === s.own || this.coop && own && q.bot === own.bot) continue;
+          const dx = q.x - s.x, dy = q.y + 2.4 - s.y, dz = q.z - s.z, d = hyp(dx, dy, dz);
+          if (d < bd && (dx * f0[0] + dy * f0[1] + dz * f0[2]) / (d || 1) > .72 && sight(s.x, s.y, s.z, q.x, q.y + 4, q.z)) { bd = d; best = q; }
+        }
+        s.to = best ? [best.x + s.side * .25, best.y + 2.6, best.z] : null;
+      }
+      let t = s.to;
+      if (!t && lead) { const f = fwd(lead.yaw, lead.pitch), c = Math.cos(lead.yaw), n = Math.sin(lead.yaw); t = [lead.x + f[0] * 45 + c * s.side, lead.y + f[1] * 45 + s.up, lead.z + f[2] * 45 - n * s.side]; }
+      let ay = s.yaw, ap = Math.max(s.pitch - dt * .15, -.5);
+      if (t) { const dx = t[0] - s.x, dy = t[1] - s.y, dz = t[2] - s.z, h = hyp(dx, dz); ay = Math.atan2(-dx, -dz); ap = Math.atan2(dy, h); if (h > 35) { ay += Math.sin(s.age * 5 + s.beat) * .16; ap += Math.cos(s.age * 4.3 + s.beat) * .07; } }
+      // clear of the ground ahead, unless that is where the bunker is
+      if (!s.to || hyp(s.to[0] - s.x, s.to[2] - s.z) > 30) for (const r of [14, 30, 50]) { const g = floor(s.x + f0[0] * r, s.z + f0[2] * r) + 5; if (s.y + Math.tan(ap) * r < g) ap = Math.max(ap, Math.atan2(g - s.y, r)); }
+      const turn = K.turn * dt; s.yaw = wrap(s.yaw + clamp(wrap(ay - s.yaw), -turn, turn)); s.pitch = clamp(s.pitch + clamp(ap - s.pitch, -turn, turn), -1.3, 1.3);
+      const want = lead && !s.to ? lead.v * (hyp(lead.x - s.x, lead.z - s.z) > 20 && (lead.x - s.x) * f0[0] + (lead.z - s.z) * f0[2] > 0 ? 1.15 : 1) : Math.max(K.v, s.v); s.v += (Math.max(40, want) - s.v) * Math.min(1, dt * 2);
+      const f = fwd(s.yaw, s.pitch), a = [s.x, s.y, s.z]; s.vx = f[0] * s.v; s.vy = f[1] * s.v; s.vz = f[2] * s.v; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+      const h = this.solid(a, [s.x, s.y, s.z], own ? own.slot : -1);
+      if (h) { s.x = h.p[0]; s.y = h.p[1]; s.z = h.p[2]; const q = h.slot !== undefined && this.bySlot.get(h.slot); this.explode(s, h.decoy ? 'decoy' : q ? 'bunker' : 'ground', h.decoy || (q ? q.id : ''), '', h.rock === undefined ? h : null); continue; }
+      const g = ground(s.x, s.z); if (s.y < Math.max(0, g) + .3) { this.explode(s, g < 0 ? 'water' : 'ground'); continue; }
+      if (s.life <= 0) this.explode(s, 'fuel');
+    }
+  };
   // One fixed step. input(id) gives a player's controls, or null for a bot (which thinks for itself here).
   P.step = function (input) {
     const dt = DT;
@@ -985,6 +1124,7 @@
       if (p.state === 'ready' && i && i.launch) this.launch(p);
     }
     for (const m of [...this.missiles.values()]) this.stepMissile(m, inputs.get(m.id), dt);
+    if (this.kids.length) this.stepKids(dt);
     for (const p of this.pl.values()) if (!p.out) this.defend(p, inputs.get(p.id), dt);
     this.stepShells(dt);
     this.stepSeekers(dt);
@@ -1011,9 +1151,9 @@
       for (const p of up) if (p.state === 'cool' && (p.cool = Math.max(0, p.cool - dt)) <= 0) p.state = 'ready';
       if (this.left <= 0) {
         for (const p of up) if (p.state === 'ready' || p.state === 'cool') { p.state = 'spent'; p.cool = 0; }
-        if (!this.missiles.size || this.pt >= this.len + X.WAVE.late) this.landed();
+        if (!this.missiles.size && !this.kids.length || this.pt >= this.len + X.WAVE.late) this.landed();
       }
-    } else if (this.left <= 0 || (!this.quick && this.pt >= X.WAVE.least && up.every(p => p.bot || (inputs.get(p.id) || {}).ready))) this.flight();
+    } else if (this.left <= 0 || (this.pt >= (this.quick ? 1 : X.WAVE.least) && up.every(p => p.bot && !this.quick || (inputs.get(p.id) || {}).ready))) this.flight();
   };
   // The bunkers' physics: falling blocks that crush a core, mounts that fall, and how much wall is left
   P.stepFort = function () {
@@ -1034,7 +1174,7 @@
       p.dn = dn;
       // the repair crew: one block back where it was built every so often, from the ground up
       if (this.on && !p.out && X.has(p.up, 'repair') && (p.rt -= DT) <= 0) {
-        p.rt = W.repair.every;
+        p.rt = W.repair.every / (this.lvl(p, 'repair') > 1 ? 2 : 1);
         const id = F.repair(p.slot); if (id >= 0) { this.ev('fix', p.id, id); p.walls = F.integrity(p.slot); }
       }
       if (look) p.walls = F.integrity(p.slot);
@@ -1057,22 +1197,24 @@
     const p = [], m = [], s = [], f = [];
     // a player: [id, slot, state, cool, core hp, upgrades, dealt, kills, downs, flak yaw, flak pitch, flags, last hit
     // by, EMP, walls %, material, upgrades out of action, credits, autocannon yaw, autocannon pitch, decoy hp (-1
-    // destroyed), decoy side, jammer recharge, seeker rack yaw, insurance owed, abilities on its missiles]. flags: 1 flak firing, 2 at the
+    // destroyed), decoy side, jammer recharge, seeker rack yaw, insurance owed, abilities on its missiles,
+    // upgrade levels (a digit for each of X.PERKS), upgrades on offer, building points, pieces built (a bit for each of X.SITES)]. flags: 1 flak firing, 2 at the
     // gun, 4 flak mount down, 8 autocannon firing.
     for (const q of g.pl.values()) p.push([q.id, q.slot, q.out ? 3 : STATE.indexOf(q.state), r1(q.cool), Math.ceil(q.hp), q.up, Math.round(q.dealt), q.kills, q.downs, r2(q.ty), r2(q.tp),
       (q.firing ? 1 : 0) | (q.man ? 2 : 0) | (q.mount ? 0 : 4) | (q.afire ? 8 : 0), q.last, r1(q.emp), Math.round(q.walls * 100), q.mat, q.dn, q.cr, r2(q.aty), r2(q.atp),
-      q.decoy ? (q.decoy.hp > 0 ? Math.ceil(q.decoy.hp) : -1) : 0, q.decoy ? q.decoy.side : 0, r1(q.jcd), r2(q.sy), Math.round(q.ins), q.eq]);
+      q.decoy ? (q.decoy.hp > 0 ? Math.ceil(q.decoy.hp) : -1) : 0, q.decoy ? q.decoy.side : 0, r1(q.jcd), r2(q.sy), Math.round(q.ins), q.eq, q.pk.join(''), q.of.slice(), q.pts, q.sites]);
     for (const q of g.missiles.values()) m.push([q.id, r1(q.x), r1(q.y), r1(q.z), ...q.q.map(r3), r1(q.vx), r1(q.vy), r1(q.vz), ...q.w.map(r2), r1(q.fuel), Math.ceil(q.hp), q.flares, q.stage, r1(q.dead), r1(q.age),
-      (q.boosting ? 1 : 0) | (q.braking ? 2 : 0) | (q.steer ? 4 : 0) | (q.thrust ? 8 : 0) | (q.slowing ? 16 : 0) | (q.chuting ? 32 : 0) | (q.burning ? 64 : 0) | (q.hw ? 128 : 0), r3(q.fy), r3(q.fp), r1(q.jam || 0),
-      r2(q.pow), r1(q.run), r1(q.g), q.ab, r1(q.bt), q.bc, r1(q.sl), r1(q.ch), q.hn, ...(q.hk ? [r1(q.hk[0]), r1(q.hk[1]), r1(q.hk[2]), r1(q.hl), r1(q.ht), r2(q.ha)] : [])]);
+      (q.boosting ? 1 : 0) | (q.braking ? 2 : 0) | (q.steer ? 4 : 0) | (q.thrust ? 8 : 0) | (q.slowing ? 16 : 0) | (q.chuting ? 32 : 0) | (q.burning ? 64 : 0) | (q.hw ? 128 : 0) | (q.half ? 256 : 0), r3(q.fy), r3(q.fp), r1(q.jam || 0),
+      r2(q.pow), r1(q.run), r1(q.g), q.ab, r1(q.bt), q.bc, r1(q.sl), r1(q.ch), q.hn, q.su, q.cu, r1(q.cl), ...(q.hk ? [r1(q.hk[0]), r1(q.hk[1]), r1(q.hk[2]), r1(q.hl), r1(q.ht), r2(q.ha)] : [])]);
+    const k = g.kids.map(q => [q.n, q.own, r1(q.x), r1(q.y), r1(q.z), r2(q.yaw), r2(q.pitch), r1(q.v), Math.ceil(q.hp), r1(q.life), q.side, r1(q.cl)]);
     for (const q of g.seekers) s.push([q.n, q.own, r1(q.x), r1(q.y), r1(q.z), r2(q.yaw), r2(q.pitch), q.tgt, q.flare, r1(q.v), r1(q.life)]);
     for (const q of g.flares) f.push([q.n, r1(q.x), r1(q.y), r1(q.z), r1(q.life)]);
     // a missile: [id, place, orientation, velocity, spin, fuel, hull, flares, stage, seconds without fuel, age, flags,
     // aim, jammed, engine power, flight clock, g, abilities, super boost left, super boosts, slow motion, chute,
-    // grapples, and while the grapple holds: its bite, the rope, its time and the swing so far]
+    // grapples, splits and cloaks left, seconds of cloak, and while the grapple holds: its bite, the rope, its time and the swing so far]
     // wf how long a flight phase takes launches, wv the wave, wn how many in the round, ph 1 in a flight phase and 0 in a build phase, pt its time so far, ld the
     // player with the bounty on them
-    return { t: r3(g.t), l: r1(g.left), hm: g.hm, on: g.on ? 1 : 0, p, m, s, f, o: g.outs.slice(), n: g.n, sn: g.sn, wv: g.wave, wn: g.waves, wf: g.len, ph: g.phase === 'fly' ? 1 : 0, pt: r1(g.pt), ld: g.lead };
+    return { t: r3(g.t), l: r1(g.left), hm: g.hm, on: g.on ? 1 : 0, p, m, s, f, k, o: g.outs.slice(), n: g.n, sn: g.sn, wv: g.wave, wn: g.waves, wf: g.len, ph: g.phase === 'fly' ? 1 : 0, pt: r1(g.pt), ld: g.lead };
   };
   // a: one packed missile. d: its design (X.design), from the designs sent with the snapshot.
   X.unpackMissile = function (a, d) {
@@ -1081,7 +1223,8 @@
       fuel: a[14] / 10, hp: a[15], flares: a[16], stage: Math.min(a[17] | 0, d.stages.length - 1), dead: a[18] / 10, age: a[19] / 10,
       boosting: a[20] & 1, braking: a[20] >> 1 & 1, steer: a[20] >> 2 & 1, thrust: a[20] >> 3 & 1, slowing: a[20] >> 4 & 1, chuting: a[20] >> 5 & 1, burning: a[20] >> 6 & 1, hw: a[20] >> 7 & 1,
       fy: a[21] / 1000, fp: a[22] / 1000, jam: (a[23] || 0) / 10, d, hist: [], pow: n(24, 100) / 100, run: n(25, 100) / 10, g: n(26, 0) / 10, ab: n(27, 0), bt: n(28, 0) / 10, bc: n(29, 0), sl: n(30, 0) / 10, ch: n(31, 0) / 10, hn: n(32, 0),
-      hk: Number.isFinite(a[36]) ? [a[33] / 10, a[34] / 10, a[35] / 10] : null, hl: n(36, 0) / 10, ht: n(37, 0) / 10, ha: n(38, 0) / 100 };
+      su: n(33, 0), cu: n(34, 0), cl: n(35, 0) / 10, half: a[20] >> 8 & 1,
+      hk: Number.isFinite(a[39]) ? [a[36] / 10, a[37] / 10, a[38] / 10] : null, hl: n(39, 0) / 10, ht: n(40, 0) / 10, ha: n(41, 0) / 100 };
     m.v = Math.hypot(m.vx, m.vy, m.vz); X.angles(m);
     return m;
   };
@@ -1094,7 +1237,9 @@
       const q = this.pl.get(a[0]); if (!q) continue;
       const [x, y, z] = X.bunkerAt(a[1] | 0);
       Object.assign(q, { slot: a[1] | 0, x, y, z, out: a[2] === 3, state: STATE[a[2]] || 'spent', cool: a[3] / 10, ins: Math.max(0, a[24] | 0), hp: a[4], up: (a[5] | 0) & X.ALL_UP, dealt: a[6], kills: a[7], downs: a[8], ty: a[9] / 100, tp: a[10] / 100, last: a[12] || '', emp: (a[13] || 0) / 10, mat: clamp(a[15] | 0, 0, X.MATS.length - 1) });
-      q.eq = X.equip(q.up, Number.isFinite(a[25]) ? a[25] : null);
+      q.eq = this.quick ? q.up & X.ABILS : X.equip(q.up, Number.isFinite(a[25]) ? a[25] : null);
+      if (typeof a[26] === 'string') q.pk = PERKS.map((k, i) => clamp(+a[26][i] | 0, 0, k.max));
+      if (Array.isArray(a[27])) q.of = a[27].filter(i => PERKS[i]); if (Number.isFinite(a[28])) q.pts = a[28] | 0; q.sites = a[29] | 0;
       if (Number.isFinite(a[17])) q.cr = Math.max(0, a[17] | 0);
       if (Number.isFinite(a[18])) { q.aty = a[18] / 100; q.atp = a[19] / 100; q.jcd = (a[22] || 0) / 10; q.sy = (a[23] || 0) / 100; }
       q.decoy = a[20] ? { hp: a[20] > 0 ? a[20] : 0, side: a[21] < 0 ? -1 : 1 } : X.has(q.up, 'decoy') ? { hp: W.decoy.hp, side: 1 } : null;
@@ -1109,6 +1254,7 @@
     }
     for (const q of this.pl.values()) if ((q.state === 'fly' && !this.missiles.has(q.id))) { q.state = 'cool'; q.cool = this.rearm; }
     for (const a of S.s || []) this.seekers.push({ n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, tgt: a[7], flare: a[8], v: a[9] / 10, life: a[10] / 10 });
+    for (const a of S.k || []) if (this.pl.has(a[1])) { const f = fwd(a[5] / 100, a[6] / 100), v = a[7] / 10; this.kids.push({ kid: 1, id: '~' + a[0], n: a[0], own: a[1], x: a[2] / 10, y: a[3] / 10, z: a[4] / 10, yaw: a[5] / 100, pitch: a[6] / 100, v, vx: f[0] * v, vy: f[1] * v, vz: f[2] * v, hp: a[8], life: a[9] / 10, side: a[10], up: 0, beat: 0, age: 1, cl: a[11] / 10, hist: [], d: W.kid.d, look: 0, to: null }); }
     for (const a of S.f || []) this.flares.push({ n: a[0], x: a[1] / 10, y: a[2] / 10, z: a[3] / 10, vx: 0, vy: -2, vz: 0, life: a[4] / 10 });
   };
 

@@ -396,6 +396,8 @@ body:not(.touch) #hint.carry-hint{top:71%}
  #hero-pick .mascot{animation:bb-rise .32s both}
  #hero-pick .mascot:nth-child(even){animation-delay:.08s}
 }
+@media(min-width:561px) and (max-width:1100px){#top.mm-hud{left:162px;right:10px;transform:none;width:fit-content;margin:auto;font-size:13px}#top.mm-hud>span{padding-inline:7px;letter-spacing:.035em}#top.mm-hud>span:first-child{display:none}#top.mm-hud .tm{font-size:18px}}
+@media(max-width:560px){body #round-keys{top:calc(max(8px,env(safe-area-inset-top)) + 88px)}#top.mm-hud>span:first-child,#top.mm-hud .mm-own{display:none}}
 #top.bomb-hud{max-width:calc(100% - 340px);justify-content:center;flex-wrap:wrap;row-gap:3px}
 #top.bomb-hud>span{flex:none;letter-spacing:.035em}
 #top.bomb-hud .bb-objective{color:#ffe499}
@@ -507,7 +509,7 @@ body:not(.touch) #hint.carry-hint{top:71%}
 <script src="src/maps.js"></script>
 <script src="src/maps2.js"></script>
 <script src="src/maps3.js"></script>
-<script src="src/audio.js?bank=02358c8321"></script>
+<script src="src/audio.js?bank=743c8a62fb"></script>
 <script src="src/net.js"></script>
 <script src="src/core.js"></script>
 <script src="src/wardrobe.js"></script>
@@ -580,8 +582,9 @@ body:not(.touch) #hint.carry-hint{top:71%}
 <script src="src/missile/bots.js"></script>
 <script src="src/missile/mode.js"></script>
 <script src="src/missile/view.js"></script>
+<script src="src/missile/fx.js"></script>
 <script src="src/missile/flight.js"></script>
-<script src="src/missile/editor.js"></script>
+<script src="src/missile/yard.js"></script>
 <script src="src/missile/client.js"></script>
 <script src="src/jenga/sim.js"></script>
 <script src="src/jenga/maps.js"></script>

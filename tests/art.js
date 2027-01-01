@@ -228,7 +228,7 @@ assert(types.size>=2);
     for(const k of ['auto','seeker','radar','jammer']){const d=all.userData.dev[k];assert(d&&d.g,k);d.g.traverse(o=>{check(o);if(o.geometry)for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),k);});}
     assert(all.userData.crew.visible&&all.userData.crew.children.length===3,'the repair crew');
     const dec=V.decoy(0x3366cc);dec.traverse(check);let n=0;dec.traverse(o=>{if(o.geometry){n++;for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),'decoy');}});assert(n>0,'decoy'); }
-  const fort=V.Fort(120),base=X.baseBlocks(X.plans([[0,0],[4,1]]));fort.set(base.concat([[base.length,X.bst(3,0,4)|3,0,5,0,0,0,0,1]]));
+  const fort=V.Fort(400),base=X.baseBlocks(X.plans([[0,0],[4,1]]));fort.set(base.concat([[base.length,X.bst(3,0,4)|3,0,5,0,0,0,0,1]]));
   assert.equal(fort.userData.meshes.reduce((n,m)=>n+m.count,0),base.length+1);fort.traverse(o=>{if(o.geometry)for(const at of Object.values(o.geometry.attributes))assert(at.array.every(Number.isFinite),'fort');});
 }
 console.log('Geometry and shader hooks OK',Object.keys(MAPS).length,'maps,',Object.keys(PROPS).length,'disguises',...types);

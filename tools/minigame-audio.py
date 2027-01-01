@@ -96,3 +96,50 @@ render('wn_grind', 1.5, (earth/'cliffgrind.wav', 1, 1, 0, .1))
 render('wn_rocket', 1.0, (game/'hiss.ogg', .9, .8, 0, 0), (official/'Explosion Deep Flare.wav', .55, 1.7, 0, 0))
 render('wn_zap', .5, (game/'laser.ogg', .8, .7, 0, 0), (official/'Electocute.wav', .7, 1.2, .01, 0))
 render('wn_bat', .34, (game/'punchSwish.ogg', 1, 1, 0, 0))
+
+# Made from scratch, over sounds rendered above: a bunker going up, a missile splitting, and its cloak.
+def made(name, seconds, draw):
+    t = np.arange(round(seconds * rate)) / rate
+    mix = draw(t, np.random.default_rng(11))
+    mix[:32] *= np.linspace(0, 1, 32)
+    mix[-1600:] *= np.linspace(1, 0, 1600)
+    sf.write(out / (name+'.ogg'), mix * .82 / abs(mix).max(), rate, subtype='VORBIS')
+
+def band(x, lo, hi):
+    return sosfilt(butter(2, [lo, hi], 'bandpass', fs=rate, output='sos'), x)
+
+def lay(mix, name, gain, speed, at):
+    src = sf.read(out / (name+'.ogg'), always_2d=True)[0].mean(axis=1)
+    y = np.interp(np.arange(0, len(src), speed), np.arange(len(src)), src)
+    i = round(at * rate); n = min(len(y), len(mix) - i)
+    mix[i:i+n] += gain * y[:n]
+
+# a sub that drops away, a crack, the roar rolling round the hills, and the magazine going off after it
+def doom(t, rng):
+    n = rng.normal(size=len(t))
+    hit = np.maximum(0, t - .12)
+    sub = np.sin(2 * np.pi * (26 * hit + 13 * (1 - np.exp(-hit * 5)))) * np.exp(-hit * 1.1) * (t > .12)
+    roar = band(n, 40, 420) * np.exp(-hit * .85) * np.minimum(1, hit * 30) * (1 + .5 * np.sin(2 * np.pi * 5.3 * t + 2 * np.sin(t * 7)))
+    crack = band(n, 700, 7000) * np.exp(-hit * 16) * (t > .12)
+    mix = np.tanh(1.5 * sub + 3.4 * roar + 2.2 * crack)
+    for i, at in enumerate([.1, .62, .86, 1.12, 1.5, 1.95]):
+        lay(mix, 'mm_blast', 1.1 if not i else .5 - i * .05, .62 + i * .09, at)
+    return mix
+
+def split(t, rng):
+    mix = band(rng.normal(size=len(t)), 900, 9000) * np.exp(-t * 34) * 2
+    for i, hz in enumerate([1480, 1970, 2630]):
+        u = np.maximum(0, t - .05 - i * .055)
+        mix += .5 * np.sin(2 * np.pi * hz * u) * np.exp(-u * 15) * (u > 0)
+    lay(mix, 'mm_boost', .9, 1.35, .05)
+    return mix
+
+def cloak(t, rng):
+    k = t / t[-1]
+    wash = band(rng.normal(size=len(t)), 1800, 8200) * np.sin(np.pi * k) ** 2 * .7
+    glide = sum(np.sin(2 * np.pi * h * (210 * t + 330 * t * t)) * g for h, g in [(1, .5), (1.5, .3), (2.01, .2)])
+    return wash + glide * np.sin(np.pi * k) * (1 + .6 * np.sin(2 * np.pi * 17 * t))
+
+made('mm_doom', 5.2, doom)
+made('mm_split', .8, split)
+made('mm_cloak', .9, cloak)

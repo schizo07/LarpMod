@@ -20,7 +20,7 @@
   X.FORT = {
     coreHp: 360,                              // the command core; a bunker is out when it is gone
     density: 250,                             // kg a cubic metre (before the material)
-    hp: [100, 110, 70, 240, 150],             // a whole block of each kind; half blocks have half
+    hp: [100, 110, 70, 240, 150, 170],             // a whole block of each kind; half blocks have half
     crack: .6,                                // cracked below this share of its hit points
     shatter: .5,                              // overkill past this share of its hit points shatters a whole block
     he: { r: 2.2, rPer: .1, dmg: 4.4, push: 4, pushPer: .2 },   // high explosive: radius r + rPer × blast, and so on
@@ -41,7 +41,8 @@
     [1.75, .7, .5],    // 1 wall block, 3.5 m
     [.6, .7, .5],      // 2 beside a firing slit
     [6, .3, 1.5],      // 3 roof slab
-    [1.2, .6, 1.2],    // 4 turret mount
+    [1.2, .6, 1.2],    // 4 turret mount, and the towers
+    [1.6, .25, 1.2],   // 5 armour plate
   ];
   const HALF = X.HALF = 2, MOUNT = X.MOUNT_KIND = 4, SLAB = 3;
   X.bkind = st => st >> 2 & 15;
@@ -77,6 +78,31 @@
     out.push([MOUNT, 0, TOP + .6 + .6, 0, 0, 5]);
     return out;
   })();
+  // ---------- what players add ----------
+  // The first NB blocks of X.plan are the bunker everyone starts with. After them come the blocks of every piece that
+  // can be added (X.SITES, Game.raise): each has its place in the plan, and so its id, whether it was built or not,
+  // so a built piece is one more bit in the mask on the wire and nothing else. blocks: places in X.plan.
+  const NB = X.NB = X.plan.length, OUT = 8.6;
+  X.SITES = (() => {
+    const out = [], site = (key, name, kind, blocks, at, size) => out.push({ key, name, kind, at, size, blocks: blocks.map(b => X.plan.push(b) - 1) });
+    // blast walls: two to a side, standing clear of the bunker, as high as its own walls
+    for (const [k, name, ax, sg] of [['f', 'Front', 0, -1], ['b', 'Back', 0, 1], ['l', 'Left', 1, -1], ['r', 'Right', 1, 1]]) for (const h of [-1, 1]) {
+      const list = []; for (let l = 0; l < 3; l++) for (const c of [1.5, 4.5]) list.push(ax ? [0, sg * OUT, (l + .5) * H, h * c, 1, 6] : [0, h * c, (l + .5) * H, sg * OUT, 0, 6]);
+      site(k + (h < 0 ? 0 : 1), name + ' blast wall', 'wall', list, ax ? [sg * OUT, 2.1, h * 3] : [h * 3, 2.1, sg * OUT], ax ? [1.2, 4.3, 6] : [6, 4.3, 1.2]);
+    }
+    // towers on the corners: tall enough to catch what comes in low over the walls
+    for (const x of [-1, 1]) for (const z of [-1, 1]) site('t' + (x < 0 ? 0 : 1) + (z < 0 ? 0 : 1), 'Corner tower', 'tower', [0, 1, 2, 3, 4, 5].map(l => [MOUNT, x * OUT, l * 1.2 + .6, z * OUT, 0, 6]), [x * OUT, 3.6, z * OUT], [2.5, 7.3, 2.5]);
+    // plates over the roof, clear of everything that stands on it
+    const R = TOP + .6 + .25;
+    site('p0', 'Front roof plates', 'plate', [[5, 0, R, -4.5, 0, 6], [5, 4, R, -4.5, 0, 6], [5, -4, R, -1.5, 0, 6]], [0, R, -3.4], [11.4, .8, 4.6]);
+    site('p1', 'Back roof plates', 'plate', [[5, 0, R, 4.5, 0, 6], [5, -4, R, 4.5, 0, 6], [5, 4, R, 1.5, 0, 6]], [0, R, 3.4], [11.4, .8, 4.6]);
+    site('d0', 'Decoy bunker', 'decoy', [], [-15, 2.2, 2], [7.2, 4.4, 7.2]); site('d1', 'Decoy bunker', 'decoy', [], [15, 2.2, 2], [7.2, 4.4, 7.2]);
+    // the bunker itself, side by side: nothing to add, only to put back
+    const own = n => X.plan.map((b, j) => j < NB && b[5] === n ? j : -1).filter(j => j >= 0);
+    for (const [k, name, n, at, size] of [['h0', 'Front wall', 0, [0, 2.1, -5.5], [10, 4.2, 1.4]], ['h1', 'Back wall', 1, [0, 2.1, 5.5], [10, 4.2, 1.4]], ['h2', 'Left wall', 2, [-5.5, 2.1, 0], [1.4, 4.2, 10]], ['h3', 'Right wall', 3, [5.5, 2.1, 0], [1.4, 4.2, 10]], ['h4', 'Roof', 4, [0, 4.5, 0], [12, .8, 12]]])
+      out.push({ key: k, name, kind: 'own', at, size, blocks: own(n).concat(n === 4 ? [NB - 1] : []) });
+    return out;
+  })();
   X.BUNKER.tall = TOP + .6; X.BUNKER.mount = TOP + .6 + 1.2;
   // Where a bunker's frame is: its pad, turned to face the middle of the bay
   X.frame = slot => { const [x, y, z] = X.bunkerAt(slot); return { x, y, z, a: Math.atan2(x, z) }; };
@@ -96,8 +122,9 @@
   };
   // The id of a bunker's base block number j (its place in X.plan), of its turret mount, and which side every base
   // block is on
+  X.isCore = id => id % X.plan.length < NB;   // part of the bunker everyone starts with
   X.seatId = (plans, slot, j) => { const i = plans.findIndex(p => p[0] === slot); return i < 0 ? -1 : i * X.plan.length + j; };
-  X.mountId = (plans, slot) => X.seatId(plans, slot, X.plan.length - 1);
+  X.mountId = (plans, slot) => X.seatId(plans, slot, NB - 1);
   X.sideOf = id => X.plan[id % X.plan.length][5];
   X.coreAt = slot => { const f = X.frame(slot); return { p: [f.x, f.y + CORE.y, f.z], q: yawQ(f.a), slot }; };
 
@@ -109,7 +136,7 @@
   // repair crew works inside and the decoy stands on the ground beside the bunker, so neither has a seat.
   const slabAt = z => X.plan.findIndex(b => b[0] === SLAB && b[3] === z), ROOF = TOP + .6;
   X.SEATS = {
-    flak: { j: X.plan.length - 1, at: [0, .6, 0], pivot: [0, 7, 0] },
+    flak: { j: NB - 1, at: [0, .6, 0], pivot: [0, 7, 0] },
     auto: { j: slabAt(-4.5), at: [-3.9, .3, 0], pivot: [-3.9, ROOF + 1.3, -4.5] },
     jammer: { j: slabAt(-1.5), at: [3.9, .3, 0], pivot: [3.9, ROOF + 3.4, -1.5] },
     radar: { j: slabAt(1.5), at: [-3.9, .3, 0], pivot: [-3.9, ROOF + 3, 1.5] },
@@ -183,7 +210,7 @@
     return b64(mask) + '|' + X.packBlocks(moved);
   };
   X.unpackFort = (base, t) => {
-    if (typeof t !== 'string' || t.indexOf('|') < 0) return base.map(k => k.slice());
+    if (typeof t !== 'string' || t.indexOf('|') < 0) return base.filter(k => X.isCore(k[0])).map(k => k.slice());
     const [m, rest] = t.split('|'), mask = raw(m), out = new Map();
     for (const o of base) if (mask[o[0] >> 3] >> (o[0] & 7) & 1) out.set(o[0], o.slice());
     for (const k of X.unpackBlocks(rest)) out.set(k[0], k);
@@ -203,6 +230,8 @@
       this.queue = new R.EventQueue(true);
       this.base = X.baseBlocks(plans); this.nextId = this.base.length;
       this.blocks = new Map(); this.owner = new Map(); this.cores = new Map(); this.slots = plans.map(p => p[0]);
+      // every block that has ever stood on each bunker: what can be missing from it, and what the crew puts back
+      this.made = new Map(plans.map(([slot]) => [slot, new Set(X.plan.map((b, j) => j).slice(0, NB))]));
       for (const [slot] of plans) {
         // the ground round the pad, for falling blocks, and the core: fixed, and it feels what lands on it
         const f = X.frame(slot), n = 24, S = 2 * F.reach, h = new Float32Array((n + 1) * (n + 1));
@@ -213,7 +242,7 @@
         c.col = col; c.f = f; this.cores.set(slot, c); this.owner.set(col.handle, { core: c });
       }
       const baseIds = new Map(this.base.map(k => [k[0], k]));
-      for (const k of list || this.base) {
+      for (const k of list || this.base.filter(b => X.isCore(b[0]))) {
         if (!validSt(k[1]) || !this.cores.has(X.bslot(k[1]))) continue;
         const o = baseIds.get(k[0]), still = o && !movedFrom(o, k);
         const b = this.add(k[1], k.slice(2, 5), k.slice(5, 9), k[0]);
@@ -371,7 +400,7 @@
       const o = this.base[k.id], up = rot(this.q(k), [0, 1, 0]);
       return hyp(k.pose[0] - o[2], k.pose[1] - o[3], k.pose[2] - o[4]) < .6 && up[1] > .94;
     }
-    mountOk(slot) { return this.seatOk(slot, X.plan.length - 1); }
+    mountOk(slot) { return this.seatOk(slot, NB - 1); }
     // Stronger walls bought mid-round: every block of the bunker still there takes the new material and keeps the
     // share of its hit points it had; the base blocks every page builds take it too, so nothing extra goes on the wire
     setMat(slot, mat) {
@@ -390,37 +419,56 @@
     // core. Returns the block's id, or -1 when there is nothing it can fix.
     repair(slot) {
       const miss = this.missing(slot).sort((a, b) => this.base[a][3] - this.base[b][3] || a - b);
-      for (const id of miss) {
-        const o = this.base[id], c = o.slice(2, 5), q = o.slice(5, 9), e = X.bext(o[1]), clear = [];
-        let stuck = false;
-        for (const k of this.blocks.values()) {
-          if (k.id === id) { clear.push(k); continue; }
-          if (hyp(k.pose[0] - c[0], k.pose[1] - c[1], k.pose[2] - c[2]) > e[0] + k.e[0] + 1) continue;
-          if (!overlap(c, q, e, this.c(k), this.q(k), k.e)) continue;
-          const b = this.base[k.id];
-          if (b && hyp(k.pose[0] - b[2], k.pose[1] - b[3], k.pose[2] - b[4]) < X.FORT.moved) { stuck = true; break; }
-          clear.push(k);
-        }
-        if (stuck) continue;
-        for (const k of clear) { this.events.push({ t: 'gone', slot: k.slot, id: k.id }); this.drop(k); }
-        // left awake: it settles and falls asleep with the blocks round it (see the constructor)
-        const k = this.add(o[1], c, q, id); k.rest = true; this.wake(c, 3);
-        return id;
-      }
+      for (const id of miss) if (this.place(id)) return id;
       return -1;
+    }
+    // Back to exactly where it was built
+    home(k) {
+      const o = this.base[k.id]; for (let a = 0; a < 7; a++) k.pose[a] = o[2 + a];
+      const P = k.pose, z = { x: 0, y: 0, z: 0 }; k.body.setTranslation({ x: P[0], y: P[1], z: P[2] }, false); k.body.setRotation({ x: P[3], y: P[4], z: P[5], w: P[6] }, false); k.body.setLinvel(z, false); k.body.setAngvel(z, false);
+    }
+    // Put one base block where it belongs, clearing away rubble and pushing what has sagged into its place back up.
+    // false: a block still standing is in the way.
+    place(id) {
+      const o = this.base[id], c = o.slice(2, 5), q = o.slice(5, 9), e = X.bext(o[1]), clear = [], sag = [];
+      for (const k of this.blocks.values()) {
+        if (k.id === id) { clear.push(k); continue; }
+        if (hyp(k.pose[0] - c[0], k.pose[1] - c[1], k.pose[2] - c[2]) > e[0] + k.e[0] + 1) continue;
+        if (!overlap(c, q, e, this.c(k), this.q(k), k.e)) continue;
+        const b = this.base[k.id], off = b ? hyp(k.pose[0] - b[2], k.pose[1] - b[3], k.pose[2] - b[4]) : 9;
+        if (off < .03) return false;
+        (off < X.FORT.moved ? sag : clear).push(k);
+      }
+      for (const k of sag) { this.home(k); k.rest = true; }
+      for (const k of clear) { this.events.push({ t: 'gone', slot: k.slot, id: k.id }); this.drop(k); }
+      // left awake: it settles and falls asleep with the blocks round it (see the constructor)
+      const k = this.add(o[1], c, q, id); k.rest = true; this.wake(c, 3);
+      return true;
+    }
+    // Build a piece (its place in X.SITES), or put back what is missing of it. Returns how many blocks went up.
+    raise(slot, n) {
+      const i = this.slots.indexOf(slot), S = X.SITES[n], made = this.made.get(slot); if (i < 0 || !S) return 0;
+      let up = 0; const at = i * X.plan.length, gone = new Set(this.gone(slot, n));
+      for (const j of S.blocks) { if (!gone.has(j)) continue; made.add(j); if (this.place(at + j)) up++; }
+      return up;
+    }
+    // The blocks of a piece that are not standing where they belong
+    gone(slot, n) {
+      const i = this.slots.indexOf(slot), S = X.SITES[n], at = i * X.plan.length;
+      return i < 0 || !S ? [] : S.blocks.filter(j => { const k = this.blocks.get(at + j), o = this.base[at + j]; return !k || hyp(k.pose[0] - o[2], k.pose[1] - o[3], k.pose[2] - o[4]) > X.FORT.moved; });
     }
     // Which of a bunker's base blocks are no longer standing where they were built
     missing(slot) {
       const i = this.slots.indexOf(slot), n = X.plan.length, out = [];
       if (i < 0) return out;
-      for (let id = i * n; id < (i + 1) * n; id++) {
-        const k = this.blocks.get(id), o = this.base[id];
+      for (const j of this.made.get(slot)) {
+        const id = i * n + j, k = this.blocks.get(id), o = this.base[id];
         if (!k || hyp(k.pose[0] - o[2], k.pose[1] - o[3], k.pose[2] - o[4]) > X.FORT.moved) out.push(id);
       }
       return out;
     }
     // Share of a bunker's blocks still standing, 0 to 1
-    integrity(slot) { return 1 - this.missing(slot).length / X.plan.length; }
+    integrity(slot) { return 1 - this.missing(slot).length / this.made.get(slot).size; }
     // Where to aim at a bunker from p: the core if it can be seen, else the worst hole on a side that faces p,
     // else the middle of the wall that faces p
     aimAt(slot, p) {

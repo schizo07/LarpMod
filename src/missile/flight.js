@@ -8,9 +8,8 @@
 
   // ---------- settings ----------
   // scheme  cam: the nose follows the camera. car: the keys turn the nose and the mouse only looks round.
-  // free    1: the mouse looks round, and steers only while the free-look button is held (the other way round is 0)
   // drag    how heavily the camera swings after the mouse, 0 to 1
-  const DEF = { scheme: 'cam', sens: 1, stick: 1, drag: .25, ix: 0, iy: 0, free: 0 }, KEY = 'lm-missile-pilot';
+  const DEF = { scheme: 'cam', sens: 1, stick: 1, drag: .25, ix: 0, iy: 0 }, KEY = 'lm-missile-pilot';
   const set = Fl.set = Object.assign({}, DEF);
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') for (const k in DEF) if (typeof s[k] === typeof DEF[k]) set[k] = s[k]; } catch (e) { }
   Fl.change = function (k, v) {
@@ -25,15 +24,14 @@
     return '<div class="field" style="color:var(--acc)">Missile controls</div>'
       + pick('scheme', 'Steering', [['cam', 'Stable camera: mouse and keys steer'], ['car', 'Rocket car: keys turn the nose']])
       + slide('sens', touch ? 'Swipe sensitivity' : 'Mouse sensitivity', .2, 3) + slide('stick', touch ? 'Joystick sensitivity' : 'Keys and stick sensitivity', .2, 3) + slide('drag', 'Camera drag', 0, 1)
-      + pick('ix', 'Left and right', [[0, 'Normal'], [1, 'Inverted']]) + pick('iy', 'Up and down', [[0, 'Normal'], [1, 'Inverted']])
-      + (touch || set.scheme === 'car' ? '' : pick('free', 'Free look', [[0, 'While the button is held'], [1, 'Always, hold the button to steer']]));
+      + pick('ix', 'Left and right', [[0, 'Normal'], [1, 'Inverted']]) + pick('iy', 'Up and down', [[0, 'Normal'], [1, 'Inverted']]);
   };
 
   // ---------- the controller ----------
   // Every button stands for the key that does the same thing, so nothing else needs to know a controller is there.
-  // Right trigger thrust, left trigger slow motion, right bumper grapple, left bumper super boost, A thrust / launch /
-  // ready, B snap, X brake and chute, Y the gun, D-pad power, flare and detonate, right stick pressed free look.
-  const PAD = { 7: 'Thrust', 6: 'Mouse2', 5: 'KeyR', 4: 'ShiftLeft', 0: 'Space', 1: 'ControlLeft', 2: 'KeyC', 3: 'KeyQ', 11: 'Mouse0', 10: 'Mouse0', 14: 'KeyF', 15: 'KeyE', 12: 'WheelUp', 13: 'WheelDown', 8: 'KeyU', 9: 'KeyB' };
+  // Right trigger and A launch, boost and get ready, left trigger slow motion, right bumper grapple, left bumper boost,
+  // B snap, X cloak, Y the gun, a stick pressed splits, D-pad left and right flare and detonate.
+  const PAD = { 7: 'Thrust', 6: 'Mouse2', 5: 'KeyR', 4: 'ShiftLeft', 0: 'Space', 1: 'ControlLeft', 2: 'KeyC', 3: 'KeyQ', 11: 'Mouse0', 10: 'Mouse0', 14: 'KeyF', 15: 'KeyE' };
   const pad = Fl.padState = { on: false, keys: {}, x: 0, y: 0, lx: 0, ly: 0 };
   Fl.pad = function () {
     const nav = typeof navigator !== 'undefined' ? navigator : null, q = nav && nav.getGamepads ? [...nav.getGamepads()].find(Boolean) : null;
@@ -49,49 +47,31 @@
   // back on the keyboard: the hints name keys again until the controller is touched
   if (window.addEventListener) window.addEventListener('keydown', () => { pad.on = false; });
   // What to call a key on screen: the controller's button when one is in use, else the key as it is bound
-  const NAMES = { Space: 'RT', ShiftLeft: 'LB', Mouse2: 'LT', KeyR: 'RB', KeyC: 'X', KeyF: 'Pad \u2190', KeyE: 'Pad \u2192', ControlLeft: 'B', KeyQ: 'Y' };
-  Fl.key = k => pad.on && NAMES[k] ? NAMES[k] : LM.bindings ? LM.bindings.key('missile', k) : { Space: 'Space', ShiftLeft: 'Shift', Mouse2: 'RMB', ControlLeft: 'Ctrl' }[k] || k.replace(/^Key/, '');
+  const NAMES = { Space: 'RT', ShiftLeft: 'LB', Mouse2: 'LT', KeyR: 'RB', KeyC: 'X', KeyF: 'Pad \u2190', KeyE: 'Pad \u2192', ControlLeft: 'B', KeyQ: 'Y', Mouse0: 'Stick press' };
+  Fl.key = k => pad.on && NAMES[k] ? NAMES[k] : LM.bindings ? LM.bindings.key('missile', k) : { Space: 'Space', ShiftLeft: 'Shift', Mouse0: 'LMB', Mouse2: 'RMB', ControlLeft: 'Ctrl' }[k] || k.replace(/^Key/, '');
 
   // ---------- instruments ----------
-  // One strip along the bottom: engine power and fuel on the left, speed in the middle, the G-meter and the flight
-  // clock on the right, and a pip for each ability on board underneath.
-  const W = 420, HH = 96, INK = '#151b26', PAPER = '#f4efe2', AMBER = '#ffb22e', RED = '#ff5b3b', TEAL = '#5ad1c4';
+  // One strip along the bottom: the speed, and under it each ability on board with its key and what is left of it.
+  const W = 420, HH = 96, INK = '#151b26', PAPER = '#f4efe2', AMBER = '#ffb22e', TEAL = '#5ad1c4';
   let el = null, was = '';
-  const AB = [['burst', 'Boost', 'ShiftLeft', m => m.bc, m => m.bt > 0], ['hook', 'Grapple', 'KeyR', m => m.hn, m => !!m.hk], ['slow', 'Slow', 'Mouse2', m => Math.ceil(m.sl * 10) / 10, m => m.slowing], ['chute', 'Chute', 'KeyC', m => Math.ceil(m.ch * 10) / 10, m => m.chuting]];
+  const AB = [['burst', 'Boost', 'Space', m => m.bc, m => m.bt > 0], ['split', 'Split', 'Mouse0', m => m.su, () => false], ['cloak', 'Vanish', 'KeyC', m => m.cl > 0 ? m.cl.toFixed(1) : m.cu, m => m.cl > 0], ['slow', 'Slow', 'Mouse2', m => Math.ceil(m.sl * 10) / 10, m => m.slowing], ['hook', 'Grapple', 'KeyR', m => m.hn, m => !!m.hk]];
   Fl.abilities = AB;
-  Fl.dash = function (m, touch, quick) {
+  Fl.dash = function (m, touch) {
     if (!m) { if (el) el.hidden = true; return; }
     if (!el) { el = document.createElement('canvas'); el.id = 'mm-dash'; el.width = W * 2; el.height = HH * 2; document.body.appendChild(el); }
     el.hidden = false;
-    const key = [m.pow, m.fuel.toFixed(1), Math.round(m.v), m.g.toFixed(1), m.run.toFixed(1), m.bc, m.hn, m.sl.toFixed(1), m.ch.toFixed(1), m.burning, m.boosting, m.slowing, m.chuting, !!m.hk, m.stage, pad.on, quick].join();
+    const key = [Math.round(m.v), m.bc, m.hn, m.sl.toFixed(1), m.su, m.cu, m.cl.toFixed(1), m.boosting, m.slowing, !!m.hk, pad.on].join();
     if (key === was) return; was = key;
     const c = el.getContext('2d'); if (!c || !c.arc) return;
     c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, W, HH);
     // ink under paper, so it reads over sky and rock alike
     const text = (s, x, y, size, col, al, font) => { c.font = '700 ' + size + 'px ' + (font || '"Barlow Condensed","Arial Narrow",sans-serif'); c.textAlign = al || 'left'; c.lineJoin = 'round'; c.lineWidth = 4; c.strokeStyle = INK; c.strokeText(s, x, y); c.fillStyle = col || PAPER; c.fillText(s, x, y); };
-    const bar = (x, y, w, h, k, col, mark) => { c.fillStyle = INK; c.fillRect(x - 2, y - 2, w + 4, h + 4); c.fillStyle = 'rgba(244,239,226,.22)'; c.fillRect(x, y, w, h); c.fillStyle = col; c.fillRect(x, y, w * clamp(k, 0, 1), h); if (mark !== undefined) { c.fillStyle = PAPER; c.fillRect(x + w * mark - 1, y - 3, 2, h + 6); } };
-    const st = m.d.stages[m.stage], solid = st.boost, left = m.fuel / (st.burn || 1);
-    if (!quick) {
-    text('POWER', 8, 24, 13); text(Math.round(m.pow * 100) + '%', 138, 24, 13, m.burning ? AMBER : PAPER, 'right');
-    bar(8, 30, 130, 8, m.pow, m.burning ? AMBER : '#8d8a80', X.FLY.idle);
-    text(solid ? 'BOOSTER' : 'FUEL', 8, 56, 13); text(m.fuel.toFixed(1) + ' s', 138, 56, 13, left < .25 ? RED : PAPER, 'right');
-    bar(8, 62, 130, 8, left, left < .25 ? RED : TEAL);
-    }
     text(String(Math.round(m.v)), W / 2 - 14, 46, 42, m.boosting ? AMBER : PAPER, 'center'); text('m/s', W / 2 + 34, 46, 13, PAPER, 'center');
-    if (!quick) {
-    // the G-meter: a dial to 20 g, amber from the turn that pays
-    const gx = W - 104, gy = 48, R = 30, a0 = Math.PI * .8, a1 = Math.PI * 2.2, at = g => a0 + (a1 - a0) * clamp(g / 20, 0, 1);
-    c.lineCap = 'butt'; c.lineWidth = 11; c.strokeStyle = INK; c.beginPath(); c.arc(gx, gy, R, a0 - .06, a1 + .06); c.stroke();
-    c.lineWidth = 7; c.strokeStyle = 'rgba(244,239,226,.3)'; c.beginPath(); c.arc(gx, gy, R, a0, at(X.EARN.gturnAt)); c.stroke(); c.strokeStyle = 'rgba(255,178,46,.45)'; c.beginPath(); c.arc(gx, gy, R, at(X.EARN.gturnAt), a1); c.stroke();
-    c.strokeStyle = m.g >= X.EARN.gturnAt ? AMBER : PAPER; c.beginPath(); c.arc(gx, gy, R, a0, Math.max(a0 + .01, at(m.g))); c.stroke();
-    text(m.g.toFixed(0), gx, gy + 8, 24, m.g >= X.EARN.gturnAt ? AMBER : PAPER, 'center'); text('G', gx, gy + 24, 12, PAPER, 'center');
-    text('CLOCK', W - 8, 24, 13, PAPER, 'right'); text(m.run.toFixed(m.run < 10 ? 1 : 0), W - 8, 48, 26, m.run < 10 ? RED : m.slowing ? TEAL : PAPER, 'right');
-    }
     // abilities on board
-    const on = AB.filter(a => X.has(m.ab, a[0])); let x = W / 2 - on.length * 62 + 4;
+    const on = AB.filter(a => X.has(m.ab, a[0])), step = Math.min(118, (W - 8) / Math.max(1, on.length)); let x = W / 2 - (on.length - 1) * step / 2;
     for (const [, name, k, n, live] of on) {
-      const have = n(m) > 0 || live(m), col = live(m) ? AMBER : have ? PAPER : '#8d8a80';
-      text((touch ? '' : Fl.key(quick && k === 'ShiftLeft' ? 'Space' : k) + '  ') + name + ' ' + n(m), x + 58, 84, 14, col, 'center'); x += 124;
+      const have = n(m) > 0 || live(m), col = live(m) ? name === 'Vanish' ? TEAL : AMBER : have ? PAPER : '#8d8a80';
+      text((touch ? '' : Fl.key(k) + '  ') + name + ' ' + n(m), x, 84, 14, col, 'center'); x += step;
     }
   };
   Fl.closeDash = function () { if (el) { el.remove(); el = null; } was = ''; };

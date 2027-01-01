@@ -31,7 +31,7 @@ function player(p,mode){
   const action=t=>Array.isArray(t)&&Number.isSafeInteger(t[0])&&typeof t[1]==='string'&&t.length<=12&&
     (classic?t.every((v,i)=>arg(v)||(i===2&&t[1]==='s'&&v&&typeof v==='object'&&
       Object.entries(v).every(([k,n])=>/^[a-z0-9]{1,10}$/.test(k)&&Number.isInteger(n)&&n>0&&n<=8))):
-      t.length===4&&(t[1]==='pickHero'||mode==='missile'&&t[1]==='buy')&&Number.isInteger(t[2])&&Number.isInteger(t[3]));
+      t.length===4&&(t[1]==='pickHero'||mode==='missile'&&['buy','pick','site'].includes(t[1]))&&Number.isInteger(t[2])&&Number.isInteger(t[3]));
   const walk=classic && Array.isArray(p.walk)?p.walk.slice(-40).filter(v=>controls(v,6)&&v.length===6&&
     Number.isInteger(v[0])&&Number.isInteger(v[1])&&v[2]>0&&v[2]<=.1&&Math.hypot(v[3],v[4])<=1.001):[];
   const view=controls(p.view,4)||controls(p.view,2);

@@ -173,7 +173,7 @@ The following sources and their edits are credited under [Creative Commons Attri
 
 ## Minigame sound effects
 
-These 44 mono effects (and one made from scratch, the music-box note `sh_note`) were cut, layered, pitched, filtered and level matched from the project owner's two sound collections. The complete source paths and mix settings are in `tools/minigame-audio.py`. No music was added.
+These 44 mono effects (and four made from scratch: the music-box note `sh_note`, and Missile Mania's `mm_doom`, `mm_split` and `mm_cloak`) were cut, layered, pitched, filtered and level matched from the project owner's two sound collections. The complete source paths and mix settings are in `tools/minigame-audio.py`. No music was added.
 
 | Mode | CTX AUDIO (1) | more_audio_assets |
 | --- | --- | --- |
